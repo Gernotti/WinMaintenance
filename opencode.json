@@ -1,0 +1,42 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": ["AGENTS.md"],
+  "permission": {
+    "bash": {
+      "*": "ask",
+      "git *": "allow",
+      "Invoke-Pester*": "allow",
+      "Invoke-ScriptAnalyzer*": "allow",
+      "Test-ModuleManifest*": "allow",
+      "Get-*": "allow",
+      "sfc *": "deny",
+      "DISM *": "deny",
+      "cleanmgr*": "deny",
+      "defrag *": "deny",
+      "choco upgrade*": "deny",
+      "choco install*": "deny",
+      "winget upgrade*": "deny",
+      "Install-WindowsUpdate*": "deny",
+      "Start-MpScan*": "deny",
+      "Update-MpSignature*": "deny",
+      "New-EventLog*": "deny",
+      "Remove-Item *": "ask",
+      "Set-ItemProperty *": "deny",
+      "New-ItemProperty *": "deny"
+    }
+  },
+  "command": {
+    "test": {
+      "description": "Pester-Tests ausführen und Fehler beheben",
+      "template": "Führe `Invoke-Pester -Path .\\Tests` aus. Behebe alle fehlschlagenden Tests und fasse das Ergebnis zusammen. $ARGUMENTS"
+    },
+    "lint": {
+      "description": "PSScriptAnalyzer ausführen und Befunde beheben",
+      "template": "Führe `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\\PSScriptAnalyzerSettings.psd1` aus. Falls PSScriptAnalyzer fehlt, weise darauf hin (Install-Module PSScriptAnalyzer -Scope CurrentUser). Behebe alle Befunde der Stufe Error und Warning. $ARGUMENTS"
+    },
+    "new-function": {
+      "description": "Neue Public-Funktion im Modul anlegen (Name als Argument, z. B. Invoke-SfcScan)",
+      "template": "Lege eine neue Public-Funktion `$1` im Modul WinMaintenance an: Datei `WinMaintenance\\Public\\$1.ps1` mit [CmdletBinding()], kommentarbasierter Hilfe (deutsch), SupportsShouldProcess falls das System verändert wird. Trage sie in FunctionsToExport im Manifest ein und ergänze einen Pester-3.4-Test in Tests\\. Weitere Vorgaben: $ARGUMENTS"
+    }
+  }
+}

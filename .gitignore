@@ -1,0 +1,39 @@
+# --- PowerShell / Build ---
+*.log
+*.tmp
+*.bak
+*.orig
+TestResults*.xml
+coverage*.xml
+/out/
+/bin/
+/obj/
+/build/
+/dist/
+/artifacts/
+
+# --- Editor / IDE ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+
+# --- Windows ---
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# --- Secrets ---
+*.pfx
+*.cer
+*.key
+*.credential
+*.secret
+.env
+.env.*
+
+# --- OpenCode (lokaler Sitzungszustand) ---
+.opencode/session/
+.opencode/cache/

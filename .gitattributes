@@ -1,0 +1,8 @@
+# Zeilenenden normalisieren; PowerShell-Dateien unter Windows mit CRLF auschecken
+* text=auto
+*.ps1  text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
+*.md   text
+*.json text
+*.sh   text eol=lf
