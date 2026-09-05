@@ -1,0 +1,67 @@
+# AGENTS.md – WinMaintenance
+
+Anweisungen für KI-Agenten, die in diesem Repository arbeiten.
+
+## Projekt
+
+PowerShell-Modul und Skripte zur Windows-Wartung (SFC/DISM, Bereinigung,
+Defragmentierung, Chocolatey/winget/Windows Update, Defender, EventLog-Logging).
+Zielplattform: Windows 10/11, Windows PowerShell 5.1 (PowerShell 7 kompatibel).
+Sprache in Kommentaren, Meldungen und Doku: Deutsch. Bezeichner (Funktionen,
+Variablen, Parameter): Englisch nach PowerShell-Konvention.
+
+## Layout
+
+- `WinMaintenance/` – Modul. `Public/` = exportierte Funktionen, `Private/` = interne Helfer.
+  Eine Funktion pro Datei, Dateiname == Funktionsname (`Verb-Noun.ps1`).
+- `Scripts/` – eigenständige, direkt ausführbare Wartungsskripte.
+- `Tests/` – Pester-Tests (`*.Tests.ps1`).
+
+## Befehle
+
+Die Execution Policy dieses Rechners ist `AllSigned`. Jede Bash-Tool-Ausführung ist ein
+neuer Prozess, daher Skript-Aufrufe immer so einleiten:
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force; <Befehl>`
+
+```powershell
+Invoke-Pester -Path .\Tests                                               # Tests
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1   # Lint
+Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Manifest prüfen
+```
+
+Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not Throw`
+(kein `Should -Be`). Wird Pester 5 installiert, Tests entsprechend anpassen.
+
+## Regeln
+
+1. **Nie destruktive Wartungsskripte ausführen** (`sfc`, `DISM`, `cleanmgr`,
+   `defrag`, `choco upgrade`, `Install-WindowsUpdate`, `Start-MpScan`, Registry-
+   Schreibzugriffe). Nur Syntax prüfen, Tests und Analyzer laufen lassen.
+2. Neue Public-Funktion: Datei in `Public/` anlegen **und** in
+   `FunctionsToExport` im Manifest eintragen, sonst schlägt der Test fehl.
+3. Bei funktionalen Änderungen `ModuleVersion` im Manifest anheben (SemVer).
+4. Approved Verbs verwenden (`Get-Verb`). `[CmdletBinding()]`, kommentarbasierte
+   Hilfe (`.SYNOPSIS`, `.DESCRIPTION`, `.EXAMPLE`) für jede Public-Funktion.
+5. Für Aktionen mit Systemänderung `SupportsShouldProcess` + `$PSCmdlet.ShouldProcess()`.
+6. Fehlerbehandlung wie in `Scripts/CleanupFullWin.ps1`: `try/catch` pro Schritt,
+   EventLog-Eintrag, eigener Exit-Code je Schritt (Tabelle in README.md).
+7. Adminrechte prüfen, bevor erhöhte Operationen gestartet werden
+   (`WindowsPrincipal.IsInRole(Administrator)`).
+8. `*.ps1/*.psm1/*.psd1` **immer als UTF-8 mit BOM** speichern, CRLF (siehe `.gitattributes`).
+   Windows PowerShell 5.1 liest BOM-lose Dateien als ANSI; Zeichen wie `→` oder `–`
+   zerfallen dann in Bytes, die als Anführungszeichen interpretiert werden -> Parse-Fehler.
+   Der Write-Tool-Standard ist BOM-los: nach dem Schreiben BOM nachrüsten, z. B.
+   `[IO.File]::WriteAllText($p, [IO.File]::ReadAllText($p), (New-Object Text.UTF8Encoding $true))`.
+   Kein `New-ModuleManifest` direkt ins Repo schreiben – es erzeugt UTF-16.
+9. Kein `Write-Host` in Modulfunktionen (dort `Write-Verbose`/`Write-Information`
+   und Objekte zurückgeben); in `Scripts/` ist `Write-Host` für Statusausgabe erlaubt.
+10. Externe Werkzeuge (`choco`, `winget`, `conda`, `PSWindowsUpdate`) sind optional –
+    Verfügbarkeit mit `Get-Command -ErrorAction SilentlyContinue` prüfen.
+
+## Bekannte offene Punkte
+
+- `CleanupFullWin.ps1`: Chocolatey-Schritt benötigt Admin-Prüfung; Conda-Update ist
+  deaktiviert, weil es *nicht* erhöht laufen darf (siehe Kommentare im Skript).
+- `CleanupFullWin.ps1` Zeile ~146: Zuordnung Volume -> PhysicalDisk über
+  `ObjectId.DeviceId` ist fragil; besser `Get-Partition`/`Get-Disk` verwenden.
+- `Get-WindowsUpdate` setzt das Modul `PSWindowsUpdate` voraus, das nicht geprüft wird.
