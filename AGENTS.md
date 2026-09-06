@@ -34,9 +34,15 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 
 ## Regeln
 
-1. **Nie destruktive Wartungsskripte ausführen** (`sfc`, `DISM`, `cleanmgr`,
-   `defrag`, `choco upgrade`, `Install-WindowsUpdate`, `Start-MpScan`, Registry-
-   Schreibzugriffe). Nur Syntax prüfen, Tests und Analyzer laufen lassen.
+1. **Wartungs-/Reparaturwerkzeuge sind Kern des Projekts**: `sfc`, `DISM`,
+   `cleanmgr`, `defrag`, `Start-MpScan`, `Update-MpSignature`, `winget upgrade`
+   und `Install-WindowsUpdate` sind erlaubt – die Ausführung geschieht im Rahmen
+   der automatisierten Wartung (Skript `Scripts/WinMaintenance.ps1` oder
+   Einzelschritte). **Chocolatey (choco) ausschließlich mit Administrator-Rechten
+   ausführen** (über `Start-Process -Verb RunAs`; UAC bestätigen) – direkte,
+   nicht-erhöhte `choco`-Aufrufe sind untersagt. **Registry-Schreibzugriffe**
+   (`Set-ItemProperty`/`New-ItemProperty`, z. B. `StateFlags` für `cleanmgr`)
+   nur nach Rückfrage/Bestätigung ausführen (Permission = ASK).
 2. Neue Public-Funktion: Datei in `Public/` anlegen **und** in
    `FunctionsToExport` im Manifest eintragen, sonst schlägt der Test fehl.
 3. Bei funktionalen Änderungen `ModuleVersion` im Manifest anheben (SemVer).
