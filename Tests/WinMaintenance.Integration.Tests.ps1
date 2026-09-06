@@ -7,7 +7,8 @@
 # Kindprozess (powershell.exe -File) ausgefuehrt. Ein zur Testlaufzeit
 # generierter Wrapper (reines ASCII) shadowt alle systemveraendernden Kommandos
 # und setzt $env:SystemDrive auf einen Temp-Ordner, sodass der komplette
-# Wartungslauf gefahrlos durchlaeuft. Jeder Write-EventLog-Aufruf wird als Zeile
+# Wartungslauf gefahrlos durchlaeuft. Die #Requires -RunAsAdministrator-Anweisung
+# wird allein fuer die Testkopie entfernt, weil der Sandbox-Lauf nicht erhoeht ist. Jeder Write-EventLog-Aufruf wird als Zeile
 # "EventId|EntryType|Base64Message" protokolliert. Der vom Skript am Ende
 # gesetzte Exit-Code wird aus der Abschlussmeldung (EventID 1999) ausgelesen.
 
@@ -77,9 +78,17 @@ function cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 & '__SCRIPT__'
 '@
 
+    # Das Original-Skript erfordert Administrator-Rechte (#Requires -RunAsAdministrator).
+    # Der Test-Kindprozess laeuft nicht erhoeht; daher wird allein fuer den Lauf eine
+    # Kopie ohne diese Anweisung erzeugt. Der restliche Inhalt bleibt unveraendert.
+    $strippedScript = Join-Path (Split-Path -Parent $WrapperPath) 'WinMaintenance.noadmin.ps1'
+    $scriptLines = Get-Content -LiteralPath $scriptPath
+    $copyContent = ($scriptLines | Where-Object { $_ -notmatch '^#Requires.*RunAsAdministrator' }) -join "`r`n"
+    [IO.File]::WriteAllText($strippedScript, $copyContent, (New-Object Text.UTF8Encoding $true))
+
     $wrapperText = $wrapperText.Replace('__SANDBOX__', $SandboxPath)
     $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)
-    $wrapperText = $wrapperText.Replace('__SCRIPT__', $scriptPath)
+    $wrapperText = $wrapperText.Replace('__SCRIPT__', $strippedScript)
 
     Set-Content -LiteralPath $WrapperPath -Value $wrapperText -Encoding Ascii
 }

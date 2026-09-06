@@ -1,23 +1,35 @@
-﻿# ============================================================
-#  WinMaintenance.ps1
-#  Version: 0.1.0
-#
-#  Vollautomatisches Windows-Wartungsframework:
-#   - Systemdateireparatur (SFC → DISM → SFC)
-#   - Datenträgerbereinigung (inkl. Systemdateien)
-#   - Defragmentierung (nur HDDs)
-#   - Chocolatey-Paketupdates (muss als ROOT ausgeführt werden)
-#   - Conda-Update (darf nicht als ROOT ausgeführt werden!)
-#   - Defender-Signaturupdate + Schnellscan
-#   - Windows Update
-#   - Microsoft Store Updates
-#   - EventLog-Logging
-#   - Fehlerbehandlung
-#   - Zeitmessung
-#   - Exit-Codes
-#
-#  Ausführen in einer *erhöhten* PowerShell.
-# ============================================================
+﻿<#
+.SYNOPSIS
+    Vollautomatisches Windows-Wartungsframework.
+
+.DESCRIPTION
+    Führt die komplette Windows-Wartung in einem einzigen Lauf aus:
+
+    - Systemdateireparatur (SFC → DISM → SFC)
+    - Datenträgerbereinigung (inkl. Systemdateien)
+    - Defragmentierung (nur HDDs)
+    - Chocolatey-Paketupdates (muss als ROOT ausgeführt werden)
+    - Conda-Update (darf nicht als ROOT ausgeführt werden!)
+    - Defender-Signaturupdate + Schnellscan
+    - Windows Update
+    - Microsoft Store Updates
+    - EventLog-Logging
+    - Fehlerbehandlung
+    - Zeitmessung
+    - Exit-Codes
+
+.NOTES
+    Author:   Michael Erfurth
+    Created:  19.06.2026
+    Modified: 06.09.2026
+    Version:  0.1.0
+
+    Ausführen in einer erhöhten PowerShell.
+    Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt
+    (Tabelle in README.md).
+#>
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
 
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
