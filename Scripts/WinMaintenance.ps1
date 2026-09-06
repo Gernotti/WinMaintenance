@@ -1,5 +1,6 @@
 ﻿# ============================================================
 #  WinMaintenance.ps1
+#  Version: 0.1.0
 #
 #  Vollautomatisches Windows-Wartungsframework:
 #   - Systemdateireparatur (SFC → DISM → SFC)

@@ -1,0 +1,165 @@
+﻿# Integrationstest fuer das Gesamtskript Scripts\WinMaintenance.ps1.
+# Geschrieben fuer Pester 3.4.
+#
+# Das Skript darf in der Pester-Session nicht direkt laufen: Es ruft echte
+# Systemtools (sfc, DISM, cleanmgr, defrag, choco, winget) auf und schreibt in
+# EventLog und Registry. Stattdessen wird es in einem Windows-PowerShell-
+# Kindprozess (powershell.exe -File) ausgefuehrt. Ein zur Testlaufzeit
+# generierter Wrapper (reines ASCII) shadowt alle systemveraendernden Kommandos
+# und setzt $env:SystemDrive auf einen Temp-Ordner, sodass der komplette
+# Wartungslauf gefahrlos durchlaeuft. Jeder Write-EventLog-Aufruf wird als Zeile
+# "EventId|EntryType|Base64Message" protokolliert. Der vom Skript am Ende
+# gesetzte Exit-Code wird aus der Abschlussmeldung (EventID 1999) ausgelesen.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+
+function Export-MaintenanceTestWrapper {
+    param(
+        [string]$WrapperPath,
+        [string]$SandboxPath,
+        [string]$EventLogFile
+    )
+
+    $wrapperText = @'
+param([switch]$FailSfc)
+$ErrorActionPreference = 'Stop'
+$env:SystemDrive = '__SANDBOX__'
+$EventLogFile = '__EVENTS__'
+
+function New-EventLog { }
+
+function Write-EventLog {
+    param($LogName, $Source, $EntryType, $EventId, $Message)
+    $text = if ($null -eq $Message) { '' } else { [string]$Message }
+    $b64  = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
+    Add-Content -LiteralPath $EventLogFile -Encoding Ascii -Value ("{0}|{1}|{2}" -f $EventId, $EntryType, $b64)
+}
+
+function Get-ChildItem {
+    param($Path)
+    return @(
+        [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\A' },
+        [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\B' }
+    )
+}
+
+function New-ItemProperty { }
+
+function Get-Volume {
+    return @([pscustomobject]@{
+        DriveType  = 'Fixed'
+        FileSystem = 'NTFS'
+        DriveLetter = 'C'
+        ObjectId   = [pscustomobject]@{ DeviceId = '0' }
+    })
+}
+
+function Get-PhysicalDisk {
+    return @([pscustomobject]@{ DeviceId = '0'; MediaType = 'SSD' })
+}
+
+function Update-MpSignature { return 'Mock: Update-MpSignature' }
+function Start-MpScan { return 'Mock: Start-MpScan' }
+function Get-WindowsUpdate { return $null }
+function Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
+
+function sfc {
+    if ($FailSfc) { throw 'Mock-Fehler in sfc' }
+    return 'Mock: sfc /scannow'
+}
+function DISM { return 'Mock: DISM /RestoreHealth' }
+function defrag { return 'Mock: defrag' }
+function choco { return 'Mock: choco upgrade' }
+function winget { return 'Mock: winget upgrade' }
+function cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
+
+& '__SCRIPT__'
+'@
+
+    $wrapperText = $wrapperText.Replace('__SANDBOX__', $SandboxPath)
+    $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)
+    $wrapperText = $wrapperText.Replace('__SCRIPT__', $scriptPath)
+
+    Set-Content -LiteralPath $WrapperPath -Value $wrapperText -Encoding Ascii
+}
+
+Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
+
+    It 'fuehrt alle 10 Wartungsschritte nacheinander erfolgreich aus' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath *> $stdoutFile
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile -ErrorAction SilentlyContinue)
+            $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
+            $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
+
+            (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 10
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 10
+            (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
+            (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
+
+            $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
+            $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
+            $summaryMsg | Should Match 'ExitCode=0'
+
+            $logDir = Join-Path $sandboxPath 'RepairLogs'
+            $expectedLogs = @('sfc_first.log', 'dism.log', 'sfc_second.log',
+                'choco_upgrade.log', 'defender_update.log',
+                'defender_scan.log', 'store_update.log')
+            foreach ($f in $expectedLogs) {
+                (Test-Path (Join-Path $logDir $f)) | Should Be $true
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'setzt bei SFC-Fehlern die Fehler-EventIDs 9100/9300 und den Exit-Code 3' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailSfc *> $stdoutFile
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile -ErrorAction SilentlyContinue)
+            $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
+            $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
+
+            # Alle 10 Schritte starten. Beide SFC-Runden (Schritt 1 und 3) schlagen
+            # fehl: deren End-Step entfaellt, stattdessen werden die Fehler-EventIDs
+            # 9100 und 9300 geloggt. End-Exit-Code = 3 (letzter Fehler gewinnt).
+            (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 10
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 8
+            (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
+            (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 2
+
+            $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
+            $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
+            $summaryMsg | Should Match 'ExitCode=3'
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
