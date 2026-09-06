@@ -14,8 +14,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 │   ├── Public/                exportierte Funktionen (eine Datei pro Funktion)
 │   └── Private/               interne Hilfsfunktionen
 ├── Scripts/                   eigenständige Skripte
-│   ├── CleanupFullWin.ps1     Vollwartung (10 Schritte, EventLog, Exit-Codes)
-│   └── RepairWin.ps1          SFC -> DISM -> SFC mit Logs
+│   └── WinMaintenance.ps1     Vollwartung (10 Schritte, EventLog, Exit-Codes)
 ├── Tests/                     Pester-Tests
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── opencode.json              OpenCode-Projektkonfiguration
@@ -34,17 +33,14 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 # Modul laden
 Import-Module .\WinMaintenance\WinMaintenance.psd1
 
-# Nur Systemdateireparatur (als Administrator)
-.\Scripts\RepairWin.ps1
-
 # Vollwartung (als Administrator)
-.\Scripts\CleanupFullWin.ps1
+.\Scripts\WinMaintenance.ps1
 ```
 
 Logs werden unter `%SystemDrive%\RepairLogs` abgelegt; die Vollwartung
 schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 
-### Exit-Codes von `CleanupFullWin.ps1`
+### Exit-Codes von `WinMaintenance.ps1`
 
 | Code | Schritt                          |
 |-----:|----------------------------------|
@@ -59,6 +55,30 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | 8    | Defender Update + Schnellscan    |
 | 9    | Windows Update                   |
 | 10   | Microsoft Store Updates (winget) |
+
+## Systemdateien manuell reparieren (SFC + DISM)
+
+Schritte 1–3 der Vollwartung stimmen mit dem manuellen Ablauf überein. Die
+Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
+(auf einer **erhöhten** Eingabeaufforderung):
+
+1. **SFC ausführen** – SFC prüft und repariert geschützte Windows-Systemdateien.
+   `sfc /scannow` – dauert 5–15 Minuten. Können Fehler nicht repariert werden,
+   weiter mit DISM.
+2. **Komponentenstore prüfen** – DISM erkennt tiefere Beschädigungen im WinSxS-
+   Komponentenstore: `dism /online /cleanup-image /scanhealth` – dauert 1–3
+   Minuten und meldet `No corruption`, `Repairable` oder `Not repairable`.
+3. **Komponentenstore reparieren** – wichtigster Schritt; DISM repariert den
+   WinSxS-Store, aus dem SFC seine Dateien bezieht:
+   `dism /online /cleanup-image /restorehealth` – dauert 5–20 Minuten.
+   Bei Fehler `0x800f081f` ist eine ISO als Quelle nötig
+   (`/Source:D:\sources\install.wim`).
+4. **SFC erneut ausführen** – nach DISM kann SFC nun Dateien reparieren, die
+   vorher nicht reparierbar waren: `sfc /scannow`.
+5. **Logs prüfen** bei verbleibenden Fehlern:
+   - DISM-Log: `C:\Windows\Logs\DISM\dism.log`
+   - SFC-Log: `C:\Windows\Logs\CBS\CBS.log`
+   - Darin nach `Cannot repair member file` oder `0x800f081f` suchen.
 
 ## Entwicklung
 
