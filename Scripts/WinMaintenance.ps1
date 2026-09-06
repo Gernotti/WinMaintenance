@@ -1,5 +1,5 @@
 ﻿# ============================================================
-#  Repair-FullMaintenance.ps1
+#  WinMaintenance.ps1
 #
 #  Vollautomatisches Windows-Wartungsframework:
 #   - Systemdateireparatur (SFC → DISM → SFC)

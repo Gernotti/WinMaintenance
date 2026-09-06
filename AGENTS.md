@@ -43,7 +43,7 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 4. Approved Verbs verwenden (`Get-Verb`). `[CmdletBinding()]`, kommentarbasierte
    Hilfe (`.SYNOPSIS`, `.DESCRIPTION`, `.EXAMPLE`) für jede Public-Funktion.
 5. Für Aktionen mit Systemänderung `SupportsShouldProcess` + `$PSCmdlet.ShouldProcess()`.
-6. Fehlerbehandlung wie in `Scripts/CleanupFullWin.ps1`: `try/catch` pro Schritt,
+6. Fehlerbehandlung wie in `Scripts/WinMaintenance.ps1`: `try/catch` pro Schritt,
    EventLog-Eintrag, eigener Exit-Code je Schritt (Tabelle in README.md).
 7. Adminrechte prüfen, bevor erhöhte Operationen gestartet werden
    (`WindowsPrincipal.IsInRole(Administrator)`).
@@ -60,8 +60,8 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 
 ## Bekannte offene Punkte
 
-- `CleanupFullWin.ps1`: Chocolatey-Schritt benötigt Admin-Prüfung; Conda-Update ist
+- `WinMaintenance.ps1`: Chocolatey-Schritt benötigt Admin-Prüfung; Conda-Update ist
   deaktiviert, weil es *nicht* erhöht laufen darf (siehe Kommentare im Skript).
-- `CleanupFullWin.ps1` Zeile ~146: Zuordnung Volume -> PhysicalDisk über
+- `WinMaintenance.ps1` Zeile ~146: Zuordnung Volume -> PhysicalDisk über
   `ObjectId.DeviceId` ist fragil; besser `Get-Partition`/`Get-Disk` verwenden.
 - `Get-WindowsUpdate` setzt das Modul `PSWindowsUpdate` voraus, das nicht geprüft wird.
