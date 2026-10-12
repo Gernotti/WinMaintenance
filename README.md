@@ -29,12 +29,23 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 
 ## Verwendung
 
+Die Wartungsschritte sind als Funktionen im Modul `WinMaintenance`
+implementiert; das Skript `Scripts\WinMaintenance.ps1` steuert nur Reihenfolge,
+Fehlerbehandlung und Exit-Codes.
+
 ```powershell
 # Modul laden
 Import-Module .\WinMaintenance\WinMaintenance.psd1
 
-# Vollwartung (als Administrator)
+# Vollwartung (als Administrator) – lädt das Modul selbst
 .\Scripts\WinMaintenance.ps1
+
+# Einzelschritte (als Administrator) direkt aufrufen
+Invoke-SfcScan -StepName 'SFC (erste Runde)' -LogFile 'sfc_first.log'
+Repair-ComponentStore
+Invoke-DiskCleanup
+Optimize-Drive
+Update-ChocolateyPackage
 ```
 
 Logs werden unter `%SystemDrive%\RepairLogs` abgelegt; die Vollwartung
@@ -42,19 +53,45 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 
 ### Exit-Codes von `WinMaintenance.ps1`
 
-| Code | Schritt                          |
-|-----:|----------------------------------|
-| 0    | Erfolg                           |
-| 1    | SFC (erste Runde)                |
-| 2    | DISM RestoreHealth               |
-| 3    | SFC (zweite Runde)               |
-| 4    | Datenträgerbereinigung           |
-| 5    | Defragmentierung                 |
-| 6    | Chocolatey Upgrade               |
-| 7    | Conda Update                     |
-| 8    | Defender Update + Schnellscan    |
-| 9    | Windows Update                   |
-| 10   | Microsoft Store Updates (winget) |
+| Code | Schritt                          | Modulfunktion                  |
+|-----:|----------------------------------|--------------------------------|
+| 0    | Erfolg                           | `Stop-WindowsMaintenance`      |
+| 1    | SFC (erste Runde)                | `Invoke-SfcScan`               |
+| 2    | DISM RestoreHealth               | `Repair-ComponentStore`        |
+| 3    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
+| 4    | Datenträgerbereinigung           | `Invoke-DiskCleanup`           |
+| 5    | Defragmentierung                 | `Optimize-Drive`               |
+| 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
+| 7    | Conda Update                     | `Update-CondaPackage`          |
+| 8    | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 9    | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 10   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+
+## Modulfunktionen
+
+### Öffentliche Funktionen (`Public/`)
+
+| Funktion                       | Zweck                                                        |
+|--------------------------------|--------------------------------------------------------------|
+| `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
+| `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
+| `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
+| `Optimize-Drive`              | Defragmentierung fester Laufwerke (nur HDDs)                 |
+| `Update-ChocolateyPackage`    | `choco upgrade all -y`                                       |
+| `Update-CondaPackage`         | Conda-Update (derzeit deaktiviert)                           |
+| `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
+| `Install-PendingWindowsUpdate`| Windows-Updates installieren (PSWindowsUpdate)               |
+| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget`                        |
+| `Stop-WindowsMaintenance`     | Sitzung beenden und Zusammenfassung ins EventLog schreiben   |
+
+### Interne Hilfsfunktionen (`Private/`)
+
+`Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
+`Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
+`Initialize-MaintenanceEventLog` (EventLog-Quelle) und
+`New-MaintenanceLogDirectory` (Logverzeichnis). Alle EventIDs sind mit den
+bestehenden Integrationstests abgestimmt.
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 

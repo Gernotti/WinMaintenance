@@ -8,15 +8,23 @@
     exportiert ausschliesslich die Public-Funktionen. Die Dateinamen in
     Public\ muessen exakt dem Funktionsnamen entsprechen
     (z. B. Public\Invoke-SfcScan.ps1 -> function Invoke-SfcScan).
+
+    Definiert zudem die modulweite Konfiguration (EventLog-Quelle, Logname und
+    Logverzeichnis), auf die die Wartungsfunktionen zugreifen.
 #>
 
 Set-StrictMode -Version Latest
 
-$publicPath  = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
+# Modulkonfiguration (von den Public/Private-Funktionen genutzt)
+$script:MaintenanceEventSource = 'FullMaintenanceScript'
+$script:MaintenanceEventLog = 'Application'
+$script:MaintenanceLogPath = Join-Path -Path "$env:SystemDrive" -ChildPath 'RepairLogs'
+
+$publicPath = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
 $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'
 
 $private = @(Get-ChildItem -Path $privatePath -Filter '*.ps1' -ErrorAction SilentlyContinue)
-$public  = @(Get-ChildItem -Path $publicPath  -Filter '*.ps1' -ErrorAction SilentlyContinue)
+$public = @(Get-ChildItem -Path $publicPath  -Filter '*.ps1' -ErrorAction SilentlyContinue)
 
 foreach ($file in @($private + $public)) {
     try {

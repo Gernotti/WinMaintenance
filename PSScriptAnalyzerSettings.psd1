@@ -1,20 +1,20 @@
 ﻿@{
-    Severity     = @('Error', 'Warning')
+    Severity = @('Error', 'Warning')
     ExcludeRules = @(
         # Write-Host ist in interaktiven Wartungsskripten bewusst gewollt (farbige Statusausgabe).
         'PSAvoidUsingWriteHost'
     )
-    Rules        = @{
+    Rules = @{
         PSUseConsistentIndentation = @{
-            Enable          = $true
+            Enable = $true
             IndentationSize = 4
-            Kind            = 'space'
+            Kind = 'space'
         }
-        PSUseConsistentWhitespace  = @{
+        PSUseConsistentWhitespace = @{
             Enable = $true
         }
-        PSPlaceOpenBrace           = @{
-            Enable     = $true
+        PSPlaceOpenBrace = @{
+            Enable = $true
             OnSameLine = $true
         }
     }
