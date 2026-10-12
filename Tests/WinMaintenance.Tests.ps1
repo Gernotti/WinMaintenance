@@ -4,9 +4,9 @@
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 
-$repoRoot   = Split-Path -Parent $PSScriptRoot
+$repoRoot = Split-Path -Parent $PSScriptRoot
 $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest   = Join-Path $moduleRoot 'WinMaintenance.psd1'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
 
 Describe 'Modulmanifest WinMaintenance' {
 

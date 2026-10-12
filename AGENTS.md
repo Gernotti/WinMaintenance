@@ -66,8 +66,12 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 
 ## Bekannte offene Punkte
 
-- `WinMaintenance.ps1`: Chocolatey-Schritt benötigt Admin-Prüfung; Conda-Update ist
-  deaktiviert, weil es *nicht* erhöht laufen darf (siehe Kommentare im Skript).
-- `WinMaintenance.ps1` Zeile ~146: Zuordnung Volume -> PhysicalDisk über
-  `ObjectId.DeviceId` ist fragil; besser `Get-Partition`/`Get-Disk` verwenden.
-- `Get-WindowsUpdate` setzt das Modul `PSWindowsUpdate` voraus, das nicht geprüft wird.
+- `Update-ChocolateyPackage`: Chocolatey-Schritt benötigt eine explizite
+  Admin-/RunAs-Prüfung (`Start-Process -Verb RunAs`); direkte, nicht-erhöhte
+  `choco`-Aufrufe sind laut Regel 1 untersagt.
+- `Update-CondaPackage`: deaktiviert, weil Conda *nicht* erhöht laufen darf
+  (siehe Kommentar in der Funktion).
+- `Optimize-Drive`: Zuordnung Volume -> PhysicalDisk über `ObjectId.DeviceId`
+  ist fragil (StrictMode-sicher gekapselt); besser `Get-Partition`/`Get-Disk`.
+- `Install-PendingWindowsUpdate` setzt das Modul `PSWindowsUpdate` voraus, das
+  nicht geprüft wird (Regel 10: Verfügbarkeit mit `Get-Command` prüfen).

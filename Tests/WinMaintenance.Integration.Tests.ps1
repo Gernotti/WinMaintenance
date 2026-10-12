@@ -8,12 +8,20 @@
 # generierter Wrapper (reines ASCII) shadowt alle systemveraendernden Kommandos
 # und setzt $env:SystemDrive auf einen Temp-Ordner, sodass der komplette
 # Wartungslauf gefahrlos durchlaeuft. Die #Requires -RunAsAdministrator-Anweisung
-# wird allein fuer die Testkopie entfernt, weil der Sandbox-Lauf nicht erhoeht ist. Jeder Write-EventLog-Aufruf wird als Zeile
-# "EventId|EntryType|Base64Message" protokolliert. Der vom Skript am Ende
-# gesetzte Exit-Code wird aus der Abschlussmeldung (EventID 1999) ausgelesen.
+# wird allein fuer die Testkopie entfernt, weil der Sandbox-Lauf nicht erhoeht ist.
+# Jeder Write-EventLog-Aufruf wird als Zeile "EventId|EntryType|Base64Message"
+# protokolliert. Der vom Skript am Ende gesetzte Exit-Code wird aus der
+# Abschlussmeldung (EventID 1999) ausgelesen.
+#
+# WICHTIG: Seit das Skript seine Logik aus dem Modul WinMaintenance bezieht,
+# laufen die Wartungsfunktionen im Modul-SessionState. Modul-Funktionen sehen
+# nur globale Funktionen, deshalb werden alle Mocks als global: definiert. Der
+# Modulordner wird in den Temp-Run kopiert, damit der relative Import
+# (..\WinMaintenance\WinMaintenance.psd1) des Skripts aufgeloest werden kann.
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+$moduleSource = Join-Path $repoRoot 'WinMaintenance'
 
 function Export-MaintenanceTestWrapper {
     param(
@@ -22,58 +30,75 @@ function Export-MaintenanceTestWrapper {
         [string]$EventLogFile
     )
 
+    $runDir = Split-Path -Parent $WrapperPath
+    $scriptsDir = Join-Path $runDir 'Scripts'
+
+    # Verzeichnislayout reproduzieren: <RunDir>\Scripts und <RunDir>\WinMaintenance
+    New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
+    Copy-Item -LiteralPath $moduleSource -Destination $runDir -Recurse -Force
+
     $wrapperText = @'
 param([switch]$FailSfc)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
-$EventLogFile = '__EVENTS__'
+$global:EventLogFile = '__EVENTS__'
 
-function New-EventLog { }
+function global:New-EventLog { }
 
-function Write-EventLog {
+function global:Write-EventLog {
     param($LogName, $Source, $EntryType, $EventId, $Message)
     $text = if ($null -eq $Message) { '' } else { [string]$Message }
-    $b64  = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
-    Add-Content -LiteralPath $EventLogFile -Encoding Ascii -Value ("{0}|{1}|{2}" -f $EventId, $EntryType, $b64)
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text))
+    Add-Content -LiteralPath $global:EventLogFile -Encoding Ascii -Value ("{0}|{1}|{2}" -f $EventId, $EntryType, $b64)
 }
 
-function Get-ChildItem {
-    param($Path)
-    return @(
-        [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\A' },
-        [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\B' }
+# Ersetzt nur die VolumeCaches-Auflistung; alle anderen Aufrufe (z. B. beim
+# Laden des Moduls) werden an das echte Cmdlet delegiert.
+function global:Get-ChildItem {
+    [CmdletBinding()]
+    param(
+        [Parameter(Position = 0)]
+        [string[]]$Path,
+        [string]$Filter
     )
+    if ($Path -and (($Path -join ';') -like '*VolumeCaches*')) {
+        return @(
+            [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\A' },
+            [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\B' }
+        )
+    }
+    Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
 }
 
-function New-ItemProperty { }
+function global:New-ItemProperty { }
 
-function Get-Volume {
+function global:Get-Volume {
     return @([pscustomobject]@{
-        DriveType  = 'Fixed'
+        DriveType = 'Fixed'
         FileSystem = 'NTFS'
         DriveLetter = 'C'
-        ObjectId   = [pscustomobject]@{ DeviceId = '0' }
+        ObjectId = [pscustomobject]@{ DeviceId = '0' }
     })
 }
 
-function Get-PhysicalDisk {
+function global:Get-PhysicalDisk {
     return @([pscustomobject]@{ DeviceId = '0'; MediaType = 'SSD' })
 }
 
-function Update-MpSignature { return 'Mock: Update-MpSignature' }
-function Start-MpScan { return 'Mock: Start-MpScan' }
-function Get-WindowsUpdate { return $null }
-function Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
+function global:Update-MpSignature { return 'Mock: Update-MpSignature' }
+function global:Start-MpScan { return 'Mock: Start-MpScan' }
+function global:Get-WindowsUpdate { return $null }
+function global:Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
 
-function sfc {
+function global:sfc {
     if ($FailSfc) { throw 'Mock-Fehler in sfc' }
     return 'Mock: sfc /scannow'
 }
-function DISM { return 'Mock: DISM /RestoreHealth' }
-function defrag { return 'Mock: defrag' }
-function choco { return 'Mock: choco upgrade' }
-function winget { return 'Mock: winget upgrade' }
-function cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
+function global:DISM { return 'Mock: DISM /RestoreHealth' }
+function global:defrag { return 'Mock: defrag' }
+function global:choco { return 'Mock: choco upgrade' }
+function global:winget { return 'Mock: winget upgrade' }
+function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 & '__SCRIPT__'
 '@
@@ -81,7 +106,7 @@ function cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
     # Das Original-Skript erfordert Administrator-Rechte (#Requires -RunAsAdministrator).
     # Der Test-Kindprozess laeuft nicht erhoeht; daher wird allein fuer den Lauf eine
     # Kopie ohne diese Anweisung erzeugt. Der restliche Inhalt bleibt unveraendert.
-    $strippedScript = Join-Path (Split-Path -Parent $WrapperPath) 'WinMaintenance.noadmin.ps1'
+    $strippedScript = Join-Path $scriptsDir 'WinMaintenance.noadmin.ps1'
     $scriptLines = Get-Content -LiteralPath $scriptPath
     $copyContent = ($scriptLines | Where-Object { $_ -notmatch '^#Requires.*RunAsAdministrator' }) -join "`r`n"
     [IO.File]::WriteAllText($strippedScript, $copyContent, (New-Object Text.UTF8Encoding $true))
@@ -153,8 +178,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             # Alle 10 Schritte starten. Beide SFC-Runden (Schritt 1 und 3) schlagen
-            # fehl: deren End-Step entfaellt, stattdessen werden die Fehler-EventIDs
-            # 9100 und 9300 geloggt. End-Exit-Code = 3 (letzter Fehler gewinnt).
+            # fehl: deren Complete-Step entfaellt, stattdessen werden die Fehler-
+            # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 3 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 10
             (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 8
