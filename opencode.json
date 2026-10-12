@@ -38,5 +38,6 @@
       "description": "Neue Public-Funktion im Modul anlegen (Name als Argument, z. B. Invoke-SfcScan)",
       "template": "Lege eine neue Public-Funktion `$1` im Modul WinMaintenance an: Datei `WinMaintenance\\Public\\$1.ps1` mit [CmdletBinding()], kommentarbasierter Hilfe (deutsch), SupportsShouldProcess falls das System verändert wird. Trage sie in FunctionsToExport im Manifest ein und ergänze einen Pester-3.4-Test in Tests\\. Weitere Vorgaben: $ARGUMENTS"
     }
-  }
+  },
+  "lsp": false
 }
