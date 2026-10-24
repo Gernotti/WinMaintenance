@@ -1,31 +1,111 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["AGENTS.md"],
-  "permission": {
-    "bash": {
-      "*": "ask",
-      "git *": "allow",
-      "Invoke-Pester*": "allow",
-      "Invoke-ScriptAnalyzer*": "allow",
-      "Test-ModuleManifest*": "allow",
-      "Get-*": "allow",
-      "sfc *": "allow",
-      "DISM *": "allow",
-      "cleanmgr*": "allow",
-      "defrag *": "allow",
-      "winget upgrade*": "allow",
-      "Install-WindowsUpdate*": "allow",
-      "Update-MpSignature*": "allow",
-      "choco *": "ask",
-      "Start-Process*RunAs*choco*": "allow",
-      "Start-MpScan*": "allow",
-      "New-EventLog*": "deny",
-      "Remove-Item *": "ask",
-      "Set-ItemProperty *": "ask",
-      "New-ItemProperty *": "ask"
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "permissions": [
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Invoke-Pester*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Invoke-ScriptAnalyzer*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Test-ModuleManifest*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Get-*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "sfc *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "DISM *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "cleanmgr*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "defrag *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "winget upgrade*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Install-WindowsUpdate*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Update-MpSignature*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "choco *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "Start-Process*RunAs*choco*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "Start-MpScan*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "New-EventLog*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "Remove-Item *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "Set-ItemProperty *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "New-ItemProperty *",
+      "effect": "ask"
     }
-  },
-  "command": {
+  ],
+  "commands": {
     "test": {
       "description": "Pester-Tests ausführen und Fehler beheben",
       "template": "Führe `Invoke-Pester -Path .\\Tests` aus. Behebe alle fehlschlagenden Tests und fasse das Ergebnis zusammen. $ARGUMENTS"
