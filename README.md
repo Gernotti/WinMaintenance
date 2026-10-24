@@ -17,6 +17,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 │   └── WinMaintenance.ps1     Vollwartung (10 Schritte, EventLog, Exit-Codes)
 ├── Tests/                     Pester-Tests
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
+├── Ideas.md                   Ideen & Backlog (ungeklärter Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
 ```
@@ -116,6 +117,13 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
    - DISM-Log: `C:\Windows\Logs\DISM\dism.log`
    - SFC-Log: `C:\Windows\Logs\CBS\CBS.log`
    - Darin nach `Cannot repair member file` oder `0x800f081f` suchen.
+
+## Ideen & Backlog
+
+`Ideas.md` ist das Sammelbecken für Ideen und ToDos mit noch ungeklärtem
+Status. Jeder Eintrag trägt einen Status (`Idee`, `Geplant`, `In Arbeit`,
+`Verworfen`); umgesetzte Einträge werden entfernt (Historie im Git-Verlauf),
+geklärte größere Themen wandern in ein GitHub-Issue.
 
 ## Entwicklung
 
