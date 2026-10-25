@@ -68,6 +68,9 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
     (`Install-Module PSWindowsUpdate -Scope CurrentUser`), jedoch erst **nach
     Rückfrage/Bestätigung** (Permission = ASK). Ohne das Modul überspringt
     `Install-PendingWindowsUpdate` den Schritt mit einer Warnung (EventID 9920).
+12. **Commits und Pushes nur nach ausdrücklicher Freigabe.** Änderungen
+    umsetzen, verifizieren (Tests, Lint, Diff) und dann auf Bestätigung warten –
+    kein automatisches `git commit`/`git push` im Anschluss an eine Aufgabe.
 
 ## Bekannte offene Punkte
 
