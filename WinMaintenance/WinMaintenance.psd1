@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.2.0'
+    ModuleVersion = '0.2.1'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -39,7 +39,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.2.0 - Wartungsschritte als Public-Funktionen ins Modul ausgelagert; EventLog- und Step-Timing-Helfer in Private; Skript nutzt das Modul.'
+            ReleaseNotes = '0.2.1 - Install-PendingWindowsUpdate prueft die Verfuegbarkeit von PSWindowsUpdate und ueberspringt den Schritt sonst mit Warnung (EventID 9920); windows_update.log wird auch ohne Updates geschrieben.'
         }
     }
 }

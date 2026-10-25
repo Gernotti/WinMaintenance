@@ -150,7 +150,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logDir = Join-Path $sandboxPath 'RepairLogs'
             $expectedLogs = @('sfc_first.log', 'dism.log', 'sfc_second.log',
                 'choco_upgrade.log', 'defender_update.log',
-                'defender_scan.log', 'store_update.log')
+                'defender_scan.log', 'windows_update.log', 'store_update.log')
             foreach ($f in $expectedLogs) {
                 (Test-Path (Join-Path $logDir $f)) | Should Be $true
             }

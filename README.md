@@ -26,7 +26,10 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 
 - Windows 10/11, Windows PowerShell 5.1 oder PowerShell 7+
 - Für die Skripte: erhöhte PowerShell (Administrator)
-- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, winget
+- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, winget.
+  Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
+  mit einer Warnung. Nachinstallation nach Rückfrage:
+  `Install-Module PSWindowsUpdate -Scope CurrentUser`
 
 ## Verwendung
 
@@ -82,9 +85,14 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | `Update-ChocolateyPackage`    | `choco upgrade all -y`                                       |
 | `Update-CondaPackage`         | Conda-Update (derzeit deaktiviert)                           |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
-| `Install-PendingWindowsUpdate`| Windows-Updates installieren (PSWindowsUpdate)               |
+| `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget`                        |
 | `Stop-WindowsMaintenance`     | Sitzung beenden und Zusammenfassung ins EventLog schreiben   |
+
+Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
+(EventID 9920) und überspringt den Schritt; der restliche Wartungslauf bleibt
+unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
+`AGENTS.md`, Regel 11).
 
 ### Interne Hilfsfunktionen (`Private/`)
 
