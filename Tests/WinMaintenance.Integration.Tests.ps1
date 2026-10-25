@@ -38,10 +38,11 @@ function Export-MaintenanceTestWrapper {
     Copy-Item -LiteralPath $moduleSource -Destination $runDir -Recurse -Force
 
     $wrapperText = @'
-param([switch]$FailSfc)
+param([switch]$FailSfc, [switch]$Hdd)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $global:EventLogFile = '__EVENTS__'
+$global:SimulateHdd = [bool]$Hdd
 
 function global:New-EventLog { }
 
@@ -81,8 +82,14 @@ function global:Get-Volume {
     })
 }
 
+function global:Get-Partition {
+    param($DriveLetter)
+    return @([pscustomobject]@{ DiskNumber = 0; DriveLetter = 'C' })
+}
+
 function global:Get-PhysicalDisk {
-    return @([pscustomobject]@{ DeviceId = '0'; MediaType = 'SSD' })
+    $mediaType = if ($global:SimulateHdd) { 'HDD' } else { 'SSD' }
+    return @([pscustomobject]@{ DeviceId = '0'; MediaType = $mediaType })
 }
 
 function global:Update-MpSignature { return 'Mock: Update-MpSignature' }
@@ -150,7 +157,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logDir = Join-Path $sandboxPath 'RepairLogs'
             $expectedLogs = @('sfc_first.log', 'dism.log', 'sfc_second.log',
                 'choco_upgrade.log', 'defender_update.log',
-                'defender_scan.log', 'windows_update.log', 'store_update.log')
+                'defender_scan.log', 'windows_update.log', 'trim_C.log',
+                'store_update.log')
             foreach ($f in $expectedLogs) {
                 (Test-Path (Join-Path $logDir $f)) | Should Be $true
             }
@@ -191,6 +199,40 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match 'ExitCode=3'
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'defragmentiert bei HDD-Mock und legt defrag_C.log an' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -Hdd *> $stdoutFile
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile -ErrorAction SilentlyContinue)
+            $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
+            $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
+
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 10
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 10
+            (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
+
+            $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
+            $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
+            $summaryMsg | Should Match 'ExitCode=0'
+
+            $logDir = Join-Path $sandboxPath 'RepairLogs'
+            (Test-Path (Join-Path $logDir 'defrag_C.log')) | Should Be $true
+            (Test-Path (Join-Path $logDir 'trim_C.log'))   | Should Be $false
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

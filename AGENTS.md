@@ -79,5 +79,3 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
   `choco`-Aufrufe sind laut Regel 1 untersagt.
 - `Update-CondaPackage`: deaktiviert, weil Conda *nicht* erhöht laufen darf
   (siehe Kommentar in der Funktion).
-- `Optimize-Drive`: Zuordnung Volume -> PhysicalDisk über `ObjectId.DeviceId`
-  ist fragil (StrictMode-sicher gekapselt); besser `Get-Partition`/`Get-Disk`.
