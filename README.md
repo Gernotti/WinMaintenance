@@ -25,7 +25,9 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 ## Voraussetzungen
 
 - Windows 10/11, Windows PowerShell 5.1 oder PowerShell 7+
-- Für die Skripte: erhöhte PowerShell (Administrator)
+- Für die Vollwartung: normale oder erhöhte PowerShell – die Erhöhung wird bei
+  Bedarf per UAC angefordert. Einzelschritte mit Systemänderung benötigen
+  weiterhin eine erhöhte PowerShell.
 - Task-Scheduler-Dienst (für `Update-CondaPackage` im Benutzerkontext)
 - Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget.
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
@@ -42,7 +44,7 @@ Fehlerbehandlung und Exit-Codes.
 # Modul laden
 Import-Module .\WinMaintenance\WinMaintenance.psd1
 
-# Vollwartung (als Administrator) – lädt das Modul selbst
+# Vollwartung (normale oder erhöhte PowerShell – erhöht sich bei Bedarf selbst)
 .\Scripts\WinMaintenance.ps1
 
 # Einzelschritte (als Administrator) direkt aufrufen
@@ -72,6 +74,10 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | 8    | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 9    | Windows Update                   | `Install-PendingWindowsUpdate` |
 | 10   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 11   | Erhöhung abgebrochen             | –                              |
+
+Exit-Code 11 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen
+ist; es wurde kein Wartungsschritt ausgeführt.
 
 ## Modulfunktionen
 

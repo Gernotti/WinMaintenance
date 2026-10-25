@@ -7,8 +7,9 @@
 # Kindprozess (powershell.exe -File) ausgefuehrt. Ein zur Testlaufzeit
 # generierter Wrapper (reines ASCII) shadowt alle systemveraendernden Kommandos
 # und setzt $env:SystemDrive auf einen Temp-Ordner, sodass der komplette
-# Wartungslauf gefahrlos durchlaeuft. Die #Requires -RunAsAdministrator-Anweisung
-# wird allein fuer die Testkopie entfernt, weil der Sandbox-Lauf nicht erhoeht ist.
+# Wartungslauf gefahrlos durchlaeuft. Die Rechtepruefung des Skripts wird ueber
+# WINMAINTENANCE_TEST_NO_ELEVATION uebersprungen, damit der Test unabhaengig
+# vom UAC-Level der Pester-Session laeuft.
 # Jeder Write-EventLog-Aufruf wird als Zeile "EventId|EntryType|Base64Message"
 # protokolliert. Der vom Skript am Ende gesetzte Exit-Code wird aus der
 # Abschlussmeldung (EventID 1999) ausgelesen.
@@ -48,6 +49,7 @@ param([switch]$FailSfc, [switch]$Hdd)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
+$env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -118,18 +120,15 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 & '__SCRIPT__'
 '@
 
-    # Das Original-Skript erfordert Administrator-Rechte (#Requires -RunAsAdministrator).
-    # Der Test-Kindprozess laeuft nicht erhoeht; daher wird allein fuer den Lauf eine
-    # Kopie ohne diese Anweisung erzeugt. Der restliche Inhalt bleibt unveraendert.
-    $strippedScript = Join-Path $scriptsDir 'WinMaintenance.noadmin.ps1'
-    $scriptLines = Get-Content -LiteralPath $scriptPath
-    $copyContent = ($scriptLines | Where-Object { $_ -notmatch '^#Requires.*RunAsAdministrator' }) -join "`r`n"
-    [IO.File]::WriteAllText($strippedScript, $copyContent, (New-Object Text.UTF8Encoding $true))
+    # Das Skript wird unveraendert in den Sandbox-Lauf kopiert; die
+    # Rechtepruefung wird ueber WINMAINTENANCE_TEST_NO_ELEVATION uebersprungen.
+    $scriptCopy = Join-Path $scriptsDir 'WinMaintenance.ps1'
+    Copy-Item -LiteralPath $scriptPath -Destination $scriptCopy -Force
 
     $wrapperText = $wrapperText.Replace('__SANDBOX__', $SandboxPath)
     $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)
     $wrapperText = $wrapperText.Replace('__CONDA_MOCK__', $condaMockPath)
-    $wrapperText = $wrapperText.Replace('__SCRIPT__', $strippedScript)
+    $wrapperText = $wrapperText.Replace('__SCRIPT__', $scriptCopy)
 
     Set-Content -LiteralPath $WrapperPath -Value $wrapperText -Encoding Ascii
 }

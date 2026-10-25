@@ -9,6 +9,9 @@ Defragmentierung, Chocolatey/winget/Windows Update, Defender, EventLog-Logging).
 Zielplattform: Windows 10/11, Windows PowerShell 5.1 (PowerShell 7 kompatibel).
 Sprache in Kommentaren, Meldungen und Doku: Deutsch. Bezeichner (Funktionen,
 Variablen, Parameter): Englisch nach PowerShell-Konvention.
+Das Vollwartungsskript `Scripts/WinMaintenance.ps1` startet sich bei fehlender
+Erhöhung selbst per UAC neu; die Modulfunktionen setzen den passenden
+Rechtekontext (Choco erhöht, Conda im Benutzerkontext).
 
 ## Layout
 
@@ -33,7 +36,9 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not Throw`
 (kein `Should -Be`). Wird Pester 5 installiert, Tests entsprechend anpassen.
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
-Rechtekontextwechsel im Kindprozess zu überspringen.
+Rechtekontextwechsel im Kindprozess zu überspringen, sowie
+`WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht
+per UAC neu startet.
 
 ## Regeln
 
