@@ -1,25 +1,33 @@
 ﻿function Update-CondaPackage {
     <#
     .SYNOPSIS
-        Aktualisiert Conda.
+        Aktualisiert Conda und alle eingerichteten Environments.
 
     .DESCRIPTION
-        Ruft 'conda update conda -y' auf und schreibt die Ausgabe in die
-        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil.
-        Conda darf nicht mit erhoehten Rechten laufen: Ist der aufrufende
-        Prozess erhoeht, wird der Befehl ueber eine temporaere geplante
-        Aufgabe im Benutzerkontext ausgefuehrt.
+        Aktualisiert zuerst das Conda-Paket selbst ('conda update conda -y')
+        und danach alle registrierten Environments ausser 'base' mit
+        'conda update --all -y -p <Pfad>'. Die Ausgabe wird in die Tageslogdatei
+        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+
+        Alle Conda-Aktionen laufen im Benutzerkontext. Ist der Aufrufer
+        erhoeht, wird der gesamte Ablauf in einem de-elevierten Kindprozess
+        ausgefuehrt. Faellt ein Environment aus, werden die uebrigen weiterhin
+        versucht; der Schritt schlaegt am Ende fehl.
 
         Die Conda-Installation wird ueber CONDA_EXE, _CONDA_ROOT, den PATH
-        und bekannte Anaconda-/Miniconda-Installationsorte ermittelt. Damit
-        funktioniert der Schritt auch in einer erhoehten Shell, in der der
-        Conda-Hook aus dem Benutzerprofil nicht geladen wurde. Fehlt conda,
-        wird der Schritt mit einer Warnung uebersprungen.
+        und bekannte Anaconda-/Miniconda-Installationsorte ermittelt. Fehlt
+        conda, wird der Schritt mit einer Warnung uebersprungen.
 
     .PARAMETER CondaRoot
         Optionaler Installationsordner von Conda, z. B.
         'C:\ProgramData\anaconda3'. Sinnvoll bei einem abweichenden
         Installationsort.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute De-Elevation im Kindprozess.
 
     .EXAMPLE
         Update-CondaPackage
@@ -29,7 +37,11 @@
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [string]$CondaRoot
+        [string]$CondaRoot,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation
     )
 
     $condaPath = Resolve-CondaExecutable -CondaRoot $CondaRoot
@@ -40,29 +52,80 @@
         return
     }
 
+    if (-not $PSCmdlet.ShouldProcess('Conda', 'conda update conda -y und alle Environments ausser base aktualisieren')) {
+        return
+    }
+
+    if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Gesamten Ablauf im Benutzerkontext ausfuehren.
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Conda_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'conda-update.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $condaRootArgument = ''
+        if ($CondaRoot) {
+            $escapedCondaRoot = $CondaRoot.Replace("'", "''")
+            $condaRootArgument = "-CondaRoot '$escapedCondaRoot'"
+        }
+
+        $childText = @"
+Import-Module '$escapedManifest' -Force
+Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 240
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "Conda-Update im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Conda Update'
+        Write-MaintenanceLogSection -Name 'Conda Update' -LogPath $LogPath | Out-Null
 
-        if ($PSCmdlet.ShouldProcess('Conda', 'conda update conda -y')) {
-            Write-MaintenanceLogSection -Name 'Conda Update'
+        & $condaPath update conda -y *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-            if ($script:MaintenanceForceCurrentContext -or (Test-IsUnelevated)) {
-                & $condaPath update conda -y *>&1 | Write-MaintenanceLogOutput
+        $condaExitCode = 0
+        if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+            $condaExitCode = $LASTEXITCODE
+        }
+        if ($condaExitCode -ne 0) {
+            throw "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen."
+        }
 
-                $condaExitCode = 0
-                if (Test-Path -LiteralPath variable:LASTEXITCODE) {
-                    $condaExitCode = $LASTEXITCODE
-                }
-
-                if ($condaExitCode -ne 0) {
-                    throw "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen."
+        $environmentPaths = @(Get-CondaEnvironmentPath -CondaPath $condaPath)
+        if ($environmentPaths.Count -eq 0) {
+            'Keine weiteren Conda-Environments vorhanden.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            $failedEnvironments = @()
+            foreach ($environmentPath in $environmentPaths) {
+                $result = Update-CondaEnvironment -CondaPath $condaPath -EnvironmentPath $environmentPath -LogPath $LogPath
+                if (-not $result.Success) {
+                    $failedEnvironments += $result
                 }
             }
-            else {
-                $exitCode = Invoke-UnelevatedCommand -FilePath $condaPath -ArgumentList @('update', 'conda', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE
-                if ($exitCode -ne 0) {
-                    throw "conda update conda -y ist mit Exit-Code $exitCode fehlgeschlagen."
-                }
+
+            if ($failedEnvironments.Count -gt 0) {
+                $failedNames = ($failedEnvironments | ForEach-Object { $_.Name }) -join ', '
+                throw "Conda-Update fuer folgende Environments fehlgeschlagen: $failedNames"
             }
         }
 

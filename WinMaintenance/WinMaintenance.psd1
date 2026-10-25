@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.5.1'
+    ModuleVersion = '0.6.0'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -39,7 +39,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.5.1 - Logdatei wird als UTF-8 (mit BOM) geschrieben; bestehende UTF-16-Tageslogs werden beim Sitzungsstart konvertiert. 0.5.0 - Logausgabe in einer Tagesdatei WinMaintenance_YYYY-MM-DD.log im Benutzerprofil. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
+            ReleaseNotes = '0.6.0 - Update-CondaPackage aktualisiert nach conda selbst alle Environments ausser base im Benutzerkontext; alle Environments werden versucht, der Schritt schlaegt am Ende fehl, wenn eines ausfaellt. 0.5.1 - Logdatei als UTF-8 (mit BOM). 0.5.0 - Tageslogdatei im Benutzerprofil. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
         }
     }
 }

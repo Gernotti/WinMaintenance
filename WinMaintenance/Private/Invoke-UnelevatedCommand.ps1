@@ -69,7 +69,7 @@
         $definition.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
         $definition.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA (Limited)
         $definition.Settings.Hidden = $true
-        $definition.Settings.ExecutionTimeLimit = 'PT1H'
+        $definition.Settings.ExecutionTimeLimit = "PT$($TimeoutMinutes)M"
         $definition.Settings.StartWhenAvailable = $true
         $definition.Settings.DisallowStartIfOnBatteries = $false
         $definition.Settings.StopIfGoingOnBatteries = $false

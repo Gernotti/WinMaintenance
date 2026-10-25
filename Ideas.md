@@ -23,17 +23,6 @@ wandern in ein GitHub-Issue.
   - Offen: Liste vervollständigen (welche Tools fehlen noch?) und Befehle
     verifizieren; als Modulfunktion (z. B. `Update-CliTool`) integrieren?
   - Status: Idee
-- [ ] **Erweitertes Conda-Update** – Nach `conda update conda` alle eingerichteten
-  Python-Environments **außer `base`** bestimmen und nacheinander aktualisieren.
-  - Environments ermitteln (z. B. `conda env list --json`), `base` ausschließen
-  - Je Environment: `conda upgrade --all -y` innerhalb des Environments
-    (alternativ `conda upgrade --all -y -n <env>`; identisch zu
-    `conda update --all -y`)
-  - `base` wird ausdrücklich nicht mit diesem Befehl aktualisiert, sondern nur
-    über den vorherigen Schritt `conda update conda`.
-  - Offen: Reihenfolge festlegen? Bei Fehler in einem Environment abbrechen oder
-    mit dem nächsten fortfahren? Logdatei je Environment?
-  - Status: Idee
 - [ ] **Doku-Ordner `docs` erstellen** – Projektdokumentation bündeln, darin u. a.
   einen Unterordner `docs/adr/` für Architecture Decision Records (ADRs).
   - `docs/` und `docs/adr/` anlegen

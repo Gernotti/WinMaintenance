@@ -14,6 +14,54 @@ $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
 
 Import-Module $manifest -Force
 
+# Erzeugt einen Conda-Mock (cmd), der info/env list als JSON beantwortet,
+# Aufrufe mitschreibt und optional ein Environment fehlschlagen laesst.
+function global:Write-CondaMockScript {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$CallsPath,
+        [Parameter(Mandatory = $true)][string]$BasePath,
+        [string[]]$EnvironmentPaths = @(),
+        [string]$FailEnvironment = ''
+    )
+
+    $baseJson = $BasePath.Replace('\', '\\')
+    $allJson = @($baseJson) + @($EnvironmentPaths | ForEach-Object { $_.Replace('\', '\\') })
+    $envsLine = '{"envs":["' + ($allJson -join '","') + '"]}'
+    $infoLine = '{"root_prefix":"' + $baseJson + '"}'
+
+    $failBlock = ''
+    if ($FailEnvironment) {
+        $failBlock = @"
+echo %* | findstr /C:"\$FailEnvironment" >nul
+if not errorlevel 1 (
+echo Mock conda: %*
+exit /b 1
+)
+"@
+    }
+
+    $content = @"
+@echo off
+echo %*>>"$CallsPath"
+echo %* | findstr /C:"env list" >nul
+if not errorlevel 1 (
+echo $envsLine
+exit /b 0
+)
+echo %* | findstr /C:"info --json" >nul
+if not errorlevel 1 (
+echo $infoLine
+exit /b 0
+)
+$failBlock
+echo Mock conda: %*
+exit /b 0
+"@
+
+    Set-Content -LiteralPath $Path -Value $content -Encoding Ascii
+}
+
 Describe 'Test-IsElevated / Test-IsUnelevated' {
 
     InModuleScope WinMaintenance {
@@ -193,39 +241,86 @@ Describe 'Resolve-CondaExecutable' {
     }
 }
 
-Describe 'Update-CondaPackage (Rechtekontext)' {
+Describe 'Update-CondaPackage (erweitertes Update)' {
 
     InModuleScope WinMaintenance {
 
-        It 'fuehrt conda direkt aus, wenn der Prozess nicht erhoeht ist' {
+        It 'aktualisiert zuerst conda und danach alle Environments ausser base' {
             Mock Write-EventLog { }
-            Mock Test-IsUnelevated { $true }
-            Mock Invoke-UnelevatedCommand { 0 }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-UnelevatedScript { 0 }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
-            $condaMock = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N') + '.cmd')
-            Set-Content -LiteralPath $condaMock -Value "@echo off`r`necho Mock: conda update`r`nexit /b 0" -Encoding Ascii
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
+            $callsFile = Join-Path $workDir 'calls.txt'
+            $basePath = Join-Path $workDir 'conda_base'
+            $envA = Join-Path $basePath 'envs\EnvA'
+            $envB = Join-Path $basePath 'envs\EnvB'
+            $logFile = Join-Path $workDir 'log.txt'
+            Write-CondaMockScript -Path $condaMock -CallsPath $callsFile -BasePath $basePath -EnvironmentPaths @($envA, $envB)
             Mock Resolve-CondaExecutable { $condaMock }
             $script:MaintenanceLogFile = $logFile
 
             try {
                 Update-CondaPackage
 
-                (Test-Path -LiteralPath $logFile) | Should Be $true
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: conda update'
-                Assert-MockCalled Invoke-UnelevatedCommand -Times 0 -Exactly
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Conda Update'
+                $log | Should Match 'Conda Environment: EnvA'
+                $log | Should Match 'Conda Environment: EnvB'
+
+                $callLines = @(Get-Content -LiteralPath $callsFile)
+                (@($callLines -match 'update conda -y')).Count | Should Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should Be 1
+                (@($callLines | Where-Object { $_ -match ('-p ' + [regex]::Escape($basePath) + '$') })).Count | Should Be 0
+                Assert-MockCalled Invoke-UnelevatedScript -Times 0 -Exactly
             }
             finally {
-                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $condaMock -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'de-eleviert conda, wenn der Prozess erhoeht ist' {
+        It 'versucht bei einem fehlgeschlagenen Environment die uebrigen weiter und schlaegt am Ende fehl' {
             Mock Write-EventLog { }
-            Mock Test-IsUnelevated { $false }
-            Mock Invoke-UnelevatedCommand { 0 }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-UnelevatedScript { 0 }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
+            $callsFile = Join-Path $workDir 'calls.txt'
+            $basePath = Join-Path $workDir 'conda_base'
+            $envA = Join-Path $basePath 'envs\EnvA'
+            $envB = Join-Path $basePath 'envs\EnvB'
+            $logFile = Join-Path $workDir 'log.txt'
+            Write-CondaMockScript -Path $condaMock -CallsPath $callsFile -BasePath $basePath -EnvironmentPaths @($envA, $envB) -FailEnvironment 'EnvA'
+            Mock Resolve-CondaExecutable { $condaMock }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-CondaPackage } | Should Throw
+
+                $callLines = @(Get-Content -LiteralPath $callsFile)
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should Be 1
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match "Conda-Environment 'EnvA' fehlgeschlagen"
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9700 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'de-eleviert den gesamten Ablauf, wenn der Prozess erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript { 0 }
             Mock Resolve-CondaExecutable { 'C:\fake\conda.exe' }
             $script:MaintenanceForceCurrentContext = $false
 
@@ -235,12 +330,9 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             try {
                 Update-CondaPackage
 
-                Assert-MockCalled Invoke-UnelevatedCommand -Times 1 -Exactly -ParameterFilter {
-                    $FilePath -eq 'C:\fake\conda.exe' -and $ArgumentList -contains 'update'
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                    $ScriptPath -like '*.ps1'
                 }
-                # Abschnittsueberschrift wird geschrieben, die Befehlsausgabe nicht.
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Conda Update'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Not Match 'Mock: conda update'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -268,26 +360,27 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             }
         }
 
-        It 'wirft bei einem Exit-Code ungleich 0' {
+        It 'bricht ab, wenn conda selbst nicht aktualisiert werden kann' {
             Mock Write-EventLog { }
-            Mock Test-IsUnelevated { $true }
+            Mock Test-IsElevated { $false }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
-            $condaMock = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N') + '.cmd')
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
             Set-Content -LiteralPath $condaMock -Value "@echo off`r`nexit /b 2" -Encoding Ascii
+            $logFile = Join-Path $workDir 'log.txt'
             Mock Resolve-CondaExecutable { $condaMock }
             $script:MaintenanceLogFile = $logFile
 
             try {
                 { Update-CondaPackage } | Should Throw
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 9700 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 9700 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $condaMock -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }
