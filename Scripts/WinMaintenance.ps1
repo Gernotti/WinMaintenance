@@ -14,6 +14,7 @@
     - Windows Update
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
+    - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
     - EventLog-Logging
     - Fehlerbehandlung
     - Zeitmessung
@@ -27,7 +28,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.4.1
+    Version:  0.5.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -112,6 +113,7 @@ function Invoke-UserContextScript {
 # ------------------------------------------------------------
 $session = Start-WindowsMaintenance
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
+Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
 # ------------------------------------------------------------
 # Hilfsfunktion: fuehrt einen Schritt aus und liefert den Schritt-Exit-Code
@@ -145,7 +147,7 @@ function Invoke-MaintenanceStep {
 # 1. SFC (erste Runde) - prueft und repariert Systemdateien
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 1 -Action {
-    Invoke-SfcScan -StepName 'SFC (erste Runde)' -LogFile 'sfc_first.log' -ErrorEventId 9100
+    Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
@@ -161,7 +163,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # 3. SFC (zweite Runde) - nutzt reparierten Komponentenstore
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 3 -Action {
-    Invoke-SfcScan -StepName 'SFC (zweite Runde)' -LogFile 'sfc_second.log' -ErrorEventId 9300
+    Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
@@ -222,7 +224,6 @@ $elapsed = $session.Stopwatch.Elapsed
 
 $userContextDirectory = Join-Path $env:TEMP ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $userContextDirectory -Force | Out-Null
-$userStoreLog = Join-Path $userContextDirectory 'store_update.log'
 $userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
 $userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
 $userChildLog = Join-Path $userContextDirectory 'child.log'
@@ -232,7 +233,7 @@ $userContextManifest = (Resolve-Path (Join-Path $PSScriptRoot '..\WinMaintenance
 
 # Einfache Anfuehrungszeichen fuer die Uebergabe in das Kindskript escapen.
 $escapedManifest = $userContextManifest.Replace("'", "''")
-$escapedStoreLog = $userStoreLog.Replace("'", "''")
+$escapedDailyLog = $session.LogPath.Replace("'", "''")
 $escapedSummaryFile = $userSummaryFile.Replace("'", "''")
 $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
 
@@ -242,17 +243,17 @@ Import-Module '$escapedManifest' -Force
 
 `$storeExit = 0
 try {
-    Update-StoreApplication -LogPath '$escapedStoreLog'
+    Update-StoreApplication -LogPath '$escapedDailyLog'
 }
 catch {
     `$storeExit = 10
-    `$_ | Out-String | Add-Content -LiteralPath '$escapedStoreLog' -Encoding UTF8
+    `$_ | Out-String | Tee-Object -FilePath '$escapedDailyLog' -Append | Out-Null
 }
 
 `$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
 Set-Content -LiteralPath '$escapedExitCodeFile' -Value `$finalExit -Encoding Ascii
 
-`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
 Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 "@
 
@@ -271,13 +272,6 @@ try {
         $ExitCode = 10
     }
 
-    if (Test-Path -LiteralPath $userStoreLog) {
-        Copy-Item -LiteralPath $userStoreLog -Destination (Join-Path $session.LogPath 'store_update.log') -Force
-    }
-    elseif (Test-Path -LiteralPath $userChildLog) {
-        Copy-Item -LiteralPath $userChildLog -Destination (Join-Path $session.LogPath 'store_update.log') -Force
-    }
-
     if (Test-Path -LiteralPath $userSummaryFile) {
         $summary = (Get-Content -LiteralPath $userSummaryFile -Raw).Trim()
     }
@@ -294,7 +288,7 @@ if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
     try {
-        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode
+        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -LogPath $session.LogPath
     }
     catch {
         $summary = "Vollwartung abgeschlossen in $($elapsed.ToString()). ExitCode=$ExitCode"

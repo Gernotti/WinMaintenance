@@ -6,7 +6,7 @@
 #
 # Fehlt PSWindowsUpdate, muss der Schritt mit EventID 9920 (Warning)
 # uebersprungen werden, ohne den Lauf abzubrechen. Ist das Modul vorhanden,
-# werden die verfuegbaren Updates installiert und nach 'windows_update.log'
+# werden die verfuegbaren Updates installiert und in die Tageslogdatei
 # protokolliert.
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -49,15 +49,14 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
             }
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Install-PendingWindowsUpdate -WarningAction SilentlyContinue
 
                 Assert-MockCalled Install-WindowsUpdate -Times 1 -Exactly
-                (Test-Path (Join-Path $logPath 'windows_update.log')) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: Install-WindowsUpdate'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 2000
                 }
@@ -66,7 +65,7 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
     }

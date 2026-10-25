@@ -5,26 +5,22 @@
 
     .DESCRIPTION
         Ruft 'DISM /Online /Cleanup-Image /RestoreHealth' auf und schreibt die
-        Ausgabe nach 'dism.log'. Repariert den Komponentenstore, aus dem SFC
-        seine Dateien bezieht.
-
-    .PARAMETER LogFile
-        Dateiname des Logs im Wartungs-Logverzeichnis (Standard 'dism.log').
+        Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil. Repariert den Komponentenstore, aus dem SFC seine
+        Dateien bezieht.
 
     .EXAMPLE
         Repair-ComponentStore
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param(
-        [string]$LogFile = 'dism.log'
-    )
+    param()
 
     try {
         $stopwatch = Start-MaintenanceStep -Name 'DISM RestoreHealth'
 
         if ($PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')) {
-            $target = Join-Path $script:MaintenanceLogPath $LogFile
-            DISM /Online /Cleanup-Image /RestoreHealth | Tee-Object -FilePath $target
+            Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
+            DISM /Online /Cleanup-Image /RestoreHealth *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
         }
 
         Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch

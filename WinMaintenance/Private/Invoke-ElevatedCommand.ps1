@@ -7,7 +7,7 @@
         Interne Hilfsfunktion des Moduls. Startet einen Wrapper ueber
         'Start-Process -Verb RunAs' (UAC-Bestaetigung), wartet auf dessen
         Ende und liefert den Exit-Code zurueck. Die Ausgabe des Befehls wird
-        in die angegebene Logdatei uebernommen. Bricht der Benutzer die
+        an die angegebene Logdatei angehaengt. Bricht der Benutzer die
         UAC-Abfrage ab, wird ein aussagekraeftiger Fehler geworfen.
 
     .PARAMETER FilePath
@@ -23,7 +23,7 @@
         Arbeitsverzeichnis des erhoehten Prozesses.
 
     .EXAMPLE
-        Invoke-ElevatedCommand -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -LogFile 'C:\RepairLogs\choco_upgrade.log'
+        Invoke-ElevatedCommand -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -LogFile 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
 
     .OUTPUTS
         Int32. Exit-Code des ausgefuhrten Befehls.
@@ -60,7 +60,7 @@
         }
 
         if (Test-Path -LiteralPath $context.LogPath) {
-            Copy-Item -LiteralPath $context.LogPath -Destination $LogFile -Force
+            Get-Content -LiteralPath $context.LogPath | Out-File -FilePath $LogFile -Append -Encoding Unicode
         }
 
         return $exitCode

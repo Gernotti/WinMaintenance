@@ -5,21 +5,22 @@
 
     .DESCRIPTION
         Ruft 'winget upgrade --source msstore --all' auf und schreibt die
-        Ausgabe nach 'store_update.log'. Bestaetigungen fuer Paket- und
-        Quellvereinbarungen werden automatisch akzeptiert.
+        Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil. Bestaetigungen fuer Paket- und Quellvereinbarungen
+        werden automatisch akzeptiert.
 
         Der Aufruf erfolgt ohne erhoehte Rechte; das Wartungsskript fuehrt
         diesen Schritt in einem de-elevierten Kindprozess aus.
 
     .PARAMETER LogPath
-        Vollstaendiger Pfad der Logdatei. Ohne Angabe wird
-        'store_update.log' im Wartungs-Logverzeichnis verwendet.
+        Optionaler vollstaendiger Pfad der Logdatei. Ohne Angabe wird die
+        Tageslogdatei des Moduls verwendet.
 
     .EXAMPLE
         Update-StoreApplication
 
     .EXAMPLE
-        Update-StoreApplication -LogPath 'C:\Temp\store_update.log'
+        Update-StoreApplication -LogPath 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -33,12 +34,13 @@
             $target = $LogPath
         }
         else {
-            $target = Join-Path $script:MaintenanceLogPath 'store_update.log'
+            $target = $script:MaintenanceLogFile
         }
 
         if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore')) {
-            winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements |
-                Tee-Object -FilePath $target
+            Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target
+            winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements *>&1 |
+                Tee-Object -FilePath $target -Append
         }
 
         Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch

@@ -5,7 +5,9 @@
 
     .DESCRIPTION
         Aktiviert alle VolumeCaches ueber den Registry-Wert StateFlags0001 und
-        startet 'cleanmgr.exe /sagerun:1' (inklusive Systemdateien).
+        startet 'cleanmgr.exe /sagerun:1' (inklusive Systemdateien). Die Ausgabe
+        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil geschrieben.
 
     .EXAMPLE
         Invoke-DiskCleanup
@@ -24,7 +26,8 @@
                 New-ItemProperty -Path $_.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
             }
 
-            cleanmgr.exe /sagerun:1
+            Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
+            cleanmgr.exe /sagerun:1 *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
         }
 
         Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch

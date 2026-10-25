@@ -4,10 +4,11 @@
         Aktualisiert Conda.
 
     .DESCRIPTION
-        Ruft 'conda update conda -y' auf und schreibt die Ausgabe nach
-        'conda_update.log'. Conda darf nicht mit erhoehten Rechten laufen:
-        Ist der aufrufende Prozess erhoeht, wird der Befehl ueber eine
-        temporaere geplante Aufgabe im Benutzerkontext ausgefuehrt.
+        Ruft 'conda update conda -y' auf und schreibt die Ausgabe in die
+        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil.
+        Conda darf nicht mit erhoehten Rechten laufen: Ist der aufrufende
+        Prozess erhoeht, wird der Befehl ueber eine temporaere geplante
+        Aufgabe im Benutzerkontext ausgefuehrt.
 
         Die Conda-Installation wird ueber CONDA_EXE, _CONDA_ROOT, den PATH
         und bekannte Anaconda-/Miniconda-Installationsorte ermittelt. Damit
@@ -41,11 +42,12 @@
 
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Conda Update'
-        $target = Join-Path $script:MaintenanceLogPath 'conda_update.log'
 
         if ($PSCmdlet.ShouldProcess('Conda', 'conda update conda -y')) {
+            Write-MaintenanceLogSection -Name 'Conda Update'
+
             if ($script:MaintenanceForceCurrentContext -or (Test-IsUnelevated)) {
-                & $condaPath update conda -y | Tee-Object -FilePath $target
+                & $condaPath update conda -y *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
 
                 $condaExitCode = 0
                 if (Test-Path -LiteralPath variable:LASTEXITCODE) {
@@ -57,7 +59,7 @@
                 }
             }
             else {
-                $exitCode = Invoke-UnelevatedCommand -FilePath $condaPath -ArgumentList @('update', 'conda', '-y') -LogFile $target -WorkingDirectory $env:USERPROFILE
+                $exitCode = Invoke-UnelevatedCommand -FilePath $condaPath -ArgumentList @('update', 'conda', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE
                 if ($exitCode -ne 0) {
                     throw "conda update conda -y ist mit Exit-Code $exitCode fehlgeschlagen."
                 }

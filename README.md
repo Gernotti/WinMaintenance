@@ -48,7 +48,7 @@ Import-Module .\WinMaintenance\WinMaintenance.psd1
 .\Scripts\WinMaintenance.ps1
 
 # Einzelschritte (als Administrator) direkt aufrufen
-Invoke-SfcScan -StepName 'SFC (erste Runde)' -LogFile 'sfc_first.log'
+Invoke-SfcScan -StepName 'SFC (erste Runde)'
 Repair-ComponentStore
 Invoke-DiskCleanup
 Optimize-Drive
@@ -56,8 +56,10 @@ Update-ChocolateyPackage
 Update-CondaPackage
 ```
 
-Logs werden unter `%SystemDrive%\RepairLogs` abgelegt; die Vollwartung
-schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
+Alle Ausgaben werden in die Tageslogdatei
+`%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben (eine Datei pro Tag;
+bei mehreren Läufen am selben Tag wird angehängt). Die Vollwartung schreibt
+zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 
 ### Exit-Codes von `WinMaintenance.ps1`
 
@@ -104,12 +106,13 @@ unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 
 `Optimize-Drive` verarbeitet ausschließlich `NTFS`, `ReFS`, `FAT`, `FAT32` und
 `exFAT`; andere Dateisysteme (z. B. `ext4`, `btrfs`, `XFS`, `APFS`) werden ohne
-Tool-Aufruf übersprungen. Festplatten werden defragmentiert (`defrag_<Laufwerk>.log`),
-SSDs erhalten einen Retrim/TRIM (`trim_<Laufwerk>.log`).
+Tool-Aufruf übersprungen. Festplatten werden defragmentiert, SSDs erhalten einen
+Retrim/TRIM; die Ausgabe wird mit einer Abschnittsüberschrift je Laufwerk in die
+Tageslogdatei geschrieben.
 
 Hinweis: Microsoft dokumentiert für `defrag` nur NTFS, ReFS, FAT und FAT32.
 exFAT ist bewusst in der Whitelist enthalten; scheitert `defrag` auf einem
-exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
+exFAT-Volume, steht die Meldung in der Tageslogdatei, der Schritt läuft weiter.
 
 ### Rechtekontexte
 
@@ -124,18 +127,18 @@ exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
   angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
   Benutzerkontext. Das Skript führt Schritt 10 und den Abschluss in einem
-  de-elevierten Kindprozess aus; die Store-Logdatei wird anschließend nach
-  `C:\RepairLogs` kopiert.
+  de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 
 ### Interne Hilfsfunktionen (`Private/`)
 
 `Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
-`New-MaintenanceLogDirectory` (Logverzeichnis), `Get-DiskMediaType`
-(Zuordnung Volume -> physischer Datenträger), `Resolve-CondaExecutable`
-(Conda-Installation finden) sowie `Test-IsElevated` / `Test-IsUnelevated` und die
-Kontexthelfer (`New-ContextCommandWrapper`, `Invoke-ElevatedCommand`,
+`Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
+`Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
+`Resolve-CondaExecutable` (Conda-Installation finden) sowie
+`Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
+(`New-ContextCommandWrapper`, `Invoke-ElevatedCommand`,
 `Invoke-UnelevatedCommand`). Alle EventIDs sind mit den
 bestehenden Integrationstests abgestimmt.
 

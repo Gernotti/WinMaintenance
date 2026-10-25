@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.4.1'
+    ModuleVersion = '0.5.0'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -39,7 +39,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.4.1 - Update-StoreApplication und Stop-WindowsMaintenance laufen im Benutzerkontext (de-elevierter Abschlussprozess). 0.4.0 - WinMaintenance.ps1 startet sich bei fehlender Erhoehung selbst per UAC neu und uebernimmt den Exit-Code; Exit-Code 11 fuer abgebrochene oder fehlgeschlagene Erhoehung.'
+            ReleaseNotes = '0.5.0 - Logausgabe in einer Tagesdatei WinMaintenance_YYYY-MM-DD.log im Benutzerprofil zusammengefasst; Schritt-Ausgaben mit Abschnittsueberschriften. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
         }
     }
 }

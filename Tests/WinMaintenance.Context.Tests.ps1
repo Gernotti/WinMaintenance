@@ -48,19 +48,19 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Update-ChocolateyPackage
 
                 Assert-MockCalled choco -Times 1 -Exactly
                 Assert-MockCalled Invoke-ElevatedCommand -Times 0 -Exactly
-                (Test-Path (Join-Path $logPath 'choco_upgrade.log')) | Should Be $true
+                (Test-Path -LiteralPath $logFile) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: choco upgrade'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -72,9 +72,8 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Update-ChocolateyPackage
@@ -82,11 +81,12 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
                     $FilePath -eq 'C:\fake\choco.exe' -and $ArgumentList -contains 'upgrade'
                 }
-                # Kein direkter Aufruf: choco haette das Log selbst geschrieben.
-                (Test-Path (Join-Path $logPath 'choco_upgrade.log')) | Should Be $false
+                # Abschnittsueberschrift wird geschrieben, die Befehlsausgabe nicht.
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Chocolatey Upgrade'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Not Match 'Mock: choco upgrade'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -96,20 +96,19 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 { Update-ChocolateyPackage -WarningAction SilentlyContinue } | Should Not Throw
 
-                (Test-Path (Join-Path $logPath 'choco_upgrade.log')) | Should Be $false
+                (Test-Path -LiteralPath $logFile) | Should Be $false
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9610 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -120,9 +119,8 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock choco { $global:LASTEXITCODE = 1; 'Mock: choco upgrade' }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 { Update-ChocolateyPackage } | Should Throw
@@ -131,7 +129,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -205,22 +203,22 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             Mock Invoke-UnelevatedCommand { 0 }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $condaMock = Join-Path $logPath 'conda_mock.cmd'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $condaMock = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N') + '.cmd')
             Set-Content -LiteralPath $condaMock -Value "@echo off`r`necho Mock: conda update`r`nexit /b 0" -Encoding Ascii
             Mock Resolve-CondaExecutable { $condaMock }
-            $script:MaintenanceLogPath = $logPath
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Update-CondaPackage
 
-                (Test-Path (Join-Path $logPath 'conda_update.log')) | Should Be $true
-                (Get-Content -LiteralPath (Join-Path $logPath 'conda_update.log') -Raw) | Should Match 'Mock: conda update'
+                (Test-Path -LiteralPath $logFile) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: conda update'
                 Assert-MockCalled Invoke-UnelevatedCommand -Times 0 -Exactly
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $condaMock -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -231,9 +229,8 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             Mock Resolve-CondaExecutable { 'C:\fake\conda.exe' }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Update-CondaPackage
@@ -241,11 +238,12 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
                 Assert-MockCalled Invoke-UnelevatedCommand -Times 1 -Exactly -ParameterFilter {
                     $FilePath -eq 'C:\fake\conda.exe' -and $ArgumentList -contains 'update'
                 }
-                # Kein direkter Aufruf: conda haette das Log selbst geschrieben.
-                (Test-Path (Join-Path $logPath 'conda_update.log')) | Should Be $false
+                # Abschnittsueberschrift wird geschrieben, die Befehlsausgabe nicht.
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Conda Update'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Not Match 'Mock: conda update'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -254,20 +252,19 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             Mock Resolve-CondaExecutable { $null }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 { Update-CondaPackage -WarningAction SilentlyContinue } | Should Not Throw
 
-                (Test-Path (Join-Path $logPath 'conda_update.log')) | Should Be $false
+                (Test-Path -LiteralPath $logFile) | Should Be $false
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9710 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -276,12 +273,11 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
             Mock Test-IsUnelevated { $true }
             $script:MaintenanceForceCurrentContext = $false
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $condaMock = Join-Path $logPath 'conda_mock.cmd'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $condaMock = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N') + '.cmd')
             Set-Content -LiteralPath $condaMock -Value "@echo off`r`nexit /b 2" -Encoding Ascii
             Mock Resolve-CondaExecutable { $condaMock }
-            $script:MaintenanceLogPath = $logPath
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 { Update-CondaPackage } | Should Throw
@@ -290,7 +286,8 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
                 }
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $condaMock -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -332,12 +329,21 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
         It 'nutzt die uebergebene Dauer und schreibt EventID 1999' {
             Mock Write-EventLog { }
 
-            $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 3
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_stop_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
-            $summary | Should Match '00:05:00'
-            $summary | Should Match 'ExitCode=3'
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                $EventId -eq 1999 -and $Message -eq $summary
+            try {
+                $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 3
+
+                $summary | Should Match '00:05:00'
+                $summary | Should Match 'ExitCode=3'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'ExitCode=3'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 1999 -and $Message -eq $summary
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
     }
