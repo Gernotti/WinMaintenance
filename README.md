@@ -85,7 +85,7 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-CondaPackage`         | `conda update conda -y` im Benutzerkontext                   |
+| `Update-CondaPackage`         | `conda update conda -y` (Benutzerkontext, Auto-Erkennung)    |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget`                        |
@@ -113,6 +113,9 @@ exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
 - `Update-CondaPackage`: Läuft der Aufrufer erhöht, wird `conda` über eine
   temporäre geplante Aufgabe im Benutzerkontext ausgeführt. Die Aufgabe wird nach
   dem Lauf entfernt; Voraussetzung ist der laufende Task-Scheduler-Dienst.
+  Der Installationsort wird über `CONDA_EXE`, `_CONDA_ROOT`, den `PATH` und
+  bekannte Anaconda-/Miniconda-Orte ermittelt; abweichend kann `-CondaRoot`
+  angegeben werden.
 
 ### Interne Hilfsfunktionen (`Private/`)
 
@@ -120,9 +123,10 @@ exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
 `New-MaintenanceLogDirectory` (Logverzeichnis), `Get-DiskMediaType`
-(Zuordnung Volume -> physischer Datenträger) sowie `Test-IsElevated` /
-`Test-IsUnelevated` und die Kontexthelfer (`New-ContextCommandWrapper`,
-`Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Alle EventIDs sind mit den
+(Zuordnung Volume -> physischer Datenträger), `Resolve-CondaExecutable`
+(Conda-Installation finden) sowie `Test-IsElevated` / `Test-IsUnelevated` und die
+Kontexthelfer (`New-ContextCommandWrapper`, `Invoke-ElevatedCommand`,
+`Invoke-UnelevatedCommand`). Alle EventIDs sind mit den
 bestehenden Integrationstests abgestimmt.
 
 ## Systemdateien manuell reparieren (SFC + DISM)

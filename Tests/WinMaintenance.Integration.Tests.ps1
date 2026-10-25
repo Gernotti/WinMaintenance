@@ -37,11 +37,18 @@ function Export-MaintenanceTestWrapper {
     New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
     Copy-Item -LiteralPath $moduleSource -Destination $runDir -Recurse -Force
 
+    # Conda-Mock: Die Modulfunktion ermittelt conda ueber CONDA_EXE. Damit im
+    # Test nicht die echte Conda-Installation aktualisiert wird, zeigt
+    # CONDA_EXE auf ein harmloses Cmdlet-Skript.
+    $condaMockPath = Join-Path $runDir 'conda_mock.cmd'
+    Set-Content -LiteralPath $condaMockPath -Value "@echo off`r`necho Mock: conda update`r`nexit /b 0" -Encoding Ascii
+
     $wrapperText = @'
 param([switch]$FailSfc, [switch]$Hdd)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
+$env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
 
@@ -105,7 +112,6 @@ function global:sfc {
 function global:DISM { return 'Mock: DISM /RestoreHealth' }
 function global:defrag { return 'Mock: defrag' }
 function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
-function global:conda { $global:LASTEXITCODE = 0; return 'Mock: conda update' }
 function global:winget { return 'Mock: winget upgrade' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
@@ -122,6 +128,7 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
     $wrapperText = $wrapperText.Replace('__SANDBOX__', $SandboxPath)
     $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)
+    $wrapperText = $wrapperText.Replace('__CONDA_MOCK__', $condaMockPath)
     $wrapperText = $wrapperText.Replace('__SCRIPT__', $strippedScript)
 
     Set-Content -LiteralPath $WrapperPath -Value $wrapperText -Encoding Ascii

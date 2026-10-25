@@ -137,34 +137,87 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
     }
 }
 
+Describe 'Resolve-CondaExecutable' {
+
+    InModuleScope WinMaintenance {
+
+        It 'bevorzugt den expliziten CondaRoot' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $root 'Scripts') -Force | Out-Null
+            $exe = Join-Path $root 'Scripts\conda.exe'
+            Set-Content -LiteralPath $exe -Value '' -Encoding Ascii
+
+            try {
+                (Resolve-CondaExecutable -CondaRoot $root) | Should Be $exe
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'nutzt CONDA_EXE, wenn gesetzt' {
+            $exe = Join-Path ([IO.Path]::GetTempPath()) ('conda_' + [guid]::NewGuid().ToString('N') + '.exe')
+            Set-Content -LiteralPath $exe -Value '' -Encoding Ascii
+            $oldCondaExe = $env:CONDA_EXE
+            $oldCondaRoot = $env:_CONDA_ROOT
+            $env:CONDA_EXE = $exe
+            $env:_CONDA_ROOT = $null
+
+            try {
+                (Resolve-CondaExecutable) | Should Be $exe
+            }
+            finally {
+                $env:CONDA_EXE = $oldCondaExe
+                $env:_CONDA_ROOT = $oldCondaRoot
+                Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'nutzt _CONDA_ROOT, wenn CONDA_EXE nicht gesetzt ist' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $root 'Scripts') -Force | Out-Null
+            $exe = Join-Path $root 'Scripts\conda.exe'
+            Set-Content -LiteralPath $exe -Value '' -Encoding Ascii
+            $oldCondaExe = $env:CONDA_EXE
+            $oldCondaRoot = $env:_CONDA_ROOT
+            $env:CONDA_EXE = $null
+            $env:_CONDA_ROOT = $root
+
+            try {
+                (Resolve-CondaExecutable) | Should Be $exe
+            }
+            finally {
+                $env:CONDA_EXE = $oldCondaExe
+                $env:_CONDA_ROOT = $oldCondaRoot
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 Describe 'Update-CondaPackage (Rechtekontext)' {
 
     InModuleScope WinMaintenance {
 
-        function conda {
-            param()
-            $global:LASTEXITCODE = 0
-            Write-Verbose 'Test-Stub conda'
-        }
-
         It 'fuehrt conda direkt aus, wenn der Prozess nicht erhoeht ist' {
             Mock Write-EventLog { }
-            Mock Get-Command { [pscustomobject]@{ Name = 'conda'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\conda.exe' } } -ParameterFilter { $Name -eq 'conda' }
             Mock Test-IsUnelevated { $true }
             Mock Invoke-UnelevatedCommand { 0 }
-            Mock conda { $global:LASTEXITCODE = 0; 'Mock: conda update' }
             $script:MaintenanceForceCurrentContext = $false
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $logPath | Out-Null
+            $condaMock = Join-Path $logPath 'conda_mock.cmd'
+            Set-Content -LiteralPath $condaMock -Value "@echo off`r`necho Mock: conda update`r`nexit /b 0" -Encoding Ascii
+            Mock Resolve-CondaExecutable { $condaMock }
             $script:MaintenanceLogPath = $logPath
 
             try {
                 Update-CondaPackage
 
-                Assert-MockCalled conda -Times 1 -Exactly
-                Assert-MockCalled Invoke-UnelevatedCommand -Times 0 -Exactly
                 (Test-Path (Join-Path $logPath 'conda_update.log')) | Should Be $true
+                (Get-Content -LiteralPath (Join-Path $logPath 'conda_update.log') -Raw) | Should Match 'Mock: conda update'
+                Assert-MockCalled Invoke-UnelevatedCommand -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
@@ -173,10 +226,9 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
 
         It 'de-eleviert conda, wenn der Prozess erhoeht ist' {
             Mock Write-EventLog { }
-            Mock Get-Command { [pscustomobject]@{ Name = 'conda'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\conda.exe' } } -ParameterFilter { $Name -eq 'conda' }
             Mock Test-IsUnelevated { $false }
             Mock Invoke-UnelevatedCommand { 0 }
-            Mock conda { $global:LASTEXITCODE = 0; 'Mock: conda update' }
+            Mock Resolve-CondaExecutable { 'C:\fake\conda.exe' }
             $script:MaintenanceForceCurrentContext = $false
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
@@ -199,8 +251,7 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
 
         It 'ueberspringt conda mit Warnung 9710, wenn es nicht gefunden wird' {
             Mock Write-EventLog { }
-            Mock Get-Command { $null } -ParameterFilter { $Name -eq 'conda' }
-            Mock conda { $global:LASTEXITCODE = 0; 'Mock: conda update' }
+            Mock Resolve-CondaExecutable { $null }
             $script:MaintenanceForceCurrentContext = $false
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
@@ -222,13 +273,14 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
 
         It 'wirft bei einem Exit-Code ungleich 0' {
             Mock Write-EventLog { }
-            Mock Get-Command { [pscustomobject]@{ Name = 'conda'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\conda.exe' } } -ParameterFilter { $Name -eq 'conda' }
             Mock Test-IsUnelevated { $true }
-            Mock conda { $global:LASTEXITCODE = 2; 'Mock: conda update' }
             $script:MaintenanceForceCurrentContext = $false
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $logPath | Out-Null
+            $condaMock = Join-Path $logPath 'conda_mock.cmd'
+            Set-Content -LiteralPath $condaMock -Value "@echo off`r`nexit /b 2" -Encoding Ascii
+            Mock Resolve-CondaExecutable { $condaMock }
             $script:MaintenanceLogPath = $logPath
 
             try {
