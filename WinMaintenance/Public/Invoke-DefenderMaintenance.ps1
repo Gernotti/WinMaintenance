@@ -20,10 +20,10 @@
 
         if ($PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')) {
             Write-MaintenanceLogSection -Name 'Defender Signaturupdate'
-            Update-MpSignature *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+            Update-MpSignature *>&1 | Write-MaintenanceLogOutput
 
             Write-MaintenanceLogSection -Name 'Defender Schnellscan'
-            Start-MpScan -ScanType QuickScan *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+            Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput
         }
 
         Complete-MaintenanceStep -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch

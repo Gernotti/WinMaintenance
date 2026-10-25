@@ -58,8 +58,9 @@ Update-CondaPackage
 
 Alle Ausgaben werden in die Tageslogdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben (eine Datei pro Tag;
-bei mehreren Läufen am selben Tag wird angehängt). Die Vollwartung schreibt
-zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
+bei mehreren Läufen am selben Tag wird angehängt). Die Datei wird als UTF-8
+mit BOM geschrieben. Die Vollwartung schreibt zusätzlich ins Windows-EventLog
+(Quelle `FullMaintenanceScript`).
 
 ### Exit-Codes von `WinMaintenance.ps1`
 

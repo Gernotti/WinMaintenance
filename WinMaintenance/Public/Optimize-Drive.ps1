@@ -73,7 +73,7 @@
                 }
 
                 Write-MaintenanceLogSection -Name $sectionName
-                defrag "$($drive.DriveLetter):" $operation /V *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+                defrag "$($drive.DriveLetter):" $operation /V *>&1 | Write-MaintenanceLogOutput
             }
         }
 

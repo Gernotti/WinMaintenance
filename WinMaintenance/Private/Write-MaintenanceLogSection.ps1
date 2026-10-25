@@ -27,5 +27,5 @@
     )
 
     $line = "`n=== $Name | $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ==="
-    $line | Tee-Object -FilePath $LogPath -Append
+    $line | Write-MaintenanceLogOutput -LogPath $LogPath
 }

@@ -40,7 +40,7 @@
         if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore')) {
             Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target
             winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements *>&1 |
-                Tee-Object -FilePath $target -Append
+                Write-MaintenanceLogOutput -LogPath $target
         }
 
         Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch

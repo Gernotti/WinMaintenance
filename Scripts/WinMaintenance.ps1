@@ -28,7 +28,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.5.0
+    Version:  0.5.1
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -247,7 +247,7 @@ try {
 }
 catch {
     `$storeExit = 10
-    `$_ | Out-String | Tee-Object -FilePath '$escapedDailyLog' -Append | Out-Null
+    [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 
 `$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
