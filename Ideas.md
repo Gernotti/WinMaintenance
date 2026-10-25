@@ -40,6 +40,11 @@ wandern in ein GitHub-Issue.
   - Offen: Inhalte/Reihenfolge (z. B. Rechtekonzepte, Logs/EventIDs,
     Exit-Codes), ADR-Vorlage und Nummerierung, Verweise aus README/AGENTS.md
   - Status: Idee
+- [ ] **OpenSpec einrichten und verwenden** – OpenSpec für Projektspezifikation,
+  -dokumentation und -planung einsetzen.
+  - Offen: Initialisierung und Projektstruktur (z. B. Specs, Changes, Archive),
+    Abgrenzung zu `docs/adr` und `Ideas.md`, Migrationsaufwand
+  - Status: Idee
 
 ## In Arbeit
 
