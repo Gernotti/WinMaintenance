@@ -20,6 +20,9 @@ $script:MaintenanceEventSource = 'FullMaintenanceScript'
 $script:MaintenanceEventLog = 'Application'
 $script:MaintenanceLogPath = Join-Path -Path "$env:SystemDrive" -ChildPath 'RepairLogs'
 
+# Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
+$script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')
+
 $publicPath = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
 $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'
 

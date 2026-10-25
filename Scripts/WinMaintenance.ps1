@@ -9,7 +9,7 @@
     - Datentraegerbereinigung (inkl. Systemdateien)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
-    - Conda-Update (derzeit deaktiviert)
+    - Conda-Update (laeuft im Benutzerkontext)
     - Defender-Signaturupdate + Schnellscan
     - Windows Update
     - Microsoft Store Updates
@@ -26,7 +26,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.2.2
+    Version:  0.3.0
 
     Ausfuehren in einer erhoehten PowerShell.
     Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt
@@ -127,7 +127,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCo
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 7. Conda - aktualisiert Conda selbst (derzeit deaktiviert)
+# 7. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 7 -Action {
     Update-CondaPackage

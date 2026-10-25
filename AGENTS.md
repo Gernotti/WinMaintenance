@@ -32,6 +32,8 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 
 Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not Throw`
 (kein `Should -Be`). Wird Pester 5 installiert, Tests entsprechend anpassen.
+Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
+Rechtekontextwechsel im Kindprozess zu überspringen.
 
 ## Regeln
 
@@ -40,8 +42,10 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
    und `Install-WindowsUpdate` sind erlaubt – die Ausführung geschieht im Rahmen
    der automatisierten Wartung (Skript `Scripts/WinMaintenance.ps1` oder
    Einzelschritte). **Chocolatey (choco) ausschließlich mit Administrator-Rechten
-   ausführen** (über `Start-Process -Verb RunAs`; UAC bestätigen) – direkte,
-   nicht-erhöhte `choco`-Aufrufe sind untersagt. **Registry-Schreibzugriffe**
+   ausführen** – `Update-ChocolateyPackage` erhöht bei Bedarf automatisch
+   (`Start-Process -Verb RunAs`; UAC bestätigen). **Conda ausschließlich im
+   Benutzerkontext ausführen** – `Update-CondaPackage` de-eleviert bei Bedarf
+   über eine temporäre Aufgabe im Task Scheduler. **Registry-Schreibzugriffe**
    (`Set-ItemProperty`/`New-ItemProperty`, z. B. `StateFlags` für `cleanmgr`)
    nur nach Rückfrage/Bestätigung ausführen (Permission = ASK).
 2. Neue Public-Funktion: Datei in `Public/` anlegen **und** in
@@ -53,7 +57,8 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 6. Fehlerbehandlung wie in `Scripts/WinMaintenance.ps1`: `try/catch` pro Schritt,
    EventLog-Eintrag, eigener Exit-Code je Schritt (Tabelle in README.md).
 7. Adminrechte prüfen, bevor erhöhte Operationen gestartet werden
-   (`WindowsPrincipal.IsInRole(Administrator)`).
+   (`Test-IsElevated`/`Test-IsUnelevated`; darunter
+   `WindowsPrincipal.IsInRole(Administrator)`).
 8. `*.ps1/*.psm1/*.psd1` **immer als UTF-8 mit BOM** speichern, CRLF (siehe `.gitattributes`).
    Windows PowerShell 5.1 liest BOM-lose Dateien als ANSI; Zeichen wie `→` oder `–`
    zerfallen dann in Bytes, die als Anführungszeichen interpretiert werden -> Parse-Fehler.
@@ -71,11 +76,3 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 12. **Commits und Pushes nur nach ausdrücklicher Freigabe.** Änderungen
     umsetzen, verifizieren (Tests, Lint, Diff) und dann auf Bestätigung warten –
     kein automatisches `git commit`/`git push` im Anschluss an eine Aufgabe.
-
-## Bekannte offene Punkte
-
-- `Update-ChocolateyPackage`: Chocolatey-Schritt benötigt eine explizite
-  Admin-/RunAs-Prüfung (`Start-Process -Verb RunAs`); direkte, nicht-erhöhte
-  `choco`-Aufrufe sind laut Regel 1 untersagt.
-- `Update-CondaPackage`: deaktiviert, weil Conda *nicht* erhöht laufen darf
-  (siehe Kommentar in der Funktion).

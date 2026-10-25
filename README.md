@@ -2,7 +2,7 @@
 
 PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 (SFC/DISM), Datenträgerbereinigung, Defragmentierung, Paket-Updates
-(Chocolatey, winget, Windows Update), Defender-Scan und EventLog-Logging.
+(Chocolatey, Conda, winget, Windows Update), Defender-Scan und EventLog-Logging.
 
 ## Struktur
 
@@ -26,7 +26,8 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 
 - Windows 10/11, Windows PowerShell 5.1 oder PowerShell 7+
 - Für die Skripte: erhöhte PowerShell (Administrator)
-- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, winget.
+- Task-Scheduler-Dienst (für `Update-CondaPackage` im Benutzerkontext)
+- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget.
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
   mit einer Warnung. Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
@@ -50,6 +51,7 @@ Repair-ComponentStore
 Invoke-DiskCleanup
 Optimize-Drive
 Update-ChocolateyPackage
+Update-CondaPackage
 ```
 
 Logs werden unter `%SystemDrive%\RepairLogs` abgelegt; die Vollwartung
@@ -82,8 +84,8 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
-| `Update-ChocolateyPackage`    | `choco upgrade all -y`                                       |
-| `Update-CondaPackage`         | Conda-Update (derzeit deaktiviert)                           |
+| `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
+| `Update-CondaPackage`         | `conda update conda -y` im Benutzerkontext                   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget`                        |
@@ -99,13 +101,24 @@ unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 Tool-Aufruf übersprungen. Festplatten werden defragmentiert (`defrag_<Laufwerk>.log`),
 SSDs erhalten einen Retrim/TRIM (`trim_<Laufwerk>.log`).
 
+### Rechtekontexte
+
+- `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
+  `Start-Process -Verb RunAs` in einem erhöhten Prozess gestartet
+  (UAC-Bestätigung erforderlich).
+- `Update-CondaPackage`: Läuft der Aufrufer erhöht, wird `conda` über eine
+  temporäre geplante Aufgabe im Benutzerkontext ausgeführt. Die Aufgabe wird nach
+  dem Lauf entfernt; Voraussetzung ist der laufende Task-Scheduler-Dienst.
+
 ### Interne Hilfsfunktionen (`Private/`)
 
 `Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
-`New-MaintenanceLogDirectory` (Logverzeichnis) und `Get-DiskMediaType`
-(Zuordnung Volume -> physischer Datenträger). Alle EventIDs sind mit den
+`New-MaintenanceLogDirectory` (Logverzeichnis), `Get-DiskMediaType`
+(Zuordnung Volume -> physischer Datenträger) sowie `Test-IsElevated` /
+`Test-IsUnelevated` und die Kontexthelfer (`New-ContextCommandWrapper`,
+`Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Alle EventIDs sind mit den
 bestehenden Integrationstests abgestimmt.
 
 ## Systemdateien manuell reparieren (SFC + DISM)

@@ -41,6 +41,7 @@ function Export-MaintenanceTestWrapper {
 param([switch]$FailSfc, [switch]$Hdd)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
+$env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
 
@@ -103,7 +104,8 @@ function global:sfc {
 }
 function global:DISM { return 'Mock: DISM /RestoreHealth' }
 function global:defrag { return 'Mock: defrag' }
-function global:choco { return 'Mock: choco upgrade' }
+function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
+function global:conda { $global:LASTEXITCODE = 0; return 'Mock: conda update' }
 function global:winget { return 'Mock: winget upgrade' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
@@ -156,7 +158,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $logDir = Join-Path $sandboxPath 'RepairLogs'
             $expectedLogs = @('sfc_first.log', 'dism.log', 'sfc_second.log',
-                'choco_upgrade.log', 'defender_update.log',
+                'choco_upgrade.log', 'conda_update.log', 'defender_update.log',
                 'defender_scan.log', 'windows_update.log', 'trim_C.log',
                 'store_update.log')
             foreach ($f in $expectedLogs) {
