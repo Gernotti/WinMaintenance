@@ -27,7 +27,7 @@
             }
 
             Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
-            cleanmgr.exe /sagerun:1 *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+            cleanmgr.exe /sagerun:1 *>&1 | Write-MaintenanceLogOutput
         }
 
         Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch

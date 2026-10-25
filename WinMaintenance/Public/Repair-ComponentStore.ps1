@@ -20,7 +20,7 @@
 
         if ($PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')) {
             Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
-            DISM /Online /Cleanup-Image /RestoreHealth *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+            DISM /Online /Cleanup-Image /RestoreHealth *>&1 | Write-MaintenanceLogOutput
         }
 
         Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch

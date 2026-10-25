@@ -44,10 +44,10 @@
             $updates = Get-WindowsUpdate
 
             if ($updates) {
-                Install-WindowsUpdate -AcceptAll -AutoReboot:$false *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+                Install-WindowsUpdate -AcceptAll -AutoReboot:$false *>&1 | Write-MaintenanceLogOutput
             }
             else {
-                'Keine Updates verfuegbar.' | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+                'Keine Updates verfuegbar.' | Write-MaintenanceLogOutput
             }
         }
 

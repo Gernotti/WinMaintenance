@@ -47,7 +47,7 @@
             Write-MaintenanceLogSection -Name 'Conda Update'
 
             if ($script:MaintenanceForceCurrentContext -or (Test-IsUnelevated)) {
-                & $condaPath update conda -y *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+                & $condaPath update conda -y *>&1 | Write-MaintenanceLogOutput
 
                 $condaExitCode = 0
                 if (Test-Path -LiteralPath variable:LASTEXITCODE) {

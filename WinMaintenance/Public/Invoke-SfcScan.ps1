@@ -33,7 +33,7 @@
 
         if ($PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')) {
             Write-MaintenanceLogSection -Name $StepName
-            sfc /scannow *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+            sfc /scannow *>&1 | Write-MaintenanceLogOutput
         }
 
         Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch

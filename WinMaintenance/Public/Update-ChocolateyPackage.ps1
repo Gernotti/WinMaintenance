@@ -32,7 +32,7 @@
             Write-MaintenanceLogSection -Name 'Chocolatey Upgrade'
 
             if ($script:MaintenanceForceCurrentContext -or (Test-IsElevated)) {
-                choco upgrade all -y *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
+                choco upgrade all -y *>&1 | Write-MaintenanceLogOutput
 
                 $chocoExitCode = 0
                 if (Test-Path -LiteralPath variable:LASTEXITCODE) {

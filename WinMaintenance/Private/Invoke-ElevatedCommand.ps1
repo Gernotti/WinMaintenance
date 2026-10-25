@@ -60,7 +60,8 @@
         }
 
         if (Test-Path -LiteralPath $context.LogPath) {
-            Get-Content -LiteralPath $context.LogPath | Out-File -FilePath $LogFile -Append -Encoding Unicode
+            $stagingContent = [IO.File]::ReadAllText($context.LogPath)
+            [IO.File]::AppendAllText($LogFile, $stagingContent, (New-Object Text.UTF8Encoding($true)))
         }
 
         return $exitCode

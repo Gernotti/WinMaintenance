@@ -166,6 +166,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
             $logFiles.Count | Should Be 1
+            $logBytes = [IO.File]::ReadAllBytes($logFiles[0].FullName)
+            ($logBytes[0] -eq 0xEF -and $logBytes[1] -eq 0xBB -and $logBytes[2] -eq 0xBF) | Should Be $true
             $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
             foreach ($section in @(
                     'SFC (erste Runde)',
