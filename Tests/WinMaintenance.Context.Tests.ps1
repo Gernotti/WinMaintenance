@@ -295,3 +295,50 @@ Describe 'Update-CondaPackage (Rechtekontext)' {
         }
     }
 }
+
+Describe 'Update-StoreApplication (LogPath)' {
+
+    InModuleScope WinMaintenance {
+
+        function winget {
+            param()
+            $global:LASTEXITCODE = 0
+            Write-Verbose 'Test-Stub winget'
+        }
+
+        It 'schreibt die Ausgabe an den angegebenen LogPath' {
+            Mock Write-EventLog { }
+            Mock winget { $global:LASTEXITCODE = 0; 'Mock: winget upgrade' }
+
+            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_store_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                Update-StoreApplication -LogPath $logPath
+
+                (Test-Path -LiteralPath $logPath) | Should Be $true
+                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'Mock: winget upgrade'
+            }
+            finally {
+                Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Stop-WindowsMaintenance (Elapsed)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'nutzt die uebergebene Dauer und schreibt EventID 1999' {
+            Mock Write-EventLog { }
+
+            $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 3
+
+            $summary | Should Match '00:05:00'
+            $summary | Should Match 'ExitCode=3'
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $EventId -eq 1999 -and $Message -eq $summary
+            }
+        }
+    }
+}

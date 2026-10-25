@@ -11,7 +11,7 @@ Sprache in Kommentaren, Meldungen und Doku: Deutsch. Bezeichner (Funktionen,
 Variablen, Parameter): Englisch nach PowerShell-Konvention.
 Das Vollwartungsskript `Scripts/WinMaintenance.ps1` startet sich bei fehlender
 Erhöhung selbst per UAC neu; die Modulfunktionen setzen den passenden
-Rechtekontext (Choco erhöht, Conda im Benutzerkontext).
+Rechtekontext (Choco erhöht, Conda/Store/Abschluss im Benutzerkontext).
 
 ## Layout
 
