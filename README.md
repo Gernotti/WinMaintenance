@@ -101,6 +101,10 @@ unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 Tool-Aufruf übersprungen. Festplatten werden defragmentiert (`defrag_<Laufwerk>.log`),
 SSDs erhalten einen Retrim/TRIM (`trim_<Laufwerk>.log`).
 
+Hinweis: Microsoft dokumentiert für `defrag` nur NTFS, ReFS, FAT und FAT32.
+exFAT ist bewusst in der Whitelist enthalten; scheitert `defrag` auf einem
+exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über

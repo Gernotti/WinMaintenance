@@ -34,6 +34,12 @@ wandern in ein GitHub-Issue.
   - Offen: Reihenfolge festlegen? Bei Fehler in einem Environment abbrechen oder
     mit dem nächsten fortfahren? Logdatei je Environment?
   - Status: Idee
+- [ ] **Doku-Ordner `docs` erstellen** – Projektdokumentation bündeln, darin u. a.
+  einen Unterordner `docs/adr/` für Architecture Decision Records (ADRs).
+  - `docs/` und `docs/adr/` anlegen
+  - Offen: Inhalte/Reihenfolge (z. B. Rechtekonzepte, Logs/EventIDs,
+    Exit-Codes), ADR-Vorlage und Nummerierung, Verweise aus README/AGENTS.md
+  - Status: Idee
 
 ## In Arbeit
 

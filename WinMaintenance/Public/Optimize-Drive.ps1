@@ -15,6 +15,9 @@
         Andere Dateisysteme (z. B. ext4, btrfs, XFS, APFS) werden ohne
         Tool-Aufruf uebersprungen.
 
+        Hinweis: exFAT ist bewusst enthalten, obwohl Microsoft es fuer defrag
+        nicht dokumentiert.
+
         Jedes Laufwerk erhaelt eine eigene Logdatei: 'defrag_<Laufwerk>.log'
         fuer HDDs und 'trim_<Laufwerk>.log' fuer SSDs.
 
