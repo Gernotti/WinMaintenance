@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.2.2'
+    ModuleVersion = '0.3.0'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -39,7 +39,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.2.2 - Optimize-Drive ordnet Volumes ueber Get-Partition/Get-PhysicalDisk zu, defragmentiert nur HDDs, fuehrt auf SSDs einen Retrim aus und verarbeitet nur unterstuetzte Dateisysteme (NTFS, ReFS, FAT, FAT32, exFAT).'
+            ReleaseNotes = '0.3.0 - Update-ChocolateyPackage erhoeht choco bei Bedarf automatisch; Update-CondaPackage laeuft jetzt im Benutzerkontext (De-Elevation ueber den Task Scheduler) und ist aktiviert.'
         }
     }
 }

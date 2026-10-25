@@ -1,0 +1,74 @@
+﻿function Invoke-ElevatedCommand {
+    <#
+    .SYNOPSIS
+        Fuehrt einen Befehl in einem erhoehten Prozess aus.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Startet einen Wrapper ueber
+        'Start-Process -Verb RunAs' (UAC-Bestaetigung), wartet auf dessen
+        Ende und liefert den Exit-Code zurueck. Die Ausgabe des Befehls wird
+        in die angegebene Logdatei uebernommen. Bricht der Benutzer die
+        UAC-Abfrage ab, wird ein aussagekraeftiger Fehler geworfen.
+
+    .PARAMETER FilePath
+        Vollstaendiger Pfad der auszufuehrenden Datei.
+
+    .PARAMETER ArgumentList
+        Argumente fuer die auszufuehrende Datei.
+
+    .PARAMETER LogFile
+        Zieldatei fuer die Ausgabe des Befehls.
+
+    .PARAMETER WorkingDirectory
+        Arbeitsverzeichnis des erhoehten Prozesses.
+
+    .EXAMPLE
+        Invoke-ElevatedCommand -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -LogFile 'C:\RepairLogs\choco_upgrade.log'
+
+    .OUTPUTS
+        Int32. Exit-Code des ausgefuhrten Befehls.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Interner Helfer; die aufrufende Wartungsfunktion prueft ShouldProcess.')]
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [string[]]$ArgumentList = @(),
+
+        [Parameter(Mandatory = $true)]
+        [string]$LogFile,
+
+        [string]$WorkingDirectory = $env:USERPROFILE
+    )
+
+    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+    try {
+        $process = Start-Process -FilePath $powerShellPath `
+            -ArgumentList "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($context.WrapperPath)`"" `
+            -Verb RunAs -Wait -PassThru
+
+        if (Test-Path -LiteralPath $context.ExitCodePath) {
+            $exitCode = [int]((Get-Content -LiteralPath $context.ExitCodePath -Raw).Trim())
+        }
+        else {
+            $exitCode = $process.ExitCode
+        }
+
+        if (Test-Path -LiteralPath $context.LogPath) {
+            Copy-Item -LiteralPath $context.LogPath -Destination $LogFile -Force
+        }
+
+        return $exitCode
+    }
+    catch [System.ComponentModel.Win32Exception] {
+        throw "Erhoehung wurde abgebrochen oder ist fehlgeschlagen: $($_.Exception.Message)"
+    }
+    finally {
+        Remove-Item -LiteralPath $context.Directory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

@@ -1,0 +1,130 @@
+﻿function Invoke-UnelevatedCommand {
+    <#
+    .SYNOPSIS
+        Fuehrt einen Befehl im Benutzerkontext aus.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Legt ueber die
+        Task-Scheduler-COM-API eine temporaere Aufgabe mit RunLevel 'Limited'
+        und dem interaktiven Benutzertoken an, fuehrt den Wrapper aus, wartet
+        auf den Exit-Code und entfernt die Aufgabe anschliessend wieder.
+        So kann ein erhoeht gestartetes Wartungsskript einen Befehl gezielt
+        ohne Administratorrechte ausfuehren (z. B. Conda).
+
+    .PARAMETER FilePath
+        Vollstaendiger Pfad der auszufuehrenden Datei.
+
+    .PARAMETER ArgumentList
+        Argumente fuer die auszufuehrende Datei.
+
+    .PARAMETER LogFile
+        Zieldatei fuer die Ausgabe des Befehls.
+
+    .PARAMETER WorkingDirectory
+        Arbeitsverzeichnis des Benutzerprozesses.
+
+    .PARAMETER TimeoutMinutes
+        Maximale Wartezeit auf den Abschluss in Minuten (Standard 60).
+
+    .EXAMPLE
+        Invoke-UnelevatedCommand -FilePath 'C:\ProgramData\miniconda3\Scripts\conda.exe' -ArgumentList @('update', 'conda', '-y') -LogFile 'C:\RepairLogs\conda_update.log'
+
+    .OUTPUTS
+        Int32. Exit-Code des ausgefuhrten Befehls.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Interner Helfer; die aufrufende Wartungsfunktion prueft ShouldProcess.')]
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [string[]]$ArgumentList = @(),
+
+        [Parameter(Mandatory = $true)]
+        [string]$LogFile,
+
+        [string]$WorkingDirectory = $env:USERPROFILE,
+
+        [int]$TimeoutMinutes = 60
+    )
+
+    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $taskName = 'WinMaintenance_Context_' + [guid]::NewGuid().ToString('N')
+    $taskService = $null
+    $taskFolder = $null
+
+    try {
+        $taskService = New-Object -ComObject Schedule.Service
+        $taskService.Connect()
+        $taskFolder = $taskService.GetFolder('\')
+
+        $definition = $taskService.NewTask(0)
+        $definition.RegistrationInfo.Description = 'WinMaintenance: Befehl im Benutzerkontext'
+        $definition.Principal.UserId = $currentUser
+        $definition.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
+        $definition.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA (Limited)
+        $definition.Settings.Hidden = $true
+        $definition.Settings.ExecutionTimeLimit = 'PT1H'
+        $definition.Settings.StartWhenAvailable = $true
+        $definition.Settings.DisallowStartIfOnBatteries = $false
+        $definition.Settings.StopIfGoingOnBatteries = $false
+
+        $action = $definition.Actions.Create(0)  # TASK_ACTION_EXEC
+        $action.Path = $powerShellPath
+        $action.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($context.WrapperPath)`""
+        $action.WorkingDirectory = $WorkingDirectory
+
+        # 6 = TASK_CREATE_OR_UPDATE, 3 = TASK_LOGON_INTERACTIVE_TOKEN
+        $registeredTask = $taskFolder.RegisterTaskDefinition($taskName, $definition, 6, $currentUser, $null, 3)
+        $runningTask = $registeredTask.Run($null)
+
+        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        $started = $false
+
+        while (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
+            if ($runningTask.State -eq 4) {
+                $started = $true
+            }
+            elseif ($started) {
+                # Aufgabe ist beendet, hat aber keinen Exit-Code hinterlassen.
+                Start-Sleep -Seconds 1
+                if (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
+                    throw 'Die temporaere Aufgabe wurde ohne Exit-Code beendet.'
+                }
+                break
+            }
+
+            if ((Get-Date) -gt $deadline) {
+                throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($TimeoutMinutes Minuten)."
+            }
+
+            Start-Sleep -Seconds 2
+        }
+
+        $exitCode = [int]((Get-Content -LiteralPath $context.ExitCodePath -Raw).Trim())
+
+        if (Test-Path -LiteralPath $context.LogPath) {
+            Copy-Item -LiteralPath $context.LogPath -Destination $LogFile -Force
+        }
+
+        return $exitCode
+    }
+    catch {
+        throw "Befehl im Benutzerkontext konnte nicht ausgefuehrt werden: $($_.Exception.Message)"
+    }
+    finally {
+        if ($taskFolder) {
+            try {
+                $taskFolder.DeleteTask($taskName, 0)
+            }
+            catch {
+                Write-Verbose "Temporaere Aufgabe '$taskName' konnte nicht entfernt werden: $($_.Exception.Message)"
+            }
+        }
+        Remove-Item -LiteralPath $context.Directory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
