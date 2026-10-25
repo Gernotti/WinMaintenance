@@ -94,8 +94,8 @@ ist; es wurde kein Wartungsschritt ausgeführt.
 | `Update-CondaPackage`         | `conda update conda -y` (Benutzerkontext, Auto-Erkennung)    |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
-| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget`                        |
-| `Stop-WindowsMaintenance`     | Sitzung beenden und Zusammenfassung ins EventLog schreiben   |
+| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (Benutzerkontext)      |
+| `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (EventID 9920) und überspringt den Schritt; der restliche Wartungslauf bleibt
@@ -122,6 +122,10 @@ exFAT-Volume, steht die Meldung im jeweiligen Log, der Schritt läuft weiter.
   Der Installationsort wird über `CONDA_EXE`, `_CONDA_ROOT`, den `PATH` und
   bekannte Anaconda-/Miniconda-Orte ermittelt; abweichend kann `-CondaRoot`
   angegeben werden.
+- `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
+  Benutzerkontext. Das Skript führt Schritt 10 und den Abschluss in einem
+  de-elevierten Kindprozess aus; die Store-Logdatei wird anschließend nach
+  `C:\RepairLogs` kopiert.
 
 ### Interne Hilfsfunktionen (`Private/`)
 

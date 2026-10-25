@@ -12,7 +12,8 @@
     - Conda-Update (laeuft im Benutzerkontext)
     - Defender-Signaturupdate + Schnellscan
     - Windows Update
-    - Microsoft Store Updates
+    - Microsoft Store Updates (laeuft im Benutzerkontext)
+    - Abschlussmeldung (laeuft im Benutzerkontext)
     - EventLog-Logging
     - Fehlerbehandlung
     - Zeitmessung
@@ -26,7 +27,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.4.0
+    Version:  0.4.1
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -64,6 +65,47 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
 # ------------------------------------------------------------
 $moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
 Import-Module $moduleManifest -Force
+
+# ------------------------------------------------------------
+# Hilfsfunktion: Skript im Benutzerkontext ausfuehren
+# ------------------------------------------------------------
+function Invoke-UserContextScript {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ScriptPath,
+
+        [Parameter(Mandatory = $true)]
+        [string]$LogFile
+    )
+
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+    # Testmodus: im aktuellen Prozess ausfuehren, damit die Mocks greifen.
+    if ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current') {
+        try {
+            & $ScriptPath
+            return 0
+        }
+        catch {
+            $_ | Out-String | Add-Content -LiteralPath $LogFile -Encoding UTF8
+            return 1
+        }
+    }
+
+    # Nicht erhoeht: direkt im Benutzerkontext starten.
+    if (-not $isElevated) {
+        & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $ScriptPath *> $LogFile
+        return $LASTEXITCODE
+    }
+
+    # Erhoeht: ueber eine temporaere Aufgabe de-elevieren.
+    $module = Get-Module -Name 'WinMaintenance'
+    return & $module {
+        param($PowerShellPath, $Path, $Log)
+        Invoke-UnelevatedCommand -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Path) -LogFile $Log -WorkingDirectory $env:USERPROFILE
+    } $powerShellPath $ScriptPath $LogFile
+}
 
 # ------------------------------------------------------------
 # Sitzung starten (EventLog-Quelle, Logverzeichnis, Gesamtstoppuhr)
@@ -172,17 +214,94 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Microsoft Store Updates - via Winget
+# 10. Microsoft Store Updates + Abschluss im Benutzerkontext
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Microsoft Store Updates' -StepExitCode 10 -Action {
-    Update-StoreApplication
-}
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
+$session.Stopwatch.Stop()
+$elapsedTicks = $session.Stopwatch.Elapsed.Ticks
+$elapsed = $session.Stopwatch.Elapsed
 
-# ============================================================
-# Abschluss - Zusammenfassung + Exit-Code
-# ============================================================
-$summary = Stop-WindowsMaintenance -Stopwatch $session.Stopwatch -ExitCode $ExitCode
+$userContextDirectory = Join-Path $env:TEMP ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $userContextDirectory -Force | Out-Null
+$userStoreLog = Join-Path $userContextDirectory 'store_update.log'
+$userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
+$userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
+$userChildLog = Join-Path $userContextDirectory 'child.log'
+$userChildScript = Join-Path $userContextDirectory 'final.ps1'
+
+$userContextManifest = (Resolve-Path (Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1')).Path
+
+# Einfache Anfuehrungszeichen fuer die Uebergabe in das Kindskript escapen.
+$escapedManifest = $userContextManifest.Replace("'", "''")
+$escapedStoreLog = $userStoreLog.Replace("'", "''")
+$escapedSummaryFile = $userSummaryFile.Replace("'", "''")
+$escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
+
+$childText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+
+`$storeExit = 0
+try {
+    Update-StoreApplication -LogPath '$escapedStoreLog'
+}
+catch {
+    `$storeExit = 10
+    `$_ | Out-String | Add-Content -LiteralPath '$escapedStoreLog' -Encoding UTF8
+}
+
+`$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
+Set-Content -LiteralPath '$escapedExitCodeFile' -Value `$finalExit -Encoding Ascii
+
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit
+Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
+"@
+
+[IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+Write-Host "`n>>> Starte: Microsoft Store Updates + Abschluss (Benutzerkontext)" -ForegroundColor Yellow
+
+$summary = $null
+try {
+    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog
+
+    if (Test-Path -LiteralPath $userExitCodeFile) {
+        $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
+    }
+    elseif ($childExit -ne 0) {
+        $ExitCode = 10
+    }
+
+    if (Test-Path -LiteralPath $userStoreLog) {
+        Copy-Item -LiteralPath $userStoreLog -Destination (Join-Path $session.LogPath 'store_update.log') -Force
+    }
+    elseif (Test-Path -LiteralPath $userChildLog) {
+        Copy-Item -LiteralPath $userChildLog -Destination (Join-Path $session.LogPath 'store_update.log') -Force
+    }
+
+    if (Test-Path -LiteralPath $userSummaryFile) {
+        $summary = (Get-Content -LiteralPath $userSummaryFile -Raw).Trim()
+    }
+}
+catch {
+    Write-Warning "Abschluss im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
+    $ExitCode = 10
+}
+finally {
+    Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if (-not $summary) {
+    # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
+    Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
+    try {
+        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode
+    }
+    catch {
+        $summary = "Vollwartung abgeschlossen in $($elapsed.ToString()). ExitCode=$ExitCode"
+        Write-Warning "Zusammenfassung konnte nicht ins EventLog geschrieben werden: $($_.Exception.Message)"
+    }
+}
+
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
 
 exit $ExitCode
