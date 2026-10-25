@@ -26,7 +26,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.2.1
+    Version:  0.2.2
 
     Ausfuehren in einer erhoehten PowerShell.
     Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt

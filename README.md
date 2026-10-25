@@ -81,7 +81,7 @@ schreibt zusätzlich ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
-| `Optimize-Drive`              | Defragmentierung fester Laufwerke (nur HDDs)                 |
+| `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y`                                       |
 | `Update-CondaPackage`         | Conda-Update (derzeit deaktiviert)                           |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
@@ -94,12 +94,18 @@ Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 `AGENTS.md`, Regel 11).
 
+`Optimize-Drive` verarbeitet ausschließlich `NTFS`, `ReFS`, `FAT`, `FAT32` und
+`exFAT`; andere Dateisysteme (z. B. `ext4`, `btrfs`, `XFS`, `APFS`) werden ohne
+Tool-Aufruf übersprungen. Festplatten werden defragmentiert (`defrag_<Laufwerk>.log`),
+SSDs erhalten einen Retrim/TRIM (`trim_<Laufwerk>.log`).
+
 ### Interne Hilfsfunktionen (`Private/`)
 
 `Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
-`Initialize-MaintenanceEventLog` (EventLog-Quelle) und
-`New-MaintenanceLogDirectory` (Logverzeichnis). Alle EventIDs sind mit den
+`Initialize-MaintenanceEventLog` (EventLog-Quelle),
+`New-MaintenanceLogDirectory` (Logverzeichnis) und `Get-DiskMediaType`
+(Zuordnung Volume -> physischer Datenträger). Alle EventIDs sind mit den
 bestehenden Integrationstests abgestimmt.
 
 ## Systemdateien manuell reparieren (SFC + DISM)
