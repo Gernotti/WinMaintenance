@@ -41,6 +41,15 @@ wandern in ein GitHub-Issue.
   - Letzte Zeile im Log: `Gesamtdauer = xxx Sekunden`.
   - Offen: Format/Genauigkeit (Sekunden, Dezimalstellen)? Auch im EventLog?
   - Status: Idee
+- [ ] **Logdatei aufräumen** – Die Tageslogdatei ist noch sehr unaufgeräumt:
+  viele Leerzeilen, wachsende Fortschrittsbalken und andere nutzlose Artefakte.
+  - Zum Ende des Skripts aufräumen (Leerzeilen zusammenfassen, Fortschritts-
+    und Steuerzeichen entfernen)
+  - Offen: Beim Schreiben filtern oder nachträglich am Ende? Fortschrittsbalken
+    bereits bei der Erfassung unterdrücken (`$ProgressPreference`,
+    `-ProgressAction`)? Welche Artefakte/Regex-Regeln? Legitime Leerzeilen
+    erhalten?
+  - Status: Idee
 
 ## In Arbeit
 
