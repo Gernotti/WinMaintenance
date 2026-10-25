@@ -26,17 +26,38 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.3.1
+    Version:  0.4.0
 
-    Ausfuehren in einer erhoehten PowerShell.
-    Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt
+    Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
+    die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
+    Exit-Code des erhoehten Laufs.
+    Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt,
+    11 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
     (Tabelle in README.md).
 #>
 #Requires -Version 5.1
-#Requires -RunAsAdministrator
 
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
+
+# ------------------------------------------------------------
+# Rechtepruefung: bei Bedarf selbst erhoeht neu starten
+# ------------------------------------------------------------
+$isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
+    Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
+    try {
+        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+        $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru
+        exit $elevatedProcess.ExitCode
+    }
+    catch {
+        Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+        exit 11
+    }
+}
 
 # ------------------------------------------------------------
 # Modul laden
