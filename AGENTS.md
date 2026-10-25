@@ -64,6 +64,10 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
    und Objekte zurückgeben); in `Scripts/` ist `Write-Host` für Statusausgabe erlaubt.
 10. Externe Werkzeuge (`choco`, `winget`, `conda`, `PSWindowsUpdate`) sind optional –
     Verfügbarkeit mit `Get-Command -ErrorAction SilentlyContinue` prüfen.
+11. `PSWindowsUpdate` darf bei Bedarf nachinstalliert werden
+    (`Install-Module PSWindowsUpdate -Scope CurrentUser`), jedoch erst **nach
+    Rückfrage/Bestätigung** (Permission = ASK). Ohne das Modul überspringt
+    `Install-PendingWindowsUpdate` den Schritt mit einer Warnung (EventID 9920).
 
 ## Bekannte offene Punkte
 
@@ -74,5 +78,3 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
   (siehe Kommentar in der Funktion).
 - `Optimize-Drive`: Zuordnung Volume -> PhysicalDisk über `ObjectId.DeviceId`
   ist fragil (StrictMode-sicher gekapselt); besser `Get-Partition`/`Get-Disk`.
-- `Install-PendingWindowsUpdate` setzt das Modul `PSWindowsUpdate` voraus, das
-  nicht geprüft wird (Regel 10: Verfügbarkeit mit `Get-Command` prüfen).
