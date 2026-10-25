@@ -50,6 +50,14 @@ wandern in ein GitHub-Issue.
     `-ProgressAction`)? Welche Artefakte/Regex-Regeln? Legitime Leerzeilen
     erhalten?
   - Status: Idee
+- [ ] **Ubuntu-Update über WSL** – Das vorhandene Shell-Skript
+  `/home/mge/aktualisiere_Ubuntu.sh` im WSL zum Aktualisieren des
+  Ubuntu-Systems aus dem Wartungsskript aufrufen.
+  - Aufruf aus WSL, z. B. `wsl.exe -d <Distribution> -- sudo /home/mge/aktualisiere_Ubuntu.sh`
+  - sudo-Rechte erforderlich; Passwort-Prompt bzw. `sudo -n`/NOPASSWD klären
+  - Offen: Distribution ermitteln, Ausgabe in die Tageslogdatei, Fehler- und
+    Exit-Code-Behandlung, Verhalten wenn WSL nicht vorhanden ist
+  - Status: Idee
 
 ## In Arbeit
 
