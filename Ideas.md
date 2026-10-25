@@ -15,6 +15,14 @@ wandern in ein GitHub-Issue.
   - Offen: als Modulfunktion (z. B. `Clear-DevCache`) integrieren? Adminrechte
     nötig? Umfang/Risiko?
   - Status: Idee
+- [ ] **Kommandozeilentools manuell aktualisieren** – Einige CLI-Tools werden
+  nicht automatisch aktualisiert und benötigen einen expliziten Update-Befehl.
+  Bekannt:
+  - `llama.exe update`
+  - `opencode update`
+  - Offen: Liste vervollständigen (welche Tools fehlen noch?) und Befehle
+    verifizieren; als Modulfunktion (z. B. `Update-CliTool`) integrieren?
+  - Status: Idee
 
 ## In Arbeit
 
