@@ -48,6 +48,8 @@ function Export-MaintenanceTestWrapper {
 param([switch]$FailSfc, [switch]$Hdd)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
+$env:USERPROFILE = '__SANDBOX__'
+New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
@@ -162,13 +164,23 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match 'ExitCode=0'
 
-            $logDir = Join-Path $sandboxPath 'RepairLogs'
-            $expectedLogs = @('sfc_first.log', 'dism.log', 'sfc_second.log',
-                'choco_upgrade.log', 'conda_update.log', 'defender_update.log',
-                'defender_scan.log', 'windows_update.log', 'trim_C.log',
-                'store_update.log')
-            foreach ($f in $expectedLogs) {
-                (Test-Path (Join-Path $logDir $f)) | Should Be $true
+            $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
+            $logFiles.Count | Should Be 1
+            $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
+            foreach ($section in @(
+                    'SFC (erste Runde)',
+                    'DISM RestoreHealth',
+                    'SFC (zweite Runde)',
+                    'Datentraegerbereinigung',
+                    'Retrim: C: (SSD)',
+                    'Chocolatey Upgrade',
+                    'Conda Update',
+                    'Defender Signaturupdate',
+                    'Defender Schnellscan',
+                    'Windows Update',
+                    'Microsoft Store Updates',
+                    'Vollwartung abgeschlossen')) {
+                $logContent | Should Match ([regex]::Escape($section))
             }
         }
         finally {
@@ -213,7 +225,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'defragmentiert bei HDD-Mock und legt defrag_C.log an' {
+    It 'defragmentiert bei HDD-Mock und protokolliert die Tagesdatei' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -238,9 +250,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match 'ExitCode=0'
 
-            $logDir = Join-Path $sandboxPath 'RepairLogs'
-            (Test-Path (Join-Path $logDir 'defrag_C.log')) | Should Be $true
-            (Test-Path (Join-Path $logDir 'trim_C.log'))   | Should Be $false
+            $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
+            $logFiles.Count | Should Be 1
+            $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
+            $logContent | Should Match 'Defragmentierung: C: \(HDD\)'
+            $logContent | Should Not Match 'Retrim: C: \(SSD\)'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

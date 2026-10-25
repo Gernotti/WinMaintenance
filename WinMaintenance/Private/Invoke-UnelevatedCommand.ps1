@@ -8,8 +8,9 @@
         Task-Scheduler-COM-API eine temporaere Aufgabe mit RunLevel 'Limited'
         und dem interaktiven Benutzertoken an, fuehrt den Wrapper aus, wartet
         auf den Exit-Code und entfernt die Aufgabe anschliessend wieder.
-        So kann ein erhoeht gestartetes Wartungsskript einen Befehl gezielt
-        ohne Administratorrechte ausfuehren (z. B. Conda).
+        Die Ausgabe wird an die angegebene Logdatei angehaengt. So kann ein
+        erhoeht gestartetes Wartungsskript einen Befehl gezielt ohne
+        Administratorrechte ausfuehren (z. B. Conda).
 
     .PARAMETER FilePath
         Vollstaendiger Pfad der auszufuehrenden Datei.
@@ -27,7 +28,7 @@
         Maximale Wartezeit auf den Abschluss in Minuten (Standard 60).
 
     .EXAMPLE
-        Invoke-UnelevatedCommand -FilePath 'C:\ProgramData\miniconda3\Scripts\conda.exe' -ArgumentList @('update', 'conda', '-y') -LogFile 'C:\RepairLogs\conda_update.log'
+        Invoke-UnelevatedCommand -FilePath 'C:\ProgramData\miniconda3\Scripts\conda.exe' -ArgumentList @('update', 'conda', '-y') -LogFile 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
 
     .OUTPUTS
         Int32. Exit-Code des ausgefuhrten Befehls.
@@ -108,7 +109,7 @@
         $exitCode = [int]((Get-Content -LiteralPath $context.ExitCodePath -Raw).Trim())
 
         if (Test-Path -LiteralPath $context.LogPath) {
-            Copy-Item -LiteralPath $context.LogPath -Destination $LogFile -Force
+            Get-Content -LiteralPath $context.LogPath | Out-File -FilePath $LogFile -Append -Encoding Unicode
         }
 
         return $exitCode

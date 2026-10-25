@@ -7,7 +7,8 @@
         Protokolliert die Zusammenfassung inklusive Exit-Code (EventID 1999)
         und gibt den Zusammenfassungstext zurueck. Die Dauer wird entweder
         aus der uebergebenen Stopwatch oder aus dem Parameter Elapsed
-        bestimmt.
+        bestimmt. Die Zusammenfassung wird zusaetzlich an die Tageslogdatei
+        angehaengt.
 
         Der Aufruf erfolgt ohne erhoehte Rechte; das Wartungsskript fuehrt
         diesen Schritt in einem de-elevierten Kindprozess aus.
@@ -21,6 +22,10 @@
     .PARAMETER ExitCode
         Der Exit-Code der Wartung (0 = Erfolg).
 
+    .PARAMETER LogPath
+        Zieldatei fuer die Zusammenfassung. Ohne Angabe wird die
+        Tageslogdatei des Moduls verwendet.
+
     .EXAMPLE
         Stop-WindowsMaintenance -Stopwatch $session.Stopwatch -ExitCode 0
 
@@ -30,8 +35,8 @@
     .OUTPUTS
         System.String mit der Zusammenfassung.
     #>
-    # Protokolliert nur die Zusammenfassung im EventLog; der Systemzustand
-    # wird nicht veraendert. Daher bewusst ohne ShouldProcess.
+    # Protokolliert nur die Zusammenfassung im EventLog und im Logfile; der
+    # Systemzustand wird nicht veraendert. Daher bewusst ohne ShouldProcess.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
     [CmdletBinding(DefaultParameterSetName = 'Stopwatch')]
     param(
@@ -41,7 +46,9 @@
         [Parameter(Mandatory = $true, ParameterSetName = 'Elapsed')]
         [TimeSpan]$Elapsed,
 
-        [int]$ExitCode = 0
+        [int]$ExitCode = 0,
+
+        [string]$LogPath = $script:MaintenanceLogFile
     )
 
     if ($PSCmdlet.ParameterSetName -eq 'Stopwatch') {
@@ -53,6 +60,7 @@
     }
 
     $summary = "Vollwartung abgeschlossen in $($duration.ToString()). ExitCode=$ExitCode"
+    $summary | Tee-Object -FilePath $LogPath -Append | Out-Null
     Write-MaintenanceEvent -Message $summary -EventID 1999
     return $summary
 }

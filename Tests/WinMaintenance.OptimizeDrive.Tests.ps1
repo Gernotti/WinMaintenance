@@ -5,8 +5,8 @@
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
 # Geprueft wird:
-# - HDD (NTFS) wird mit '/D' defragmentiert, Log 'defrag_C.log'
-# - SSD (NTFS/exFAT) erhaelt einen Retrim mit '/L', Log 'trim_C.log'
+# - HDD (NTFS) wird mit '/D' defragmentiert, Abschnitt in der Tageslogdatei
+# - SSD (NTFS/exFAT) erhaelt einen Retrim mit '/L', Abschnitt in der Tageslogdatei
 # - fremde Dateisysteme (z. B. ext4) werden ohne Tool-Aufruf uebersprungen
 # - unklare Medientypen (z. B. Unspecified) werden uebersprungen
 #
@@ -40,9 +40,8 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             Mock Get-DiskMediaType { 'HDD' }
             Mock defrag { 'Mock: defrag' }
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Optimize-Drive
@@ -50,10 +49,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'C:' -and $Operation -eq '/D'
                 }
-                (Test-Path (Join-Path $logPath 'defrag_C.log')) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Defragmentierung: C: \(HDD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: defrag'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -63,9 +63,8 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             Mock Get-DiskMediaType { 'SSD' }
             Mock defrag { 'Mock: defrag' }
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Optimize-Drive
@@ -73,10 +72,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'C:' -and $Operation -eq '/L'
                 }
-                (Test-Path (Join-Path $logPath 'trim_C.log')) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Retrim: C: \(SSD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: defrag'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -86,9 +86,8 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             Mock Get-DiskMediaType { 'SSD' }
             Mock defrag { 'Mock: defrag' }
 
-            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $logPath | Out-Null
-            $script:MaintenanceLogPath = $logPath
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
 
             try {
                 Optimize-Drive
@@ -96,9 +95,10 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'D:' -and $Operation -eq '/L'
                 }
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Retrim: D: \(SSD\)'
             }
             finally {
-                Remove-Item -LiteralPath $logPath -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -108,8 +108,17 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             Mock Get-DiskMediaType { 'SSD' }
             Mock defrag { 'Mock: defrag' }
 
-            { Optimize-Drive } | Should Not Throw
-            Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'E:' }
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should Not Throw
+                Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'E:' }
+                (Test-Path -LiteralPath $logFile) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
         }
 
         It 'ueberspringt ein Volume mit unklarem Medientyp' {
@@ -118,8 +127,17 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             Mock Get-DiskMediaType { 'Unspecified' }
             Mock defrag { 'Mock: defrag' }
 
-            { Optimize-Drive } | Should Not Throw
-            Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'F:' }
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should Not Throw
+                Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'F:' }
+                (Test-Path -LiteralPath $logFile) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
         }
     }
 }

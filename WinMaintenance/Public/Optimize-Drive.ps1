@@ -18,8 +18,9 @@
         Hinweis: exFAT ist bewusst enthalten, obwohl Microsoft es fuer defrag
         nicht dokumentiert.
 
-        Jedes Laufwerk erhaelt eine eigene Logdatei: 'defrag_<Laufwerk>.log'
-        fuer HDDs und 'trim_<Laufwerk>.log' fuer SSDs.
+        Die Ausgabe wird mit einer Abschnittsueberschrift je Laufwerk in die
+        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
+        geschrieben.
 
     .EXAMPLE
         Optimize-Drive
@@ -56,23 +57,23 @@
                 }
 
                 $operation = $null
-                $logFile = $null
+                $sectionName = $null
 
                 if ($isHdd) {
                     $operation = '/D'
-                    $logFile = "defrag_$($drive.DriveLetter).log"
+                    $sectionName = "Defragmentierung: $($drive.DriveLetter): (HDD)"
                 }
                 elseif ($isSsd) {
                     $operation = '/L'
-                    $logFile = "trim_$($drive.DriveLetter).log"
+                    $sectionName = "Retrim: $($drive.DriveLetter): (SSD)"
                 }
                 else {
                     Write-Verbose "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
                     continue
                 }
 
-                $target = Join-Path $script:MaintenanceLogPath $logFile
-                defrag "$($drive.DriveLetter):" $operation /V | Tee-Object -FilePath $target
+                Write-MaintenanceLogSection -Name $sectionName
+                defrag "$($drive.DriveLetter):" $operation /V *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
             }
         }
 

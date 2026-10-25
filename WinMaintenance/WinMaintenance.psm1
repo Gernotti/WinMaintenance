@@ -18,7 +18,9 @@ Set-StrictMode -Version Latest
 # Modulkonfiguration (von den Public/Private-Funktionen genutzt)
 $script:MaintenanceEventSource = 'FullMaintenanceScript'
 $script:MaintenanceEventLog = 'Application'
-$script:MaintenanceLogPath = Join-Path -Path "$env:SystemDrive" -ChildPath 'RepairLogs'
+
+# Tageslog im Benutzerprofil: WinMaintenance_YYYY-MM-DD.log
+$script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
 
 # Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
 $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')

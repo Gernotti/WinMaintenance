@@ -12,18 +12,14 @@
 
         Andernfalls werden die verfuegbaren Updates mit
         'Install-WindowsUpdate -AcceptAll' ohne automatischen Neustart
-        installiert. Die Ausgabe wird nach 'windows_update.log' geschrieben.
-
-    .PARAMETER LogFile
-        Dateiname des Logs im Wartungs-Logverzeichnis (Standard 'windows_update.log').
+        installiert. Die Ausgabe wird in die Tageslogdatei
+        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
 
     .EXAMPLE
         Install-PendingWindowsUpdate
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param(
-        [string]$LogFile = 'windows_update.log'
-    )
+    param()
 
     $requiredCommands = @('Get-WindowsUpdate', 'Install-WindowsUpdate')
     $missingCommands = @()
@@ -42,16 +38,16 @@
 
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Windows Update'
-        $target = Join-Path $script:MaintenanceLogPath $LogFile
 
         if ($PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')) {
+            Write-MaintenanceLogSection -Name 'Windows Update'
             $updates = Get-WindowsUpdate
 
             if ($updates) {
-                Install-WindowsUpdate -AcceptAll -AutoReboot:$false | Tee-Object -FilePath $target
+                Install-WindowsUpdate -AcceptAll -AutoReboot:$false *>&1 | Tee-Object -FilePath $script:MaintenanceLogFile -Append
             }
             else {
-                'Keine Updates verfuegbar.' | Tee-Object -FilePath $target
+                'Keine Updates verfuegbar.' | Tee-Object -FilePath $script:MaintenanceLogFile -Append
             }
         }
 
