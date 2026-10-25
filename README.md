@@ -94,7 +94,7 @@ ist; es wurde kein Wartungsschritt ausgeführt.
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-CondaPackage`         | `conda update conda -y` (Benutzerkontext, Auto-Erkennung)    |
+| `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (Benutzerkontext)      |
@@ -115,17 +115,23 @@ Hinweis: Microsoft dokumentiert für `defrag` nur NTFS, ReFS, FAT und FAT32.
 exFAT ist bewusst in der Whitelist enthalten; scheitert `defrag` auf einem
 exFAT-Volume, steht die Meldung in der Tageslogdatei, der Schritt läuft weiter.
 
+`Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
+registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
+Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schritt
+schlägt am Ende fehl.
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
   `Start-Process -Verb RunAs` in einem erhöhten Prozess gestartet
   (UAC-Bestätigung erforderlich).
-- `Update-CondaPackage`: Läuft der Aufrufer erhöht, wird `conda` über eine
-  temporäre geplante Aufgabe im Benutzerkontext ausgeführt. Die Aufgabe wird nach
-  dem Lauf entfernt; Voraussetzung ist der laufende Task-Scheduler-Dienst.
-  Der Installationsort wird über `CONDA_EXE`, `_CONDA_ROOT`, den `PATH` und
-  bekannte Anaconda-/Miniconda-Orte ermittelt; abweichend kann `-CondaRoot`
-  angegeben werden.
+- `Update-CondaPackage`: Aktualisiert zuerst `conda` selbst und danach alle
+  registrierten Environments außer `base`. Läuft der Aufrufer erhöht, wird der
+  gesamte Ablauf über eine temporäre geplante Aufgabe im Benutzerkontext
+  ausgeführt. Die Aufgabe wird nach dem Lauf entfernt; Voraussetzung ist der
+  laufende Task-Scheduler-Dienst. Der Installationsort wird über `CONDA_EXE`,
+  `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
+  abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
   Benutzerkontext. Das Skript führt Schritt 10 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.

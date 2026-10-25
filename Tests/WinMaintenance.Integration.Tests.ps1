@@ -40,9 +40,28 @@ function Export-MaintenanceTestWrapper {
 
     # Conda-Mock: Die Modulfunktion ermittelt conda ueber CONDA_EXE. Damit im
     # Test nicht die echte Conda-Installation aktualisiert wird, zeigt
-    # CONDA_EXE auf ein harmloses Cmdlet-Skript.
+    # CONDA_EXE auf ein harmloses Cmdlet-Skript. Es beantwortet info/env list
+    # mit JSON und protokolliert die Update-Aufrufe.
     $condaMockPath = Join-Path $runDir 'conda_mock.cmd'
-    Set-Content -LiteralPath $condaMockPath -Value "@echo off`r`necho Mock: conda update`r`nexit /b 0" -Encoding Ascii
+    $condaBasePath = Join-Path $runDir 'conda_base'
+    $condaBaseJson = $condaBasePath.Replace('\', '\\')
+    $condaEnvJson = (Join-Path $condaBasePath 'envs\TestEnv').Replace('\', '\\')
+    $condaMockContent = @"
+@echo off
+echo %* | findstr /C:"env list" >nul
+if not errorlevel 1 (
+echo {"envs":["$condaBaseJson","$condaEnvJson"]}
+exit /b 0
+)
+echo %* | findstr /C:"info --json" >nul
+if not errorlevel 1 (
+echo {"root_prefix":"$condaBaseJson"}
+exit /b 0
+)
+echo Mock conda: %*
+exit /b 0
+"@
+    Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
 param([switch]$FailSfc, [switch]$Hdd)
@@ -177,6 +196,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Retrim: C: (SSD)',
                     'Chocolatey Upgrade',
                     'Conda Update',
+                    'Conda Environment: TestEnv',
                     'Defender Signaturupdate',
                     'Defender Schnellscan',
                     'Windows Update',
