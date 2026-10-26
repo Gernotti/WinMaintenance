@@ -158,6 +158,8 @@ function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
 function global:winget { return 'Mock: winget upgrade' }
 function global:python { $global:LASTEXITCODE = 0; return 'Mock: python -m pip cache purge' }
 function global:dotnet { $global:LASTEXITCODE = 0; return 'Mock: dotnet nuget locals all --clear' }
+function global:llama.exe { $global:LASTEXITCODE = 0; return 'Mock: llama.exe update' }
+function global:opencode { $global:LASTEXITCODE = 0; return 'Mock: opencode update' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 & '__SCRIPT__'
@@ -178,7 +180,7 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 11 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 12 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -196,8 +198,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 11
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 11
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 12
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -217,6 +219,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Datentraegerbereinigung',
                     'Retrim: C: (SSD)',
                     'Chocolatey Upgrade',
+                    'CLI-Tools aktualisieren',
                     'Conda Update',
                     'Conda Environment: TestEnv',
                     'Entwickler-Caches leeren',
@@ -255,12 +258,12 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 11 Schritte starten. Beide SFC-Runden (Schritt 1 und 3) schlagen
+            # Alle 12 Schritte starten. Beide SFC-Runden (Schritt 1 und 3) schlagen
             # fehl: deren Complete-Step entfaellt, stattdessen werden die Fehler-
             # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 3 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 11
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 9
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 10
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -333,8 +336,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 11
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 11
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 12
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

@@ -1,0 +1,50 @@
+﻿function Get-CliToolDefinition {
+    <#
+    .SYNOPSIS
+        Liefert die konfigurierten Aktualisierungen fuer Kommandozeilentools.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Liefert eine Liste von
+        CLI-Aktualisierungen; jede Definition besteht aus Name, Command,
+        Arguments und Description. 'Update-CliTool' fuehrt die Eintraege der
+        Reihe nach aus.
+
+        Erweiterung: Fuer ein weiteres Werkzeug genuegt ein zusaetzlicher
+        Eintrag in der Liste unten. 'Update-CliTool' muss dafuer nicht
+        angepasst werden. Vorlage:
+
+            [pscustomobject]@{
+                Name = 'eindeutiger Name'
+                Command = 'befehl-oder-pfad'
+                Arguments = @('argument1', 'argument2')
+                Description = 'kurze Beschreibung'
+            }
+
+        Fehlt der Befehl auf dem System, wird der Eintrag uebersprungen.
+
+    .EXAMPLE
+        Get-CliToolDefinition
+
+    .OUTPUTS
+        PSCustomObject[] mit den Eigenschaften Name, Command, Arguments und
+        Description.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+
+    @(
+        [pscustomobject]@{
+            Name = 'llama'
+            Command = 'llama.exe'
+            Arguments = @('update')
+            Description = 'llama.cpp-Kommandozeile'
+        },
+        [pscustomobject]@{
+            Name = 'opencode'
+            Command = 'opencode'
+            Arguments = @('update')
+            Description = 'OpenCode-Kommandozeile'
+        }
+    )
+}

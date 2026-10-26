@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.7.0'
+    ModuleVersion = '0.8.0'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -23,6 +23,7 @@
         'Invoke-DiskCleanup',
         'Optimize-Drive',
         'Update-ChocolateyPackage',
+        'Update-CliTool',
         'Update-CondaPackage',
         'Clear-DevCache',
         'Invoke-DefenderMaintenance',
@@ -40,7 +41,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.7.0 - Neue Funktion Clear-DevCache (pip, NuGet) mit erweiterbarer Definition. 0.6.3 - Tageslogdatei wird als a/b/c archiviert. 0.6.2 - Sichtbare Statuszeile nach jedem Schritt. 0.6.1 - Logausgabe bereinigt. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
+            ReleaseNotes = '0.8.0 - Neue Funktion Update-CliTool (llama, opencode) mit erweiterbarer Definition. 0.7.0 - Clear-DevCache (pip, NuGet). 0.6.3 - Tageslogdatei wird als a/b/c archiviert. 0.6.2 - Sichtbare Statuszeile nach jedem Schritt. 0.6.1 - Logausgabe bereinigt. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
         }
     }
 }
