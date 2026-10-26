@@ -11,6 +11,22 @@ $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
 
 Import-Module $manifest -Force
 
+Describe 'Get-CliToolDefinition' {
+
+    InModuleScope WinMaintenance {
+
+        It 'enthaelt llama, opencode und openspec (npm)' {
+            $definitions = @(Get-CliToolDefinition)
+
+            $definitions.Count | Should Be 3
+            $openspec = $definitions | Where-Object { $_.Name -eq 'openspec' }
+            ($null -ne $openspec) | Should Be $true
+            $openspec.Command | Should Be 'npm.cmd'
+            ($openspec.Arguments -join ' ') | Should Be 'install -g @fission-ai/openspec'
+        }
+    }
+}
+
 Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
     InModuleScope WinMaintenance {
@@ -98,6 +114,33 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9993 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt einen fehlenden Befehl und fuehrt die uebrigen Werkzeuge aus' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'openspec'; Command = 'wmint-kein-npm'; Arguments = @('install'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-CliTool -WarningAction SilentlyContinue } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match "openspec: uebersprungen \(Befehl 'wmint-kein-npm' nicht gefunden\)"
+                $log | Should Match 'Mock-llama-update'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 1 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
