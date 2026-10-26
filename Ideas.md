@@ -34,13 +34,6 @@ wandern in ein GitHub-Issue.
   - Offen: Initialisierung und Projektstruktur (z. B. Specs, Changes, Archive),
     Abgrenzung zu `docs/adr` und `Ideas.md`, Migrationsaufwand
   - Status: Idee
-- [ ] **Zeitmarken im Log** – Aufrufe und Schritte in der Tageslogdatei mit
-  Zeitstempel und Dauer versehen.
-  - Jeder Aufruf erhält einen Zeitstempel.
-  - Am Ende jedes Moduls/Schritts: `Dauer = xxx Sekunden`.
-  - Letzte Zeile im Log: `Gesamtdauer = xxx Sekunden`.
-  - Offen: Format/Genauigkeit (Sekunden, Dezimalstellen)? Auch im EventLog?
-  - Status: Idee
 - [ ] **Ubuntu-Update über WSL** – Das vorhandene Shell-Skript
   `/home/mge/aktualisiere_Ubuntu.sh` im WSL zum Aktualisieren des
   Ubuntu-Systems aus dem Wartungsskript aufrufen.

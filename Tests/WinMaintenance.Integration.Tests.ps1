@@ -214,6 +214,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Vollwartung abgeschlossen')) {
                 $logContent | Should Match ([regex]::Escape($section))
             }
+
+            $stdout = Get-Content -LiteralPath $stdoutFile -Raw
+            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should Match 'Microsoft Store Updates \+ Abschluss in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -251,6 +255,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match 'ExitCode=3'
+
+            $stdout = Get-Content -LiteralPath $stdoutFile -Raw
+            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 1'
+            $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
+            $stdout | Should Match 'Microsoft Store Updates \+ Abschluss in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

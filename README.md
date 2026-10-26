@@ -65,6 +65,9 @@ Ergebnis, die letzte Zeile ist der Abschnitt `Zusammenfassung`. Die
 winget-Ausgabe wird als UTF-8 dekodiert. Die Vollwartung schreibt zusätzlich
 ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 
+Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
+Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
+
 ### Exit-Codes von `WinMaintenance.ps1`
 
 | Code | Schritt                          | Modulfunktion                  |
