@@ -22,6 +22,10 @@ $script:MaintenanceEventLog = 'Application'
 # Tageslog im Benutzerprofil: WinMaintenance_YYYY-MM-DD.log
 $script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
 
+# WSL-sudo-Passwort: DPAPI-verschluesselt im Repo, per .gitignore ausgeschlossen.
+$script:WslSudoCredentialFile = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath '.secrets\wsl-sudo.credential'
+$script:WslSudoPasswordCache = $null
+
 # Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
 $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')
 

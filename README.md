@@ -28,12 +28,15 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 - Für die Vollwartung: normale oder erhöhte PowerShell – die Erhöhung wird bei
   Bedarf per UAC angefordert. Einzelschritte mit Systemänderung benötigen
   weiterhin eine erhöhte PowerShell.
-- Task-Scheduler-Dienst (für `Update-CondaPackage` und `Clear-DevCache` im
-  Benutzerkontext)
+- Task-Scheduler-Dienst (für `Update-CondaPackage`, `Clear-DevCache` und
+  `Update-CliTool` im Benutzerkontext)
 - Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget.
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
   mit einer Warnung. Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
+- Optional: WSL mit einer apt-basierten Distribution (z. B. Ubuntu) für den
+  Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
+  wird der Schritt übersprungen.
 
 ## Verwendung
 
@@ -57,6 +60,8 @@ Update-ChocolateyPackage
 Update-CliTool
 Update-CondaPackage
 Clear-DevCache
+Confirm-WslSudoCredential
+Update-WslDistribution
 ```
 
 Alle Ausgaben werden in die Tageslogdatei
@@ -77,10 +82,10 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 12 = 12. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
+Schritt 13 = 13. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
 die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
 historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
-Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 13).
+Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 14).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
@@ -93,13 +98,14 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 13).
 | 7    | 7    | CLI-Tools aktualisieren          | `Update-CliTool`               |
 | 8    | 8    | Conda Update                     | `Update-CondaPackage`          |
 | 9    | 9    | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 10   | 10   | Windows Update                   | `Install-PendingWindowsUpdate` |
-| 11   | 11   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 12   | 12   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
-| 13   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 10   | 10   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 11   | 11   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 12   | 12   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 13   | 13   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 14   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **13**
+Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **14**
 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
 kein Wartungsschritt ausgeführt.
 
@@ -118,6 +124,8 @@ kein Wartungsschritt ausgeführt.
 | `Update-CliTool`              | `llama.exe update`, `opencode update` (Benutzerkontext)      |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
+| `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
+| `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (Benutzerkontext)      |
@@ -171,6 +179,39 @@ genügt für ein weiteres Werkzeug ein zusätzlicher Eintrag in
 werden gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als
 Zeile `CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
 
+### Ubuntu-Update über WSL
+
+`Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
+Standarddistribution (bzw. `-Distribution <Name>`) `apt-get` bereitstellt.
+Andernfalls wird der Schritt mit Warnung (EventID 9951) übersprungen. Die
+WSL-Sitzung selbst läuft im Benutzerkontext; nur die Update-Befehle werden per
+`sudo` ausgeführt:
+
+```bash
+apt-get update
+apt-get -y dist-upgrade
+apt-get -y autoremove
+apt-get -y autoclean
+```
+
+Gegenüber der früheren Vorlage `aktualisiere_Ubuntu.sh` entfallen doppelte
+Aufrufe (`apt update` neben `apt-get update`, `upgrade` neben `dist-upgrade`,
+`clean` neben `autoclean`), die `rm`-Aufrufe auf die apt-Locks (apt verwaltet
+sie selbst) sowie die Diagnose- und iperf-Ausgaben.
+
+**sudo-Passwort:** Es liegt DPAPI-verschlüsselt (an Benutzer und Rechner
+gebunden) in `.secrets/wsl-sudo.credential`. Der Ordner ist per `.gitignore`
+ausgeschlossen; die Datei erhält eine auf den aktuellen Benutzer beschränkte
+ACL. Weicht das gespeicherte Passwort ab oder fehlt die Datei, fragt
+`Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe und überschreibt
+die Datei. Die Abfrage erfolgt direkt nach der Erhöhung, also in derselben
+UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe an `sudo`
+übergeben und erscheint niemals im Log – die Unix-Ausgabe des Updates dagegen
+schon.
+
+Hinweis: Eine eng gefasste `NOPASSWD`-Regel für `apt-get` wäre die sicherere
+Alternative (siehe `Ideas.md`).
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
@@ -197,6 +238,10 @@ Zeile `CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
 bestehende Tagesdatei),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
 `Get-CliToolDefinition` (Liste der CLI-Aktualisierungen für `Update-CliTool`),
+`Get-WslDistribution` / `Test-WslAptDistribution` (WSL-Distribution und
+apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
+`Test-WslSudoPassword` (DPAPI-Passwortdatei und Prüfung) sowie
+`Invoke-WslBashScript` (Bash-Skript in der WSL-Distribution ausführen),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer

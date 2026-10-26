@@ -20,13 +20,18 @@ wandern in ein GitHub-Issue.
   - Offen: Initialisierung und Projektstruktur (z. B. Specs, Changes, Archive),
     Abgrenzung zu `docs/adr` und `Ideas.md`, Migrationsaufwand
   - Status: Idee
-- [ ] **Ubuntu-Update über WSL** – Das vorhandene Shell-Skript
-  `/home/mge/aktualisiere_Ubuntu.sh` im WSL zum Aktualisieren des
-  Ubuntu-Systems aus dem Wartungsskript aufrufen.
-  - Aufruf aus WSL, z. B. `wsl.exe -d <Distribution> -- sudo /home/mge/aktualisiere_Ubuntu.sh`
-  - sudo-Rechte erforderlich; Passwort-Prompt bzw. `sudo -n`/NOPASSWD klären
-  - Offen: Distribution ermitteln, Ausgabe in die Tageslogdatei, Fehler- und
-    Exit-Code-Behandlung, Verhalten wenn WSL nicht vorhanden ist
+- [ ] **NOPASSWD für apt-get statt Passwortdatei** – Optional: eng gefasste
+  sudoers-Regel, damit das WSL-Update ohne gespeichertes sudo-Passwort läuft.
+  - `/etc/sudoers.d/winmaintenance-apt` (root:root, 0440) mit exakten
+    Argumenten je Befehl: `/usr/bin/apt-get update`,
+    `/usr/bin/apt-get -y dist-upgrade`, `/usr/bin/apt-get -y autoremove`,
+    `/usr/bin/apt-get -y autoclean`
+  - Ohne Argumentangabe wären beliebige Argumente erlaubt; deshalb exakte
+    Argumentlisten (schließt z. B. `-o APT::Update::Pre-Invoke::=…` aus)
+  - `-o Dpkg::Options` nach `/etc/apt/apt.conf.d/90winmaintenance` verschieben,
+    damit die Kommandozeile exakt der Regel entspricht
+  - Einmalig manuell per `visudo`; das Skript prüft dann nur `sudo -n true`
+    und kann auf die Passwortdatei verzichten
   - Status: Idee
 
 ## In Arbeit

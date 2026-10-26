@@ -33,6 +33,8 @@ $RECYCLE.BIN/
 *.secret
 .env
 .env.*
+# WSL-sudo-Passwort (DPAPI-verschluesselt) - niemals committen
+.secrets/
 
 # --- OpenCode (lokaler Sitzungszustand) ---
 .opencode/session/
