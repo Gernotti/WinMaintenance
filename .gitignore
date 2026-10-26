@@ -16,7 +16,6 @@ coverage*.xml
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
-.idea/
 *.swp
 *~
 
@@ -33,9 +32,9 @@ $RECYCLE.BIN/
 *.secret
 .env
 .env.*
-# WSL-sudo-Passwort (DPAPI-verschluesselt) - niemals committen
+# Passwords (DPAPI-encrypted)
 .secrets/
 
-# --- OpenCode (lokaler Sitzungszustand) ---
+# --- OpenCode (local session state) ---
 .opencode/session/
 .opencode/cache/
