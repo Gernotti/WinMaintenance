@@ -5,7 +5,8 @@
 
     .DESCRIPTION
         Ruft 'Update-MpSignature' und anschliessend 'Start-MpScan -ScanType
-        QuickScan' auf. Die Ausgaben werden mit Abschnittsueberschriften in die
+        QuickScan' auf. Die Ausgaben und ein kurzes Ergebnis (Signaturversion
+        bzw. Scan-Status) werden mit Abschnittsueberschriften in die
         Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
         geschrieben.
 
@@ -19,11 +20,35 @@
         $stopwatch = Start-MaintenanceStep -Name 'Defender Update + Schnellscan'
 
         if ($PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')) {
-            Write-MaintenanceLogSection -Name 'Defender Signaturupdate'
-            Update-MpSignature *>&1 | Write-MaintenanceLogOutput
+            Write-MaintenanceLogSection -Name 'Defender Signaturupdate' | Out-Null
+            Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
 
-            Write-MaintenanceLogSection -Name 'Defender Schnellscan'
-            Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput
+            try {
+                $signatureStatus = Get-MpComputerStatus -ErrorAction Stop
+                "Signaturversion: $($signatureStatus.AntivirusSignatureVersion) (Stand: $($signatureStatus.AntivirusSignatureLastUpdated))" |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+            catch {
+                'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
+            }
+
+            Write-MaintenanceLogSection -Name 'Defender Schnellscan' | Out-Null
+            Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
+
+            try {
+                $scanStatus = Get-MpComputerStatus -ErrorAction Stop
+                if ($scanStatus.QuickScanResult) {
+                    $scanResult = $scanStatus.QuickScanResult
+                }
+                else {
+                    $scanResult = 'abgeschlossen'
+                }
+                "Schnellscan: $scanResult (Ende: $($scanStatus.QuickScanEndTime))" |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+            catch {
+                'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
+            }
         }
 
         Complete-MaintenanceStep -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch

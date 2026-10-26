@@ -125,6 +125,15 @@ function global:Get-PhysicalDisk {
 
 function global:Update-MpSignature { return 'Mock: Update-MpSignature' }
 function global:Start-MpScan { return 'Mock: Start-MpScan' }
+function global:Get-MpComputerStatus {
+    return [pscustomobject]@{
+        AntivirusSignatureVersion = 'Test-Signatur'
+        AntivirusSignatureLastUpdated = (Get-Date)
+        QuickScanStartTime = (Get-Date)
+        QuickScanEndTime = (Get-Date)
+        QuickScanResult = 'Abgeschlossen'
+    }
+}
 function global:Get-WindowsUpdate { return $null }
 function global:Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
 
@@ -201,6 +210,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Defender Schnellscan',
                     'Windows Update',
                     'Microsoft Store Updates',
+                    'Zusammenfassung',
                     'Vollwartung abgeschlossen')) {
                 $logContent | Should Match ([regex]::Escape($section))
             }

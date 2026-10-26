@@ -59,8 +59,11 @@ Update-CondaPackage
 Alle Ausgaben werden in die Tageslogdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben (eine Datei pro Tag;
 bei mehreren Läufen am selben Tag wird angehängt). Die Datei wird als UTF-8
-mit BOM geschrieben. Die Vollwartung schreibt zusätzlich ins Windows-EventLog
-(Quelle `FullMaintenanceScript`).
+mit BOM geschrieben. NUL-Zeichen, Fortschrittsbalken und mehrfache Leerzeilen
+werden beim Schreiben bereinigt; die Defender-Abschnitte enthalten ein kurzes
+Ergebnis, die letzte Zeile ist der Abschnitt `Zusammenfassung`. Die
+winget-Ausgabe wird als UTF-8 dekodiert. Die Vollwartung schreibt zusätzlich
+ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 
 ### Exit-Codes von `WinMaintenance.ps1`
 

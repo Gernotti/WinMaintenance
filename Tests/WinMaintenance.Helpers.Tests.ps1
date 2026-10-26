@@ -65,5 +65,24 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $EventId -eq 2001 -and $Message -like 'Defragmentierung abgeschlossen in *'
             }
         }
+
+        It 'Write-MaintenanceLogOutput entfernt NULs, Fortschrittsbalken und doppelte Leerzeilen' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                "A`0B" | Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+                "`n[== 10% ==]`n`n`nC" | Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                $content = [IO.File]::ReadAllText($logFile)
+                $content.Contains([char]0) | Should Be $false
+                $content | Should Not Match '\[== 10% ==\]'
+                $content | Should Match 'AB'
+                $content | Should Match 'C'
+                $content | Should Not Match "`r`n`r`n`r`n"
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
