@@ -207,6 +207,25 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match 'ExitCode=0'
 
+            # Reihenfolge der Wartungsschritte (EventID 2000) absichern.
+            $startRows = @($rows | Where-Object { (($_ -split '\|')[0]) -eq '2000' })
+            $startedSteps = @($startRows | ForEach-Object { ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2])))) -replace ' gestartet\.$', '' })
+            $expectedOrder = @(
+                'Datentraegerbereinigung',
+                'SFC (erste Runde)',
+                'DISM RestoreHealth',
+                'SFC (zweite Runde)',
+                'Defragmentierung',
+                'Chocolatey Upgrade',
+                'CLI-Tools aktualisieren',
+                'Conda Update',
+                'Entwickler-Caches leeren',
+                'Windows Update',
+                'Defender Update + Schnellscan',
+                'Microsoft Store Updates'
+            )
+            ($startedSteps -join '|') | Should Be ($expectedOrder -join '|')
+
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
             $logFiles.Count | Should Be 1
             $logBytes = [IO.File]::ReadAllBytes($logFiles[0].FullName)
@@ -234,14 +253,15 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
-            $stdout | Should Match 'Microsoft Store Updates \+ Abschluss in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 
-    It 'setzt bei SFC-Fehlern die Fehler-EventIDs 9100/9300 und den Exit-Code 3' {
+    It 'setzt bei SFC-Fehlern die Fehler-EventIDs 9100/9300 und den Exit-Code 4' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -258,9 +278,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 12 Schritte starten. Beide SFC-Runden (Schritt 1 und 3) schlagen
+            # Alle 12 Schritte starten. Beide SFC-Runden (Schritt 2 und 4) schlagen
             # fehl: deren Complete-Step entfaellt, stattdessen werden die Fehler-
-            # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 3 (letzter Fehler gewinnt).
+            # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
             (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 10
@@ -271,12 +291,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match 'ExitCode=3'
+            $summaryMsg | Should Match 'ExitCode=4'
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 1'
-            $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
-            $stdout | Should Match 'Microsoft Store Updates \+ Abschluss in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
+            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 2'
+            $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
+            $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

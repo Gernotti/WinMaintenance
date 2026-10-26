@@ -76,30 +76,32 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 
 ### Exit-Codes von `WinMaintenance.ps1`
 
-| Code | Schritt                          | Modulfunktion                  |
-|-----:|----------------------------------|--------------------------------|
-| 0    | Erfolg                           | `Stop-WindowsMaintenance`      |
-| 1    | SFC (erste Runde)                | `Invoke-SfcScan`               |
-| 2    | DISM RestoreHealth               | `Repair-ComponentStore`        |
-| 3    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
-| 4    | Datenträgerbereinigung           | `Invoke-DiskCleanup`           |
-| 5    | Defragmentierung                 | `Optimize-Drive`               |
-| 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
-| 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 7    | Conda Update                     | `Update-CondaPackage`          |
-| 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 8    | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 9    | Windows Update                   | `Install-PendingWindowsUpdate` |
-| 10   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
-| 11   | Erhöhung abgebrochen             | –                              |
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
+Schritt 12 = 12. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
+die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
+historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
+Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 13).
 
-Die Tabelle folgt der Ausführungsreihenfolge. Exit-Code 11 bleibt für eine
-abgebrochene oder fehlgeschlagene Erhöhung reserviert; die später ergänzten
-Schritte „Entwickler-Caches leeren" und „CLI-Tools aktualisieren" haben deshalb
-die nächsten freien Codes 12 und 13.
+| Pos | Code | Schritt                          | Modulfunktion                  |
+|----:|-----:|----------------------------------|--------------------------------|
+| 1    | 1    | Datenträgerbereinigung           | `Invoke-DiskCleanup`           |
+| 2    | 2    | SFC (erste Runde)                | `Invoke-SfcScan`               |
+| 3    | 3    | DISM RestoreHealth               | `Repair-ComponentStore`        |
+| 4    | 4    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
+| 5    | 5    | Defragmentierung                 | `Optimize-Drive`               |
+| 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
+| 7    | 7    | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 8    | 8    | Conda Update                     | `Update-CondaPackage`          |
+| 9    | 9    | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 10   | 10   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 11   | 11   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 12   | 12   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 13   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
-Exit-Code 11 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen
-ist; es wurde kein Wartungsschritt ausgeführt.
+Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
+Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **13**
+bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
+kein Wartungsschritt ausgeführt.
 
 ## Modulfunktionen
 

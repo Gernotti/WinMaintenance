@@ -62,6 +62,12 @@ per UAC neu startet.
 5. Für Aktionen mit Systemänderung `SupportsShouldProcess` + `$PSCmdlet.ShouldProcess()`.
 6. Fehlerbehandlung wie in `Scripts/WinMaintenance.ps1`: `try/catch` pro Schritt,
    EventLog-Eintrag, eigener Exit-Code je Schritt (Tabelle in README.md).
+   **Der Exit-Code entspricht der Position des Schritts** im Ablauf
+   (Schritt 1 = Code 1, Schritt 12 = Code 12). Wird ein Schritt eingefügt,
+   entfernt oder umsortiert, werden die Codes bewusst mitgezogen –
+   Übersichtlichkeit hat Vorrang vor der historischen Bedeutung einzelner
+   Codes. Der Code für einen abgebrochenen Erhöhungsversuch folgt jeweils auf
+   den letzten Schritt-Code (aktuell 13).
 7. Adminrechte prüfen, bevor erhöhte Operationen gestartet werden
    (`Test-IsElevated`/`Test-IsUnelevated`; darunter
    `WindowsPrincipal.IsInRole(Administrator)`).
