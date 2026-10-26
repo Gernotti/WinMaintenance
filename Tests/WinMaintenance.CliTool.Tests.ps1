@@ -15,14 +15,19 @@ Describe 'Get-CliToolDefinition' {
 
     InModuleScope WinMaintenance {
 
-        It 'enthaelt llama, opencode und openspec (npm)' {
+        It 'enthaelt llama, opencode, openspec (npm) und llmfit' {
             $definitions = @(Get-CliToolDefinition)
 
-            $definitions.Count | Should Be 3
+            $definitions.Count | Should Be 4
             $openspec = $definitions | Where-Object { $_.Name -eq 'openspec' }
             ($null -ne $openspec) | Should Be $true
             $openspec.Command | Should Be 'npm.cmd'
             ($openspec.Arguments -join ' ') | Should Be 'install -g @fission-ai/openspec'
+
+            $llmfit = $definitions | Where-Object { $_.Name -eq 'llmfit' }
+            ($null -ne $llmfit) | Should Be $true
+            $llmfit.Command | Should Be 'llmfit.exe'
+            ($llmfit.Arguments -join ' ') | Should Be 'update'
         }
     }
 }

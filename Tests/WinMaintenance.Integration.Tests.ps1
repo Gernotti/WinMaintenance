@@ -162,6 +162,7 @@ function global:dotnet { $global:LASTEXITCODE = 0; return 'Mock: dotnet nuget lo
 function global:llama.exe { $global:LASTEXITCODE = 0; return 'Mock: llama.exe update' }
 function global:opencode { $global:LASTEXITCODE = 0; return 'Mock: opencode update' }
 function global:npm.cmd { $global:LASTEXITCODE = 0; return 'Mock: npm install -g @fission-ai/openspec' }
+function global:llmfit.exe { $global:LASTEXITCODE = 0; return 'Mock: llmfit update' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 & '__SCRIPT__'

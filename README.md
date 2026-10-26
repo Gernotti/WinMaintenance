@@ -121,7 +121,7 @@ kein Wartungsschritt ausgeführt.
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-CliTool`              | `llama.exe update`, `opencode update`, `npm install -g @fission-ai/openspec` (Benutzerkontext) |
+| `Update-CliTool`              | `llama.exe update`, `opencode update`, `npm install -g @fission-ai/openspec`, `llmfit update` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -172,13 +172,18 @@ Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlage
 im Log.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
-Update-Befehl (derzeit `llama.exe update`, `opencode update` und
-`npm install -g @fission-ai/openspec`). Auch hier genügt für ein weiteres
-Werkzeug ein zusätzlicher Eintrag in `Private/Get-CliToolDefinition.ps1` mit
-demselben Schema (`Name`, `Command`, `Arguments`, `Description`). Fehlt ein
-Werkzeug, wird es übersprungen; Fehler werden gesammelt und der Schritt schlägt
-am Ende fehl. Der Abschluss steht als Zeile
-`CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
+Update-Befehl (derzeit `llama.exe update`, `opencode update`,
+`npm install -g @fission-ai/openspec` und `llmfit update`). Auch hier genügt
+für ein weiteres Werkzeug ein zusätzlicher Eintrag in
+`Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`, `Command`,
+`Arguments`, `Description`). Fehlt ein Werkzeug, wird es übersprungen; Fehler
+werden gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als
+Zeile `CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
+
+`llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
+Schritt 6 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
+`llmfit update` auf und frischt nur die Modelldatenbank aus HuggingFace auf
+(`%APPDATA%\llmfit\hf_models_cache.json`).
 
 Für `npm` wird bewusst `npm.cmd` verwendet: `npm` wird in PowerShell zu
 `npm.ps1` aufgelöst, das unter der Execution Policy `AllSigned` nicht lädt.
