@@ -64,11 +64,22 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd)
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
 New-Item -ItemType Directory -Path $env:USERPROFILE -Force | Out-Null
+
+if ($SeedExistingLog) {
+    # UTF-16-Log aus einer frueheren Version plus bereits belegter Suffix 'a'.
+    $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
+    $legacyLog = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.log" -f $dateSuffix)
+    $utf16 = New-Object Text.UnicodeEncoding($false, $true)
+    [IO.File]::WriteAllText($legacyLog, 'ALT-LOG', $utf16)
+    $firstArchive = Join-Path $env:USERPROFILE ("WinMaintenance_{0}a.log" -f $dateSuffix)
+    [IO.File]::WriteAllText($firstArchive, 'ALT-LOG-A', (New-Object Text.UTF8Encoding($true)))
+}
+
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
@@ -260,6 +271,42 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 1'
             $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
             $stdout | Should Match 'Microsoft Store Updates \+ Abschluss in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 3'
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'archiviert eine bestehende Tageslogdatei als a/b und wandelt UTF-16 nach UTF-8' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -SeedExistingLog *> $stdoutFile
+
+            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
+            $baseFile = Join-Path $sandboxPath ("WinMaintenance_{0}.log" -f $dateSuffix)
+            $archiveA = Join-Path $sandboxPath ("WinMaintenance_{0}a.log" -f $dateSuffix)
+            $archiveB = Join-Path $sandboxPath ("WinMaintenance_{0}b.log" -f $dateSuffix)
+
+            # Basisdatei enthaelt den neuen Lauf, Archives a und b bleiben erhalten.
+            (Test-Path -LiteralPath $baseFile) | Should Be $true
+            (Test-Path -LiteralPath $archiveA) | Should Be $true
+            (Test-Path -LiteralPath $archiveB) | Should Be $true
+
+            (Get-Content -LiteralPath $baseFile -Raw) | Should Match 'Windows-Wartung gestartet'
+            (Get-Content -LiteralPath $archiveA -Raw) | Should Match 'ALT-LOG-A'
+            (Get-Content -LiteralPath $archiveB -Raw) | Should Match 'ALT-LOG'
+
+            # Das vormals UTF-16-Log liegt als UTF-8 mit BOM im Archiv.
+            $archiveBytes = [IO.File]::ReadAllBytes($archiveB)
+            ($archiveBytes[0] -eq 0xEF -and $archiveBytes[1] -eq 0xBB -and $archiveBytes[2] -eq 0xBF) | Should Be $true
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

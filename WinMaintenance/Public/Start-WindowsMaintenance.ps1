@@ -9,6 +9,12 @@
         Benutzerprofil, protokolliert den Start (EventID 1001) und liefert
         ein Sitzungsobjekt mit Logdatei und Gesamtstoppuhr zurueck.
 
+        Eine bereits bestehende Tageslogdatei wird vor dem neuen Lauf
+        archiviert, damit jeder Lauf ein eigenes Log erhaelt: zuerst nach
+        '...a.log', falls belegt nach '...b.log' usw. (danach 'aa', 'ab', ...).
+        Ein bestehendes UTF-16-Log aus frueheren Versionen wird dabei zuvor
+        nach UTF-8 mit BOM konvertiert, damit auch das Archiv UTF-8 ist.
+
     .EXAMPLE
         $session = Start-WindowsMaintenance
         $session.LogPath
@@ -33,6 +39,17 @@
     }
 
     if ($PSCmdlet.ShouldProcess('Wartungsumgebung', 'EventLog-Quelle und Tageslog vorbereiten')) {
+        # Bestehende Tagesdatei archivieren, damit jeder Lauf ein eigenes Log hat.
+        if (Test-Path -LiteralPath $script:MaintenanceLogFile) {
+            $archivePath = Get-MaintenanceLogArchivePath -LogPath $script:MaintenanceLogFile
+            try {
+                Move-Item -LiteralPath $script:MaintenanceLogFile -Destination $archivePath -ErrorAction Stop
+            }
+            catch {
+                Write-Warning "Bestehende Logdatei konnte nicht archiviert werden: $($_.Exception.Message)"
+            }
+        }
+
         Initialize-MaintenanceEventLog
         "`n=== Windows-Wartung gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
             Write-MaintenanceLogOutput | Out-Null

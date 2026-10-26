@@ -84,5 +84,38 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'Get-MaintenanceLogArchivePath liefert a, b und aa als naechsten freien Suffix' {
+            $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $archiveDir | Out-Null
+
+            try {
+                $basePath = Join-Path $archiveDir 'WinMaintenance_2026-10-26.log'
+
+                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log')
+
+                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log') -Value 'belegt' -Encoding Ascii
+                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26b.log')
+
+                foreach ($letter in [char[]]'abcdefghijklmnopqrstuvwxyz') {
+                    $occupied = Join-Path $archiveDir ("WinMaintenance_2026-10-26{0}.log" -f $letter)
+                    if (-not (Test-Path -LiteralPath $occupied)) {
+                        Set-Content -LiteralPath $occupied -Value 'belegt' -Encoding Ascii
+                    }
+                }
+
+                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26aa.log')
+
+                # Andere Tagesdateien belegen keinen Suffix der aktuellen Datei.
+                (Get-MaintenanceLogArchivePath -LogPath (Join-Path $archiveDir 'WinMaintenance_2026-10-27.log')) |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-27a.log')
+            }
+            finally {
+                Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
