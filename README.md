@@ -14,10 +14,11 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 │   ├── Public/                exportierte Funktionen (eine Datei pro Funktion)
 │   └── Private/               interne Hilfsfunktionen
 ├── Scripts/                   eigenständige Skripte
-│   └── WinMaintenance.ps1     Vollwartung (10 Schritte, EventLog, Exit-Codes)
+│   └── WinMaintenance.ps1     Vollwartung (diverse Einzelschritte, EventLog, Exit-Codes)
+├── .secrets/                  Vertrauliche Credentials (nicht im Git-Repo)
 ├── Tests/                     Pester-Tests
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
-├── IDEAS.md                   Ideen & Backlog (ungeklärter Status)
+├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
 ```
@@ -205,11 +206,6 @@ apt-get -y dist-upgrade
 apt-get -y autoremove
 apt-get -y autoclean
 ```
-
-Gegenüber der früheren Vorlage `aktualisiere_Ubuntu.sh` entfallen doppelte
-Aufrufe (`apt update` neben `apt-get update`, `upgrade` neben `dist-upgrade`,
-`clean` neben `autoclean`), die `rm`-Aufrufe auf die apt-Locks (apt verwaltet
-sie selbst) sowie die Diagnose- und iperf-Ausgaben.
 
 **sudo-Passwort:** Es liegt DPAPI-verschlüsselt (an Benutzer und Rechner
 gebunden) in `.secrets/wsl-sudo.credential`. Der Ordner ist per `.gitignore`
