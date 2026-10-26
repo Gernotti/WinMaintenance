@@ -4,10 +4,15 @@
         Fuehrt die Datentraegerbereinigung aus.
 
     .DESCRIPTION
-        Aktiviert alle VolumeCaches ueber den Registry-Wert StateFlags0001 und
+        Aktiviert die VolumeCaches ueber den Registry-Wert StateFlags0001 und
         startet 'cleanmgr.exe /sagerun:1' (inklusive Systemdateien). Die Ausgabe
         wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
         Benutzerprofil geschrieben.
+
+        Der Handler 'DownloadsFolder' wird nie aktiviert: cleanmgr wuerde sonst
+        den Inhalt des Downloads-Ordners loeschen. Ein von frueheren Laeufen
+        gesetztes Flag wird auf 0 zurueckgesetzt. Weitere Ausnahmen lassen
+        sich in 'excludedHandlers' ergaenzen.
 
     .EXAMPLE
         Invoke-DiskCleanup
@@ -18,12 +23,27 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Datentraegerbereinigung'
 
-        if ($PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen und cleanmgr /sagerun:1 ausfuehren')) {
+        if ($PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder) und cleanmgr /sagerun:1 ausfuehren')) {
             $cleanFlags = 0xFFFFFFFF
+            $disabledFlags = 0
             $statePath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
+            # Niemals leeren: cleanmgr wuerde den Downloads-Ordner sonst
+            # vollstaendig ausraeumen. Weitere Ausnahmen hier ergaenzen.
+            $excludedHandlers = @('DownloadsFolder')
 
-            Get-ChildItem $statePath | ForEach-Object {
-                New-ItemProperty -Path $_.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
+            Get-ChildItem $statePath |
+                Where-Object { $excludedHandlers -notcontains $_.PSChildName } |
+                ForEach-Object {
+                    New-ItemProperty -Path $_.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
+                }
+
+            # Ein von frueheren Laeufen gesetztes Flag der Ausnahmen zuruecksetzen,
+            # damit auch ein manuelles cleanmgr /sagerun:1 den Ordner nicht leert.
+            foreach ($excludedHandler in $excludedHandlers) {
+                $excludedPath = Join-Path $statePath $excludedHandler
+                if (Test-Path -LiteralPath $excludedPath) {
+                    New-ItemProperty -Path $excludedPath -Name 'StateFlags0001' -Value $disabledFlags -PropertyType DWord -Force | Out-Null
+                }
             }
 
             Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
