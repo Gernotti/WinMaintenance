@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.6.1'
+    ModuleVersion = '0.6.2'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -39,7 +39,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.6.1 - Logausgabe bereinigt: NUL-Zeichen entfernt, Fortschrittsbalken gefiltert, Leerzeilen zusammengefasst, Defender-Ergebnisse und Abschnitt Zusammenfassung ergaenzt; winget-Ausgabe als UTF-8 dekodiert. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
+            ReleaseNotes = '0.6.2 - Sichtbare Statuszeile nach jedem Schritt mit Dauer und Exit-Code. 0.6.1 - Logausgabe bereinigt. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
         }
     }
 }

@@ -18,6 +18,7 @@
     - EventLog-Logging
     - Fehlerbehandlung
     - Zeitmessung
+    - Statusausgabe je Schritt mit Dauer und Exit-Code
     - Exit-Codes
 
     Die einzelnen Wartungsschritte sind als Funktionen im Modul WinMaintenance
@@ -28,7 +29,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 25.10.2026
-    Version:  0.6.1
+    Version:  0.6.2
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -132,13 +133,20 @@ function Invoke-MaintenanceStep {
     )
 
     Write-Host "`n>>> Starte: $DisplayName" -ForegroundColor Yellow
+    $stepStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
     try {
         & $Action | Out-Null
-        Write-Host "$DisplayName abgeschlossen." -ForegroundColor Green
+        $stepStopwatch.Stop()
+        $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+        Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
         return 0
     }
     catch {
+        $stepStopwatch.Stop()
+        $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
         Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         return $StepExitCode
     }
 }
@@ -259,6 +267,7 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 
+$finalStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "`n>>> Starte: Microsoft Store Updates + Abschluss (Benutzerkontext)" -ForegroundColor Yellow
 
 $summary = $null
@@ -295,6 +304,16 @@ if (-not $summary) {
         Write-Warning "Zusammenfassung konnte nicht ins EventLog geschrieben werden: $($_.Exception.Message)"
     }
 }
+
+$finalStopwatch.Stop()
+$finalSeconds = [math]::Round($finalStopwatch.Elapsed.TotalSeconds, 1)
+if ($ExitCode -eq 0) {
+    $finalColor = 'Green'
+}
+else {
+    $finalColor = 'Red'
+}
+Write-Host "Microsoft Store Updates + Abschluss in $finalSeconds Sekunden abgeschlossen, Exit-Code = $ExitCode" -ForegroundColor $finalColor
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
 
