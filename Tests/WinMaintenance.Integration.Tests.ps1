@@ -87,6 +87,14 @@ $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
 
+# Sandkasten fuer Clear-TempDirectory: keine echten Temp-Ordner leeren.
+$tempRoot = Join-Path $env:USERPROFILE 'temp-root'
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'service-temp') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'update-download') -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $tempRoot 'service-temp\service.tmp') -Value 'service' -Encoding Ascii
+Set-Content -LiteralPath (Join-Path $tempRoot 'update-download\update.tmp') -Value 'update' -Encoding Ascii
+$env:WINMAINTENANCE_TEST_TEMP_ROOT = $tempRoot
+
 function global:New-EventLog { }
 
 function global:Write-EventLog {
@@ -103,12 +111,14 @@ function global:Get-ChildItem {
     param(
         [Parameter(Position = 0)]
         [string[]]$Path,
-        [string]$Filter
+        [string[]]$LiteralPath,
+        [string]$Filter,
+        [switch]$Force
     )
     if ($Path -and (($Path -join ';') -like '*VolumeCaches*')) {
         return @(
-            [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\A' },
-            [pscustomobject]@{ PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\B' }
+            [pscustomobject]@{ PSChildName = 'Temporary Files'; PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Temporary Files' },
+            [pscustomobject]@{ PSChildName = 'DownloadsFolder'; PsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\DownloadsFolder' }
         )
     }
     Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
@@ -240,6 +250,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'DISM RestoreHealth',
                     'SFC (zweite Runde)',
                     'Datentraegerbereinigung',
+                    'Temporaere Verzeichnisse leeren',
                     'Retrim: C: (SSD)',
                     'Chocolatey Upgrade',
                     'CLI-Tools aktualisieren',
@@ -255,6 +266,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Vollwartung abgeschlossen')) {
                 $logContent | Should Match ([regex]::Escape($section))
             }
+
+            $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\service-temp\service.tmp')) | Should Be $false
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should Be $false
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'

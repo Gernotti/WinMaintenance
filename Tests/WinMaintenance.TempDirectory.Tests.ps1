@@ -1,0 +1,203 @@
+﻿# Pester-Tests fuer Clear-TempDirectory (Leeren temporaerer Verzeichnisse).
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Die Definitionen werden auf einen Sandkasten unter %TEMP% gemockt, damit
+# keine echten Systemverzeichnisse geleert werden.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Get-TempDirectoryDefinition' {
+
+    InModuleScope WinMaintenance {
+
+        It 'enthaelt die vereinbarten temporaeren Verzeichnisse' {
+            $env:WINMAINTENANCE_TEST_TEMP_ROOT = $null
+            $definitions = @(Get-TempDirectoryDefinition)
+            $names = @($definitions.Name)
+
+            foreach ($expected in @(
+                    'LocalService-Temp',
+                    'NetworkService-Temp',
+                    'UWP-TempStates',
+                    'Windows-Update-Cache',
+                    'CrashDumps')) {
+                ($names -contains $expected) | Should Be $true
+            }
+
+            ($definitions | Where-Object { $_.Name -eq 'LocalService-Temp' }).Path |
+                Should Be '%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp'
+            ($definitions | Where-Object { $_.Name -eq 'UWP-TempStates' }).Path |
+                Should Be '%LOCALAPPDATA%\Packages\*\LocalCache\TempState'
+        }
+
+        It 'enthaelt keine Pfade, die cleanmgr bereits abdeckt' {
+            $env:WINMAINTENANCE_TEST_TEMP_ROOT = $null
+            $definitions = @(Get-TempDirectoryDefinition)
+
+            foreach ($covered in @(
+                    'Benutzer-Temp',
+                    'Windows-Temp',
+                    'WER-ReportQueue',
+                    'WER-ReportArchive',
+                    'Minidump',
+                    'Speicherabbild')) {
+                ($definitions.Name -contains $covered) | Should Be $false
+            }
+
+            @($definitions.Path | Where-Object { $_ -eq '%TEMP%' }).Count | Should Be 0
+            @($definitions.Path | Where-Object { $_ -eq '%SystemRoot%\Temp' }).Count | Should Be 0
+            @($definitions.Path | Where-Object { $_ -like '*\WER\*' }).Count | Should Be 0
+            @($definitions.Path | Where-Object { $_ -like '*MEMORY.DMP' }).Count | Should Be 0
+        }
+    }
+}
+
+Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'leert Verzeichnisse inklusive Platzhaltertreffern und protokolliert die Zusammenfassung' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $packageRoot = Join-Path $sandbox 'packages'
+            $appOneTemp = Join-Path $packageRoot 'AppOne\LocalCache\TempState'
+            $appTwoTemp = Join-Path $packageRoot 'AppTwo\LocalCache\TempState'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            New-Item -ItemType Directory -Path (Join-Path $userTemp 'sub') -Force | Out-Null
+            New-Item -ItemType Directory -Path $appOneTemp -Force | Out-Null
+            New-Item -ItemType Directory -Path $appTwoTemp -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $userTemp 'a.tmp') -Value 'aaaa'
+            Set-Content -LiteralPath (Join-Path $userTemp 'sub\b.tmp') -Value 'bb'
+            Set-Content -LiteralPath (Join-Path $appOneTemp 'c.tmp') -Value 'c'
+            Set-Content -LiteralPath (Join-Path $appTwoTemp 'd.tmp') -Value 'd'
+
+            Mock Get-TempDirectoryDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' },
+                    [pscustomobject]@{ Name = 'UWP-TempStates'; Path = (Join-Path $packageRoot '*\LocalCache\TempState'); Description = 'Test' }
+                )
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath $userTemp) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $userTemp 'a.tmp')) | Should Be $false
+                (Test-Path -LiteralPath (Join-Path $userTemp 'sub')) | Should Be $false
+                (Test-Path -LiteralPath (Join-Path $appOneTemp 'c.tmp')) | Should Be $false
+                (Test-Path -LiteralPath (Join-Path $appTwoTemp 'd.tmp')) | Should Be $false
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Temporaere Verzeichnisse leeren'
+                $log | Should Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, 0 uebersprungen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2000 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2001 }
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt gesperrte Dateien ohne Fehler und ohne Fehler-EventID' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $lockedFile = Join-Path $sandbox 'in-use.tmp'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+            New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
+            Set-Content -LiteralPath $lockedFile -Value 'gesperrt'
+
+            $handle = [IO.File]::Open($lockedFile, 'Open', 'Read', 'None')
+            try {
+                Mock Get-TempDirectoryDefinition {
+                    @([pscustomobject]@{ Name = 'Test'; Path = $sandbox; Description = 'Test' })
+                }
+                $script:MaintenanceLogFile = $logFile
+
+                { Clear-TempDirectory } | Should Not Throw
+
+                (Test-Path -LiteralPath $lockedFile) | Should Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 uebersprungen'
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
+            }
+            finally {
+                $handle.Dispose()
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet nicht vorhandene Verzeichnisse als uebersprungen' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $missingPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_missing_' + [guid]::NewGuid().ToString('N'))
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Fehlt'; Path = $missingPath; Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Clear-TempDirectory } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'nicht vorhanden - uebersprungen'
+                $log | Should Match '1 nicht vorhanden'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wirft bei einem unbekannten -Name' {
+            Mock Write-EventLog { }
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'LocalService-Temp'; Path = '%SystemRoot%\Temp'; Description = 'Test' })
+            }
+            $script:MaintenanceForceCurrentContext = $true
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            { Clear-TempDirectory -Name 'gibt-es-nicht' } | Should Throw
+        }
+
+        It 'erhoeht sich per UAC, wenn der Prozess nicht erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Get-TempDirectoryDefinition { @() }
+            Mock Test-IsElevated { $false }
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $Verb -eq 'RunAs' }
+                (Test-Path -LiteralPath $logFile) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

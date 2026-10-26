@@ -6,6 +6,8 @@
     Fuehrt die komplette Windows-Wartung in einem einzigen Lauf aus:
 
     - Datentraegerbereinigung (inkl. Systemdateien)
+    - Temporaere Verzeichnisse leeren (Dienste, UWP,
+      Windows-Update-Cache, Absturzabbilder)
     - Systemdateireparatur (SFC -> DISM -> SFC)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
@@ -32,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.10.2
+    Version:  0.11.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -171,10 +173,12 @@ function Invoke-MaintenanceStep {
 }
 
 # ============================================================
-# 1. Datentraegerbereinigung - inkl. Systemdateien (Exit-Code 1)
+# 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
+#    Verzeichnisse (Exit-Code 1)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -Action {
     Invoke-DiskCleanup
+    Clear-TempDirectory -SkipStepLog
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 

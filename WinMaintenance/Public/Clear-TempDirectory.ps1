@@ -1,0 +1,189 @@
+﻿function Clear-TempDirectory {
+    <#
+    .SYNOPSIS
+        Leert die temporaeren Verzeichnisse.
+
+    .DESCRIPTION
+        Loescht die Inhalte der in 'Get-TempDirectoryDefinition' hinterlegten
+        temporaeren Verzeichnisse: Temp der Dienstekonten, UWP-TempStates, den
+        Windows-Update-Download-Cache sowie Absturzabbilder des Benutzers. Die
+        Ausgabe wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil geschrieben.
+
+        Verzeichnisse, die bereits die Datentraegerbereinigung (cleanmgr)
+        leert (Benutzer-Temp, Windows-Temp, Windows-SystemTemp, WER-Berichte,
+        Minidump, MEMORY.DMP), sind bewusst nicht enthalten und laufen damit
+        nicht doppelt.
+
+        Gesperrte oder gerade verwendete Dateien und Verzeichnisse werden
+        uebersprungen und im Log gezaehlt. Sie fuehren zu keinem Fehler und zu
+        keinem fehlerindizierenden Exit-Code; nur unerwartete Fehler lassen
+        den Schritt scheitern.
+
+        Das Loeschen erfordert erhoehte Rechte (Dienstekonten,
+        Windows-Update-Cache). Ist der Aufrufer nicht erhoeht, wird der
+        Ablauf per UAC in einem erhoehten Kindprozess ausgefuehrt.
+
+        Weitere Verzeichnisse werden ausschliesslich in
+        'Get-TempDirectoryDefinition' ergaenzt (ein Eintrag pro Pfad,
+        Platzhalter wie * sind erlaubt).
+
+    .PARAMETER Name
+        Optional: nur die genannten Eintraege leeren, z. B.
+        -Name 'LocalService-Temp'. Ohne Angabe werden alle definierten
+        Verzeichnisse geleert.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute Erhoehung im Kindprozess.
+
+    .PARAMETER SkipStepLog
+        Intern: unterdrueckt die eigene Schrittprotokollierung (EventIDs
+        2000/2001), wenn der Aufruf innerhalb eines anderen Schritts erfolgt.
+
+    .EXAMPLE
+        Clear-TempDirectory
+
+    .EXAMPLE
+        Clear-TempDirectory -Name 'LocalService-Temp' -Verbose
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string[]]$Name,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation,
+
+        [switch]$SkipStepLog
+    )
+
+    $definitions = @(Get-TempDirectoryDefinition)
+
+    if ($Name) {
+        $unknownNames = @($Name | Where-Object { $definitions.Name -notcontains $_ })
+        if ($unknownNames.Count -gt 0) {
+            $validNames = ($definitions.Name) -join ', '
+            throw "Unbekannte Temp-Namen: $($unknownNames -join ', '). Gueltig sind: $validNames."
+        }
+
+        $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Temporaere Verzeichnisse', 'Inhalte loeschen')) {
+        return
+    }
+
+    if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Dienstekonten und der Windows-Update-Cache erfordern Adminrechte.
+        $stagingDirectory = Join-Path $env:LOCALAPPDATA ('WinMaintenance\staging\TempCleanup_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
+        $childScript = Join-Path $stagingDirectory 'clear-temp.ps1'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $nameArgument = ''
+        if ($Name) {
+            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $nameArgument = "-Name @($quotedNames)"
+        }
+
+        $childText = @"
+Import-Module '$escapedManifest' -Force
+Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $process = Start-Process -FilePath $powerShellPath `
+                -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$childScript`"" `
+                -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+
+            if ($process.ExitCode -ne 0) {
+                throw "Temp-Bereinigung im erhoehten Kontext fehlgeschlagen (Exit-Code $($process.ExitCode))."
+            }
+        }
+        catch [System.ComponentModel.Win32Exception] {
+            throw "Erhoehung wurde abgebrochen oder ist fehlgeschlagen: $($_.Exception.Message)"
+        }
+        finally {
+            Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stepName = 'Temporaere Verzeichnisse leeren'
+        if (-not $SkipStepLog) {
+            $stopwatch = Start-MaintenanceStep -Name $stepName
+        }
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+        $totalFiles = 0
+        $totalDirectories = 0
+        $totalSkipped = 0
+        $totalBytes = [long]0
+        $missingCount = 0
+
+        foreach ($definition in $definitions) {
+            $expandedPath = [Environment]::ExpandEnvironmentVariables($definition.Path)
+            $targets = @(Get-Item -Path $expandedPath -Force -ErrorAction SilentlyContinue)
+
+            "--- $($definition.Name) ($($definition.Description)): $expandedPath ---" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            if ($targets.Count -eq 0) {
+                $missingCount++
+                'nicht vorhanden - uebersprungen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $definitionFiles = 0
+            $definitionDirectories = 0
+            $definitionSkipped = 0
+            $definitionBytes = [long]0
+
+            foreach ($target in $targets) {
+                if ([IO.Path]::GetFullPath($target.FullName) -eq [IO.Path]::GetFullPath($LogPath)) {
+                    'Logdatei liegt im Zielverzeichnis - wird nicht geloescht.' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    continue
+                }
+
+                $result = Remove-TempDirectoryContent -Path $target.FullName
+                $definitionFiles += $result.DeletedFiles
+                $definitionDirectories += $result.DeletedDirectories
+                $definitionSkipped += $result.SkippedItems
+                $definitionBytes += $result.FreedBytes
+            }
+
+            $definitionMegabytes = [math]::Round($definitionBytes / 1MB, 1)
+            "$($definitionFiles) Dateien und $($definitionDirectories) Verzeichnisse geloescht, $($definitionSkipped) uebersprungen, $definitionMegabytes MB freigegeben." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $totalFiles += $definitionFiles
+            $totalDirectories += $definitionDirectories
+            $totalSkipped += $definitionSkipped
+            $totalBytes += $definitionBytes
+        }
+
+        $totalMegabytes = [math]::Round($totalBytes / 1MB, 1)
+        "Temporaere Verzeichnisse: $totalFiles Dateien und $totalDirectories Verzeichnisse geloescht, $totalSkipped uebersprungen, $totalMegabytes MB freigegeben, $missingCount nicht vorhanden." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if (-not $SkipStepLog) {
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch
+        }
+    }
+    catch {
+        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9420 -Type Error
+        throw
+    }
+}
