@@ -9,12 +9,6 @@ wandern in ein GitHub-Issue.
 
 ## Offen
 
-- [ ] **Caches leeren** – Entwickler-Caches (pip, NuGet) per Skript bereinigen.
-  - `python -m pip cache purge`
-  - `dotnet nuget locals all --clear`
-  - Offen: als Modulfunktion (z. B. `Clear-DevCache`) integrieren? Adminrechte
-    nötig? Umfang/Risiko?
-  - Status: Idee
 - [ ] **Kommandozeilentools manuell aktualisieren** – Einige CLI-Tools werden
   nicht automatisch aktualisiert und benötigen einen expliziten Update-Befehl.
   Bekannt:

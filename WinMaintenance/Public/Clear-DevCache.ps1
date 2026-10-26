@@ -1,0 +1,178 @@
+﻿function Clear-DevCache {
+    <#
+    .SYNOPSIS
+        Leert die Caches von Entwicklerwerkzeugen.
+
+    .DESCRIPTION
+        Fuehrt die in 'Get-DevCacheDefinition' hinterlegten
+        Cache-Bereinigungen aus (standardmaessig pip und NuGet). Die Ausgabe
+        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil geschrieben.
+
+        Die Caches gelten pro Benutzer, daher laeuft der Schritt im
+        Benutzerkontext. Ist der Aufrufer erhoeht, wird der gesamte Ablauf in
+        einem de-elevierten Kindprozess ausgefuehrt.
+
+        Fehlt ein Werkzeug, wird der zugehoerige Eintrag uebersprungen
+        (EventID 9991). Faellt eine Bereinigung fehl, werden die uebrigen
+        weiterhin versucht; der Schritt schlaegt am Ende fehl (EventID 9990).
+
+        Weitere Cache-Bereinigungen werden ausschliesslich in
+        'Get-DevCacheDefinition' ergaenzt (ein Eintrag pro Befehl).
+
+    .PARAMETER Name
+        Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'pip'.
+        Ohne Angabe werden alle definierten Caches bereinigt.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute De-Elevation im Kindprozess.
+
+    .EXAMPLE
+        Clear-DevCache
+
+    .EXAMPLE
+        Clear-DevCache -Name 'pip' -Verbose
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string[]]$Name,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation
+    )
+
+    $definitions = @(Get-DevCacheDefinition)
+
+    if ($Name) {
+        $unknownNames = @($Name | Where-Object { $definitions.Name -notcontains $_ })
+        if ($unknownNames.Count -gt 0) {
+            $validNames = ($definitions.Name) -join ', '
+            throw "Unbekannte Cache-Namen: $($unknownNames -join ', '). Gueltig sind: $validNames."
+        }
+
+        $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Entwickler-Caches', 'definierte Cache-Bereinigungen ausfuehren')) {
+        return
+    }
+
+    if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Gesamten Ablauf im Benutzerkontext ausfuehren (Caches gelten pro Benutzer).
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_DevCache_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'clear-devcache.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $nameArgument = ''
+        if ($Name) {
+            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $nameArgument = "-Name @($quotedNames)"
+        }
+
+        $childText = @"
+Import-Module '$escapedManifest' -Force
+Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 30
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "Cache-Bereinigung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name 'Entwickler-Caches leeren'
+        Write-MaintenanceLogSection -Name 'Entwickler-Caches leeren' -LogPath $LogPath | Out-Null
+
+        $clearedCount = 0
+        $skippedCount = 0
+        $failedCaches = @()
+
+        foreach ($definition in $definitions) {
+            $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
+            if (-not $foundCommand) {
+                $skippedCount++
+                "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $commandSource = $foundCommand.Source
+            if (-not $commandSource) {
+                $commandSource = $definition.Command
+            }
+
+            "--- $($definition.Name) ($($definition.Description)): $commandSource $($definition.Arguments -join ' ') ---" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $commandArguments = @($definition.Arguments)
+            $global:LASTEXITCODE = 0
+
+            try {
+                & $definition.Command @commandArguments *>&1 |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failedCaches += $definition.Name
+                "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $cacheExitCode = 0
+            if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                $cacheExitCode = $LASTEXITCODE
+            }
+
+            if ($cacheExitCode -ne 0) {
+                $failedCaches += $definition.Name
+                "$($definition.Name) fehlgeschlagen (Exit-Code $cacheExitCode)." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            else {
+                $clearedCount++
+                "$($definition.Name): Cache geleert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
+        "Caches: $clearedCount bereinigt, $skippedCount uebersprungen, $($failedCaches.Count) fehlgeschlagen." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
+            $message = 'Keiner der konfigurierten Cache-Befehle wurde gefunden - Schritt uebersprungen.'
+            Write-MaintenanceEvent -Message $message -EventID 9991 -Type Warning
+            Write-Warning $message
+        }
+
+        if ($failedCaches.Count -gt 0) {
+            throw "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')"
+        }
+
+        Complete-MaintenanceStep -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch
+    }
+    catch {
+        Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9990 -Type Error
+        throw
+    }
+}

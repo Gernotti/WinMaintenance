@@ -28,7 +28,8 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 - Für die Vollwartung: normale oder erhöhte PowerShell – die Erhöhung wird bei
   Bedarf per UAC angefordert. Einzelschritte mit Systemänderung benötigen
   weiterhin eine erhöhte PowerShell.
-- Task-Scheduler-Dienst (für `Update-CondaPackage` im Benutzerkontext)
+- Task-Scheduler-Dienst (für `Update-CondaPackage` und `Clear-DevCache` im
+  Benutzerkontext)
 - Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget.
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
   mit einer Warnung. Nachinstallation nach Rückfrage:
@@ -54,6 +55,7 @@ Invoke-DiskCleanup
 Optimize-Drive
 Update-ChocolateyPackage
 Update-CondaPackage
+Clear-DevCache
 ```
 
 Alle Ausgaben werden in die Tageslogdatei
@@ -83,10 +85,15 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 | 5    | Defragmentierung                 | `Optimize-Drive`               |
 | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
 | 7    | Conda Update                     | `Update-CondaPackage`          |
+| 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
 | 8    | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 9    | Windows Update                   | `Install-PendingWindowsUpdate` |
 | 10   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
 | 11   | Erhöhung abgebrochen             | –                              |
+
+Die Tabelle folgt der Ausführungsreihenfolge. Exit-Code 11 bleibt für eine
+abgebrochene oder fehlgeschlagene Erhöhung reserviert; der Schritt
+„Entwickler-Caches leeren" hat deshalb den nächsten freien Code 12.
 
 Exit-Code 11 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen
 ist; es wurde kein Wartungsschritt ausgeführt.
@@ -104,6 +111,7 @@ ist; es wurde kein Wartungsschritt ausgeführt.
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
+| `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (Benutzerkontext)      |
@@ -129,6 +137,26 @@ registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
 Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schritt
 schlägt am Ende fehl.
 
+`Clear-DevCache` führt die in `Private/Get-DevCacheDefinition.ps1` hinterlegten
+Cache-Bereinigungen aus (derzeit `python -m pip cache purge` und
+`dotnet nuget locals all --clear`). Eine weitere Cache-Bereinigung ergänzt man
+durch einen zusätzlichen Eintrag in dieser Liste; `Clear-DevCache` selbst muss
+nicht geändert werden:
+
+```powershell
+[pscustomobject]@{
+    Name        = 'eindeutiger Name'   # für -Name
+    Command     = 'befehl-oder-pfad'
+    Arguments   = @('argument1', 'argument2')
+    Description = 'kurze Beschreibung'
+}
+```
+
+Fehlt ein Werkzeug, wird der Eintrag übersprungen; schlägt eine Bereinigung
+fehl, laufen die übrigen weiter und der Schritt schlägt am Ende fehl. Der
+Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen`
+im Log.
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
@@ -153,6 +181,7 @@ schlägt am Ende fehl.
 `Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
 `Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
 bestehende Tagesdatei),
+`Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
