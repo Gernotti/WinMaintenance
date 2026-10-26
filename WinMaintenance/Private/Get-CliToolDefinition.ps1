@@ -45,6 +45,12 @@
             Command = 'opencode'
             Arguments = @('update')
             Description = 'OpenCode-Kommandozeile'
+        },
+        [pscustomobject]@{
+            Name = 'openspec'
+            Command = 'npm.cmd'
+            Arguments = @('install', '-g', '@fission-ai/openspec')
+            Description = 'OpenSpec-CLI (npm, global)'
         }
     )
 }
