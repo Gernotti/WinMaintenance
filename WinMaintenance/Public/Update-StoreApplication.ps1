@@ -7,7 +7,8 @@
         Ruft 'winget upgrade --source msstore --all' auf und schreibt die
         Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
         Benutzerprofil. Bestaetigungen fuer Paket- und Quellvereinbarungen
-        werden automatisch akzeptiert.
+        werden automatisch akzeptiert. Die winget-Ausgabe wird als UTF-8
+        dekodiert, damit Umlaute korrekt im Log erscheinen.
 
         Der Aufruf erfolgt ohne erhoehte Rechte; das Wartungsskript fuehrt
         diesen Schritt in einem de-elevierten Kindprozess aus.
@@ -20,7 +21,7 @@
         Update-StoreApplication
 
     .EXAMPLE
-        Update-StoreApplication -LogPath 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
+        Update-StoreApplication -LogPath 'C:\Users\Michael\WinMaintenance_2026-10-26.log'
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -38,9 +39,17 @@
         }
 
         if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore')) {
-            Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target
-            winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements *>&1 |
-                Write-MaintenanceLogOutput -LogPath $target
+            Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target | Out-Null
+
+            $previousEncoding = [Console]::OutputEncoding
+            try {
+                [Console]::OutputEncoding = [Text.Encoding]::UTF8
+                winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements *>&1 |
+                    Write-MaintenanceLogOutput -LogPath $target | Out-Null
+            }
+            finally {
+                [Console]::OutputEncoding = $previousEncoding
+            }
         }
 
         Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch

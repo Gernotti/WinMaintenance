@@ -60,6 +60,7 @@
     }
 
     $summary = "Vollwartung abgeschlossen in $($duration.ToString()). ExitCode=$ExitCode"
+    Write-MaintenanceLogSection -Name 'Zusammenfassung' -LogPath $LogPath | Out-Null
     $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
     Write-MaintenanceEvent -Message $summary -EventID 1999
     return $summary
