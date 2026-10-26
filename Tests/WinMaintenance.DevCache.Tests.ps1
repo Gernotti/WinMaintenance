@@ -1,0 +1,170 @@
+﻿# Pester-Tests fuer Clear-DevCache (Cache-Bereinigung im Benutzerkontext).
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Die Definitionen werden gemockt; ausgefuehrt werden nur harmlose
+# cmd.exe-Aufrufe (echo/exit), damit kein echter Cache geleert wird.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Clear-DevCache (Cache-Bereinigung)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'bereinigt alle definierten Caches und protokolliert das Ergebnis' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'pip'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-pip-cache'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'NuGet'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-nuget-cache'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-DevCache
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Entwickler-Caches leeren'
+                $log | Should Match 'Mock-pip-cache'
+                $log | Should Match 'Mock-nuget-cache'
+                $log | Should Match 'Caches: 2 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -or
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'versucht bei einem Fehler die uebrigen Caches weiter und schlaegt am Ende fehl' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'kaputt'; Command = 'cmd.exe'; Arguments = @('/c', 'exit 3'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'pip'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-pip-cache'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Clear-DevCache } | Should Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 3\)'
+                $log | Should Match 'Mock-pip-cache'
+                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 1 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9990 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
+                    $Message -like '*Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 9991, wenn keines vorhanden ist' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'pip'; Command = 'wmint-gibt-es-nicht'; Arguments = @(); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Clear-DevCache -WarningAction SilentlyContinue } | Should Not Throw
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match "pip: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9991 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt mit -Name nur die gewaehlten Eintraege aus' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'pip'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-pip-cache'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'NuGet'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-nuget-cache'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-DevCache -Name 'pip'
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Mock-pip-cache'
+                $log | Should Not Match 'Mock-nuget-cache'
+                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wirft bei einem unbekannten -Name' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'pip'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-pip-cache'); Description = 'Test' }
+                )
+            }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            { Clear-DevCache -Name 'gibt-es-nicht' } | Should Throw
+        }
+
+        It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript { 0 }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-DevCache
+
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                    $ScriptPath -like '*.ps1'
+                }
+                (Test-Path -LiteralPath $logFile) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

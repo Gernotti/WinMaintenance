@@ -10,6 +10,7 @@
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
     - Conda-Update (laeuft im Benutzerkontext)
+    - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Defender-Signaturupdate + Schnellscan
     - Windows Update
     - Microsoft Store Updates (laeuft im Benutzerkontext)
@@ -28,15 +29,15 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 25.10.2026
-    Version:  0.6.3
+    Modified: 26.10.2026
+    Version:  0.7.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Exit-Codes 1 bis 10 identifizieren den fehlgeschlagenen Wartungsschritt,
-    11 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
-    (Tabelle in README.md).
+    Die Exit-Codes 1 bis 10 und 12 identifizieren den fehlgeschlagenen
+    Wartungsschritt, 11 steht fuer eine abgebrochene oder fehlgeschlagene
+    Erhoehung (Tabelle in README.md).
 #>
 #Requires -Version 5.1
 
@@ -208,7 +209,15 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 7 -
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 8. Defender - Signaturen + Schnellscan
+# 8. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -Action {
+    Clear-DevCache
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 9. Defender - Signaturen + Schnellscan (Exit-Code 8)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 8 -Action {
     Invoke-DefenderMaintenance
@@ -216,7 +225,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' 
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 9. Windows Update - OS-Updates installieren
+# 10. Windows Update - OS-Updates installieren (Exit-Code 9)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9 -Action {
     Install-PendingWindowsUpdate
@@ -224,7 +233,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Microsoft Store Updates + Abschluss im Benutzerkontext
+# 11. Microsoft Store Updates + Abschluss im Benutzerkontext (Exit-Code 10)
 # ============================================================
 $session.Stopwatch.Stop()
 $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
