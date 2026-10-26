@@ -57,8 +57,11 @@ Update-CondaPackage
 ```
 
 Alle Ausgaben werden in die Tageslogdatei
-`%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben (eine Datei pro Tag;
-bei mehreren Läufen am selben Tag wird angehängt). Die Datei wird als UTF-8
+`%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben. Pro Lauf entsteht
+eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
+archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
+`aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
+den ältesten des Tages. Die Datei wird als UTF-8
 mit BOM geschrieben. NUL-Zeichen, Fortschrittsbalken und mehrfache Leerzeilen
 werden beim Schreiben bereinigt; die Defender-Abschnitte enthalten ein kurzes
 Ergebnis, die letzte Zeile ist der Abschnitt `Zusammenfassung`. Die
@@ -148,6 +151,8 @@ schlägt am Ende fehl.
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
 `Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
+`Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
+bestehende Tagesdatei),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
