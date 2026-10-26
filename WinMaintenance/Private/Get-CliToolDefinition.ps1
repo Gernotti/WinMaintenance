@@ -51,6 +51,12 @@
             Command = 'npm.cmd'
             Arguments = @('install', '-g', '@fission-ai/openspec')
             Description = 'OpenSpec-CLI (npm, global)'
+        },
+        [pscustomobject]@{
+            Name = 'llmfit'
+            Command = 'llmfit.exe'
+            Arguments = @('update')
+            Description = 'llmfit-Modelldatenbank (HuggingFace)'
         }
     )
 }
