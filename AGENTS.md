@@ -20,7 +20,7 @@ Store und Abschluss im Benutzerkontext).
   Eine Funktion pro Datei, Dateiname == Funktionsname (`Verb-Noun.ps1`).
 - `Scripts/` – eigenständige, direkt ausführbare Wartungsskripte.
 - `Tests/` – Pester-Tests (`*.Tests.ps1`).
-- `Ideas.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
+- `IDEAS.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 
 ## Befehle
 

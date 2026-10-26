@@ -17,7 +17,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 │   └── WinMaintenance.ps1     Vollwartung (10 Schritte, EventLog, Exit-Codes)
 ├── Tests/                     Pester-Tests
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
-├── Ideas.md                   Ideen & Backlog (ungeklärter Status)
+├── IDEAS.md                   Ideen & Backlog (ungeklärter Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
 ```
@@ -209,9 +209,6 @@ UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe an `sudo`
 übergeben und erscheint niemals im Log – die Unix-Ausgabe des Updates dagegen
 schon.
 
-Hinweis: Eine eng gefasste `NOPASSWD`-Regel für `apt-get` wäre die sicherere
-Alternative (siehe `Ideas.md`).
-
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
@@ -275,7 +272,7 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
 
 ## Ideen & Backlog
 
-`Ideas.md` ist das Sammelbecken für Ideen und ToDos mit noch ungeklärtem
+`IDEAS.md` ist das Sammelbecken für Ideen und ToDos mit noch ungeklärtem
 Status. Jeder Eintrag trägt einen Status (`Idee`, `Geplant`, `In Arbeit`,
 `Verworfen`); umgesetzte Einträge werden entfernt (Historie im Git-Verlauf),
 geklärte größere Themen wandern in ein GitHub-Issue.
