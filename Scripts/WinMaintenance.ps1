@@ -5,15 +5,15 @@
 .DESCRIPTION
     Fuehrt die komplette Windows-Wartung in einem einzigen Lauf aus:
 
-    - Systemdateireparatur (SFC -> DISM -> SFC)
     - Datentraegerbereinigung (inkl. Systemdateien)
+    - Systemdateireparatur (SFC -> DISM -> SFC)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
     - CLI-Tools aktualisieren (llama, opencode; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
-    - Defender-Signaturupdate + Schnellscan
     - Windows Update
+    - Defender-Signaturupdate + Schnellscan
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -31,14 +31,14 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.8.0
+    Version:  0.9.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Die Exit-Codes 1 bis 10, 12 und 13 identifizieren den fehlgeschlagenen
-    Wartungsschritt, 11 steht fuer eine abgebrochene oder fehlgeschlagene
-    Erhoehung (Tabelle in README.md).
+    Die Exit-Codes 1 bis 12 entsprechen der Position des fehlgeschlagenen
+    Schritts, 13 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
+    (Tabelle in README.md).
 #>
 #Requires -Version 5.1
 
@@ -60,7 +60,7 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     }
     catch {
         Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-        exit 11
+        exit 13
     }
 }
 
@@ -154,34 +154,34 @@ function Invoke-MaintenanceStep {
 }
 
 # ============================================================
-# 1. SFC (erste Runde) - prueft und repariert Systemdateien
+# 1. Datentraegerbereinigung - inkl. Systemdateien (Exit-Code 1)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 1 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -Action {
+    Invoke-DiskCleanup
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 2. SFC (erste Runde) - prueft und repariert Systemdateien (Exit-Code 2)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -Action {
     Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 2. DISM - repariert den Komponentenstore (WinSxS)
+# 3. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 3)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 2 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -Action {
     Repair-ComponentStore
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 3. SFC (zweite Runde) - nutzt reparierten Komponentenstore
+# 4. SFC (zweite Runde) - nutzt reparierten Komponentenstore (Exit-Code 4)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 3 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -Action {
     Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
-}
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
-
-# ============================================================
-# 4. Datentraegerbereinigung - inkl. Systemdateien
-# ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 4 -Action {
-    Invoke-DiskCleanup
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
@@ -202,47 +202,48 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCo
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 7. CLI-Tools aktualisieren - llama, opencode (Exit-Code 13)
+# 7. CLI-Tools aktualisieren - llama, opencode (Exit-Code 7)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 7 -Action {
     Update-CliTool
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 8. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 7)
+# 8. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 8)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 7 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 8 -Action {
     Update-CondaPackage
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 9. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
+# 9. Entwickler-Caches leeren - pip, NuGet (Exit-Code 9)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 9 -Action {
     Clear-DevCache
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Defender - Signaturen + Schnellscan (Exit-Code 8)
+# 10. Windows Update - OS-Updates installieren (Exit-Code 10)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 8 -Action {
-    Invoke-DefenderMaintenance
-}
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
-
-# ============================================================
-# 11. Windows Update - OS-Updates installieren (Exit-Code 9)
-# ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 10 -Action {
     Install-PendingWindowsUpdate
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 12. Microsoft Store Updates + Abschluss im Benutzerkontext (Exit-Code 10)
+# 11. Defender - Signaturen + Schnellscan (Exit-Code 11)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 11 -Action {
+    Invoke-DefenderMaintenance
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 12. Microsoft Store Updates (Benutzerkontext, Exit-Code 12)
+# 13. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
 $session.Stopwatch.Stop()
 $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
@@ -251,7 +252,9 @@ $elapsed = $session.Stopwatch.Elapsed
 $userContextDirectory = Join-Path $env:TEMP ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $userContextDirectory -Force | Out-Null
 $userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
+$userSummaryTimeFile = Join-Path $userContextDirectory 'summarytime.txt'
 $userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
+$userStoreExitFile = Join-Path $userContextDirectory 'storeexit.txt'
 $userChildLog = Join-Path $userContextDirectory 'child.log'
 $userChildScript = Join-Path $userContextDirectory 'final.ps1'
 
@@ -261,7 +264,9 @@ $userContextManifest = (Resolve-Path (Join-Path $PSScriptRoot '..\WinMaintenance
 $escapedManifest = $userContextManifest.Replace("'", "''")
 $escapedDailyLog = $session.LogPath.Replace("'", "''")
 $escapedSummaryFile = $userSummaryFile.Replace("'", "''")
+$escapedSummaryTimeFile = $userSummaryTimeFile.Replace("'", "''")
 $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
+$escapedStoreExitFile = $userStoreExitFile.Replace("'", "''")
 
 $childText = @"
 `$ErrorActionPreference = 'Stop'
@@ -272,48 +277,77 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog'
 }
 catch {
-    `$storeExit = 10
+    `$storeExit = 12
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 
 `$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
 Set-Content -LiteralPath '$escapedExitCodeFile' -Value `$finalExit -Encoding Ascii
+Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding Ascii
 
+`$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 `$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
+`$summaryStopwatch.Stop()
+Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
 Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 "@
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 
-$finalStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host "`n>>> Starte: Microsoft Store Updates + Abschluss (Benutzerkontext)" -ForegroundColor Yellow
+# Schritt 12: Microsoft Store Updates im Benutzerkontext.
+$storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
 
 $summary = $null
+$storeExitCode = 12
+$summarySeconds = $null
 try {
     $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog
+
+    if (Test-Path -LiteralPath $userStoreExitFile) {
+        $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
+    }
 
     if (Test-Path -LiteralPath $userExitCodeFile) {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 10
+        $ExitCode = 12
     }
 
     if (Test-Path -LiteralPath $userSummaryFile) {
         $summary = (Get-Content -LiteralPath $userSummaryFile -Raw).Trim()
     }
+
+    if (Test-Path -LiteralPath $userSummaryTimeFile) {
+        $summarySeconds = [double]::Parse(
+            (Get-Content -LiteralPath $userSummaryTimeFile -Raw).Trim(),
+            [Globalization.CultureInfo]::InvariantCulture)
+    }
 }
 catch {
-    Write-Warning "Abschluss im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
-    $ExitCode = 10
+    Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
+    $ExitCode = 12
 }
 finally {
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+$storeStopwatch.Stop()
+$storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
+if ($storeExitCode -eq 0) {
+    $storeColor = 'Green'
+}
+else {
+    $storeColor = 'Red'
+}
+Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
+
+# Schritt 13: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
+    $fallbackStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -LogPath $session.LogPath
     }
@@ -321,17 +355,23 @@ if (-not $summary) {
         $summary = "Vollwartung abgeschlossen in $($elapsed.ToString()). ExitCode=$ExitCode"
         Write-Warning "Zusammenfassung konnte nicht ins EventLog geschrieben werden: $($_.Exception.Message)"
     }
+    finally {
+        $fallbackStopwatch.Stop()
+        $summarySeconds = $fallbackStopwatch.Elapsed.TotalSeconds
+    }
+}
+elseif ($null -eq $summarySeconds) {
+    $summarySeconds = 0
 }
 
-$finalStopwatch.Stop()
-$finalSeconds = [math]::Round($finalStopwatch.Elapsed.TotalSeconds, 1)
+$summaryRoundedSeconds = [math]::Round([double]$summarySeconds, 1)
 if ($ExitCode -eq 0) {
-    $finalColor = 'Green'
+    $summaryColor = 'Green'
 }
 else {
-    $finalColor = 'Red'
+    $summaryColor = 'Red'
 }
-Write-Host "Microsoft Store Updates + Abschluss in $finalSeconds Sekunden abgeschlossen, Exit-Code = $ExitCode" -ForegroundColor $finalColor
+Write-Host "Zusammenfassung in $summaryRoundedSeconds Sekunden abgeschlossen, Exit-Code = $ExitCode" -ForegroundColor $summaryColor
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
 
