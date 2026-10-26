@@ -56,6 +56,7 @@ Import-Module .\WinMaintenance\WinMaintenance.psd1
 Invoke-SfcScan -StepName 'SFC (erste Runde)'
 Repair-ComponentStore
 Invoke-DiskCleanup
+Clear-TempDirectory
 Optimize-Drive
 Update-ChocolateyPackage
 Update-CliTool
@@ -90,7 +91,7 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 14).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
-| 1    | 1    | Datenträgerbereinigung           | `Invoke-DiskCleanup`           |
+| 1    | 1    | Datenträgerbereinigung           | `Invoke-DiskCleanup`, `Clear-TempDirectory` |
 | 2    | 2    | SFC (erste Runde)                | `Invoke-SfcScan`               |
 | 3    | 3    | DISM RestoreHealth               | `Repair-ComponentStore`        |
 | 4    | 4    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
@@ -104,6 +105,10 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 14).
 | 12   | 12   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 13   | 13   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
 | 14   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+
+`Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
+`StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
+einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
 Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **14**
@@ -119,7 +124,8 @@ kein Wartungsschritt ausgeführt.
 | `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
-| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, ohne DownloadsFolder) |
+| `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Update-CliTool`              | `llama.exe update`, `opencode update`, `npm install -g @fission-ai/openspec`, `llmfit update` (Benutzerkontext) |
@@ -192,6 +198,49 @@ Das globale npm-Prefix liegt hier unter `%APPDATA%\npm`, daher genügt der
 Benutzerkontext; bei einem Systemprefix (z. B. `C:\Program Files\nodejs`)
 würde die Installation ohne Erhöhung scheitern.
 
+### Temporäre Verzeichnisse
+
+`Clear-TempDirectory` leert die in `Private/Get-TempDirectoryDefinition.ps1`
+hinterlegten Verzeichnisse:
+
+| Eintrag | Pfad |
+|---|---|
+| `LocalService-Temp` | `%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp` |
+| `NetworkService-Temp` | `%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Temp` |
+| `UWP-TempStates` | `%LOCALAPPDATA%\Packages\*\LocalCache\TempState` |
+| `Windows-Update-Cache` | `%SystemRoot%\SoftwareDistribution\Download` |
+| `CrashDumps` | `%LOCALAPPDATA%\CrashDumps` |
+
+Bereits von `cleanmgr` abgedeckt und deshalb hier bewusst nicht enthalten:
+
+| cleanmgr-Handler | abgedeckte Pfade |
+|---|---|
+| `Temporary Files` | `%TEMP%`, `%SystemRoot%\Temp`, `%SystemRoot%\SystemTemp`, u. a. |
+| `Windows Error Reporting Files` | `%ProgramData%\Microsoft\Windows\WER\` (ReportQueue und ReportArchive) |
+| `System error memory dump files` | `%SystemRoot%\MEMORY.DMP` |
+| `System error minidump files` | `%SystemRoot%\Minidump` |
+
+`cleanmgr` löscht in `Temporary Files` allerdings nur Dateien, die seit
+mindestens 7 Tagen nicht mehr verwendet wurden (`LastAccess = 7`). Neuere
+Dateien bleiben dort liegen.
+
+Gelöscht wird der Inhalt; die Verzeichnisse selbst bleiben bestehen. Gesperrte
+oder gerade verwendete Dateien werden übersprungen und im Log gezählt – sie
+führen zu keinem Fehler und damit zu keinem fehlerindizierenden Exit-Code.
+Verknüpfungen (Junctions, Symlinks) werden nur als Verknüpfung entfernt, nicht
+deren Ziel. Platzhalter wie `*` sind erlaubt; jeder Treffer wird einzeln
+geleert. Weitere Verzeichnisse ergänzt man über einen zusätzlichen Eintrag in
+`Get-TempDirectoryDefinition`.
+
+Das Löschen erfordert erhöhte Rechte (Dienstekonten, Windows-Update-Cache);
+ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
+Vollwartung läuft die Bereinigung als Teil von Schritt 1
+(Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Der
+Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
+Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
+`Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, Z
+uebersprungen, N MB freigegeben, M nicht vorhanden.` im Log.
+
 ### Ubuntu-Update über WSL
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
@@ -242,6 +291,9 @@ schon.
 `Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
 bestehende Tagesdatei),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
+`Get-TempDirectoryDefinition` (Liste der temporären Verzeichnisse für
+`Clear-TempDirectory`), `Remove-TempDirectoryContent` (rekursives Löschen mit
+Zählung der übersprungenen Einträge),
 `Get-CliToolDefinition` (Liste der CLI-Aktualisierungen für `Update-CliTool`),
 `Get-WslDistribution` / `Test-WslAptDistribution` (WSL-Distribution und
 apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
