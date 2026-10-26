@@ -1,0 +1,184 @@
+﻿function Update-WslDistribution {
+    <#
+    .SYNOPSIS
+        Aktualisiert die Pakete einer WSL-Distribution (apt).
+
+    .DESCRIPTION
+        Prueft, ob WSL nutzbar ist und die Distribution apt/apt-get
+        bereitstellt, und fuehrt anschliessend 'apt-get update',
+        'apt-get dist-upgrade', 'apt-get autoremove' und 'apt-get autoclean'
+        aus. Die Ausgabe wird in die Tageslogdatei
+        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+
+        Die Rechteerhoehung erfolgt ausschliesslich per sudo innerhalb der
+        Distribution; die WSL-Sitzung selbst laeuft im Benutzerkontext. Das
+        sudo-Passwort wird ueber die Standardeingabe uebergeben und nie
+        protokolliert.
+
+        Fehlt WSL, ist keine Distribution installiert oder nutzt sie kein apt,
+        wird der Schritt uebersprungen. Schlaegt das Update fehl, schlaegt der
+        Schritt fehl.
+
+    .PARAMETER Distribution
+        Optionaler Name der WSL-Distribution. Ohne Angabe wird die
+        Standarddistribution verwendet.
+
+    .PARAMETER PasswordFile
+        Pfad der DPAPI-verschluesselten Passwortdatei. Ohne Angabe wird der
+        Standardpfad des Moduls verwendet.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+
+    .PARAMETER TimeoutMinutes
+        Maximale Laufzeit des Updates in Minuten (Standard 90).
+
+    .EXAMPLE
+        Update-WslDistribution
+
+    .EXAMPLE
+        Update-WslDistribution -Distribution 'Ubuntu' -TimeoutMinutes 120
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
+        Justification = 'PasswordFile ist der Pfad zur DPAPI-verschluesselten Passwortdatei, kein Klartextpasswort.')]
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string]$Distribution,
+
+        [string]$PasswordFile = $script:WslSudoCredentialFile,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [int]$TimeoutMinutes = 90
+    )
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name 'Ubuntu-Update (WSL)'
+        Write-MaintenanceLogSection -Name 'Ubuntu-Update (WSL)' -LogPath $LogPath | Out-Null
+
+        $distributions = @(Get-WslDistribution)
+        if ($distributions.Count -eq 0) {
+            $message = 'WSL nicht verfuegbar oder keine Distribution installiert - Schritt uebersprungen.'
+            $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $message -EventID 9951 -Type Warning
+            Write-Warning $message
+            Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch
+            return
+        }
+
+        if ($Distribution) {
+            $target = $distributions | Where-Object { $_.Name -eq $Distribution } | Select-Object -First 1
+            if (-not $target) {
+                throw "WSL-Distribution '$Distribution' wurde nicht gefunden. Verfuegbar: $(($distributions.Name) -join ', ')."
+            }
+        }
+        else {
+            $target = $distributions | Where-Object { $_.IsDefault } | Select-Object -First 1
+            if (-not $target) {
+                $target = $distributions[0]
+            }
+        }
+
+        "Distribution: $($target.Name) (WSL $($target.Version))" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if (-not (Test-WslAptDistribution -Name $target.Name)) {
+            $message = "WSL-Distribution '$($target.Name)' nutzt kein apt/apt-get - Schritt uebersprungen."
+            $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $message -EventID 9951 -Type Warning
+            Write-Warning $message
+            Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch
+            return
+        }
+
+        $credential = Confirm-WslSudoCredential -Distribution $target.Name -PasswordFile $PasswordFile
+        "sudo-Passwort: $($credential.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if (-not $credential.Success) {
+            $message = 'Kein gueltiges sudo-Passwort - Schritt uebersprungen.'
+            $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $message -EventID 9951 -Type Warning
+            Write-Warning $message
+            Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch
+            return
+        }
+
+        if (-not $PSCmdlet.ShouldProcess($target.Name, 'apt-get update, dist-upgrade, autoremove und autoclean ausfuehren')) {
+            Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch
+            return
+        }
+
+        $scriptText = @'
+#!/usr/bin/env bash
+export DEBIAN_FRONTEND=noninteractive
+
+SUDO_PASSWORD=''
+read -r SUDO_PASSWORD || true
+
+if [ -z "$SUDO_PASSWORD" ]; then
+    echo "Kein sudo-Passwort uebergeben." >&2
+    exit 90
+fi
+
+authenticate() {
+    printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' -v
+}
+
+echo "=== Systemkontext ==="
+uname -r
+if [ -r /etc/os-release ]; then
+    . /etc/os-release
+    echo "$PRETTY_NAME"
+fi
+df -h /
+
+if ! authenticate; then
+    echo "sudo-Authentifizierung fehlgeschlagen." >&2
+    exit 91
+fi
+
+echo "=== apt-get update ==="
+authenticate && sudo -n apt-get update </dev/null || exit $?
+
+echo "=== apt-get dist-upgrade ==="
+authenticate && sudo -n apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade </dev/null || exit $?
+
+echo "=== apt-get autoremove ==="
+authenticate && sudo -n apt-get -y autoremove </dev/null || exit $?
+
+echo "=== apt-get autoclean ==="
+authenticate && sudo -n apt-get -y autoclean </dev/null || exit $?
+
+echo "=== Ubuntu-Update abgeschlossen ==="
+exit 0
+'@
+
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($script:WslSudoPasswordCache)
+        try {
+            $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            $result = Invoke-WslBashScript -Distribution $target.Name -ScriptText $scriptText -StandardInput $plainPassword -TimeoutMinutes $TimeoutMinutes
+        }
+        finally {
+            $plainPassword = $null
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+
+        if ($result.Output) {
+            $result.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        if ($result.ErrorOutput) {
+            $result.ErrorOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        "Ubuntu-Update Exit-Code: $($result.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($result.ExitCode -ne 0) {
+            throw "Ubuntu-Update in '$($target.Name)' ist mit Exit-Code $($result.ExitCode) fehlgeschlagen."
+        }
+
+        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch
+    }
+    catch {
+        Write-MaintenanceEvent -Message "WSL-Update Fehler: $($_.Exception.Message)" -EventID 9950 -Type Error
+        throw
+    }
+}

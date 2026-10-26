@@ -12,6 +12,7 @@
     - CLI-Tools aktualisieren (llama, opencode; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
+    - Ubuntu-Update (WSL, apt-get ueber sudo)
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
     - Microsoft Store Updates (laeuft im Benutzerkontext)
@@ -31,13 +32,13 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.9.0
+    Version:  0.10.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Die Exit-Codes 1 bis 12 entsprechen der Position des fehlgeschlagenen
-    Schritts, 13 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
+    Die Exit-Codes 1 bis 13 entsprechen der Position des fehlgeschlagenen
+    Schritts, 14 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
     (Tabelle in README.md).
 #>
 #Requires -Version 5.1
@@ -60,7 +61,7 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     }
     catch {
         Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-        exit 13
+        exit 14
     }
 }
 
@@ -69,6 +70,22 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
 # ------------------------------------------------------------
 $moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
 Import-Module $moduleManifest -Force
+
+# ------------------------------------------------------------
+# WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt)
+# ------------------------------------------------------------
+try {
+    $wslCredential = Confirm-WslSudoCredential
+    if ($wslCredential.Success) {
+        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
+    }
+    else {
+        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird ggf. uebersprungen." -ForegroundColor Yellow
+    }
+}
+catch {
+    Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+}
 
 # ------------------------------------------------------------
 # Hilfsfunktion: Skript im Benutzerkontext ausfuehren
@@ -226,24 +243,32 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -Step
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Windows Update - OS-Updates installieren (Exit-Code 10)
+# 10. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 10)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 10 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 10 -Action {
+    Update-WslDistribution
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 11. Windows Update - OS-Updates installieren (Exit-Code 11)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 11 -Action {
     Install-PendingWindowsUpdate
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 11. Defender - Signaturen + Schnellscan (Exit-Code 11)
+# 12. Defender - Signaturen + Schnellscan (Exit-Code 12)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 11 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 12 -Action {
     Invoke-DefenderMaintenance
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 12. Microsoft Store Updates (Benutzerkontext, Exit-Code 12)
-# 13. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 13. Microsoft Store Updates (Benutzerkontext, Exit-Code 13)
+# 14. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
 $session.Stopwatch.Stop()
 $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
@@ -277,7 +302,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog'
 }
 catch {
-    `$storeExit = 12
+    `$storeExit = 13
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 
@@ -294,12 +319,12 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 
-# Schritt 12: Microsoft Store Updates im Benutzerkontext.
+# Schritt 13: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
 
 $summary = $null
-$storeExitCode = 12
+$storeExitCode = 13
 $summarySeconds = $null
 try {
     $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog
@@ -312,7 +337,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 12
+        $ExitCode = 13
     }
 
     if (Test-Path -LiteralPath $userSummaryFile) {
@@ -327,7 +352,7 @@ try {
 }
 catch {
     Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
-    $ExitCode = 12
+    $ExitCode = 13
 }
 finally {
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
@@ -343,7 +368,7 @@ else {
 }
 Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 
-# Schritt 13: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 14: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

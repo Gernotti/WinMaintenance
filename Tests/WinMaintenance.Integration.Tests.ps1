@@ -82,6 +82,7 @@ if ($SeedExistingLog) {
 
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
+$env:WINMAINTENANCE_TEST_NO_WSL = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -180,7 +181,7 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 12 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 13 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -198,8 +199,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 12
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 13
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -220,6 +221,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'CLI-Tools aktualisieren',
                 'Conda Update',
                 'Entwickler-Caches leeren',
+                'Ubuntu-Update (WSL)',
                 'Windows Update',
                 'Defender Update + Schnellscan',
                 'Microsoft Store Updates'
@@ -242,6 +244,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Conda Update',
                     'Conda Environment: TestEnv',
                     'Entwickler-Caches leeren',
+                    'Ubuntu-Update (WSL)',
                     'Defender Signaturupdate',
                     'Defender Schnellscan',
                     'Windows Update',
@@ -278,12 +281,12 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 12 Schritte starten. Beide SFC-Runden (Schritt 2 und 4) schlagen
+            # Alle 13 Schritte starten. Beide SFC-Runden (Schritt 2 und 4) schlagen
             # fehl: deren Complete-Step entfaellt, stattdessen werden die Fehler-
             # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 10
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 11
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -357,8 +360,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 12
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 12
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 13
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

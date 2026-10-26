@@ -1,0 +1,139 @@
+﻿function Confirm-WslSudoCredential {
+    <#
+    .SYNOPSIS
+        Stellt ein gueltiges sudo-Passwort fuer WSL sicher.
+
+    .DESCRIPTION
+        Prueft das gespeicherte sudo-Passwort der WSL-Distribution. Ist keines
+        gespeichert, kann die Datei nicht entschluesselt werden oder ist das
+        Passwort falsch, wird es einmalig abgefragt, geprueft und
+        DPAPI-verschluesselt gespeichert (eine bestehende Datei wird ersetzt).
+
+        Das Passwort wird nie protokolliert. Ein abgebrochener oder ungueltiger
+        Prompt laesst eine vorhandene Datei unveraendert.
+
+        Der Aufruf erfolgt sinnvollerweise direkt nach der Erhoehung, damit die
+        Abfrage in derselben UAC-Phase stattfindet.
+
+    .PARAMETER Distribution
+        Optionaler Name der WSL-Distribution. Ohne Angabe wird die
+        Standarddistribution verwendet.
+
+    .PARAMETER PasswordFile
+        Pfad der Passwortdatei. Ohne Angabe wird der Standardpfad des Moduls
+        verwendet (.secrets\wsl-sudo.credential).
+
+    .EXAMPLE
+        $status = Confirm-WslSudoCredential
+        $status.Message
+
+    .OUTPUTS
+        PSCustomObject mit Success, Source, Distribution und Message.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
+        Justification = 'PasswordFile ist der Pfad zur DPAPI-verschluesselten Passwortdatei, kein Klartextpasswort.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Distribution,
+
+        [string]$PasswordFile = $script:WslSudoCredentialFile
+    )
+
+    if ($script:WslSudoPasswordCache) {
+        return [pscustomobject]@{
+            Success = $true
+            Source = 'Cache'
+            Distribution = $Distribution
+            Message = 'sudo-Passwort ist bereits geprueft.'
+        }
+    }
+
+    $distributions = @(Get-WslDistribution)
+    if ($distributions.Count -eq 0) {
+        return [pscustomobject]@{
+            Success = $false
+            Source = 'Unavailable'
+            Distribution = $Distribution
+            Message = 'WSL nicht verfuegbar oder keine Distribution installiert.'
+        }
+    }
+
+    if ($Distribution) {
+        $target = $distributions | Where-Object { $_.Name -eq $Distribution } | Select-Object -First 1
+        if (-not $target) {
+            return [pscustomobject]@{
+                Success = $false
+                Source = 'NotFound'
+                Distribution = $Distribution
+                Message = "WSL-Distribution '$Distribution' wurde nicht gefunden."
+            }
+        }
+    }
+    else {
+        $target = $distributions | Where-Object { $_.IsDefault } | Select-Object -First 1
+        if (-not $target) {
+            $target = $distributions[0]
+        }
+    }
+
+    $script:WslSudoCredentialDistribution = $target.Name
+
+    if (-not (Test-WslAptDistribution -Name $target.Name)) {
+        return [pscustomobject]@{
+            Success = $false
+            Source = 'NoApt'
+            Distribution = $target.Name
+            Message = "WSL-Distribution '$($target.Name)' nutzt kein apt/apt-get."
+        }
+    }
+
+    $storedPassword = Get-WslSudoPassword -Path $PasswordFile
+    if ($storedPassword -and (Test-WslSudoPassword -Distribution $target.Name -Password $storedPassword)) {
+        $script:WslSudoPasswordCache = $storedPassword
+        return [pscustomobject]@{
+            Success = $true
+            Source = 'Stored'
+            Distribution = $target.Name
+            Message = "sudo-Passwort aus Datei geprueft ($($target.Name))."
+        }
+    }
+
+    $enteredPassword = $null
+    try {
+        $enteredPassword = Read-Host -AsSecureString "sudo-Passwort fuer WSL-Distribution '$($target.Name)'"
+    }
+    catch {
+        Write-Verbose "Passwortabfrage abgebrochen: $($_.Exception.Message)"
+    }
+
+    if (-not $enteredPassword -or $enteredPassword.Length -eq 0) {
+        Write-Warning 'WSL-sudo-Passwort wurde nicht eingegeben - der WSL-Schritt wird uebersprungen.'
+        return [pscustomobject]@{
+            Success = $false
+            Source = 'Cancelled'
+            Distribution = $target.Name
+            Message = 'sudo-Passwort wurde nicht eingegeben.'
+        }
+    }
+
+    if (-not (Test-WslSudoPassword -Distribution $target.Name -Password $enteredPassword)) {
+        Write-Warning 'Das eingegebene sudo-Passwort ist ungueltig - der WSL-Schritt wird uebersprungen.'
+        return [pscustomobject]@{
+            Success = $false
+            Source = 'Invalid'
+            Distribution = $target.Name
+            Message = 'Das eingegebene sudo-Passwort ist ungueltig.'
+        }
+    }
+
+    $null = Set-WslSudoPassword -Password $enteredPassword -Path $PasswordFile -Confirm:$false
+    $script:WslSudoPasswordCache = $enteredPassword
+
+    return [pscustomobject]@{
+        Success = $true
+        Source = 'Prompted'
+        Distribution = $target.Name
+        Message = "sudo-Passwort geprueft und gespeichert ($($target.Name))."
+    }
+}

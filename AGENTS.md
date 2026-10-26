@@ -39,7 +39,8 @@ Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht
-per UAC neu startet.
+per UAC neu startet, und `WINMAINTENANCE_TEST_NO_WSL=1`, damit der WSL-Schritt
+ohne echtes WSL als übersprungen gilt.
 
 ## Regeln
 
@@ -88,3 +89,8 @@ per UAC neu startet.
 12. **Commits und Pushes nur nach ausdrücklicher Freigabe.** Änderungen
     umsetzen, verifizieren (Tests, Lint, Diff) und dann auf Bestätigung warten –
     kein automatisches `git commit`/`git push` im Anschluss an eine Aufgabe.
+13. **Geheimnisse** (Passwörter, Tokens) nie in Logs, Fehlermeldungen,
+    Kommandozeilenargumente oder Commits schreiben. Lokale Geheimnisse
+    DPAPI-verschlüsselt (z. B. `ConvertFrom-SecureString`) unter `.secrets/`
+    ablegen; der Ordner ist per `.gitignore` ausgeschlossen. Klartext nur im
+    Speicher und nur so lange wie nötig.

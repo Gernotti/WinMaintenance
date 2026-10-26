@@ -1,0 +1,292 @@
+﻿# Pester-Tests fuer den WSL-Schritt (Ubuntu-Update ueber apt-get).
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Es wird kein echtes WSL benoetigt: Verteilung, apt-Pruefung und
+# Skriptausfuehrung werden gemockt. Die Passwortdatei nutzt echtes DPAPI im
+# Testprozess.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+# Erzeugt einen SecureString ohne Klartext-Konvertierung (PSScriptAnalyzer).
+function global:New-TestSecureString {
+    param([string]$Text)
+
+    $secureString = New-Object Security.SecureString
+    foreach ($character in $Text.ToCharArray()) {
+        $secureString.AppendChar($character)
+    }
+    $secureString.MakeReadOnly()
+    return $secureString
+}
+
+function global:ConvertFrom-SecureStringToPlainText {
+    param([Security.SecureString]$SecureString)
+
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureString)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    }
+    finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+}
+
+Describe 'WSL-Passwortdatei (DPAPI)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'schreibt das Passwort verschluesselt, liest es zurueck und beschraenkt die Rechte' {
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
+            $path = Join-Path $directory 'wsl-sudo.credential'
+
+            try {
+                Set-WslSudoPassword -Password (New-TestSecureString 'Test-Passwort-123') -Path $path -Confirm:$false | Out-Null
+
+                (Test-Path -LiteralPath $path) | Should Be $true
+                (Get-Content -LiteralPath $path -Raw) | Should Not Match 'Test-Passwort-123'
+
+                $readPassword = Get-WslSudoPassword -Path $path
+                ($null -ne $readPassword) | Should Be $true
+                (ConvertFrom-SecureStringToPlainText -SecureString $readPassword) | Should Be 'Test-Passwort-123'
+
+                (Get-Acl -LiteralPath $path).AreAccessRulesProtected | Should Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberschreibt eine bestehende Passwortdatei' {
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
+            $path = Join-Path $directory 'wsl-sudo.credential'
+
+            try {
+                Set-WslSudoPassword -Password (New-TestSecureString 'erstes-passwort') -Path $path -Confirm:$false | Out-Null
+                Set-WslSudoPassword -Password (New-TestSecureString 'zweites-passwort') -Path $path -Confirm:$false | Out-Null
+
+                $readPassword = Get-WslSudoPassword -Path $path
+                (ConvertFrom-SecureStringToPlainText -SecureString $readPassword) | Should Be 'zweites-passwort'
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert $null, wenn die Datei fehlt oder unlesbar ist' {
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
+            $path = Join-Path $directory 'wsl-sudo.credential'
+
+            try {
+                (Get-WslSudoPassword -Path $path) | Should Be $null
+
+                New-Item -ItemType Directory -Path $directory -Force | Out-Null
+                Set-Content -LiteralPath $path -Value 'kein-gueltiger-blob' -Encoding Ascii
+                (Get-WslSudoPassword -Path $path) | Should Be $null
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Confirm-WslSudoCredential' {
+
+    InModuleScope WinMaintenance {
+
+        It 'nutzt ein gueltiges gespeichertes Passwort ohne Nachfrage' {
+            $script:WslSudoPasswordCache = $null
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { New-TestSecureString 'gespeichert' }
+            Mock Test-WslSudoPassword { $true }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+
+            $result.Success | Should Be $true
+            $result.Source | Should Be 'Stored'
+            $result.Distribution | Should Be 'Ubuntu'
+        }
+
+        It 'fragt bei falschem Passwort nach und speichert das neue' {
+            $script:WslSudoPasswordCache = $null
+            $script:wslPasswordChecks = 0
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { New-TestSecureString 'alt' }
+            Mock Test-WslSudoPassword {
+                $script:wslPasswordChecks++
+                return ($script:wslPasswordChecks -gt 1)
+            }
+            Mock Read-Host { New-TestSecureString 'neu' }
+            Mock Set-WslSudoPassword { 'C:\fake\wsl.credential' }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+
+            $result.Success | Should Be $true
+            $result.Source | Should Be 'Prompted'
+            Assert-MockCalled Read-Host -Times 1 -Exactly -ParameterFilter {
+                $Prompt -like '*sudo-Passwort fuer WSL-Distribution*'
+            }
+            Assert-MockCalled Set-WslSudoPassword -Times 1 -Exactly -ParameterFilter {
+                $Path -eq 'C:\fake\wsl.credential'
+            }
+        }
+
+        It 'speichert nichts, wenn die Eingabe abgebrochen wird' {
+            $script:WslSudoPasswordCache = $null
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { $null }
+            Mock Read-Host { $null }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -WarningAction SilentlyContinue
+
+            $result.Success | Should Be $false
+            $result.Source | Should Be 'Cancelled'
+        }
+
+        It 'speichert nichts, wenn das eingegebene Passwort ungueltig ist' {
+            $script:WslSudoPasswordCache = $null
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { $null }
+            Mock Read-Host { New-TestSecureString 'falsch' }
+            Mock Test-WslSudoPassword { $false }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -WarningAction SilentlyContinue
+
+            $result.Success | Should Be $false
+            $result.Source | Should Be 'Invalid'
+        }
+
+        It 'meldet WSL als nicht verfuegbar ohne Nachfrage' {
+            $script:WslSudoPasswordCache = $null
+            Mock Get-WslDistribution { @() }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+
+            $result.Success | Should Be $false
+            $result.Source | Should Be 'Unavailable'
+        }
+
+        It 'meldet eine Distribution ohne apt' {
+            $script:WslSudoPasswordCache = $null
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Alpine'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $false }
+
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+
+            $result.Success | Should Be $false
+            $result.Source | Should Be 'NoApt'
+        }
+    }
+}
+
+Describe 'Update-WslDistribution' {
+
+    InModuleScope WinMaintenance {
+
+        It 'ueberspringt den Schritt, wenn WSL nicht verfuegbar ist' {
+            $script:WslSudoPasswordCache = $null
+            Mock Write-EventLog { }
+            Mock Get-WslDistribution { @() }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                Update-WslDistribution -LogPath $logFile
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'WSL nicht verfuegbar'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9951 -and $Message -like '*WSL nicht verfuegbar*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt den Schritt, wenn die Distribution kein apt nutzt' {
+            $script:WslSudoPasswordCache = $null
+            Mock Write-EventLog { }
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Alpine'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $false }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                Update-WslDistribution -LogPath $logFile
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'nutzt kein apt/apt-get'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9951 -and $Message -like '*kein apt/apt-get*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt das Update aus und protokolliert die Ausgabe ohne Passwort' {
+            $script:WslSudoPasswordCache = $null
+            Mock Write-EventLog { }
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { New-TestSecureString 'geheim-123' }
+            Mock Test-WslSudoPassword { $true }
+            Mock Invoke-WslBashScript {
+                [pscustomobject]@{ ExitCode = 0; Output = 'apt-get Ausgabe'; ErrorOutput = '' }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                Update-WslDistribution -LogPath $logFile
+
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match 'apt-get Ausgabe'
+                $content | Should Match 'Ubuntu-Update Exit-Code: 0'
+                $content | Should Not Match 'geheim-123'
+                Assert-MockCalled Invoke-WslBashScript -Times 1 -Exactly -ParameterFilter {
+                    $StandardInput -eq 'geheim-123' -and $Distribution -eq 'Ubuntu' -and
+                    $ScriptText -like '*apt-get dist-upgrade*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'schlaegt fehl, wenn apt-get fehlschlaegt' {
+            $script:WslSudoPasswordCache = $null
+            Mock Write-EventLog { }
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Test-WslAptDistribution { $true }
+            Mock Get-WslSudoPassword { New-TestSecureString 'geheim-123' }
+            Mock Test-WslSudoPassword { $true }
+            Mock Invoke-WslBashScript {
+                [pscustomobject]@{ ExitCode = 100; Output = ''; ErrorOutput = 'E: Fehler' }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                { Update-WslDistribution -LogPath $logFile } | Should Throw
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'E: Fehler'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9950 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
