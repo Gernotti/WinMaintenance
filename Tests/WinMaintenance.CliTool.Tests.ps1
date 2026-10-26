@@ -1,0 +1,170 @@
+﻿# Pester-Tests fuer Update-CliTool (CLI-Aktualisierungen im Benutzerkontext).
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Die Definitionen werden gemockt; ausgefuehrt werden nur harmlose
+# cmd.exe-Aufrufe (echo/exit), damit kein echtes Werkzeug aktualisiert wird.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Update-CliTool (CLI-Aktualisierungen)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'aktualisiert alle definierten Werkzeuge und protokolliert das Ergebnis' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'opencode'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-opencode-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'CLI-Tools aktualisieren'
+                $log | Should Match 'Mock-llama-update'
+                $log | Should Match 'Mock-opencode-update'
+                $log | Should Match 'CLI-Tools: 2 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -or
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'versucht bei einem Fehler die uebrigen Werkzeuge weiter und schlaegt am Ende fehl' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'kaputt'; Command = 'cmd.exe'; Arguments = @('/c', 'exit 4'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-CliTool } | Should Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
+                $log | Should Match 'Mock-llama-update'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 uebersprungen, 1 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9992 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
+                    $Message -like '*CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 9993, wenn keines vorhanden ist' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'wmint-gibt-es-nicht'; Arguments = @('update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-CliTool -WarningAction SilentlyContinue } | Should Not Throw
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match "llama: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9993 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt mit -Name nur die gewaehlten Eintraege aus' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'opencode'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-opencode-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -Name 'llama'
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Mock-llama-update'
+                $log | Should Not Match 'Mock-opencode-update'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wirft bei einem unbekannten -Name' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            { Update-CliTool -Name 'gibt-es-nicht' } | Should Throw
+        }
+
+        It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript { 0 }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                    $ScriptPath -like '*.ps1'
+                }
+                (Test-Path -LiteralPath $logFile) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

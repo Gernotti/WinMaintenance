@@ -54,6 +54,7 @@ Repair-ComponentStore
 Invoke-DiskCleanup
 Optimize-Drive
 Update-ChocolateyPackage
+Update-CliTool
 Update-CondaPackage
 Clear-DevCache
 ```
@@ -84,6 +85,7 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 | 4    | Datenträgerbereinigung           | `Invoke-DiskCleanup`           |
 | 5    | Defragmentierung                 | `Optimize-Drive`               |
 | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
+| 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
 | 7    | Conda Update                     | `Update-CondaPackage`          |
 | 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
 | 8    | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
@@ -92,8 +94,9 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 | 11   | Erhöhung abgebrochen             | –                              |
 
 Die Tabelle folgt der Ausführungsreihenfolge. Exit-Code 11 bleibt für eine
-abgebrochene oder fehlgeschlagene Erhöhung reserviert; der Schritt
-„Entwickler-Caches leeren" hat deshalb den nächsten freien Code 12.
+abgebrochene oder fehlgeschlagene Erhöhung reserviert; die später ergänzten
+Schritte „Entwickler-Caches leeren" und „CLI-Tools aktualisieren" haben deshalb
+die nächsten freien Codes 12 und 13.
 
 Exit-Code 11 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen
 ist; es wurde kein Wartungsschritt ausgeführt.
@@ -110,6 +113,7 @@ ist; es wurde kein Wartungsschritt ausgeführt.
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`)               |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
+| `Update-CliTool`              | `llama.exe update`, `opencode update` (Benutzerkontext)      |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
@@ -157,6 +161,14 @@ fehl, laufen die übrigen weiter und der Schritt schlägt am Ende fehl. Der
 Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen`
 im Log.
 
+`Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
+Update-Befehl (derzeit `llama.exe update` und `opencode update`). Auch hier
+genügt für ein weiteres Werkzeug ein zusätzlicher Eintrag in
+`Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`, `Command`,
+`Arguments`, `Description`). Fehlt ein Werkzeug, wird es übersprungen; Fehler
+werden gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als
+Zeile `CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
@@ -182,6 +194,7 @@ im Log.
 `Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
 bestehende Tagesdatei),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
+`Get-CliToolDefinition` (Liste der CLI-Aktualisierungen für `Update-CliTool`),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer

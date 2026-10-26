@@ -9,14 +9,6 @@ wandern in ein GitHub-Issue.
 
 ## Offen
 
-- [ ] **Kommandozeilentools manuell aktualisieren** – Einige CLI-Tools werden
-  nicht automatisch aktualisiert und benötigen einen expliziten Update-Befehl.
-  Bekannt:
-  - `llama.exe update`
-  - `opencode update`
-  - Offen: Liste vervollständigen (welche Tools fehlen noch?) und Befehle
-    verifizieren; als Modulfunktion (z. B. `Update-CliTool`) integrieren?
-  - Status: Idee
 - [ ] **Doku-Ordner `docs` erstellen** – Projektdokumentation bündeln, darin u. a.
   einen Unterordner `docs/adr/` für Architecture Decision Records (ADRs).
   - `docs/` und `docs/adr/` anlegen

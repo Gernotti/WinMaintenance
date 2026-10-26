@@ -9,6 +9,7 @@
     - Datentraegerbereinigung (inkl. Systemdateien)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
+    - CLI-Tools aktualisieren (llama, opencode; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Defender-Signaturupdate + Schnellscan
@@ -30,12 +31,12 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.7.0
+    Version:  0.8.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Die Exit-Codes 1 bis 10 und 12 identifizieren den fehlgeschlagenen
+    Die Exit-Codes 1 bis 10, 12 und 13 identifizieren den fehlgeschlagenen
     Wartungsschritt, 11 steht fuer eine abgebrochene oder fehlgeschlagene
     Erhoehung (Tabelle in README.md).
 #>
@@ -201,7 +202,15 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCo
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 7. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext)
+# 7. CLI-Tools aktualisieren - llama, opencode (Exit-Code 13)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -Action {
+    Update-CliTool
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 8. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 7)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 7 -Action {
     Update-CondaPackage
@@ -209,7 +218,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 7 -
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 8. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
+# 9. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -Action {
     Clear-DevCache
@@ -217,7 +226,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -Step
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 9. Defender - Signaturen + Schnellscan (Exit-Code 8)
+# 10. Defender - Signaturen + Schnellscan (Exit-Code 8)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 8 -Action {
     Invoke-DefenderMaintenance
@@ -225,7 +234,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' 
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Windows Update - OS-Updates installieren (Exit-Code 9)
+# 11. Windows Update - OS-Updates installieren (Exit-Code 9)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9 -Action {
     Install-PendingWindowsUpdate
@@ -233,7 +242,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 9
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 11. Microsoft Store Updates + Abschluss im Benutzerkontext (Exit-Code 10)
+# 12. Microsoft Store Updates + Abschluss im Benutzerkontext (Exit-Code 10)
 # ============================================================
 $session.Stopwatch.Stop()
 $elapsedTicks = $session.Stopwatch.Elapsed.Ticks

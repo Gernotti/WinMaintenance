@@ -1,0 +1,178 @@
+﻿function Update-CliTool {
+    <#
+    .SYNOPSIS
+        Aktualisiert Kommandozeilentools ueber deren eigenen Update-Befehl.
+
+    .DESCRIPTION
+        Fuehrt die in 'Get-CliToolDefinition' hinterlegten Aktualisierungen aus
+        (standardmaessig 'llama.exe update' und 'opencode update'). Die Ausgabe
+        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Benutzerprofil geschrieben.
+
+        Die Werkzeuge sind pro Benutzer installiert, daher laeuft der Schritt im
+        Benutzerkontext. Ist der Aufrufer erhoeht, wird der gesamte Ablauf in
+        einem de-elevierten Kindprozess ausgefuehrt.
+
+        Fehlt ein Werkzeug, wird der zugehoerige Eintrag uebersprungen
+        (EventID 9993). Faellt eine Aktualisierung fehl, werden die uebrigen
+        weiterhin versucht; der Schritt schlaegt am Ende fehl (EventID 9992).
+
+        Weitere Werkzeuge werden ausschliesslich in 'Get-CliToolDefinition'
+        ergaenzt (ein Eintrag pro Befehl).
+
+    .PARAMETER Name
+        Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'llama'.
+        Ohne Angabe werden alle definierten Werkzeuge aktualisiert.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute De-Elevation im Kindprozess.
+
+    .EXAMPLE
+        Update-CliTool
+
+    .EXAMPLE
+        Update-CliTool -Name 'opencode' -Verbose
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string[]]$Name,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation
+    )
+
+    $definitions = @(Get-CliToolDefinition)
+
+    if ($Name) {
+        $unknownNames = @($Name | Where-Object { $definitions.Name -notcontains $_ })
+        if ($unknownNames.Count -gt 0) {
+            $validNames = ($definitions.Name) -join ', '
+            throw "Unbekannte CLI-Tool-Namen: $($unknownNames -join ', '). Gueltig sind: $validNames."
+        }
+
+        $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('CLI-Tools', 'definierte Aktualisierungen ausfuehren')) {
+        return
+    }
+
+    if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Gesamten Ablauf im Benutzerkontext ausfuehren (Werkzeuge gelten pro Benutzer).
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_CliTool_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'update-clitool.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $nameArgument = ''
+        if ($Name) {
+            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $nameArgument = "-Name @($quotedNames)"
+        }
+
+        $childText = @"
+Import-Module '$escapedManifest' -Force
+Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 60
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "CLI-Tool-Aktualisierung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name 'CLI-Tools aktualisieren'
+        Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
+
+        $updatedCount = 0
+        $skippedCount = 0
+        $failedTools = @()
+
+        foreach ($definition in $definitions) {
+            $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
+            if (-not $foundCommand) {
+                $skippedCount++
+                "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $commandSource = $foundCommand.Source
+            if (-not $commandSource) {
+                $commandSource = $definition.Command
+            }
+
+            "--- $($definition.Name) ($($definition.Description)): $commandSource $($definition.Arguments -join ' ') ---" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $commandArguments = @($definition.Arguments)
+            $global:LASTEXITCODE = 0
+
+            try {
+                & $definition.Command @commandArguments *>&1 |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failedTools += $definition.Name
+                "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $toolExitCode = 0
+            if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                $toolExitCode = $LASTEXITCODE
+            }
+
+            if ($toolExitCode -ne 0) {
+                $failedTools += $definition.Name
+                "$($definition.Name) fehlgeschlagen (Exit-Code $toolExitCode)." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            else {
+                $updatedCount++
+                "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
+        "CLI-Tools: $updatedCount aktualisiert, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
+            $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
+            Write-MaintenanceEvent -Message $message -EventID 9993 -Type Warning
+            Write-Warning $message
+        }
+
+        if ($failedTools.Count -gt 0) {
+            throw "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')"
+        }
+
+        Complete-MaintenanceStep -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch
+    }
+    catch {
+        Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9992 -Type Error
+        throw
+    }
+}
