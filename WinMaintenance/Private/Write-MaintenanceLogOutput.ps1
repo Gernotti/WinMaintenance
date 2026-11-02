@@ -9,12 +9,15 @@
         Die Datei wird als UTF-8 mit BOM angelegt; weitere Ausgaben werden
         ohne erneutes BOM angehaengt.
 
-        Vor dem Schreiben werden NUL-Zeichen entfernt, Fortschrittsbalken
-        (z. B. von DISM) verworfen und aufeinanderfolgende Leerzeilen
-        zusammengefasst. Die erkannten Fortschrittszeilen werden zusaetzlich
-        an 'Write-MaintenanceProgress' gemeldet, damit die Anzeige waehrend
-        des Laufs mitwandert; in die Logdatei kommt nur der hoechste Wert
-        (bzw. nichts, wenn 100 % erreicht wurde).
+        Vor dem Schreiben werden ANSI-Steuersequenzen (Farben/Formatierung),
+        NUL-Zeichen und Fortschrittsbalken (z. B. von DISM) entfernt sowie
+        aufeinanderfolgende Leerzeilen zusammengefasst.
+
+        Fortschrittszeilen werden zusaetzlich an 'Write-MaintenanceProgress'
+        gemeldet, damit die Anzeige waehrend des Laufs mitwandert; in die
+        Logdatei kommt nur der hoechste Wert (bzw. nichts, wenn 100 % erreicht
+        wurde). Fortschrittszeilen von Chocolatey ('Progress: ...') treten in
+        Bloecken auf; je Block bleibt nur die letzte Zeile (hoechster Stand).
 
     .PARAMETER InputObject
         Das zu protokollierende Pipeline-Objekt.
@@ -39,6 +42,12 @@
         $pendingBlank = $false
         $maxPercent = -1
         $hasPercentLine = $false
+        # Letzte Zeile eines laufenden 'Progress:'-Blocks (Chocolatey).
+        $pendingProgressLine = $null
+        # ANSI-Steuersequenzen: CSI (ESC [ Parameter ... Endzeichen) und
+        # OSC (ESC ] ... BEL bzw. ESC \), z. B. Hyperlinks von CLI-Tools.
+        $csiPattern = [string][char]27 + '\[[0-9;?]*[ -/]*[@-~]'
+        $oscPattern = [string][char]27 + '\][^\x07\x1b]*(?:\x07|\x1b\\)'
     }
 
     process {
@@ -57,6 +66,26 @@
         $lines = $rawText -split "`r`n|`n|`r"
 
         foreach ($line in $lines) {
+            # Farb-/Formatierungssequenzen entfernen (z. B. "[90m" vor "T").
+            $line = $line -replace $csiPattern, '' -replace $oscPattern, ''
+
+            # Chocolatey-Fortschritt: zusammenhaengende 'Progress:'-Zeilen zu
+            # einer Zeile zusammenfassen; es bleibt die letzte (= hoechster Stand).
+            if ($line -match '^\s*Progress:') {
+                $pendingProgressLine = $line
+                continue
+            }
+
+            if ($null -ne $pendingProgressLine) {
+                if ($pendingBlank) {
+                    [IO.File]::AppendAllText($LogPath, [Environment]::NewLine, $encoding)
+                    $pendingBlank = $false
+                }
+                [IO.File]::AppendAllText($LogPath, $pendingProgressLine + [Environment]::NewLine, $encoding)
+                $hasWrittenLine = $true
+                $pendingProgressLine = $null
+            }
+
             # Fortschrittszeilen erkennen: Balken von DISM ("[===  10.0%  ]")
             # sowie Textzeilen wie "Ueberpruefung 31 % abgeschlossen." von SFC.
             $percent = -1
@@ -97,6 +126,16 @@
     }
 
     end {
+        if ($null -ne $pendingProgressLine) {
+            if ($pendingBlank) {
+                [IO.File]::AppendAllText($LogPath, [Environment]::NewLine, $encoding)
+                $pendingBlank = $false
+            }
+            [IO.File]::AppendAllText($LogPath, $pendingProgressLine + [Environment]::NewLine, $encoding)
+            $hasWrittenLine = $true
+            $pendingProgressLine = $null
+        }
+
         if ($hasPercentLine -and $maxPercent -ge 0 -and $maxPercent -lt 100) {
             $percentLine = "Überprüfung $maxPercent % abgeschlossen."
             if ($pendingBlank) {

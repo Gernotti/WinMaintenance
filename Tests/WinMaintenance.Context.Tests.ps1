@@ -398,7 +398,12 @@ Describe 'Update-StoreApplication (LogPath)' {
 
         It 'schreibt die Ausgabe an den angegebenen LogPath' {
             Mock Write-EventLog { }
-            Mock winget { $global:LASTEXITCODE = 0; 'Mock: winget upgrade' }
+            $script:WmintWingetArgs = @()
+            Mock winget {
+                $script:WmintWingetArgs = $args
+                $global:LASTEXITCODE = 0
+                'Mock: winget upgrade'
+            }
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_store_' + [guid]::NewGuid().ToString('N') + '.log')
 
@@ -407,6 +412,7 @@ Describe 'Update-StoreApplication (LogPath)' {
 
                 (Test-Path -LiteralPath $logPath) | Should Be $true
                 (Get-Content -LiteralPath $logPath -Raw) | Should Match 'Mock: winget upgrade'
+                ($script:WmintWingetArgs -join ' ') | Should Match '--include-unknown'
             }
             finally {
                 Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue

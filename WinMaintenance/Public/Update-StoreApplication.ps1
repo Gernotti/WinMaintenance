@@ -4,11 +4,13 @@
         Aktualisiert Microsoft-Store-Anwendungen ueber winget.
 
     .DESCRIPTION
-        Ruft 'winget upgrade --source msstore --all' auf und schreibt die
-        Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
-        Benutzerprofil. Bestaetigungen fuer Paket- und Quellvereinbarungen
-        werden automatisch akzeptiert. Die winget-Ausgabe wird als UTF-8
-        dekodiert, damit Umlaute korrekt im Log erscheinen.
+        Ruft 'winget upgrade --source msstore --all --include-unknown' auf und
+        schreibt die Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log'
+        im Benutzerprofil. '--include-unknown' beruecksichtigt auch Pakete,
+        deren installierte Version nicht ermittelbar ist. Bestaetigungen fuer
+        Paket- und Quellvereinbarungen werden automatisch akzeptiert. Die
+        winget-Ausgabe wird als UTF-8 dekodiert, damit Umlaute korrekt im Log
+        erscheinen.
 
         Der Aufruf erfolgt ohne erhoehte Rechte; das Wartungsskript fuehrt
         diesen Schritt in einem de-elevierten Kindprozess aus.
@@ -38,13 +40,18 @@
             $target = $script:MaintenanceLogFile
         }
 
-        if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore')) {
+        if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore --include-unknown')) {
             Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target | Out-Null
 
             $previousEncoding = [Console]::OutputEncoding
             try {
-                [Console]::OutputEncoding = [Text.Encoding]::UTF8
-                winget upgrade --source msstore --all --accept-package-agreements --accept-source-agreements *>&1 |
+                try {
+                    [Console]::OutputEncoding = [Text.Encoding]::UTF8
+                }
+                catch {
+                    Write-Verbose "Konsolen-Codepage konnte nicht auf UTF-8 gesetzt werden: $($_.Exception.Message)"
+                }
+                winget upgrade --source msstore --all --include-unknown --accept-package-agreements --accept-source-agreements *>&1 |
                     Write-MaintenanceLogOutput -LogPath $target | Out-Null
             }
             finally {

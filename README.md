@@ -72,11 +72,14 @@ eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
 archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 `aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
 den ältesten des Tages. Die Datei wird als UTF-8
-mit BOM geschrieben. NUL-Zeichen, Fortschrittsbalken und mehrfache Leerzeilen
-werden beim Schreiben bereinigt; die Defender-Abschnitte enthalten ein kurzes
-Ergebnis, die letzte Zeile ist der Abschnitt `Zusammenfassung`. Die
-winget-Ausgabe wird als UTF-8 dekodiert. Die Vollwartung schreibt zusätzlich
-ins Windows-EventLog (Quelle `FullMaintenanceScript`).
+mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
+mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
+Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
+reduziert. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
+Zeile ist der Abschnitt `Zusammenfassung`. Die Ausgaben von `winget`, `sfc`
+und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
+Rahmenzeichen bleiben lesbar). Die Vollwartung schreibt zusätzlich ins
+Windows-EventLog (Quelle `FullMaintenanceScript`).
 
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
@@ -136,14 +139,14 @@ kein Wartungsschritt ausgeführt.
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-CliTool`              | `llama.exe update`, `opencode update`, `npm install -g @fission-ai/openspec`, `llmfit update` (Benutzerkontext) |
+| `Update-CliTool`              | `llama.exe update`, `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
-| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (Benutzerkontext)      |
+| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (`--include-unknown`, Benutzerkontext) |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -188,12 +191,13 @@ im Log.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `llama.exe update`, `opencode update`,
-`npm install -g @fission-ai/openspec` und `llmfit update`). Auch hier genügt
-für ein weiteres Werkzeug ein zusätzlicher Eintrag in
-`Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`, `Command`,
-`Arguments`, `Description`). Fehlt ein Werkzeug, wird es übersprungen; Fehler
-werden gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als
-Zeile `CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
+`opencode plugin update`, `npm install -g @fission-ai/openspec` und
+`llmfit update`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
+Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
+`Command`, `Arguments`, `Description`). Fehlt ein Werkzeug, wird es
+übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.
+Der Abschluss steht als Zeile
+`CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
 Schritt 6 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
