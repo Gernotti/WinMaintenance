@@ -139,7 +139,7 @@ kein Wartungsschritt ausgeführt.
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-CliTool`              | `llama.exe update`, `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update` (Benutzerkontext) |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -190,9 +190,9 @@ Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlage
 im Log.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
-Update-Befehl (derzeit `llama.exe update`, `opencode update`,
-`opencode plugin update`, `npm install -g @fission-ai/openspec` und
-`llmfit update`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
+Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
+`npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
+`pi update --extensions`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
 `Command`, `Arguments`, `Description`). Fehlt ein Werkzeug, wird es
 übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.

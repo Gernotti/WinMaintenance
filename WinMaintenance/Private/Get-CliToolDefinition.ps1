@@ -35,12 +35,6 @@
 
     @(
         [pscustomobject]@{
-            Name = 'llama'
-            Command = 'llama.exe'
-            Arguments = @('update')
-            Description = 'llama.cpp-Kommandozeile'
-        },
-        [pscustomobject]@{
             Name = 'opencode'
             Command = 'opencode'
             Arguments = @('update')
@@ -63,6 +57,18 @@
             Command = 'llmfit.exe'
             Arguments = @('update')
             Description = 'llmfit-Modelldatenbank (HuggingFace)'
+        },
+        [pscustomobject]@{
+            Name = 'pi'
+            Command = 'pi'
+            Arguments = @('update')
+            Description = 'pi-Agent'
+        },
+        [pscustomobject]@{
+            Name = 'pi-extensions'
+            Command = 'pi'
+            Arguments = @('update', '--extensions')
+            Description = 'pi-Agent-Erweiterungen'
         }
     )
 }

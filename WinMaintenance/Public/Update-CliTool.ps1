@@ -5,9 +5,9 @@
 
     .DESCRIPTION
         Fuehrt die in 'Get-CliToolDefinition' hinterlegten Aktualisierungen aus
-        (standardmaessig 'llama.exe update', 'opencode update',
-        'opencode plugin update', 'npm install -g @fission-ai/openspec' und
-        'llmfit update'). Die Ausgabe wird in die Tageslogdatei
+        (standardmaessig 'opencode update', 'opencode plugin update',
+        'npm install -g @fission-ai/openspec', 'llmfit update', 'pi update' und
+        'pi update --extensions'). Die Ausgabe wird in die Tageslogdatei
         'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
 
         Die Werkzeuge sind pro Benutzer installiert, daher laeuft der Schritt im
@@ -22,7 +22,7 @@
         ergaenzt (ein Eintrag pro Befehl).
 
     .PARAMETER Name
-        Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'llama'.
+        Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'opencode'.
         Ohne Angabe werden alle definierten Werkzeuge aktualisiert.
 
     .PARAMETER LogPath

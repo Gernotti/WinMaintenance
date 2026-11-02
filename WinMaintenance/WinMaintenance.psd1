@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.13.0'
+    ModuleVersion = '0.14.0'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -44,7 +44,7 @@
             Tags = @('Windows', 'Maintenance', 'SFC', 'DISM', 'Cleanup')
             LicenseUri = ''
             ProjectUri = ''
-            ReleaseNotes = '0.13.0 - Logausgabe: ANSI-Sequenzen entfernt, Chocolatey-Fortschritt zusammengefasst, sfc in der ANSI-Codepage dekodiert; opencode plugin update und winget --include-unknown ergaenzt. 0.12.0 - Fortschrittsanzeige mit zwei Balken (Gesamt und aktueller Schritt). 0.11.0 - Neuer Schritt Clear-TempDirectory: temporaere Verzeichnisse (Dienstekonten, UWP-TempStates, Windows-Update-Cache, Crashdumps) werden geleert, gesperrte Dateien uebersprungen. Die Datentraegerbereinigung laesst den Downloads-Ordner unangetastet. 0.10.2 - Update-CliTool um llmfit ergaenzt (llmfit update fuer die Modelldatenbank). 0.10.1 - openspec ueber npm. 0.10.0 - Ubuntu-Update (WSL) mit DPAPI-Passwortdatei. 0.9.0 - Ablauf neu geordnet, Exit-Code = Schrittposition. 0.8.0 - Update-CliTool. 0.7.0 - Clear-DevCache. 0.6.3 - Tageslogdatei wird archiviert. 0.6.2 - Statuszeile je Schritt. 0.6.1 - Logausgabe bereinigt. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
+            ReleaseNotes = '0.14.0 - Update-CliTool: llama entfernt (deinstalliert), pi update und pi update --extensions ergaenzt. 0.13.0 - Logausgabe: ANSI-Sequenzen entfernt, Chocolatey-Fortschritt zusammengefasst, sfc in der ANSI-Codepage dekodiert; opencode plugin update und winget --include-unknown ergaenzt. 0.12.0 - Fortschrittsanzeige mit zwei Balken (Gesamt und aktueller Schritt). 0.11.0 - Neuer Schritt Clear-TempDirectory: temporaere Verzeichnisse (Dienstekonten, UWP-TempStates, Windows-Update-Cache, Crashdumps) werden geleert, gesperrte Dateien uebersprungen. Die Datentraegerbereinigung laesst den Downloads-Ordner unangetastet. 0.10.2 - Update-CliTool um llmfit ergaenzt (llmfit update fuer die Modelldatenbank). 0.10.1 - openspec ueber npm. 0.10.0 - Ubuntu-Update (WSL) mit DPAPI-Passwortdatei. 0.9.0 - Ablauf neu geordnet, Exit-Code = Schrittposition. 0.8.0 - Update-CliTool. 0.7.0 - Clear-DevCache. 0.6.3 - Tageslogdatei wird archiviert. 0.6.2 - Statuszeile je Schritt. 0.6.1 - Logausgabe bereinigt. 0.6.0 - Erweitertes Conda-Update. 0.5.1 - UTF-8-Logdatei. 0.5.0 - Tageslogdatei. 0.4.1 - Store/Abschluss im Benutzerkontext. 0.4.0 - Selbst-Erhoehung per UAC.'
         }
     }
 }

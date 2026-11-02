@@ -15,10 +15,12 @@ Describe 'Get-CliToolDefinition' {
 
     InModuleScope WinMaintenance {
 
-        It 'enthaelt llama, opencode, opencode-plugins, openspec (npm) und llmfit' {
+        It 'enthaelt opencode, opencode-plugins, openspec (npm), llmfit, pi und pi-extensions' {
             $definitions = @(Get-CliToolDefinition)
 
-            $definitions.Count | Should Be 5
+            $definitions.Count | Should Be 6
+            $names = @($definitions | Select-Object -ExpandProperty Name)
+            ($names -contains 'llama') | Should Be $false
             $openspec = $definitions | Where-Object { $_.Name -eq 'openspec' }
             ($null -ne $openspec) | Should Be $true
             $openspec.Command | Should Be 'npm.cmd'
@@ -33,6 +35,16 @@ Describe 'Get-CliToolDefinition' {
             ($null -ne $llmfit) | Should Be $true
             $llmfit.Command | Should Be 'llmfit.exe'
             ($llmfit.Arguments -join ' ') | Should Be 'update'
+
+            $pi = $definitions | Where-Object { $_.Name -eq 'pi' }
+            ($null -ne $pi) | Should Be $true
+            $pi.Command | Should Be 'pi'
+            ($pi.Arguments -join ' ') | Should Be 'update'
+
+            $piExtensions = $definitions | Where-Object { $_.Name -eq 'pi-extensions' }
+            ($null -ne $piExtensions) | Should Be $true
+            $piExtensions.Command | Should Be 'pi'
+            ($piExtensions.Arguments -join ' ') | Should Be 'update --extensions'
         }
     }
 }
