@@ -34,6 +34,8 @@
         $encoding = New-Object Text.UTF8Encoding($true)
         $hasWrittenLine = $false
         $pendingBlank = $false
+        $maxPercent = -1
+        $hasPercentLine = $false
     }
 
     process {
@@ -56,6 +58,16 @@
                 continue
             }
 
+            # SFC/DISM Fortschrittszeilen wie "Überprüfung 0 % abgeschlossen." oder "Überprüfung 31 % abgeschlossen."
+            if ($line -match '([0-9]+)\s*%') {
+                $percent = [int]$Matches[1]
+                if ($percent -gt $maxPercent) {
+                    $maxPercent = $percent
+                }
+                $hasPercentLine = $true
+                continue
+            }
+
             if ([string]::IsNullOrWhiteSpace($line)) {
                 if ($hasWrittenLine) {
                     $pendingBlank = $true
@@ -73,5 +85,17 @@
         }
 
         $InputObject
+    }
+
+    end {
+        if ($hasPercentLine -and $maxPercent -ge 0 -and $maxPercent -lt 100) {
+            $percentLine = "Überprüfung $maxPercent % abgeschlossen."
+            if ($pendingBlank) {
+                [IO.File]::AppendAllText($LogPath, [Environment]::NewLine, $encoding)
+                $pendingBlank = $false
+            }
+            [IO.File]::AppendAllText($LogPath, $percentLine + [Environment]::NewLine, $encoding)
+            $hasWrittenLine = $true
+        }
     }
 }
