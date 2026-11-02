@@ -85,6 +85,34 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
+        It 'Write-MaintenanceLogOutput entfernt ANSI/OSC-Sequenzen und fasst Chocolatey-Fortschritt zusammen' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $esc = [char]27
+
+            try {
+                # Realistischer Choco-Block: mehrere Progress-Zeilen, danach die
+                # Abschlusszeile; nur die letzte Progress-Zeile je Block bleibt.
+                "A`n${esc}[90mT${esc}[39m  Upgrade`n${esc}]8;;https://example.invalid${esc}\Klink${esc}]8;;${esc}\`nProgress: 26% - Downloading 2/78`nProgress: 78% - Downloading 50/78`nProgress: 100% - Saving 6.17 MB of 6.17 MB`nB" |
+                    Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                "Completed download of C:\temp\pkg.zip" |
+                    Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                $content = [IO.File]::ReadAllText($logFile)
+                $content.Contains([char]27) | Should Be $false
+                $content | Should Match 'T  Upgrade'
+                $content | Should Match 'link'
+                $content | Should Match 'Progress: 100% - Saving 6.17 MB of 6.17 MB'
+                $content | Should Not Match 'Progress: 26%'
+                $content | Should Not Match 'Progress: 78%'
+                ([regex]::Matches($content, 'Progress:')).Count | Should Be 1
+                $content | Should Match 'Completed download of'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'Get-MaintenanceLogArchivePath liefert a, b und aa als naechsten freien Suffix' {
             $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $archiveDir | Out-Null

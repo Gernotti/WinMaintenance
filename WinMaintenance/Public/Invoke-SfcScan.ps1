@@ -33,7 +33,24 @@
 
         if ($PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')) {
             Write-MaintenanceLogSection -Name $StepName
-            sfc /scannow *>&1 | Write-MaintenanceLogOutput
+
+            # sfc.exe gibt seine Meldungen in der ANSI-Codepage aus, PowerShell
+            # dekodiert native Ausgaben aber mit der OEM-Codepage (z. B. 850).
+            # Ohne Umschaltung entstehen Zeichen wie "▄berpr³fungsphase".
+            $previousEncoding = [Console]::OutputEncoding
+            try {
+                try {
+                    $ansiCodePage = [Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage
+                    [Console]::OutputEncoding = [Text.Encoding]::GetEncoding($ansiCodePage)
+                }
+                catch {
+                    Write-Verbose "Konsolen-Codepage konnte nicht auf $ansiCodePage gesetzt werden: $($_.Exception.Message)"
+                }
+                sfc /scannow *>&1 | Write-MaintenanceLogOutput
+            }
+            finally {
+                [Console]::OutputEncoding = $previousEncoding
+            }
         }
 
         Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch

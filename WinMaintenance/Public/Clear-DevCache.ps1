@@ -101,9 +101,20 @@ Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         return
     }
 
+    $previousEncoding = [Console]::OutputEncoding
+
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Entwickler-Caches leeren'
         Write-MaintenanceLogSection -Name 'Entwickler-Caches leeren' -LogPath $LogPath | Out-Null
+
+        # dotnet gibt seine Ausgabe als UTF-8 aus; PowerShell dekodiert native
+        # Ausgaben sonst mit der OEM-Codepage (Buchstabensalat wie "f├╝r").
+        try {
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        }
+        catch {
+            Write-Verbose "Konsolen-Codepage konnte nicht auf UTF-8 gesetzt werden: $($_.Exception.Message)"
+        }
 
         $clearedCount = 0
         $skippedCount = 0
@@ -174,5 +185,8 @@ Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
     catch {
         Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9990 -Type Error
         throw
+    }
+    finally {
+        [Console]::OutputEncoding = $previousEncoding
     }
 }

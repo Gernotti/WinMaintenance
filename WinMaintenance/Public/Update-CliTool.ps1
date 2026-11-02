@@ -5,9 +5,10 @@
 
     .DESCRIPTION
         Fuehrt die in 'Get-CliToolDefinition' hinterlegten Aktualisierungen aus
-        (standardmaessig 'llama.exe update' und 'opencode update'). Die Ausgabe
-        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
-        Benutzerprofil geschrieben.
+        (standardmaessig 'llama.exe update', 'opencode update',
+        'opencode plugin update', 'npm install -g @fission-ai/openspec' und
+        'llmfit update'). Die Ausgabe wird in die Tageslogdatei
+        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
 
         Die Werkzeuge sind pro Benutzer installiert, daher laeuft der Schritt im
         Benutzerkontext. Ist der Aufrufer erhoeht, wird der gesamte Ablauf in
@@ -101,9 +102,26 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         return
     }
 
+    $previousEncoding = [Console]::OutputEncoding
+    $previousTerm = $env:TERM
+
     try {
         $stopwatch = Start-MaintenanceStep -Name 'CLI-Tools aktualisieren'
         Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
+
+        # Die Werkzeuge geben ihre Ausgabe als UTF-8 aus; PowerShell dekodiert
+        # native Ausgaben sonst mit der OEM-Codepage (Buchstabensalat wie
+        # "ÔÇó"). Zusaetzlich TERM setzen, damit Unicode-Werkzeuge (opencode)
+        # Rahmenzeichen statt ASCII-Ersatz verwenden ("┌" statt "T").
+        try {
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        }
+        catch {
+            Write-Verbose "Konsolen-Codepage konnte nicht auf UTF-8 gesetzt werden: $($_.Exception.Message)"
+        }
+        # opencode erkennt Unicode-Unterstuetzung u. a. an TERM=xterm-256color;
+        # der vorherige Wert wird im finally wiederhergestellt.
+        $env:TERM = 'xterm-256color'
 
         $updatedCount = 0
         $skippedCount = 0
@@ -174,5 +192,14 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
     catch {
         Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9992 -Type Error
         throw
+    }
+    finally {
+        [Console]::OutputEncoding = $previousEncoding
+        if ($null -eq $previousTerm) {
+            Remove-Item -Path Env:\TERM -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:TERM = $previousTerm
+        }
     }
 }
