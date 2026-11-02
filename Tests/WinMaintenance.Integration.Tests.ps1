@@ -95,6 +95,9 @@ Set-Content -LiteralPath (Join-Path $tempRoot 'service-temp\service.tmp') -Value
 Set-Content -LiteralPath (Join-Path $tempRoot 'update-download\update.tmp') -Value 'update' -Encoding Ascii
 $env:WINMAINTENANCE_TEST_TEMP_ROOT = $tempRoot
 
+# Fortschrittsbalken im Kindprozess unterdruecken (keine Konsole, kein Nutzen).
+$env:WINMAINTENANCE_TEST_NO_PROGRESS = '1'
+
 function global:New-EventLog { }
 
 function global:Write-EventLog {

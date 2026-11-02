@@ -11,7 +11,10 @@
 
         Vor dem Schreiben werden NUL-Zeichen entfernt, Fortschrittsbalken
         (z. B. von DISM) verworfen und aufeinanderfolgende Leerzeilen
-        zusammengefasst.
+        zusammengefasst. Die erkannten Fortschrittszeilen werden zusaetzlich
+        an 'Write-MaintenanceProgress' gemeldet, damit die Anzeige waehrend
+        des Laufs mitwandert; in die Logdatei kommt nur der hoechste Wert
+        (bzw. nichts, wenn 100 % erreicht wurde).
 
     .PARAMETER InputObject
         Das zu protokollierende Pipeline-Objekt.
@@ -54,17 +57,23 @@
         $lines = $rawText -split "`r`n|`n|`r"
 
         foreach ($line in $lines) {
-            if ($line -match '^\s*\[[=\s]*\d+([.,]\d+)?%[=\s]*\]\s*$') {
-                continue
+            # Fortschrittszeilen erkennen: Balken von DISM ("[===  10.0%  ]")
+            # sowie Textzeilen wie "Ueberpruefung 31 % abgeschlossen." von SFC.
+            $percent = -1
+            if ($line -match '^\s*\[[=\s]*(\d+(?:[.,]\d+)?)\s*%') {
+                $percent = [int][math]::Round([double]::Parse($Matches[1].Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture))
+            }
+            elseif ($line -match '(\d+)\s*%\s*(?:abgeschlossen|complete)\b') {
+                $percent = [int]$Matches[1]
             }
 
-            # SFC/DISM Fortschrittszeilen wie "Überprüfung 0 % abgeschlossen." oder "Überprüfung 31 % abgeschlossen."
-            if ($line -match '([0-9]+)\s*%') {
-                $percent = [int]$Matches[1]
+            if ($percent -ge 0) {
                 if ($percent -gt $maxPercent) {
                     $maxPercent = $percent
                 }
                 $hasPercentLine = $true
+                # Live-Anzeige aktualisieren, aber nur mit dem hoechsten Stand.
+                Write-MaintenanceProgress -StepPercent $percent
                 continue
             }
 
