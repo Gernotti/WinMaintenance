@@ -11,7 +11,7 @@
     - Systemdateireparatur (SFC -> DISM -> SFC)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
-    - CLI-Tools aktualisieren (llama, opencode; laeuft im Benutzerkontext)
+    - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Ubuntu-Update (WSL, apt-get ueber sudo)
@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.13.0
+    Version:  0.14.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -293,7 +293,7 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCo
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 7. CLI-Tools aktualisieren - llama, opencode (Exit-Code 7)
+# 7. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 7)
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 7 -Action {
     Update-CliTool
