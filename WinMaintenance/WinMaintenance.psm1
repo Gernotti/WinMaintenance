@@ -29,6 +29,9 @@ $script:WslSudoPasswordCache = $null
 # Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
 $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')
 
+# Fortschrittszustand der beiden Balken (wird vom Wartungsskript gesetzt).
+$script:ProgressState = $null
+
 $publicPath = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
 $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'
 

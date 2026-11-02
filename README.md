@@ -81,6 +81,14 @@ ins Windows-EventLog (Quelle `FullMaintenanceScript`).
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
+Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
+Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und
+den Fortschritt des aktuellen Schritts. Meldet ein Werkzeug einen Prozentwert
+(`sfc`: „Überprüfung 31 % abgeschlossen.“, DISM: Fortschrittsbalken), wird
+dieser live übernommen; sonst schätzt der Balken anhand der erwarteten Dauer.
+Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
+`WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
+
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
@@ -288,6 +296,8 @@ schon.
 `Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
 `Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
+`Write-MaintenanceProgress` (zwei Fortschrittsbalken: Gesamt und aktueller
+Schritt),
 `Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
 bestehende Tagesdatei),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),

@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 26.10.2026
-    Version:  0.11.0
+    Version:  0.12.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -138,6 +138,63 @@ Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
 Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
 # ------------------------------------------------------------
+# Fortschrittsanzeige: zwei Balken (Gesamt und aktueller Schritt)
+# ------------------------------------------------------------
+# Erwartete Dauer je Schritt in Minuten (Durchschnittswerte aus den
+# Tageslogs, ohne Ausreisser). Sie gewichten den Gesamtbalken und dienen als
+# Schaetzung fuer den Zeitfortschritt des aktuellen Schritts.
+$stepExpectedMinutes = @{
+    'Datentraegerbereinigung' = 6.52
+    'SFC (erste Runde)' = 4.99
+    'DISM RestoreHealth' = 14.34
+    'SFC (zweite Runde)' = 1.01
+    'Defragmentierung' = 0.86
+    'Chocolatey Upgrade' = 1.74
+    'CLI-Tools aktualisieren' = 1.11
+    'Conda Update' = 0.51
+    'Entwickler-Caches leeren' = 0.04
+    'Ubuntu-Update (WSL)' = 0.18
+    'Windows Update' = 1.45
+    'Defender Update + Schnellscan' = 2.25
+    'Microsoft Store Updates' = 0.22
+}
+
+$totalExpectedSeconds = 0
+foreach ($minutes in $stepExpectedMinutes.Values) {
+    $totalExpectedSeconds += $minutes * 60
+}
+
+# Zaehler fuer die Statuszeile des Gesamtbalkens.
+$script:stepCounter = 0
+
+# Fortschrittsanzeige nur in einer interaktiven Konsole sinnvoll; bei
+# Umleitung (Task Scheduler, CI) bleibt sie aus.
+$progressEnabled = $false
+if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHost') {
+    try {
+        $progressEnabled = -not [Console]::IsOutputRedirected
+    }
+    catch {
+        $progressEnabled = $false
+    }
+}
+
+& (Get-Module -Name 'WinMaintenance') {
+    param($Enabled, $TotalSeconds, $StepCount)
+    $script:ProgressState = [pscustomobject]@{
+        Enabled = $Enabled
+        TotalExpectedSeconds = $TotalSeconds
+        CompletedSeconds = 0
+        CurrentExpectedSeconds = 0
+        StepStart = $null
+        StepPercent = -1
+        StepName = ''
+        StepIndex = 0
+        StepCount = $StepCount
+    }
+} $progressEnabled $totalExpectedSeconds $stepExpectedMinutes.Count
+
+# ------------------------------------------------------------
 # Hilfsfunktion: fuehrt einen Schritt aus und liefert den Schritt-Exit-Code
 # ------------------------------------------------------------
 function Invoke-MaintenanceStep {
@@ -156,16 +213,29 @@ function Invoke-MaintenanceStep {
     Write-Host "`n>>> Starte: $DisplayName" -ForegroundColor Yellow
     $stepStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
+    $script:stepCounter = $script:stepCounter + 1
+    $expectedMinutes = 2
+    if ($stepExpectedMinutes.ContainsKey($DisplayName)) {
+        $expectedMinutes = $stepExpectedMinutes[$DisplayName]
+    }
+    $module = Get-Module -Name 'WinMaintenance'
+    & $module {
+        param($Name, $Seconds, $Index)
+        Write-MaintenanceProgress -StepName $Name -ExpectedSeconds $Seconds -StepIndex $Index
+    } $DisplayName ($expectedMinutes * 60) $script:stepCounter
+
     try {
         & $Action | Out-Null
         $stepStopwatch.Stop()
         $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+        & $module { Write-MaintenanceProgress -CompleteStep }
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
         return 0
     }
     catch {
         $stepStopwatch.Stop()
         $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+        & $module { Write-MaintenanceProgress -CompleteStep }
         Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         return $StepExitCode
@@ -327,6 +397,13 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
 
+$script:stepCounter = $script:stepCounter + 1
+$module = Get-Module -Name 'WinMaintenance'
+& $module {
+    param($Index, $Seconds)
+    Write-MaintenanceProgress -StepName 'Microsoft Store Updates' -ExpectedSeconds $Seconds -StepIndex $Index
+} $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
+
 $summary = $null
 $storeExitCode = 13
 $summarySeconds = $null
@@ -364,6 +441,7 @@ finally {
 
 $storeStopwatch.Stop()
 $storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
+& $module { Write-MaintenanceProgress -CompleteStep }
 if ($storeExitCode -eq 0) {
     $storeColor = 'Green'
 }
