@@ -72,7 +72,7 @@ eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
 archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 `aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
-Startzeit, z. B. `=== Windows-Wartung V0.15.0 gestartet: 2026-11-06 13:42:17 ===`.
+Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
 Die Datei wird als UTF-8
 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige

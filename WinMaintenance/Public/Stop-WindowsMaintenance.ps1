@@ -60,6 +60,10 @@
     }
 
     $summary = "Vollwartung abgeschlossen in $($duration.ToString()). ExitCode=$ExitCode"
+    # Kosmetische Leerzeile vor der Zusammenfassung.
+    if (Test-Path -LiteralPath $LogPath) {
+        [IO.File]::AppendAllText($LogPath, [Environment]::NewLine, (New-Object Text.UTF8Encoding($true)))
+    }
     Write-MaintenanceLogSection -Name 'Zusammenfassung' -LogPath $LogPath | Out-Null
     $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
     Write-MaintenanceEvent -Message $summary -EventID 1999
