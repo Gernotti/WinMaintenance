@@ -6,8 +6,8 @@
     .DESCRIPTION
         Bereitet die Wartungsumgebung vor: legt die EventLog-Quelle an,
         bestimmt die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
-        Benutzerprofil, protokolliert den Start (EventID 1001) und liefert
-        ein Sitzungsobjekt mit Logdatei und Gesamtstoppuhr zurueck.
+        Benutzerprofil, protokolliert den Start samt Skriptversion (EventID 1001)
+        und liefert ein Sitzungsobjekt mit Logdatei und Gesamtstoppuhr zurueck.
 
         Eine bereits bestehende Tageslogdatei wird vor dem neuen Lauf
         archiviert, damit jeder Lauf ein eigenes Log erhaelt: zuerst nach
@@ -24,6 +24,18 @@
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param()
+
+    # Skriptversion fuer die Kopfzeile des Logs ermitteln: bevorzugt aus dem
+    # geladenen Modul, sonst direkt aus dem Modulmanifest (z. B. bei Dot-Sourcing).
+    $moduleVersion = $null
+    $moduleInfo = $MyInvocation.MyCommand.Module
+    if ($null -ne $moduleInfo -and $null -ne $moduleInfo.Version) {
+        $moduleVersion = $moduleInfo.Version.ToString()
+    }
+    if ([string]::IsNullOrWhiteSpace($moduleVersion)) {
+        $manifestPath = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath 'WinMaintenance.psd1'
+        $moduleVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+    }
 
     # Tagesdatei beim Sitzungsstart neu bestimmen (Datumswechsel).
     $script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
@@ -51,7 +63,7 @@
         }
 
         Initialize-MaintenanceEventLog
-        "`n=== Windows-Wartung gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
+        "`n=== Windows-Wartung V$moduleVersion gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
             Write-MaintenanceLogOutput | Out-Null
         Write-MaintenanceEvent -Message 'Vollwartung gestartet.' -EventID 1001
     }
