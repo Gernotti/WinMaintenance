@@ -83,6 +83,8 @@ if ($SeedExistingLog) {
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
+# Bloatware-Liste durch harmlose, nirgends installierte Testeintraege ersetzen.
+$env:WINMAINTENANCE_TEST_BLOATWARE = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -196,7 +198,7 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 13 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 14 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -214,8 +216,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 18
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 18
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -235,6 +237,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defragmentierung',
                 'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
+                'Bloatware deinstallieren',
                 'CLI-Tools aktualisieren',
                 'Conda Update',
                 'Entwickler-Caches leeren',
@@ -260,6 +263,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Temporaere Verzeichnisse leeren',
                     'Retrim: C: (SSD)',
                     'Chocolatey Upgrade',
+                    'Bloatware deinstallieren',
                     'CLI-Tools aktualisieren',
                     'Conda Update',
                     'Conda Environment: TestEnv',
@@ -275,6 +279,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             }
 
             $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
+            $logContent | Should Match 'Bloatware: 0/3 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
+            $logContent | Should Match '=== Bloatware deinstallieren uebersprungen \|'
             $logContent | Should Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should Match '=== SFC \(erste Runde\) erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should Match '=== Ubuntu-Update \(WSL\) uebersprungen \|'
@@ -309,14 +315,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 17 Schrittpaare starten (13 Hauptschritte + Temp + Retrim +
+            # Alle 18 Schrittpaare starten (14 Hauptschritte + Temp + Retrim +
             # zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2 und 4)
             # schlagen fehl: deren Complete-Step entfaellt, stattdessen werden
             # die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
             # (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 15
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 18
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 16
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -394,8 +400,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 18
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 18
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
