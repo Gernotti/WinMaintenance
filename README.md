@@ -133,10 +133,10 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 14 = 14. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
+Schritt 15 = 15. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
 die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
 historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
-Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 15).
+Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 16).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
@@ -147,21 +147,22 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 15).
 | 5    | 5    | Defragmentierung                 | `Optimize-Drive`               |
 | 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
 | 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
-| 8    | 8    | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 9    | 9    | Conda Update                     | `Update-CondaPackage`          |
-| 10   | 10   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 11   | 11   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 12   | 12   | Windows Update                   | `Install-PendingWindowsUpdate` |
-| 13   | 13   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 14   | 14   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
-| 15   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
+| 9    | 9    | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 10   | 10   | Conda Update                     | `Update-CondaPackage`          |
+| 11   | 11   | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 12   | 12   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 13   | 13   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 14   | 14   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 15   | 15   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 16   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
 einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **15**
+Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **16**
 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
 kein Wartungsschritt ausgeführt.
 
@@ -179,6 +180,7 @@ kein Wartungsschritt ausgeführt.
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
+| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (`miktex --admin`, erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
@@ -228,6 +230,18 @@ Fehlt ein Werkzeug, wird der Eintrag übersprungen; schlägt eine Bereinigung
 fehl, laufen die übrigen weiter und der Schritt schlägt am Ende fehl. Der
 Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen`
 im Log.
+
+`Update-MikTexPackage` aktualisiert die systemweite MiKTeX-Installation in drei
+Schritten: `miktex --admin packages update-package-database`,
+`miktex --admin packages update` und `miktex --admin fndb refresh`. Die Option
+`--admin` erfordert Administratorrechte; läuft der Aufrufer nicht erhöht, wird
+der gesamte Ablauf über einen erhöhten Kindprozess ausgeführt (eine UAC-Abfrage
+für alle drei Befehle). Fehlt MiKTeX, wird der Schritt mit einer Warnung
+übersprungen (EventID 9621). Schlägt ein Befehl fehl, laufen die übrigen
+weiter; der Schritt schlägt am Ende fehl (EventID 9620). Der Abschluss steht
+als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y fehlgeschlagen.` im
+Log. Der Schritt läuft mit einem Watchdog von 5 Minuten, damit ein hängendes
+Update abgebrochen wird.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
