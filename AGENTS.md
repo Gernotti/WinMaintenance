@@ -92,9 +92,11 @@ ohne echtes WSL als übersprungen gilt.
     (`Install-Module PSWindowsUpdate -Scope CurrentUser`), jedoch erst **nach
     Rückfrage/Bestätigung** (Permission = ASK). Ohne das Modul überspringt
     `Install-PendingWindowsUpdate` den Schritt mit einer Warnung (EventID 9920).
-12. **Commits und Pushes nur nach ausdrücklicher Freigabe.** Änderungen
-    umsetzen, verifizieren (Tests, Lint, Diff) und dann auf Bestätigung warten –
-    kein automatisches `git commit`/`git push` im Anschluss an eine Aufgabe.
+12. **Commits nur nach ausdrücklicher Freigabe, danach automatisch pushen.**
+    Änderungen umsetzen, verifizieren (Tests, Lint, Diff) und dann auf
+    Bestätigung für den Commit warten – kein automatisches `git commit`.
+    Ein erfolgreicher Commit wird anschließend automatisch gepusht, ohne
+    weitere Nachfrage.
 13. **Geheimnisse** (Passwörter, Tokens) nie in Logs, Fehlermeldungen,
     Kommandozeilenargumente oder Commits schreiben. Lokale Geheimnisse
     DPAPI-verschlüsselt (z. B. `ConvertFrom-SecureString`) unter `.secrets/`
