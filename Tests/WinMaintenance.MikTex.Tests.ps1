@@ -1,0 +1,130 @@
+﻿# Pester-Tests fuer Update-MikTexPackage.
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Geprueft wird:
+# - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 9621)
+# - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 2001
+# - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 9620)
+# - -WhatIf: keine Befehle, Abschluss als abgebrochen
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Update-MikTexPackage' {
+
+    InModuleScope WinMaintenance {
+
+        # Test-Stub fuer das externe Kommando. Der Mock steuert den Exit-Code.
+        function miktex {
+            param(
+                [Parameter(ValueFromRemainingArguments = $true)]
+                [string[]]$Arguments
+            )
+            Write-Output ("Mock miktex: " + ($Arguments -join ' '))
+        }
+
+        It 'ueberspringt den Schritt ohne Fehler, wenn MiKTeX nicht gefunden wird' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { $null }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-MikTexPackage -LogPath $logFile } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'MiKTeX \(miktex\) nicht gefunden'
+                $log | Should Match 'MiKTeX/LaTeX Update uebersprungen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9621 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'aktualisiert Paketdatenbank, Pakete und fndb erfolgreich' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-IsElevated { $true }
+            Mock miktex {
+                $global:LASTEXITCODE = 0
+                'Mock miktex'
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-MikTexPackage -LogPath $logFile
+
+                Assert-MockCalled miktex -Times 3 -Exactly -Scope It
+                Assert-MockCalled miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'update-package-database' }
+                Assert-MockCalled miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'update' }
+                Assert-MockCalled miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'refresh' }
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet einen Fehler, wenn ein Befehl fehlschlaegt' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-IsElevated { $true }
+            Mock miktex {
+                if ($Arguments -contains 'update') {
+                    $global:LASTEXITCODE = 1
+                }
+                else {
+                    $global:LASTEXITCODE = 0
+                }
+                'Mock miktex'
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-MikTexPackage -LogPath $logFile } | Should Throw 'fehlgeschlagen'
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'MiKTeX/LaTeX: 2 von 3 Befehlen erfolgreich, 1 fehlgeschlagen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9620 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt bei -WhatIf keine Befehle aus' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-IsElevated { $true }
+            Mock miktex { 'Mock miktex' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-MikTexPackage -LogPath $logFile -WhatIf
+
+                Assert-MockCalled miktex -Times 0 -Exactly -Scope It
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'MiKTeX/LaTeX Update abgebrochen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

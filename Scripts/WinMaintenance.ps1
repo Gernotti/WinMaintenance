@@ -11,6 +11,7 @@
     - Systemdateireparatur (SFC -> DISM -> SFC)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
+    - MiKTeX-/LaTeX-Paketupdates (laeuft im erhoehten Kontext)
     - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
@@ -34,13 +35,13 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.19.0
+    Version:  0.20.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Die Exit-Codes 1 bis 14 entsprechen der Position des fehlgeschlagenen
-    Schritts, 15 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
+    Die Exit-Codes 1 bis 15 entsprechen der Position des fehlgeschlagenen
+    Schritts, 16 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
     (Tabelle in README.md).
 #>
 #Requires -Version 5.1
@@ -92,7 +93,7 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     }
     catch {
         Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-        exit 14
+        exit 16
     }
 }
 
@@ -307,6 +308,7 @@ $stepExpectedMinutes = @{
     'Defragmentierung' = 0.86
     'Chocolatey Upgrade' = 1.74
     'Bloatware deinstallieren' = 1.0
+    'MiKTeX/LaTeX Update' = 2.0
     'CLI-Tools aktualisieren' = 1.11
     'Conda Update' = 0.51
     'Entwickler-Caches leeren' = 0.04
@@ -675,56 +677,66 @@ $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -Step
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 8. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 8)
+# 8. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
+#    (Exit-Code 8). Benoetigt Administratorrechte (miktex --admin);
+#    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 8 -WatchdogMinutes 3 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 8 -WatchdogMinutes 5 -Action {
+    Update-MikTexPackage
+}
+if ($stepExit -ne 0) { $ExitCode = $stepExit }
+
+# ============================================================
+# 9. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 9)
+# ============================================================
+$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 9 -WatchdogMinutes 3 -Action {
     Update-CliTool
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 9. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 9)
+# 10. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 10)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 9 -WatchdogMinutes 3 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 10 -WatchdogMinutes 3 -Action {
     Update-CondaPackage
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 10. Entwickler-Caches leeren - pip, NuGet (Exit-Code 10)
+# 11. Entwickler-Caches leeren - pip, NuGet (Exit-Code 11)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 10 -WatchdogMinutes 2 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 11 -WatchdogMinutes 2 -Action {
     Clear-DevCache
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 11. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 11)
+# 12. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 12)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 11 -WatchdogMinutes 5 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 12 -WatchdogMinutes 5 -Action {
     Update-WslDistribution
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 12. Windows Update - OS-Updates installieren (Exit-Code 12)
+# 13. Windows Update - OS-Updates installieren (Exit-Code 13)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 12 -WatchdogMinutes 12 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 13 -WatchdogMinutes 12 -Action {
     Install-PendingWindowsUpdate
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 13. Defender - Signaturen + Schnellscan (Exit-Code 13)
+# 14. Defender - Signaturen + Schnellscan (Exit-Code 14)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 13 -WatchdogMinutes 9 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 14 -WatchdogMinutes 9 -Action {
     Invoke-DefenderMaintenance
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
-# 14. Microsoft Store Updates (Benutzerkontext, Exit-Code 14)
-# 15. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 15. Microsoft Store Updates (Benutzerkontext, Exit-Code 15)
+# 16. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
 $session.Stopwatch.Stop()
 $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
@@ -758,7 +770,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog'
 }
 catch {
-    `$storeExit = 13
+    `$storeExit = 15
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 
@@ -775,7 +787,7 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 
-# Schritt 14: Microsoft Store Updates im Benutzerkontext.
+# Schritt 15: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
 
@@ -787,7 +799,7 @@ $module = Get-Module -Name 'WinMaintenance'
 } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
 
 $summary = $null
-$storeExitCode = 14
+$storeExitCode = 15
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md).
@@ -801,7 +813,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 14
+        $ExitCode = 15
     }
 
     if (Test-Path -LiteralPath $userSummaryFile) {
@@ -828,7 +840,7 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $ExitCode = 14
+    $ExitCode = 15
 }
 finally {
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
@@ -845,7 +857,7 @@ else {
 }
 Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 
-# Schritt 15: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 16: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
