@@ -1,0 +1,228 @@
+﻿function Remove-Bloatware {
+    <#
+    .SYNOPSIS
+        Entfernt unerwuenschte Programme, die bei Updates mitinstalliert wurden.
+
+    .DESCRIPTION
+        Prueft die in 'Get-BloatwareDefinition' hinterlegten Eintraege
+        (standardmaessig NVIDIA App, NVIDIA HD-Audiotreiber, Game Bar, Xbox,
+        Xbox-Service und Microsoft Edge fuer Game Bar) und entfernt sie, sofern
+        sie installiert sind.
+
+        Vor jeder Deinstallation wird geprueft, ob der Eintrag ueberhaupt
+        vorhanden ist. Ein nicht installierter Eintrag wird uebersprungen; das
+        ist kein Fehler und fuehrt weder zu einem fehlerindizierenden
+        Exit-Code noch zu einem EventLog-Fehler.
+
+        Je Typ: Win32-Programme werden ueber ihren Uninstall-/QuietUninstall-
+        Befehl entfernt (MSI mit '/qn /norestart'), Store-Pakete ueber
+        'Remove-AppxPackage' (inklusive best-effort Entfernung der
+        Bereitstellung), Dienste werden gestoppt und deaktiviert.
+
+        Am Ende steht im Log eine Bewertungszeile, z. B.:
+        'Bloatware: 1/6 unerwuenschten Programmen war installiert, 1 wurde
+        deinstalliert.' Werden Dienste deaktiviert oder schlagen Eintraege
+        fehl, ergaenzt die Zeile die entsprechenden Zaehler.
+
+        Der Schritt laeuft mit erhoehten Rechten (HKLM-Uninstall-Schluessel,
+        Dienste). Ist der Aufrufer nicht erhoeht, wird der Ablauf per UAC in
+        einem erhoehten Kindprozess ausgefuehrt. Der Watchdog ist im
+        Wartungsskript bewusst deaktiviert, damit laufende Deinstallationen
+        nicht gewaltsam abgebrochen werden.
+
+        Weitere Programme werden ausschliesslich in
+        'Get-BloatwareDefinition' ergaenzt (ein Eintrag pro Programm).
+
+    .PARAMETER Name
+        Optional: nur die genannten Eintraege entfernen, z. B.
+        -Name 'NVIDIA App'. Ohne Angabe werden alle definierten Eintraege
+        geprueft.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute Erhoehung im Kindprozess.
+
+    .EXAMPLE
+        Remove-Bloatware
+
+    .EXAMPLE
+        Remove-Bloatware -Name 'Game Bar' -Verbose
+
+    .EXAMPLE
+        Remove-Bloatware -WhatIf
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+    param(
+        [string[]]$Name,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation
+    )
+
+    $definitions = @(Get-BloatwareDefinition)
+
+    if ($Name) {
+        $unknownNames = @($Name | Where-Object { $definitions.Name -notcontains $_ })
+        if ($unknownNames.Count -gt 0) {
+            $validNames = ($definitions.Name) -join ', '
+            throw "Unbekannte Bloatware-Namen: $($unknownNames -join ', '). Gueltig sind: $validNames."
+        }
+
+        $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Bloatware', 'definierte unerwuenschte Programme entfernen')) {
+        Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Bloatware deinstallieren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # HKLM-Uninstall-Schluessel und Dienste erfordern Adminrechte.
+        $stagingDirectory = Join-Path $env:TEMP ('WinMaintenance_Bloatware_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
+        $childScript = Join-Path $stagingDirectory 'remove-bloatware.ps1'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $nameArgument = ''
+        if ($Name) {
+            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $nameArgument = "-Name @($quotedNames)"
+        }
+
+        $childText = @"
+Import-Module '$escapedManifest' -Force
+Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $preferredPowerShell = Get-PreferredPowerShellExecutable
+            if ($null -ne $preferredPowerShell) {
+                $powerShellPath = $preferredPowerShell.Path
+            }
+            else {
+                $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            }
+
+            $process = Start-Process -FilePath $powerShellPath `
+                -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$childScript`"" `
+                -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+
+            if ($process.ExitCode -ne 0) {
+                throw "Bloatware-Entfernung im erhoehten Kontext fehlgeschlagen (Exit-Code $($process.ExitCode))."
+            }
+        }
+        catch [System.ComponentModel.Win32Exception] {
+            throw "Erhoehung wurde abgebrochen oder ist fehlgeschlagen: $($_.Exception.Message)"
+        }
+        finally {
+            Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name 'Bloatware deinstallieren'
+        Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
+
+        $totalCount = $definitions.Count
+        $installedCount = 0
+        $uninstalledCount = 0
+        $disabledCount = 0
+        $skippedCount = 0
+        $failedNames = @()
+
+        foreach ($definition in $definitions) {
+            try {
+                $installations = @(Get-BloatwareInstallation -Definition $definition)
+            }
+            catch {
+                $failedNames += $definition.Name
+                "$($definition.Name): Pruefung fehlgeschlagen - $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            if ($installations.Count -eq 0) {
+                $skippedCount++
+                "$($definition.Name): nicht installiert - uebersprungen." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $installedCount++
+            $definitionFailed = $false
+
+            foreach ($installation in $installations) {
+                "--- $($definition.Name): $($installation.DisplayName) ($($installation.Type)) ---" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+                try {
+                    $result = Uninstall-BloatwareInstallation -Installation $installation
+                    "$($definition.Name): $($result.Message)" |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                catch {
+                    $definitionFailed = $true
+                    "$($definition.Name) ($($installation.DisplayName)): fehlgeschlagen - $($_.Exception.Message)" |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
+
+            if ($definitionFailed) {
+                $failedNames += $definition.Name
+            }
+            elseif ($definition.Type -eq 'Service') {
+                $disabledCount++
+            }
+            else {
+                $uninstalledCount++
+            }
+        }
+
+        $summary = "Bloatware: $installedCount/$totalCount unerwuenschten Programmen war installiert, $uninstalledCount wurde deinstalliert."
+        if ($disabledCount -gt 0) {
+            if ($disabledCount -eq 1) {
+                $summary += ' 1 Dienst wurde deaktiviert.'
+            }
+            else {
+                $summary += " $disabledCount Dienste wurden deaktiviert."
+            }
+        }
+        if ($failedNames.Count -gt 0) {
+            $summary += " $($failedNames.Count) fehlgeschlagen."
+        }
+
+        $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        $stepStatus = 'erledigt'
+        $stepReason = $null
+        if ($installedCount -eq 0) {
+            $message = 'Keines der konfigurierten unerwuenschten Programme war installiert - Schritt uebersprungen.'
+            Write-MaintenanceEvent -Message $message -EventID 9970 -Type Warning
+            Write-Warning $message
+            $stepStatus = 'uebersprungen'
+            $stepReason = $message
+        }
+
+        if ($failedNames.Count -gt 0) {
+            throw "Bloatware-Entfernung fuer folgende Eintraege fehlgeschlagen: $($failedNames -join ', ')"
+        }
+
+        Complete-MaintenanceStep -Name 'Bloatware deinstallieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+    }
+    catch {
+        Write-MaintenanceStepOutcome -Name 'Bloatware deinstallieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+        Write-MaintenanceEvent -Message "Bloatware-Entfernung Fehler: $($_.Exception.Message)" -EventID 9971 -Type Error
+        throw
+    }
+}

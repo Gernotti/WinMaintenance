@@ -1,0 +1,386 @@
+﻿# Pester-Tests fuer Remove-Bloatware und die zugehoerigen Helfer.
+# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
+# Assertion-Syntax auf "Should -Be" angepasst werden.
+#
+# Es werden keine echten Programme entfernt: Definitionen, Erkennung und
+# Deinstallation werden gemockt; geprueft werden Ablauf, Zaehlung, Logzeile
+# und Fehlerverhalten.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Remove-Bloatware (Bloatware entfernen)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'deinstalliert nur installierte Eintraege und schreibt die Bewertungszeile' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Installiert'; Type = 'Registry'; Match = @('^X$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'NichtInstalliert'; Type = 'Registry'; Match = @('^Y$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                if ($Definition.Name -eq 'Installiert') {
+                    [pscustomobject]@{
+                        DefinitionName = 'Installiert'
+                        Type = 'Registry'
+                        DisplayName = 'X'
+                        UninstallString = 'cmd.exe /c exit 0'
+                        QuietUninstallString = ''
+                    }
+                }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                [pscustomobject]@{ Action = 'deinstalliert'; Message = 'X deinstalliert.' }
+            }
+
+            try {
+                Remove-Bloatware -SkipElevation
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'NichtInstalliert: nicht installiert - uebersprungen'
+                $log | Should Match 'Bloatware: 1/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\.'
+                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 9970 } -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt den Schritt ohne Fehler, wenn nichts installiert ist' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'B'; Type = 'Registry'; Match = @('^B$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation { }
+            Mock Uninstall-BloatwareInstallation { }
+
+            try {
+                { Remove-Bloatware -SkipElevation -WarningAction SilentlyContinue } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'A: nicht installiert - uebersprungen'
+                $log | Should Match 'B: nicht installiert - uebersprungen'
+                $log | Should Match 'Bloatware: 0/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
+                $log | Should Match '=== Bloatware deinstallieren uebersprungen \|'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 9970 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+                Assert-MockCalled Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'versucht nach einem Fehler die uebrigen Eintraege weiter und schlaegt am Ende fehl' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Kaputt'; Type = 'Registry'; Match = @('^K$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Gut'; Type = 'Registry'; Match = @('^G$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                [pscustomobject]@{
+                    DefinitionName = $Definition.Name
+                    Type = 'Registry'
+                    DisplayName = $Definition.Name
+                    UninstallString = 'cmd.exe /c exit 0'
+                    QuietUninstallString = ''
+                }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                param($Installation)
+                if ($Installation.DefinitionName -eq 'Kaputt') {
+                    throw 'Testfehler'
+                }
+                [pscustomobject]@{ Action = 'deinstalliert'; Message = 'Gut deinstalliert.' }
+            }
+
+            try {
+                { Remove-Bloatware -SkipElevation } | Should Throw 'fehlgeschlagen'
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'Kaputt \(Kaputt\): fehlgeschlagen - Testfehler'
+                $log | Should Match 'Gut: Gut deinstalliert\.'
+                $log | Should Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\. 1 fehlgeschlagen\.'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 9971 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'deaktiviert Dienste und zaehlt sie getrennt von Deinstallationen' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @([pscustomobject]@{ Name = 'Xbox-Service'; Type = 'Service'; Match = @('XboxService'); Description = 'Test' })
+            }
+            Mock Get-BloatwareInstallation {
+                [pscustomobject]@{
+                    DefinitionName = 'Xbox-Service'
+                    Type = 'Service'
+                    DisplayName = 'XboxService'
+                    ServiceName = 'XboxService'
+                    Status = 'Running'
+                }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                [pscustomobject]@{ Action = 'deaktiviert'; Message = 'XboxService deaktiviert.' }
+            }
+
+            try {
+                Remove-Bloatware -SkipElevation
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
+                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wirft bei einem unbekannten -Name' {
+            Mock Get-BloatwareDefinition {
+                @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
+            }
+
+            { Remove-Bloatware -Name 'gibt-es-nicht' -SkipElevation } | Should Throw 'Unbekannte Bloatware-Namen'
+        }
+
+        It 'erhoeht den Ablauf per UAC, wenn der Prozess nicht erhoeht ist' {
+            Mock Get-BloatwareDefinition {
+                @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
+            }
+            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            Remove-Bloatware
+
+            Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $Verb -eq 'RunAs' } -Scope It
+        }
+    }
+}
+
+Describe 'Get-BloatwareInstallation (Erkennung)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt ein Registry-Programm anhand des DisplayName' {
+            Mock Get-ItemProperty {
+                @(
+                    [pscustomobject]@{ DisplayName = 'NVIDIA App 11.0.9'; UninstallString = 'cmd.exe'; QuietUninstallString = '' },
+                    [pscustomobject]@{ DisplayName = 'Anderes Programm'; UninstallString = 'cmd.exe'; QuietUninstallString = '' }
+                )
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'NVIDIA App'
+                Type = 'Registry'
+                Match = @('^NVIDIA App(?:\s+\d[\d.]*)?$')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].DisplayName | Should Be 'NVIDIA App 11.0.9'
+            $installations[0].Type | Should Be 'Registry'
+        }
+
+        It 'erkennt ein Appx-Paket' {
+            Mock Get-AppxPackage {
+                param($Name)
+                [pscustomobject]@{ Name = $Name; PackageFullName = "${Name}_1.0_x64__test" }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Game Bar'
+                Type = 'Appx'
+                Match = @('Microsoft.XboxGamingOverlay')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].PackageName | Should Be 'Microsoft.XboxGamingOverlay'
+        }
+
+        It 'erkennt einen Dienst' {
+            Mock Get-Service {
+                param($Name)
+                [pscustomobject]@{ Name = $Name; Status = 'Running' }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Xbox-Service'
+                Type = 'Service'
+                Match = @('XboxService')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].ServiceName | Should Be 'XboxService'
+        }
+
+        It 'liefert ein leeres Ergebnis, wenn nichts installiert ist' {
+            Mock Get-ItemProperty { }
+
+            $definition = [pscustomobject]@{
+                Name = 'A'
+                Type = 'Registry'
+                Match = @('^A$')
+                Description = 'Test'
+            }
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should Be 0
+        }
+
+        It 'wirft bei einem unbekannten Typ' {
+            $definition = [pscustomobject]@{
+                Name = 'A'
+                Type = 'Unbekannt'
+                Match = @('A')
+                Description = 'Test'
+            }
+
+            { Get-BloatwareInstallation -Definition $definition } | Should Throw 'Unbekannter Bloatware-Typ'
+        }
+    }
+}
+
+Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'fuehrt MSI-Eintraege als msiexec /x mit /qn aus' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'Xbox Service'
+                UninstallString = 'MsiExec.exe /I{81F706B1-AB0A-4D88-B2DB-E5BAF88C87C6}'
+                QuietUninstallString = ''
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                $FilePath -like '*msiexec.exe' -and (($ArgumentList -join ' ') -match '/x \{81F706B1-AB0A-4D88-B2DB-E5BAF88C87C6\}') -and (($ArgumentList -join ' ') -match '/qn')
+            }
+        }
+
+        It 'fuehrt andere Uninstall-Befehle ueber cmd.exe aus' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA App'
+                UninstallString = '"C:\Program Files\Test\uninstall.exe" /S'
+                QuietUninstallString = ''
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                $FilePath -like '*cmd.exe' -and (($ArgumentList -join ' ') -match 'uninstall\.exe')
+            }
+        }
+
+        It 'meldet einen erforderlichen Neustart als Erfolg' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 3010 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA App'
+                UninstallString = 'MsiExec.exe /X{11111111-2222-3333-4444-555555555555}'
+                QuietUninstallString = ''
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            $result.Message | Should Match 'Neustart erforderlich'
+        }
+
+        It 'wirft bei einem fehlgeschlagenen Uninstall-Befehl' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 5 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA App'
+                UninstallString = 'MsiExec.exe /X{11111111-2222-3333-4444-555555555555}'
+                QuietUninstallString = ''
+            }
+
+            { Uninstall-BloatwareInstallation -Installation $installation } | Should Throw 'Exit-Code 5'
+        }
+
+        It 'entfernt ein Appx-Paket und dessen Bereitstellung' {
+            Mock Remove-AppxPackage { }
+            Mock Get-AppxProvisionedPackage {
+                [pscustomobject]@{ DisplayName = 'Microsoft.GamingApp'; PackageName = 'Microsoft.GamingApp' }
+            }
+            Mock Remove-AppxProvisionedPackage { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Appx'
+                DisplayName = 'Microsoft.GamingApp'
+                PackageName = 'Microsoft.GamingApp'
+                PackageFullName = 'Microsoft.GamingApp_1.0_x64__test'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            Assert-MockCalled Remove-AppxPackage -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Package -eq 'Microsoft.GamingApp_1.0_x64__test'
+            }
+            Assert-MockCalled Remove-AppxProvisionedPackage -Times 1 -Exactly -Scope It -ParameterFilter {
+                $PackageName -eq 'Microsoft.GamingApp'
+            }
+        }
+
+        It 'stoppt und deaktiviert einen Dienst' {
+            Mock Stop-Service { }
+            Mock Set-Service { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Service'
+                DisplayName = 'XboxService'
+                ServiceName = 'XboxService'
+                Status = 'Running'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deaktiviert'
+            Assert-MockCalled Stop-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $Force } -Scope It
+            Assert-MockCalled Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $StartupType -eq 'Disabled' } -Scope It
+        }
+    }
+}

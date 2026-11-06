@@ -133,10 +133,10 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 13 = 13. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
+Schritt 14 = 14. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
 die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
 historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
-Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 14).
+Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 15).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
@@ -146,21 +146,22 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 14).
 | 4    | 4    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
 | 5    | 5    | Defragmentierung                 | `Optimize-Drive`               |
 | 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
-| 7    | 7    | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 8    | 8    | Conda Update                     | `Update-CondaPackage`          |
-| 9    | 9    | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 10   | 10   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 11   | 11   | Windows Update                   | `Install-PendingWindowsUpdate` |
-| 12   | 12   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 13   | 13   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
-| 14   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
+| 8    | 8    | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 9    | 9    | Conda Update                     | `Update-CondaPackage`          |
+| 10   | 10   | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 11   | 11   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 12   | 12   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 13   | 13   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 14   | 14   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 15   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
 einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **14**
+Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **15**
 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
 kein Wartungsschritt ausgeführt.
 
@@ -177,6 +178,7 @@ kein Wartungsschritt ausgeführt.
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
+| `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
@@ -247,6 +249,38 @@ Für `npm` wird bewusst `npm.cmd` verwendet: `npm` wird in PowerShell zu
 Das globale npm-Prefix liegt hier unter `%APPDATA%\npm`, daher genügt der
 Benutzerkontext; bei einem Systemprefix (z. B. `C:\Program Files\nodejs`)
 würde die Installation ohne Erhöhung scheitern.
+
+`Remove-Bloatware` entfernt unerwünschte Programme, die bei Updates
+unabsichtlich mitinstalliert werden. Die Liste steht in
+`Private/Get-BloatwareDefinition.ps1` (derzeit NVIDIA App, NVIDIA
+HD-Audiotreiber, Game Bar, Xbox, Xbox-Service und Microsoft Edge für Game Bar)
+und lässt sich durch einen weiteren Eintrag ergänzen. Unterstützt werden drei
+Typen:
+
+| Typ | Erkennung | Entfernung |
+|---|---|---|
+| `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart` |
+| `Appx` | `Get-AppxPackage` (Paketname) | `Remove-AppxPackage` plus best-effort Entfernung der Bereitstellung |
+| `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
+
+Vor jeder Deinstallation wird geprüft, ob der Eintrag überhaupt installiert
+ist. Ein nicht installierter Eintrag wird übersprungen; das ist **kein
+Fehler** und erzeugt weder einen fehlerindizierenden Exit-Code noch einen
+EventLog-Fehler. Schlägt die Entfernung eines tatsächlich installierten
+Eintrags fehl, werden die übrigen weiterhin versucht; der Schritt schlägt am
+Ende fehl. Der Abschluss steht als Bewertungszeile im Log, z. B.:
+
+```text
+Bloatware: 1/6 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
+```
+
+Bei deaktivierten Diensten bzw. Fehlern ergänzt die Zeile die entsprechenden
+Zähler. Ist keiner der Einträge installiert, erscheint die Bewertungszeile
+trotzdem (`0/<Anzahl> …`) und der Schritt wird mit Warnung (EventID 9970)
+übersprungen; Fehler beim Entfernen eines installierten Eintrags werden mit
+EventID 9971 protokolliert. Der Schritt läuft mit erhöhten Rechten und mit
+deaktiviertem Watchdog, damit laufende Deinstallationen nicht gewaltsam
+abgebrochen werden.
 
 ### Temporäre Verzeichnisse
 
@@ -386,8 +420,9 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
 
 `IDEAS.md` ist das Sammelbecken für Ideen und ToDos mit noch ungeklärtem
 Status. Jeder Eintrag trägt einen Status (`Idee`, `Geplant`, `In Arbeit`,
-`Verworfen`); umgesetzte Einträge werden entfernt (Historie im Git-Verlauf),
-geklärte größere Themen wandern in ein GitHub-Issue.
+`Erledigt`, `Verworfen`); umgesetzte Einträge werden als erledigt gekennzeichnet
+und bleiben im Abschnitt `Erledigt` erhalten (Historie zusätzlich im
+Git-Verlauf), geklärte größere Themen wandern in ein GitHub-Issue.
 
 ## Entwicklung
 
