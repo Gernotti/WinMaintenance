@@ -114,7 +114,9 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 { Optimize-Drive } | Should Not Throw
                 Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'E:' }
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match "Dateisystem 'ext4'.*nicht unterstuetzt"
+                $content | Should Match '=== Defragmentierung erledigt nach'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -133,7 +135,9 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 { Optimize-Drive } | Should Not Throw
                 Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'F:' }
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match 'nicht eindeutig'
+                $content | Should Match '=== Defragmentierung erledigt nach'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

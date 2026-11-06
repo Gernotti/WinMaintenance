@@ -54,15 +54,51 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
-        It 'Complete-MaintenanceStep stoppt die Uhr und loggt EventID 2001 mit der Dauer' {
+        It 'Complete-MaintenanceStep stoppt die Uhr, loggt EventID 2001 und die Abschlusszeile' {
             Mock Write-EventLog { }
 
-            $sw = [System.Diagnostics.Stopwatch]::StartNew()
-            Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $sw
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLog = $script:MaintenanceLogFile
+            $script:MaintenanceLogFile = $logFile
 
-            $sw.IsRunning | Should Be $false
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                $EventId -eq 2001 -and $Message -like 'Defragmentierung abgeschlossen in *'
+            try {
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $sw
+
+                $sw.IsRunning | Should Be $false
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 2001 -and $Message -like 'Defragmentierung abgeschlossen in *'
+                }
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match '=== Defragmentierung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLog
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'Complete-MaintenanceStep protokolliert abgebrochene Schritte mit Grund' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLog = $script:MaintenanceLogFile
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                Complete-MaintenanceStep -Name 'SFC' -Stopwatch $sw -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen.'
+
+                $sw.IsRunning | Should Be $false
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 2001 -and $Message -eq 'SFC abgebrochen.'
+                }
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match 'Grund: Vom Benutzer abgebrochen\.'
+                $content | Should Match '=== SFC abgebrochen \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ==='
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLog
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 

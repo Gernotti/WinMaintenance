@@ -31,7 +31,8 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name $StepName
 
-        if ($PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')) {
+        $proceed = $PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')
+        if ($proceed) {
             Write-MaintenanceLogSection -Name $StepName
 
             # sfc.exe gibt seine Meldungen in der ANSI-Codepage aus, PowerShell
@@ -53,9 +54,15 @@
             }
         }
 
-        Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch
+        }
+        else {
+            Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name $StepName -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "$StepName Fehler: $($_.Exception.Message)" -EventID $ErrorEventId -Type Error
         throw
     }

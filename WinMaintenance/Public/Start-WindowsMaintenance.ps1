@@ -65,7 +65,7 @@
         Initialize-MaintenanceEventLog
         "`n=== Windows-Wartung V$moduleVersion gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
             Write-MaintenanceLogOutput | Out-Null
-        Write-MaintenanceEvent -Message 'Vollwartung gestartet.' -EventID 1001
+        Write-MaintenanceEvent -Message "Vollwartung gestartet (Version $moduleVersion)." -EventID 1001
     }
 
     return [pscustomobject]@{

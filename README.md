@@ -72,16 +72,24 @@ eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
 archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 `aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
-Startzeit, z. B. `=== Windows-Wartung V0.14.1 gestartet: 2026-11-06 13:42:17 ===`.
+Startzeit, z. B. `=== Windows-Wartung V0.15.0 gestartet: 2026-11-06 13:42:17 ===`.
 Die Datei wird als UTF-8
 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
 Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
 reduziert. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
-Zeile ist der Abschnitt `Zusammenfassung`. Die Ausgaben von `winget`, `sfc`
+Zeile ist der Abschnitt `Zusammenfassung`. Jeder Schritt endet mit einer
+Abschlusszeile, z. B.
+`=== Datentraegerbereinigung erledigt nach 00:01:14.5 | 2026-11-03 09:35:42 ===`.
+Übersprungene Schritte stehen als `=== Windows Update uebersprungen | … ===`
+mit vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
+(z. B. bei `-WhatIf`), Fehler als `gescheitert` mit `Fehler: …` – damit ist
+auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. Die Ausgaben von `winget`, `sfc`
 und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
 Rahmenzeichen bleiben lesbar). Die Vollwartung schreibt zusätzlich ins
-Windows-EventLog (Quelle `FullMaintenanceScript`).
+Windows-EventLog (Quelle `FullMaintenanceScript`): Start inklusive Version
+(EventID 1001), Schritte (2000/2001) – auch für Temp-Verzeichnisse, Retrim je
+Laufwerk und die beiden Defender-Abschnitte – sowie den Abschluss (1999).
 
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.

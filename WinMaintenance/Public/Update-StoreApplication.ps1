@@ -40,7 +40,8 @@
             $target = $script:MaintenanceLogFile
         }
 
-        if ($PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore --include-unknown')) {
+        $proceed = $PSCmdlet.ShouldProcess('Microsoft Store', 'winget upgrade --source msstore --include-unknown')
+        if ($proceed) {
             Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $target | Out-Null
 
             $previousEncoding = [Console]::OutputEncoding
@@ -59,9 +60,16 @@
             }
         }
 
-        Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $target
+        }
+        else {
+            Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $target -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        $outcomeLog = if ($LogPath) { $LogPath } else { $script:MaintenanceLogFile }
+        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $outcomeLog
         Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $($_.Exception.Message)" -EventID 9910 -Type Error
         throw
     }

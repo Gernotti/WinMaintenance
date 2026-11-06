@@ -31,6 +31,8 @@
 
     if ($missingCommands.Count -gt 0) {
         $message = "PSWindowsUpdate fehlt (nicht gefunden: $($missingCommands -join ', ')). Schritt uebersprungen. Installation nach Rueckfrage: Install-Module PSWindowsUpdate -Scope CurrentUser"
+        Write-MaintenanceLogSection -Name 'Windows Update' | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'uebersprungen' -Reason $message
         Write-MaintenanceEvent -Message $message -EventID 9920 -Type Warning
         Write-Warning $message
         return
@@ -39,7 +41,8 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Windows Update'
 
-        if ($PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')) {
+        $proceed = $PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')
+        if ($proceed) {
             Write-MaintenanceLogSection -Name 'Windows Update'
             $updates = Get-WindowsUpdate
 
@@ -51,9 +54,15 @@
             }
         }
 
-        Complete-MaintenanceStep -Name 'Windows Update' -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name 'Windows Update' -Stopwatch $stopwatch
+        }
+        else {
+            Complete-MaintenanceStep -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID 9900 -Type Error
         throw
     }

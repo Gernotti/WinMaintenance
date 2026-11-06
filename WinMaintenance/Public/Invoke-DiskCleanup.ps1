@@ -23,7 +23,8 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Datentraegerbereinigung'
 
-        if ($PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder) und cleanmgr /sagerun:1 ausfuehren')) {
+        $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder) und cleanmgr /sagerun:1 ausfuehren')
+        if ($proceed) {
             $cleanFlags = 0xFFFFFFFF
             $disabledFlags = 0
             $statePath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
@@ -50,9 +51,15 @@
             cleanmgr.exe /sagerun:1 *>&1 | Write-MaintenanceLogOutput
         }
 
-        Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
+        }
+        else {
+            Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Datentraegerbereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "Datentraegerbereinigung Fehler: $($_.Exception.Message)" -EventID 9400 -Type Error
         throw
     }

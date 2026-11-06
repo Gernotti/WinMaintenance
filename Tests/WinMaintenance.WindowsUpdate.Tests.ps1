@@ -25,16 +25,29 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
             }
 
-            { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should Not Throw
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLog = $script:MaintenanceLogFile
+            $script:MaintenanceLogFile = $logFile
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                $EventId -eq 9920 -and
-                $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
-                $Message -like '*PSWindowsUpdate fehlt*'
+            try {
+                { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Grund: PSWindowsUpdate fehlt'
+                $log | Should Match '=== Windows Update uebersprungen \|'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 9920 -and
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
+                    $Message -like '*PSWindowsUpdate fehlt*'
+                }
+                # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 2000).
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EventId -eq 2000
+                }
             }
-            # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 2000).
-            Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
-                $EventId -eq 2000
+            finally {
+                $script:MaintenanceLogFile = $originalLog
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 

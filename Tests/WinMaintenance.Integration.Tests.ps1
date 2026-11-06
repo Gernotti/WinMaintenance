@@ -214,8 +214,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 13
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 17
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -228,10 +228,12 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startedSteps = @($startRows | ForEach-Object { ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2])))) -replace ' gestartet\.$', '' })
             $expectedOrder = @(
                 'Datentraegerbereinigung',
+                'Temporaere Verzeichnisse leeren',
                 'SFC (erste Runde)',
                 'DISM RestoreHealth',
                 'SFC (zweite Runde)',
                 'Defragmentierung',
+                'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
                 'CLI-Tools aktualisieren',
                 'Conda Update',
@@ -239,6 +241,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Ubuntu-Update (WSL)',
                 'Windows Update',
                 'Defender Update + Schnellscan',
+                'Defender Signaturupdate',
+                'Defender Schnellscan',
                 'Microsoft Store Updates'
             )
             ($startedSteps -join '|') | Should Be ($expectedOrder -join '|')
@@ -271,6 +275,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             }
 
             $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
+            $logContent | Should Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should Match '=== SFC \(erste Runde\) erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should Match '=== Ubuntu-Update \(WSL\) uebersprungen \|'
+            $logContent | Should Match 'Grund: WSL nicht verfuegbar'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\service-temp\service.tmp')) | Should Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should Be $false
 
@@ -301,12 +309,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 13 Schritte starten. Beide SFC-Runden (Schritt 2 und 4) schlagen
-            # fehl: deren Complete-Step entfaellt, stattdessen werden die Fehler-
-            # EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4 (letzter Fehler gewinnt).
+            # Alle 17 Schrittpaare starten (13 Hauptschritte + Temp + Retrim +
+            # zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2 und 4)
+            # schlagen fehl: deren Complete-Step entfaellt, stattdessen werden
+            # die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
+            # (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 11
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 15
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -384,8 +394,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 13
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 13
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 17
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

@@ -34,18 +34,23 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Defragmentierung'
 
-        if ($PSCmdlet.ShouldProcess('Feste Laufwerke', 'defrag (HDD) / Retrim (SSD)')) {
+        $proceed = $PSCmdlet.ShouldProcess('Feste Laufwerke', 'defrag (HDD) / Retrim (SSD)')
+        if ($proceed) {
             $drives = Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem }
 
             foreach ($drive in $drives) {
                 if ($supportedFileSystems -notcontains $drive.FileSystem) {
-                    Write-Verbose "Dateisystem '$($drive.FileSystem)' auf $($drive.DriveLetter): wird nicht unterstuetzt - uebersprungen."
+                    $reason = "Laufwerk $($drive.DriveLetter): mit Dateisystem '$($drive.FileSystem)' wird nicht unterstuetzt - uebersprungen."
+                    Write-Verbose $reason
+                    $reason | Write-MaintenanceLogOutput | Out-Null
                     continue
                 }
 
                 $mediaTypes = @(Get-DiskMediaType -DriveLetter $drive.DriveLetter)
                 if ($mediaTypes.Count -eq 0) {
-                    Write-Verbose "Kein physischer Datentraeger fuer Laufwerk $($drive.DriveLetter): gefunden - uebersprungen."
+                    $reason = "Kein physischer Datentraeger fuer Laufwerk $($drive.DriveLetter): gefunden - uebersprungen."
+                    Write-Verbose $reason
+                    $reason | Write-MaintenanceLogOutput | Out-Null
                     continue
                 }
 
@@ -68,18 +73,28 @@
                     $sectionName = "Retrim: $($drive.DriveLetter): (SSD)"
                 }
                 else {
-                    Write-Verbose "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
+                    $reason = "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
+                    Write-Verbose $reason
+                    $reason | Write-MaintenanceLogOutput | Out-Null
                     continue
                 }
 
+                $volumeStopwatch = Start-MaintenanceStep -Name $sectionName
                 Write-MaintenanceLogSection -Name $sectionName
                 defrag "$($drive.DriveLetter):" $operation /V *>&1 | Write-MaintenanceLogOutput
+                Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
             }
         }
 
-        Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch
+        }
+        else {
+            Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Defragmentierung' -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID 9500 -Type Error
         throw
     }
