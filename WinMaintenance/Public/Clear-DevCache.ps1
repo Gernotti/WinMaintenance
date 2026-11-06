@@ -58,6 +58,8 @@
     }
 
     if (-not $PSCmdlet.ShouldProcess('Entwickler-Caches', 'definierte Cache-Bereinigungen ausfuehren')) {
+        Write-MaintenanceLogSection -Name 'Entwickler-Caches leeren' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Entwickler-Caches leeren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -170,19 +172,24 @@ Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         "Caches: $clearedCount bereinigt, $skippedCount uebersprungen, $($failedCaches.Count) fehlgeschlagen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
+        $stepStatus = 'erledigt'
+        $stepReason = $null
         if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
             $message = 'Keiner der konfigurierten Cache-Befehle wurde gefunden - Schritt uebersprungen.'
             Write-MaintenanceEvent -Message $message -EventID 9991 -Type Warning
             Write-Warning $message
+            $stepStatus = 'uebersprungen'
+            $stepReason = $message
         }
 
         if ($failedCaches.Count -gt 0) {
             throw "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')"
         }
 
-        Complete-MaintenanceStep -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch
+        Complete-MaintenanceStep -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Entwickler-Caches leeren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9990 -Type Error
         throw
     }

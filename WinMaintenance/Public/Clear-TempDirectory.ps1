@@ -74,6 +74,10 @@
     }
 
     if (-not $PSCmdlet.ShouldProcess('Temporaere Verzeichnisse', 'Inhalte loeschen')) {
+        if (-not $SkipStepLog) {
+            Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        }
         return
     }
 
@@ -179,10 +183,11 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $SkipStepLog) {
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
         }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9420 -Type Error
         throw
     }

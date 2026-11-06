@@ -59,6 +59,8 @@
     }
 
     if (-not $PSCmdlet.ShouldProcess('CLI-Tools', 'definierte Aktualisierungen ausfuehren')) {
+        Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -177,19 +179,24 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         "CLI-Tools: $updatedCount aktualisiert, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
+        $stepStatus = 'erledigt'
+        $stepReason = $null
         if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
             $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
             Write-MaintenanceEvent -Message $message -EventID 9993 -Type Warning
             Write-Warning $message
+            $stepStatus = 'uebersprungen'
+            $stepReason = $message
         }
 
         if ($failedTools.Count -gt 0) {
             throw "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')"
         }
 
-        Complete-MaintenanceStep -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch
+        Complete-MaintenanceStep -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9992 -Type Error
         throw
     }

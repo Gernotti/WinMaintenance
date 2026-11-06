@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.14.1
+    Version:  0.15.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -248,7 +248,7 @@ function Invoke-MaintenanceStep {
 # ============================================================
 $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -Action {
     Invoke-DiskCleanup
-    Clear-TempDirectory -SkipStepLog
+    Clear-TempDirectory
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 

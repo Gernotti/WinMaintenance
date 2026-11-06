@@ -47,12 +47,16 @@
     $condaPath = Resolve-CondaExecutable -CondaRoot $CondaRoot
     if (-not $condaPath) {
         $message = 'Conda nicht gefunden - Schritt uebersprungen. Installationsort ggf. mit -CondaRoot angeben.'
+        Write-MaintenanceLogSection -Name 'Conda Update' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Conda Update' -Status 'uebersprungen' -Reason $message -LogPath $LogPath
         Write-MaintenanceEvent -Message $message -EventID 9710 -Type Warning
         Write-Warning $message
         return
     }
 
     if (-not $PSCmdlet.ShouldProcess('Conda', 'conda update conda -y und alle Environments ausser base aktualisieren')) {
+        Write-MaintenanceLogSection -Name 'Conda Update' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Conda Update' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -132,6 +136,7 @@ Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'
         Complete-MaintenanceStep -Name 'Conda Update' -Stopwatch $stopwatch
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'Conda Update' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "Conda Fehler: $($_.Exception.Message)" -EventID 9700 -Type Error
         throw
     }

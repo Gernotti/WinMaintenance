@@ -150,7 +150,10 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             try {
                 { Update-ChocolateyPackage -WarningAction SilentlyContinue } | Should Not Throw
 
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match '=== Chocolatey Upgrade \|'
+                $content | Should Match 'Grund: Chocolatey \(choco\) nicht gefunden'
+                $content | Should Match '=== Chocolatey Upgrade uebersprungen \|'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9610 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
@@ -350,7 +353,9 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             try {
                 { Update-CondaPackage -WarningAction SilentlyContinue } | Should Not Throw
 
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match 'Grund: Conda nicht gefunden'
+                $content | Should Match '=== Conda Update uebersprungen \|'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9710 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }

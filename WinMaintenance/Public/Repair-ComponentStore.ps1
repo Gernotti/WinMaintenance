@@ -18,14 +18,21 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'DISM RestoreHealth'
 
-        if ($PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')) {
+        $proceed = $PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')
+        if ($proceed) {
             Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
             DISM /Online /Cleanup-Image /RestoreHealth *>&1 | Write-MaintenanceLogOutput
         }
 
-        Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch
+        if ($proceed) {
+            Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch
+        }
+        else {
+            Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        }
     }
     catch {
+        Write-MaintenanceStepOutcome -Name 'DISM RestoreHealth' -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "DISM Fehler: $($_.Exception.Message)" -EventID 9200 -Type Error
         throw
     }
