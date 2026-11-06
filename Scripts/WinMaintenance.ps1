@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.15.1
+    Version:  0.16.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -99,7 +99,10 @@ function Invoke-UserContextScript {
         [string]$ScriptPath,
 
         [Parameter(Mandatory = $true)]
-        [string]$LogFile
+        [string]$LogFile,
+
+        # 0 = kein Watchdog. Sonst maximale erlaubte Laufzeit in Minuten.
+        [int]$TimeoutMinutes = 0
     )
 
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -118,16 +121,75 @@ function Invoke-UserContextScript {
 
     # Nicht erhoeht: direkt im Benutzerkontext starten.
     if (-not $isElevated) {
-        & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $ScriptPath *> $LogFile
-        return $LASTEXITCODE
+        if ($TimeoutMinutes -le 0) {
+            & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $ScriptPath *> $LogFile
+            return $LASTEXITCODE
+        }
+
+        $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+        $startInfo.FileName = $powerShellPath
+        $startInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
+        $startInfo.UseShellExecute = $false
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.CreateNoWindow = $true
+        $startInfo.WorkingDirectory = $env:USERPROFILE
+
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $startInfo
+        $null = $process.Start()
+        try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
+
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+
+        try {
+            $completed = $process.WaitForExit([int]([TimeSpan]::FromMinutes($TimeoutMinutes).TotalMilliseconds))
+            if (-not $completed) {
+                # Sanfter Abbruchversuch, danach Karenzzeit von 30 Sekunden.
+                try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+                $graceDeadline = (Get-Date).AddSeconds(30)
+                while (-not $process.HasExited -and (Get-Date) -lt $graceDeadline) {
+                    Start-Sleep -Milliseconds 500
+                }
+                if (-not $process.HasExited) {
+                    try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                    if (-not $process.HasExited) {
+                        try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                    }
+                    $null = $process.WaitForExit(10000)
+                    throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($TimeoutMinutes Minuten)."
+                }
+            }
+
+            $exitCode = $process.ExitCode
+
+            $outContent = ''
+            $errContent = ''
+            try { if ($null -ne $outTask) { $outContent = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
+            try { if ($null -ne $errTask) { $errContent = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
+
+            if (-not [string]::IsNullOrWhiteSpace($outContent)) {
+                [IO.File]::AppendAllText($LogFile, $outContent, (New-Object Text.UTF8Encoding($true)))
+            }
+            if (-not [string]::IsNullOrWhiteSpace($errContent)) {
+                [IO.File]::AppendAllText($LogFile, $errContent, (New-Object Text.UTF8Encoding($true)))
+            }
+            return $exitCode
+        }
+        finally {
+            if ($null -ne $process) { $process.Dispose() }
+        }
     }
 
     # Erhoeht: ueber eine temporaere Aufgabe de-elevieren.
     $module = Get-Module -Name 'WinMaintenance'
+    $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 60 }
     return & $module {
-        param($PowerShellPath, $Path, $Log)
-        Invoke-UnelevatedCommand -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Path) -LogFile $Log -WorkingDirectory $env:USERPROFILE
-    } $powerShellPath $ScriptPath $LogFile
+        param($PowerShellPath, $Path, $Log, $Timeout)
+        Invoke-UnelevatedCommand -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Path) -LogFile $Log -WorkingDirectory $env:USERPROFILE -TimeoutMinutes $Timeout
+    } $powerShellPath $ScriptPath $LogFile $effectiveTimeout
 }
 
 # ------------------------------------------------------------
@@ -207,8 +269,17 @@ function Invoke-MaintenanceStep {
         [scriptblock]$Action,
 
         [Parameter(Mandatory = $true)]
-        [int]$StepExitCode
+        [int]$StepExitCode,
+
+        # 0 = Watchdog deaktiviert. Sonst maximale erlaubte Laufzeit in Minuten.
+        [int]$WatchdogMinutes = 0
     )
+
+    # Im Integrationstest keine separaten Prozesse starten, damit die global
+    # definierten Mocks im Kindprozess greifen.
+    if ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current') {
+        $WatchdogMinutes = 0
+    }
 
     Write-Host "`n>>> Starte: $DisplayName" -ForegroundColor Yellow
     $stepStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -224,11 +295,202 @@ function Invoke-MaintenanceStep {
         Write-MaintenanceProgress -StepName $Name -ExpectedSeconds $Seconds -StepIndex $Index
     } $DisplayName ($expectedMinutes * 60) $script:stepCounter
 
+    if ($WatchdogMinutes -le 0) {
+        # Kein Watchdog: synchron ausfuehren wie bisher
+        try {
+            & $Action | Out-Null
+            $stepStopwatch.Stop()
+            $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+            & $module { Write-MaintenanceProgress -CompleteStep }
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
+            return 0
+        }
+        catch {
+            $stepStopwatch.Stop()
+            $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+            & $module { Write-MaintenanceProgress -CompleteStep }
+            Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+            return $StepExitCode
+        }
+    }
+
+    # Watchdog aktiv: Aktion in separatem Prozess ausfuehren, damit sie bei
+    # Ueberschreitung des Zeitlimits beendet werden kann. Der Kindprozess
+    # schreibt wie bisher in dieselbe Tageslogdatei; Standardausgabe und
+    # -fehlerausgabe werden zusaetzlich aufgefangen. Die Ausfuehrung nutzt
+    # bewusst System.Diagnostics.Process, weil Start-Process bei Umleitung
+    # keinen zuverlaessigen ExitCode liefert.
+    $watchdogTimeoutMs = [int]([TimeSpan]::FromMinutes($WatchdogMinutes).TotalMilliseconds)
+    $gracePeriodSeconds = 30
+    $tempScriptPath = Join-Path $env:TEMP "WinMaintenanceStep_$([guid]::NewGuid().ToString('N')).ps1"
+    $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
+    $escapedModulePath = $modulePath.Replace("'", "''")
+    $logPath = $session.LogPath
+    $escapedLogPath = $logPath.Replace("'", "''")
+
+    $childScript = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedModulePath' -Force
+& (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
+& {
+$($Action.ToString())
+} | Out-Null
+"@
+
+    [IO.File]::WriteAllText($tempScriptPath, $childScript, (New-Object Text.UTF8Encoding $true))
+
+    $process = $null
+    $outTask = $null
+    $errTask = $null
     try {
-        & $Action | Out-Null
+        $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+        $startInfo.FileName = 'powershell.exe'
+        $startInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$tempScriptPath`""
+        $startInfo.UseShellExecute = $false
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.CreateNoWindow = $true
+        $startInfo.WorkingDirectory = $PWD.Path
+
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $startInfo
+        $null = $process.Start()
+
+        # Standardeingabe sofort schliessen, damit im Kindprozess keine
+        # (unsichtbare) Eingabeaufforderung haengen bleibt.
+        try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
+
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+
+        $watchdogStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        $completed = $false
+        $timedOut = $false
+        $killed = $false
+
+        while (-not $completed) {
+            if ($process.WaitForExit(1000)) {
+                $completed = $true
+                break
+            }
+
+            # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
+            try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+
+            if ($watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
+                $timedOut = $true
+                break
+            }
+        }
+
+        $watchdogStopwatch.Stop()
+
+        if ($timedOut) {
+            if ($process.HasExited) {
+                # Grenzfall: Prozess endete genau zum Zeitlimit.
+                Write-MaintenanceEvent -Message "Watchdog: Schritt '$DisplayName' hat das Zeitlimit von $WatchdogMinutes Minuten erreicht und sich gerade noch selbst beendet." -EventID 2002 -Type Warning
+            }
+            else {
+                # Watchdog hat zugeschlagen: sanft abbrechen, dann ggf. gewaltsam.
+                $watchdogEventMessage = "Watchdog: Schritt '$DisplayName' ueberschreitet das Zeitlimit von $WatchdogMinutes Minuten. Versuche sanften Abbruch (Karenz $gracePeriodSeconds Sekunden)..."
+                Write-Host $watchdogEventMessage -ForegroundColor Yellow
+                Write-MaintenanceEvent -Message $watchdogEventMessage -EventID 2002 -Type Warning
+
+                try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+
+                # Karenzzeit: der Prozess darf sich noch selbst beenden.
+                $graceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                while (-not $process.HasExited -and $graceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
+                    Start-Sleep -Milliseconds 500
+                    try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+                }
+                $graceStopwatch.Stop()
+
+                if (-not $process.HasExited) {
+                    $forceMessage = "Watchdog: Sanfter Abbruch fuer '$DisplayName' nach $gracePeriodSeconds Sekunden fehlgeschlagen. Beende Prozessbaum gewaltsam."
+                    Write-Host $forceMessage -ForegroundColor Red
+                    Write-MaintenanceEvent -Message $forceMessage -EventID 2003 -Type Error
+                    $killed = $true
+                    try {
+                        # Prozessbaum beenden, damit gestartete Werkzeuge
+                        # (z. B. DISM oder SFC) nicht weiterlaufen.
+                        & taskkill.exe /PID $process.Id /T /F *> $null
+                    }
+                    catch {
+                        Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)"
+                    }
+                    if (-not $process.HasExited) {
+                        try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                    }
+                    $null = $process.WaitForExit(10000)
+
+                    # Arbeit, die der Kindprozess ueber eine temporaere Aufgabe
+                    # im Benutzerkontext gestartet hat (Conda, CLI-Tools,
+                    # Entwickler-Caches), laeuft nicht als Kindprozess von
+                    # taskkill. Diese Aufgaben daher ebenfalls beenden und
+                    # entfernen, damit der Abbruch wirklich greift.
+                    try {
+                        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'WinMaintenance_Context_*' })
+                        foreach ($contextTask in $contextTasks) {
+                            try { Stop-ScheduledTask -TaskName $contextTask.TaskName -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht stoppbar: $($_.Exception.Message)" }
+                            try { Unregister-ScheduledTask -TaskName $contextTask.TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht entfernbar: $($_.Exception.Message)" }
+                        }
+                    }
+                    catch {
+                        Write-Verbose "Scheduled-Task-Bereinigung nicht moeglich: $($_.Exception.Message)"
+                    }
+                }
+                else {
+                    Write-Host "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -ForegroundColor Yellow
+                    Write-MaintenanceEvent -Message "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -EventID 2002 -Type Warning
+                }
+            }
+        }
+
+        # Standardausgabe und -fehlerausgabe einsammeln (falls nicht leer).
+        $capturedOut = ''
+        $capturedErr = ''
+        try { if ($null -ne $outTask) { $capturedOut = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
+        try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
+
+        if (-not [string]::IsNullOrWhiteSpace($capturedOut)) {
+            $capturedOut | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+        }
+        if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
+            $capturedErr | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+        }
+
+        $processExitCode = $null
+        if ($process.HasExited) {
+            try { $processExitCode = $process.ExitCode } catch { Write-Verbose "ExitCode nicht lesbar: $($_.Exception.Message)" }
+        }
+
         $stepStopwatch.Stop()
         $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
         & $module { Write-MaintenanceProgress -CompleteStep }
+
+        if ($killed) {
+            $reason = "Watchdog: Zeitlimit von $WatchdogMinutes Minuten ueberschritten. Abbruch durch Watchdog."
+            Write-MaintenanceStepOutcome -Name $DisplayName -Status 'abgebrochen' -Reason $reason
+            Write-MaintenanceEvent -Message "$DisplayName abgebrochen: $reason" -EventID 2001 -Type Warning
+            Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
+            return $StepExitCode
+        }
+
+        if ($null -eq $processExitCode) {
+            Write-Host "$DisplayName fehlgeschlagen: Exit-Code nicht ermittelbar" -ForegroundColor Red
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+            return $StepExitCode
+        }
+
+        if ($processExitCode -ne 0) {
+            Write-Host "$DisplayName fehlgeschlagen: Exit-Code $processExitCode" -ForegroundColor Red
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+            return $StepExitCode
+        }
+
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
         return 0
     }
@@ -236,9 +498,22 @@ function Invoke-MaintenanceStep {
         $stepStopwatch.Stop()
         $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
         & $module { Write-MaintenanceProgress -CompleteStep }
-        Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+        $failureMessage = "Watchdog-Ausfuehrung fuer '$DisplayName' fehlgeschlagen: $($_.Exception.Message)"
+        Write-Host $failureMessage -ForegroundColor Red
+        Write-MaintenanceEvent -Message $failureMessage -EventID 2003 -Type Error
+        # Nur dann einen Abschluss schreiben, wenn der Kindprozess nicht bereits
+        # selbst ein Ergebnis protokolliert hat (sonst doppelte Zeile im Log).
+        if (-not $completed -and -not $killed) {
+            Write-MaintenanceStepOutcome -Name $DisplayName -Status 'gescheitert' -Reason $failureMessage
+        }
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         return $StepExitCode
+    }
+    finally {
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+        Remove-Item -LiteralPath $tempScriptPath -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -246,7 +521,7 @@ function Invoke-MaintenanceStep {
 # 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
 #    Verzeichnisse (Exit-Code 1)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes 4 -Action {
     Invoke-DiskCleanup
     Clear-TempDirectory
 }
@@ -255,7 +530,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 2. SFC (erste Runde) - prueft und repariert Systemdateien (Exit-Code 2)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -WatchdogMinutes 4 -Action {
     Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -263,7 +538,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 3. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 3)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes 16 -Action {
     Repair-ComponentStore
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -271,7 +546,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 4. SFC (zweite Runde) - nutzt reparierten Komponentenstore (Exit-Code 4)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -WatchdogMinutes 4 -Action {
     Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -279,7 +554,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 5. Defragmentierung - nur HDDs, SSDs werden uebersprungen
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes 19 -Action {
     Optimize-Drive
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -287,7 +562,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 6. Chocolatey - aktualisiert alle Pakete
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes 11 -Action {
     Update-ChocolateyPackage
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -295,7 +570,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 7. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 7)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 7 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 7 -WatchdogMinutes 3 -Action {
     Update-CliTool
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -303,7 +578,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 8. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 8)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 8 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 8 -WatchdogMinutes 3 -Action {
     Update-CondaPackage
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -311,7 +586,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 9. Entwickler-Caches leeren - pip, NuGet (Exit-Code 9)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 9 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 9 -WatchdogMinutes 2 -Action {
     Clear-DevCache
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -319,7 +594,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 10. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 10)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 10 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 10 -WatchdogMinutes 5 -Action {
     Update-WslDistribution
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -327,7 +602,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 11. Windows Update - OS-Updates installieren (Exit-Code 11)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 11 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 11 -WatchdogMinutes 12 -Action {
     Install-PendingWindowsUpdate
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -335,7 +610,7 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 # ============================================================
 # 12. Defender - Signaturen + Schnellscan (Exit-Code 12)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 12 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 12 -WatchdogMinutes 9 -Action {
     Invoke-DefenderMaintenance
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -408,7 +683,8 @@ $summary = $null
 $storeExitCode = 13
 $summarySeconds = $null
 try {
-    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog
+    # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md).
+    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes 4
 
     if (Test-Path -LiteralPath $userStoreExitFile) {
         $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
@@ -432,7 +708,19 @@ try {
     }
 }
 catch {
-    Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
+    $errorMessage = $_.Exception.Message
+    $isWatchdog = $errorMessage -like '*Zeitueberschreitung*' -or $errorMessage -like '*timeout*' -or $errorMessage -like '*timed out*'
+
+    if ($isWatchdog) {
+        $watchdogReason = "Watchdog: Microsoft Store Updates abgebrochen. $errorMessage"
+        Write-Warning $watchdogReason
+        Write-MaintenanceEvent -Message $watchdogReason -EventID 2002 -Type Warning
+        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason $watchdogReason
+    }
+    else {
+        Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
+    }
+
     $ExitCode = 13
 }
 finally {

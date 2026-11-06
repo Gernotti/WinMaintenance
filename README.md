@@ -91,6 +91,21 @@ Windows-EventLog (Quelle `FullMaintenanceScript`): Start inklusive Version
 (EventID 1001), Schritte (2000/2001) – auch für Temp-Verzeichnisse, Retrim je
 Laufwerk und die beiden Defender-Abschnitte – sowie den Abschluss (1999).
 
+Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe
+`IDEAS.md`). Überschreitet ein Schritt sein Zeitlimit, wird ein sanfter Abbruch
+versucht (EventID 2002, Typ Warnung). Beendet sich der Prozess nicht innerhalb
+von 30 Sekunden von selbst, wird er samt Prozessbaum gewaltsam beendet
+(EventID 2003, Typ Fehler); temporäre Aufgaben im Benutzerkontext (Conda,
+CLI-Tools, Entwickler-Caches) werden dabei ebenfalls gestoppt und entfernt.
+Der Lauf setzt mit dem nächsten Schritt fort; im Log erscheint die
+Abschlusszeile mit dem Status `abgebrochen` und dem Grund
+`Watchdog: Zeitlimit … überschritten`. `Invoke-MaintenanceStep` nimmt dafür
+`-WatchdogMinutes` entgegen (0 deaktiviert den Watchdog für einen Schritt);
+der Benutzerkontext-Lauf nutzt `-TimeoutMinutes`. Für Microsoft Store Updates
+gilt ein Watchdog von 4 Minuten. Der Schritt `Defragmentierung` umfasst Retrim
+(SSD) und Defrag (HDD) und erhält daher ein gemeinsames Budget von
+19 Minuten (4 + 15).
+
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
