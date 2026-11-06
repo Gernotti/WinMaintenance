@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.17.0
+    Version:  0.18.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -49,6 +49,36 @@ $ErrorActionPreference = "Stop"
 $ExitCode = 0
 
 # ------------------------------------------------------------
+# Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
+# und die Modul-Hilfsfunktionen verfuegbar sind)
+# ------------------------------------------------------------
+$moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
+Import-Module $moduleManifest -Force
+$maintenanceModule = Get-Module -Name 'WinMaintenance'
+
+# ------------------------------------------------------------
+# Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
+# (private Modulfunktion, daher ueber den Modulkontext aufrufen)
+# ------------------------------------------------------------
+$preferredPowerShell = & $maintenanceModule { Get-PreferredPowerShellExecutable }
+if ($null -ne $preferredPowerShell) {
+    $powerShellPath = $preferredPowerShell.Path
+    $preferredEngineLabel = "$($preferredPowerShell.Engine) ($($preferredPowerShell.Version))"
+}
+else {
+    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $preferredEngineLabel = 'Windows PowerShell 5.1 (Fallback)'
+}
+
+if ($PSVersionTable.PSEdition -eq 'Core') {
+    $currentEngineLabel = "PowerShell $($PSVersionTable.PSVersion)"
+}
+else {
+    $currentEngineLabel = "Windows PowerShell $($PSVersionTable.PSVersion)"
+}
+Write-Host "PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel" -ForegroundColor Gray
+
+# ------------------------------------------------------------
 # Rechtepruefung: bei Bedarf selbst erhoeht neu starten
 # ------------------------------------------------------------
 $isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -56,7 +86,6 @@ $isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsI
 if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
     try {
-        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
         $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru
         exit $elevatedProcess.ExitCode
@@ -67,11 +96,76 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     }
 }
 
+# Bereits erhoeht, aber unter Windows PowerShell 5.1 gestartet: mit
+# PowerShell 7 neu starten, sofern nutzbar.
+if ($env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1' -and
+    $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and
+    $env:WINMAINTENANCE_ENGINE_RELAUNCH -ne '1' -and
+    $null -ne $preferredPowerShell -and
+    $preferredPowerShell.IsPowerShell7 -and
+    $PSVersionTable.PSVersion.Major -lt 7) {
+    Write-Host "Starte mit $preferredEngineLabel neu (bereits erhoeht)..." -ForegroundColor Yellow
+    try {
+        $env:WINMAINTENANCE_ENGINE_RELAUNCH = '1'
+        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+        $engineProcess = Start-Process -FilePath $powerShellPath -ArgumentList $engineArguments -WorkingDirectory $PSScriptRoot -Wait -PassThru
+        exit $engineProcess.ExitCode
+    }
+    catch {
+        Write-Host "Neustart mit PowerShell 7 fehlgeschlagen: $($_.Exception.Message) - weiter mit der aktuellen Engine." -ForegroundColor Yellow
+    }
+}
+
 # ------------------------------------------------------------
-# Modul laden
+# Hilfsfunktionen: private Modulfunktionen aus dem Skript aufrufen
+# (private Funktionen sind nicht exportiert und nur ueber das Modul
+# erreichbar)
 # ------------------------------------------------------------
-$moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
-Import-Module $moduleManifest -Force
+function Write-MaintenanceStepEvent {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Message,
+        [int]$EventID = 1000,
+        [System.Diagnostics.EventLogEntryType]$Type = [System.Diagnostics.EventLogEntryType]::Information
+    )
+    & $maintenanceModule {
+        param($m, $i, $t)
+        Write-MaintenanceEvent -Message $m -EventID $i -Type $t
+    } $Message $EventID $Type
+}
+
+function Write-MaintenanceStepLog {
+    [CmdletBinding()]
+    param(
+        [Parameter(ValueFromPipeline = $true)]$InputObject,
+        [string]$LogPath
+    )
+    process {
+        & $maintenanceModule {
+            param($o, $l)
+            $o | Write-MaintenanceLogOutput -LogPath $l | Out-Null
+        } $InputObject $LogPath
+    }
+}
+
+function Write-MaintenanceStepResult {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][ValidateSet('erledigt', 'uebersprungen', 'abgebrochen', 'gescheitert')][string]$Status,
+        [string]$Reason,
+        [double]$ElapsedSeconds = -1
+    )
+    & $maintenanceModule {
+        param($n, $s, $r, $e)
+        if ($e -ge 0) {
+            Write-MaintenanceStepOutcome -Name $n -Status $s -Reason $r -ElapsedSeconds $e
+        }
+        else {
+            Write-MaintenanceStepOutcome -Name $n -Status $s -Reason $r
+        }
+    } $Name $Status $Reason $ElapsedSeconds
+}
 
 # ------------------------------------------------------------
 # WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt)
@@ -105,7 +199,7 @@ function Invoke-UserContextScript {
         [int]$TimeoutMinutes = 0
     )
 
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    # Die im Skriptkopf ermittelte Engine ($powerShellPath) wird verwendet.
 
     # Testmodus: im aktuellen Prozess ausfuehren, damit die Mocks greifen.
     if ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current') {
@@ -345,7 +439,7 @@ $($Action.ToString())
     $errTask = $null
     try {
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-        $startInfo.FileName = 'powershell.exe'
+        $startInfo.FileName = $powerShellPath
         $startInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$tempScriptPath`""
         $startInfo.UseShellExecute = $false
         $startInfo.RedirectStandardOutput = $true
@@ -390,13 +484,13 @@ $($Action.ToString())
         if ($timedOut) {
             if ($process.HasExited) {
                 # Grenzfall: Prozess endete genau zum Zeitlimit.
-                Write-MaintenanceEvent -Message "Watchdog: Schritt '$DisplayName' hat das Zeitlimit von $WatchdogMinutes Minuten erreicht und sich gerade noch selbst beendet." -EventID 2002 -Type Warning
+                Write-MaintenanceStepEvent -Message "Watchdog: Schritt '$DisplayName' hat das Zeitlimit von $WatchdogMinutes Minuten erreicht und sich gerade noch selbst beendet." -EventID 2002 -Type Warning
             }
             else {
                 # Watchdog hat zugeschlagen: sanft abbrechen, dann ggf. gewaltsam.
                 $watchdogEventMessage = "Watchdog: Schritt '$DisplayName' ueberschreitet das Zeitlimit von $WatchdogMinutes Minuten. Versuche sanften Abbruch (Karenz $gracePeriodSeconds Sekunden)..."
                 Write-Host $watchdogEventMessage -ForegroundColor Yellow
-                Write-MaintenanceEvent -Message $watchdogEventMessage -EventID 2002 -Type Warning
+                Write-MaintenanceStepEvent -Message $watchdogEventMessage -EventID 2002 -Type Warning
 
                 try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
 
@@ -411,7 +505,7 @@ $($Action.ToString())
                 if (-not $process.HasExited) {
                     $forceMessage = "Watchdog: Sanfter Abbruch fuer '$DisplayName' nach $gracePeriodSeconds Sekunden fehlgeschlagen. Beende Prozessbaum gewaltsam."
                     Write-Host $forceMessage -ForegroundColor Red
-                    Write-MaintenanceEvent -Message $forceMessage -EventID 2003 -Type Error
+                    Write-MaintenanceStepEvent -Message $forceMessage -EventID 2003 -Type Error
                     $killed = $true
                     try {
                         # Prozessbaum beenden, damit gestartete Werkzeuge
@@ -444,7 +538,7 @@ $($Action.ToString())
                 }
                 else {
                     Write-Host "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -ForegroundColor Yellow
-                    Write-MaintenanceEvent -Message "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -EventID 2002 -Type Warning
+                    Write-MaintenanceStepEvent -Message "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -EventID 2002 -Type Warning
                 }
             }
         }
@@ -456,10 +550,10 @@ $($Action.ToString())
         try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
 
         if (-not [string]::IsNullOrWhiteSpace($capturedOut)) {
-            $capturedOut | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+            $capturedOut | Write-MaintenanceStepLog -LogPath $logPath
         }
         if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
-            $capturedErr | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+            $capturedErr | Write-MaintenanceStepLog -LogPath $logPath
         }
 
         $processExitCode = $null
@@ -473,8 +567,8 @@ $($Action.ToString())
 
         if ($killed) {
             $reason = "Watchdog: Zeitlimit von $WatchdogMinutes Minuten ueberschritten. Abbruch durch Watchdog."
-            Write-MaintenanceStepOutcome -Name $DisplayName -Status 'abgebrochen' -Reason $reason
-            Write-MaintenanceEvent -Message "$DisplayName abgebrochen: $reason" -EventID 2001 -Type Warning
+            Write-MaintenanceStepResult -Name $DisplayName -Status 'abgebrochen' -Reason $reason
+            Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID 2001 -Type Warning
             Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
@@ -500,11 +594,11 @@ $($Action.ToString())
         & $module { Write-MaintenanceProgress -CompleteStep }
         $failureMessage = "Watchdog-Ausfuehrung fuer '$DisplayName' fehlgeschlagen: $($_.Exception.Message)"
         Write-Host $failureMessage -ForegroundColor Red
-        Write-MaintenanceEvent -Message $failureMessage -EventID 2003 -Type Error
+        Write-MaintenanceStepEvent -Message $failureMessage -EventID 2003 -Type Error
         # Nur dann einen Abschluss schreiben, wenn der Kindprozess nicht bereits
         # selbst ein Ergebnis protokolliert hat (sonst doppelte Zeile im Log).
         if (-not $completed -and -not $killed) {
-            Write-MaintenanceStepOutcome -Name $DisplayName -Status 'gescheitert' -Reason $failureMessage
+            Write-MaintenanceStepResult -Name $DisplayName -Status 'gescheitert' -Reason $failureMessage
         }
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         return $StepExitCode
@@ -716,8 +810,8 @@ catch {
     if ($isWatchdog) {
         $watchdogReason = "Watchdog: Microsoft Store Updates abgebrochen. $errorMessage"
         Write-Warning $watchdogReason
-        Write-MaintenanceEvent -Message $watchdogReason -EventID 2002 -Type Warning
-        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason $watchdogReason
+        Write-MaintenanceStepEvent -Message $watchdogReason -EventID 2002 -Type Warning
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason $watchdogReason
     }
     else {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"

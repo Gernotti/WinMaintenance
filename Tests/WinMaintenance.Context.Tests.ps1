@@ -174,7 +174,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-ChocolateyPackage } | Should Throw
+                { Update-ChocolateyPackage } | Should Throw 'fehlgeschlagen'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9600 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
@@ -305,7 +305,7 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CondaPackage } | Should Throw
+                { Update-CondaPackage } | Should Throw 'fehlgeschlagen'
 
                 $callLines = @(Get-Content -LiteralPath $callsFile)
                 (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
@@ -379,7 +379,7 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CondaPackage } | Should Throw
+                { Update-CondaPackage } | Should Throw 'fehlgeschlagen'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9700 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
                 }

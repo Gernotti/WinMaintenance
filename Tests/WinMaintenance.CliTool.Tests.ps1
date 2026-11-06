@@ -100,7 +100,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CliTool } | Should Throw
+                { Update-CliTool } | Should Throw 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
@@ -207,7 +207,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
             $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
 
-            { Update-CliTool -Name 'gibt-es-nicht' } | Should Throw
+            { Update-CliTool -Name 'gibt-es-nicht' } | Should Throw 'Unbekannte CLI-Tool-Namen'
         }
 
         It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {

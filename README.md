@@ -39,6 +39,18 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
   Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
   wird der Schritt übersprungen.
 
+### Engine-Erkennung
+
+Das Skript prüft zu Beginn, welche PowerShell-Engines verfügbar sind
+(`pwsh.exe` für PowerShell 7, `powershell.exe` für Windows PowerShell 5.1).
+Jede gefundene Engine wird mit einem kurzen Testaufruf verifiziert (Start,
+Version, Exit-Code); ist PowerShell 7 nutzbar, wird sie bevorzugt. Die gewählte
+Engine wird auf der Konsole und im Log angezeigt und für alle Kindprozesse, die
+De-Elevierung, den Abschluss und die Wartungsschritte verwendet. Läuft das
+Skript bereits erhöht unter Windows PowerShell 5.1, startet es sich mit
+PowerShell 7 neu, sofern verfügbar. Ist keine Engine nutzbar, greift ein
+Fallback auf `powershell.exe`.
+
 ## Verwendung
 
 Die Wartungsschritte sind als Funktionen im Modul `WinMaintenance`
