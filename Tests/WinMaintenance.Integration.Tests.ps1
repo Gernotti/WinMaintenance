@@ -350,7 +350,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (Test-Path -LiteralPath $archiveA) | Should Be $true
             (Test-Path -LiteralPath $archiveB) | Should Be $true
 
-            (Get-Content -LiteralPath $baseFile -Raw) | Should Match 'Windows-Wartung gestartet'
+            # Die Kopfzeile nennt die Skriptversion aus dem Modulmanifest.
+            $logText = Get-Content -LiteralPath $baseFile -Raw
+            $logText | Should Match 'Windows-Wartung V\d+\.\d+\.\d+ gestartet'
+            $manifestVersion = [string](Import-PowerShellDataFile -LiteralPath (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1')).ModuleVersion
+            $logText | Should Match ("Windows-Wartung V{0} gestartet" -f [regex]::Escape($manifestVersion))
             (Get-Content -LiteralPath $archiveA -Raw) | Should Match 'ALT-LOG-A'
             (Get-Content -LiteralPath $archiveB -Raw) | Should Match 'ALT-LOG'
 
