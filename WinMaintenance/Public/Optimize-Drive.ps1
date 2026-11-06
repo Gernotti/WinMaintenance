@@ -6,14 +6,20 @@
     .DESCRIPTION
         Ermittelt die festen Laufwerke ueber Get-Volume und ordnet sie ueber
         Get-Partition/Get-PhysicalDisk dem physischen Datentraeger zu.
-        Klassische Festplatten (MediaType 'HDD') werden defragmentiert,
-        SSDs erhalten einen Retrim (TRIM). Alle anderen Medientypen werden
+        Klassische Festplatten (MediaType 'HDD') werden defragmentiert, SSDs
+        erhalten einen Retrim (TRIM). Alle anderen Medientypen werden
         uebersprungen.
 
         Verarbeitet werden ausschliesslich Dateisysteme, die Windows fuer
         diese Vorgaenge unterstuetzt: NTFS, ReFS, FAT, FAT32 und exFAT.
         Andere Dateisysteme (z. B. ext4, btrfs, XFS, APFS) werden ohne
         Tool-Aufruf uebersprungen.
+
+        Jedes Laufwerk hat einen eigenen Watchdog: HDDs (Defrag) mit
+        -HddTimeoutMinutes, SSDs (Retrim) mit -SsdTimeoutMinutes.
+        Ueberschreitet ein Laufwerk sein Zeitlimit, wird nur dieses Laufwerk
+        abgebrochen; die uebrigen Laufwerke werden weiter verarbeitet. Der
+        Schritt wird anschliessend als abgebrochen protokolliert.
 
         Hinweis: exFAT ist bewusst enthalten, obwohl Microsoft es fuer defrag
         nicht dokumentiert.
@@ -22,14 +28,28 @@
         Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
         geschrieben.
 
+    .PARAMETER HddTimeoutMinutes
+        Maximale Laufzeit je HDD-Laufwerk in Minuten (Standard 15).
+        0 deaktiviert den Watchdog fuer HDD-Laufwerke.
+
+    .PARAMETER SsdTimeoutMinutes
+        Maximale Laufzeit je SSD-Laufwerk in Minuten (Standard 4).
+        0 deaktiviert den Watchdog fuer SSD-Laufwerke.
+
     .EXAMPLE
         Optimize-Drive
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param()
+    param(
+        [double]$HddTimeoutMinutes = 15,
+
+        [double]$SsdTimeoutMinutes = 4
+    )
 
     # Nur Dateisysteme, die Windows fuer defrag/Retrim eindeutig unterstuetzt.
     $supportedFileSystems = @('NTFS', 'ReFS', 'FAT', 'FAT32', 'exFAT')
+    $driveAborted = $false
+    $abortedDrives = @()
 
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Defragmentierung'
@@ -63,14 +83,17 @@
 
                 $operation = $null
                 $sectionName = $null
+                $timeoutMinutes = 0
 
                 if ($isHdd) {
                     $operation = '/D'
                     $sectionName = "Defragmentierung: $($drive.DriveLetter): (HDD)"
+                    $timeoutMinutes = $HddTimeoutMinutes
                 }
                 elseif ($isSsd) {
                     $operation = '/L'
                     $sectionName = "Retrim: $($drive.DriveLetter): (SSD)"
+                    $timeoutMinutes = $SsdTimeoutMinutes
                 }
                 else {
                     $reason = "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
@@ -81,12 +104,28 @@
 
                 $volumeStopwatch = Start-MaintenanceStep -Name $sectionName
                 Write-MaintenanceLogSection -Name $sectionName
-                defrag "$($drive.DriveLetter):" $operation /V *>&1 | Write-MaintenanceLogOutput
-                Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+
+                # Watchdog greift je Laufwerk: HDD mit HddTimeoutMinutes,
+                # SSD mit SsdTimeoutMinutes.
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList @("$($drive.DriveLetter):", $operation, '/V') -TimeoutMinutes $timeoutMinutes -StepName $sectionName
+
+                if ($result.TimedOut -and $result.Killed) {
+                    $driveAborted = $true
+                    $abortedDrives += "$($drive.DriveLetter):"
+                    Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                }
+                else {
+                    Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+                }
             }
         }
 
         if ($proceed) {
+            if ($driveAborted) {
+                $reason = "Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen ($($abortedDrives -join ', '))."
+                Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
+                throw $reason
+            }
             Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch
         }
         else {
@@ -94,8 +133,12 @@
         }
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'Defragmentierung' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID 9500 -Type Error
+        # Bei einem Watchdog-Abbruch wurde der Schritt bereits als
+        # 'abgebrochen' protokolliert; dann keine zweite 'gescheitert'-Zeile.
+        if (-not $driveAborted) {
+            Write-MaintenanceStepOutcome -Name 'Defragmentierung' -Status 'gescheitert' -Reason $_.Exception.Message
+            Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID 9500 -Type Error
+        }
         throw
     }
 }

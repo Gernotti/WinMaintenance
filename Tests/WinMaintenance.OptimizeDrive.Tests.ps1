@@ -143,5 +143,115 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'Invoke-ExternalCommandWithTimeout fuehrt eine Anwendung aus und liefert den ExitCode' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'exit 0') -TimeoutMinutes 1 -StepName 'Test'
+                $result.Completed | Should Be $true
+                $result.TimedOut | Should Be $false
+                $result.ExitCode | Should Be 0
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'Invoke-ExternalCommandWithTimeout bricht einen haengenden Prozess nach dem Zeitlimit ab' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 20') -TimeoutMinutes 0.05 -GraceSeconds 1 -StepName 'Test'
+                $result.TimedOut | Should Be $true
+                $result.Killed | Should Be $true
+                Assert-MockCalled Write-EventLog -ParameterFilter { $EventId -eq 2002 }
+                Assert-MockCalled Write-EventLog -ParameterFilter { $EventId -eq 2003 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bricht ein Laufwerk bei Watchdog-Abbruch ab und faehrt mit dem naechsten fort' {
+            Mock Write-EventLog { }
+            Mock Get-Volume {
+                @(
+                    [pscustomobject]@{ DriveLetter = 'C'; DriveType = 'Fixed'; FileSystem = 'NTFS' },
+                    [pscustomobject]@{ DriveLetter = 'D'; DriveType = 'Fixed'; FileSystem = 'NTFS' }
+                )
+            }
+            Mock Get-DiskMediaType { 'SSD' }
+
+            $script:WmDefragCalls = 0
+            Mock Invoke-ExternalCommandWithTimeout {
+                $script:WmDefragCalls++
+                if ($script:WmDefragCalls -eq 1) {
+                    return [pscustomobject]@{ Completed = $false; TimedOut = $true; Killed = $true; ExitCode = $null; ElapsedSeconds = 1 }
+                }
+                return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should Throw
+                $script:WmDefragCalls | Should Be 2
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should Match 'Retrim: C: \(SSD\) abgebrochen'
+                $content | Should Match '=== Defragmentierung abgebrochen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name WmDefragCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'uebergibt HDD-Laufwerken ein Watchdog-Budget von 15 Minuten' {
+            Mock Write-EventLog { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'G'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'HDD' }
+            Mock Invoke-ExternalCommandWithTimeout { [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Optimize-Drive
+                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
+                    $ArgumentList[0] -eq 'G:' -and $ArgumentList[1] -eq '/D' -and $TimeoutMinutes -eq 15
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'uebergibt SSD-Laufwerken ein Watchdog-Budget von 4 Minuten' {
+            Mock Write-EventLog { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'H'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'SSD' }
+            Mock Invoke-ExternalCommandWithTimeout { [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Optimize-Drive
+                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
+                    $ArgumentList[0] -eq 'H:' -and $ArgumentList[1] -eq '/L' -and $TimeoutMinutes -eq 4
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

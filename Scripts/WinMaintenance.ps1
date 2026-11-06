@@ -34,7 +34,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.16.0
+    Version:  0.17.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -553,8 +553,10 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 5. Defragmentierung - nur HDDs, SSDs werden uebersprungen
+#    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
+#    der Schritt-Watchdog bleibt daher deaktiviert.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes 19 -Action {
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes 0 -Action {
     Optimize-Drive
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }

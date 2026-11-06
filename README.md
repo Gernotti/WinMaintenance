@@ -102,9 +102,10 @@ Abschlusszeile mit dem Status `abgebrochen` und dem Grund
 `Watchdog: Zeitlimit … überschritten`. `Invoke-MaintenanceStep` nimmt dafür
 `-WatchdogMinutes` entgegen (0 deaktiviert den Watchdog für einen Schritt);
 der Benutzerkontext-Lauf nutzt `-TimeoutMinutes`. Für Microsoft Store Updates
-gilt ein Watchdog von 4 Minuten. Der Schritt `Defragmentierung` umfasst Retrim
-(SSD) und Defrag (HDD) und erhält daher ein gemeinsames Budget von
-19 Minuten (4 + 15).
+gilt ein Watchdog von 4 Minuten. Beim Schritt `Defragmentierung` überwacht der
+Watchdog jedes Laufwerk separat: HDDs (Defrag) mit 15 Minuten, SSDs (Retrim)
+mit 4 Minuten. Ein hängendes Laufwerk wird abgebrochen, die übrigen werden
+weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
 
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.

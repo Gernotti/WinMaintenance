@@ -1,0 +1,188 @@
+﻿function Invoke-ExternalCommandWithTimeout {
+    <#
+    .SYNOPSIS
+        Fuehrt einen externen Befehl mit Zeitlimit aus.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Fuehrt einen Befehl aus und bricht ihn
+        nach dem angegebenen Zeitlimit ab. Bei Anwendungen (z. B. defrag.exe)
+        laeuft der Befehl als eigener Prozess; nach dem Zeitlimit wird zuerst
+        ein sanfter Abbruch versucht, dann die Karenzzeit abgewartet und
+        anschliessend der Prozessbaum gewaltsam beendet. Ist der Befehl keine
+        Anwendung (z. B. eine Funktion oder ein Test-Mock), wird er direkt
+        aufgerufen; ein Zeitlimit ist dann nicht wirksam.
+
+        Die Ausgabe wird in die Tageslogdatei geschrieben. Watchdog-Ereignisse
+        werden mit EventID 2002 (Warnung) und EventID 2003 (Fehler)
+        protokolliert.
+
+    .PARAMETER FilePath
+        Name oder Pfad des Befehls (z. B. 'defrag').
+
+    .PARAMETER ArgumentList
+        Argumente fuer den Befehl.
+
+    .PARAMETER TimeoutMinutes
+        Maximale Laufzeit in Minuten. 0 oder negativ: kein Zeitlimit.
+
+    .PARAMETER GraceSeconds
+        Karenzzeit nach dem sanften Abbruch in Sekunden (Standard 30).
+
+    .PARAMETER StepName
+        Anzeigename fuer die Watchdog-Ereignisse.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei des Moduls.
+
+    .OUTPUTS
+        PSCustomObject mit Completed, TimedOut, Killed, ExitCode und
+        ElapsedSeconds.
+
+    .EXAMPLE
+        Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList @('C:', '/D', '/V') -TimeoutMinutes 15 -StepName 'Defragmentierung: C: (HDD)'
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [string[]]$ArgumentList = @(),
+
+        [double]$TimeoutMinutes = 0,
+
+        [int]$GraceSeconds = 30,
+
+        [string]$StepName = '',
+
+        [string]$LogPath = $script:MaintenanceLogFile
+    )
+
+    $result = [pscustomobject]@{
+        Completed = $false
+        TimedOut = $false
+        Killed = $false
+        ExitCode = $null
+        ElapsedSeconds = 0
+    }
+
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $resolved = Get-Command -Name $FilePath -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    # Keine Anwendung oder kein Zeitlimit: direkt aufrufen. Das erhaelt auch
+    # Test-Mocks (Funktionen), die sich nicht als Prozess starten lassen.
+    if ($null -eq $resolved -or $resolved.CommandType -ne 'Application' -or $TimeoutMinutes -le 0) {
+        try {
+            if ($null -ne $resolved -and $resolved.CommandType -eq 'Application') {
+                $commandPath = $resolved.Source
+            }
+            else {
+                $commandPath = $FilePath
+            }
+            & $commandPath @ArgumentList *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $result.Completed = $true
+        }
+        finally {
+            $stopwatch.Stop()
+            $result.ElapsedSeconds = [math]::Round($stopwatch.Elapsed.TotalSeconds, 1)
+        }
+        return $result
+    }
+
+    # Anwendung mit Zeitlimit: als eigenen Prozess ausfuehren.
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $resolved.Source
+    $startInfo.Arguments = ($ArgumentList -join ' ')
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.CreateNoWindow = $true
+    $startInfo.WorkingDirectory = $env:USERPROFILE
+
+    $process = $null
+    $outTask = $null
+    $errTask = $null
+    try {
+        $process = New-Object System.Diagnostics.Process
+        $process.StartInfo = $startInfo
+        $null = $process.Start()
+        try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
+
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+
+        $timeoutMs = [int]([TimeSpan]::FromMinutes($TimeoutMinutes).TotalMilliseconds)
+        $completed = $false
+        while (-not $completed) {
+            if ($process.WaitForExit(1000)) {
+                $completed = $true
+                break
+            }
+
+            # Fortschrittsbalken weiterbewegen (Zeitschaetzung).
+            try { Write-MaintenanceProgress } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+
+            if ($stopwatch.Elapsed.TotalMilliseconds -ge $timeoutMs) {
+                break
+            }
+        }
+
+        if (-not $completed) {
+            $result.TimedOut = $true
+            $watchdogMessage = "Watchdog: '$StepName' ueberschreitet das Zeitlimit von $TimeoutMinutes Minuten. Versuche sanften Abbruch (Karenz $GraceSeconds Sekunden)..."
+            Write-MaintenanceEvent -Message $watchdogMessage -EventID 2002 -Type Warning
+            try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+
+            # Karenzzeit: der Prozess darf sich noch selbst beenden.
+            $graceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+            while (-not $process.HasExited -and $graceStopwatch.Elapsed.TotalSeconds -lt $GraceSeconds) {
+                Start-Sleep -Milliseconds 500
+                try { Write-MaintenanceProgress } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+            }
+            $graceStopwatch.Stop()
+
+            if (-not $process.HasExited) {
+                $forceMessage = "Watchdog: Sanfter Abbruch fuer '$StepName' nach $GraceSeconds Sekunden fehlgeschlagen. Beende Prozessbaum gewaltsam."
+                Write-MaintenanceEvent -Message $forceMessage -EventID 2003 -Type Error
+                $result.Killed = $true
+                try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                if (-not $process.HasExited) {
+                    try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                }
+                $null = $process.WaitForExit(10000)
+            }
+            else {
+                $result.Completed = $true
+                Write-MaintenanceEvent -Message "Watchdog: '$StepName' hat sich innerhalb der Karenzzeit selbst beendet." -EventID 2002 -Type Warning
+            }
+        }
+        else {
+            $result.Completed = $true
+        }
+
+        # Standardausgabe und -fehlerausgabe einsammeln und protokollieren.
+        $capturedOut = ''
+        $capturedErr = ''
+        try { if ($null -ne $outTask) { $capturedOut = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
+        try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
+
+        if (-not [string]::IsNullOrWhiteSpace($capturedOut)) {
+            $capturedOut | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
+            $capturedErr | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if ($process.HasExited) {
+            try { $result.ExitCode = $process.ExitCode } catch { Write-Verbose "ExitCode nicht lesbar: $($_.Exception.Message)" }
+        }
+    }
+    finally {
+        $stopwatch.Stop()
+        $result.ElapsedSeconds = [math]::Round($stopwatch.Elapsed.TotalSeconds, 1)
+        if ($null -ne $process) { $process.Dispose() }
+    }
+
+    return $result
+}
