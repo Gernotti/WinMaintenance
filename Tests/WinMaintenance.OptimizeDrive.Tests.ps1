@@ -202,7 +202,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Optimize-Drive } | Should Throw
+                { Optimize-Drive } | Should Throw 'abgebrochen'
                 $script:WmDefragCalls | Should Be 2
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should Match 'Retrim: C: \(SSD\) abgebrochen'

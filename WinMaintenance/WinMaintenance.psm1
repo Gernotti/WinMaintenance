@@ -32,6 +32,10 @@ $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq '
 # Fortschrittszustand der beiden Balken (wird vom Wartungsskript gesetzt).
 $script:ProgressState = $null
 
+# Cache der bevorzugten PowerShell-Engine (von Get-PreferredPowerShellExecutable
+# gefuellt). Vorbelegt, damit StrictMode beim ersten Zugriff nicht anschlaegt.
+$script:PreferredPowerShellCache = $null
+
 $publicPath = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
 $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'
 

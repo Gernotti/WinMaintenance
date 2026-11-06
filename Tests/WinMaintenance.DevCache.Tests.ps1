@@ -62,7 +62,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Clear-DevCache } | Should Throw
+                { Clear-DevCache } | Should Throw 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 3\)'
@@ -142,7 +142,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
 
             $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
 
-            { Clear-DevCache -Name 'gibt-es-nicht' } | Should Throw
+            { Clear-DevCache -Name 'gibt-es-nicht' } | Should Throw 'Unbekannte Cache-Namen'
         }
 
         It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
