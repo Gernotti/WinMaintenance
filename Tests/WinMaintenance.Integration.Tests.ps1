@@ -85,6 +85,8 @@ $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
 # Bloatware-Liste durch harmlose, nirgends installierte Testeintraege ersetzen.
 $env:WINMAINTENANCE_TEST_BLOATWARE = '1'
+# Java-Erkennung durch feste Testinstallationen ersetzen.
+$env:WINMAINTENANCE_TEST_JAVA = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -172,6 +174,7 @@ function global:DISM { return 'Mock: DISM /RestoreHealth' }
 function global:defrag { return 'Mock: defrag' }
 function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
 function global:miktex { $global:LASTEXITCODE = 0; return 'Mock: miktex --admin update' }
+function global:Invoke-RestMethod { return "1.8.0_511`n1.7.0_521" }
 function global:winget { return 'Mock: winget upgrade' }
 function global:python { $global:LASTEXITCODE = 0; return 'Mock: python -m pip cache purge' }
 function global:dotnet { $global:LASTEXITCODE = 0; return 'Mock: dotnet nuget locals all --clear' }
@@ -199,7 +202,7 @@ function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 15 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 16 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -217,8 +220,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 19
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 19
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 20
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 20
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -240,6 +243,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Chocolatey Upgrade',
                 'Bloatware deinstallieren',
                 'MiKTeX/LaTeX Update',
+                'Java-Updates',
                 'CLI-Tools aktualisieren',
                 'Conda Update',
                 'Entwickler-Caches leeren',
@@ -267,6 +271,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Chocolatey Upgrade',
                     'Bloatware deinstallieren',
                     'MiKTeX/LaTeX Update',
+                    'Java-Updates',
                     'CLI-Tools aktualisieren',
                     'Conda Update',
                     'Conda Environment: TestEnv',
@@ -284,6 +289,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
             $logContent | Should Match 'Bloatware: 0/4 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
             $logContent | Should Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen\.'
+            $logContent | Should Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?, 0 fehlgeschlagen\.'
             $logContent | Should Match '=== Bloatware deinstallieren uebersprungen \|'
             $logContent | Should Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should Match '=== SFC \(erste Runde\) erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
@@ -319,14 +325,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 19 Schrittpaare starten (15 Hauptschritte + Temp + Retrim +
+            # Alle 20 Schrittpaare starten (16 Hauptschritte + Temp + Retrim +
             # zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2 und 4)
             # schlagen fehl: deren Complete-Step entfaellt, stattdessen werden
             # die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
             # (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 19
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 17
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 20
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 18
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -404,8 +410,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 19
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 19
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 20
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 20
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

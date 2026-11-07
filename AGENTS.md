@@ -70,11 +70,11 @@ ohne echtes WSL als übersprungen gilt.
 6. Fehlerbehandlung wie in `Scripts/WinMaintenance.ps1`: `try/catch` pro Schritt,
    EventLog-Eintrag, eigener Exit-Code je Schritt (Tabelle in README.md).
    **Der Exit-Code entspricht der Position des Schritts** im Ablauf
-   (Schritt 1 = Code 1, Schritt 13 = Code 13). Wird ein Schritt eingefügt,
+   (Schritt 1 = Code 1, Schritt 16 = Code 16). Wird ein Schritt eingefügt,
    entfernt oder umsortiert, werden die Codes bewusst mitgezogen –
    Übersichtlichkeit hat Vorrang vor der historischen Bedeutung einzelner
    Codes. Der Code für einen abgebrochenen Erhöhungsversuch folgt jeweils auf
-   den letzten Schritt-Code (aktuell 14).
+   den letzten Schritt-Code (aktuell 17).
 7. Adminrechte prüfen, bevor erhöhte Operationen gestartet werden
    (`Test-IsElevated`/`Test-IsUnelevated`; darunter
    `WindowsPrincipal.IsInRole(Administrator)`).

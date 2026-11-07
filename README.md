@@ -133,10 +133,10 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 15 = 15. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
+Schritt 16 = 16. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
 die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
 historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
-Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 16).
+Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 17).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
@@ -148,21 +148,22 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 16).
 | 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
 | 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
 | 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
-| 9    | 9    | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 10   | 10   | Conda Update                     | `Update-CondaPackage`          |
-| 11   | 11   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 12   | 12   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 13   | 13   | Windows Update                   | `Install-PendingWindowsUpdate` |
-| 14   | 14   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 15   | 15   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
-| 16   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
+| 10   | 10   | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 11   | 11   | Conda Update                     | `Update-CondaPackage`          |
+| 12   | 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 13   | 13   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 14   | 14   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 16   | 16   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 17   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
 einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **16**
+Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **17**
 bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
 kein Wartungsschritt ausgeführt.
 
@@ -181,6 +182,7 @@ kein Wartungsschritt ausgeführt.
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (`miktex --admin`, erhöht) |
+| `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
@@ -242,6 +244,33 @@ weiter; der Schritt schlägt am Ende fehl (EventID 9620). Der Abschluss steht
 als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y fehlgeschlagen.` im
 Log. Der Schritt läuft mit einem Watchdog von 5 Minuten, damit ein hängendes
 Update abgebrochen wird.
+
+`Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** – getrennt
+für x64 und x86 – über
+`winget upgrade --id Oracle.JavaRuntimeEnvironment --architecture <x64|x86>`.
+Temurin/OpenJDK ist bewusst nicht Bestandteil: Es wird über Chocolatey
+verwaltet und nicht angefasst. Die installierten Architekturen und Versionen
+werden aus der JavaSoft-Registrierung gelesen (HKLM 32/64 Bit). Aktualisiert
+wird nur, wenn die Oracle-Baseline
+(`https://javadl-esd-secure.oracle.com/update/baseline.version`) eine höhere
+Build-Nummer meldet; meldet winget `-1978335189` (0x8A15002B), ist kein Update
+verfügbar und der Schritt bleibt erfolgreich.
+
+Laufen Java-Prozesse der JRE-8-Installationen (z. B. JDownloader), wird das
+Update im Standardlauf mit einer Warnung übersprungen. Der Schalter
+`-StopJavaProcesses` beendet diese Prozesse vorab; er entspricht dem
+TUI-Unterpunkt „abhängige Programme beenden (erzwingen)“, der standardmäßig
+deaktiviert ist. `JAVA_HOME` wird nur nachgezogen, wenn es auf die
+aktualisierte JRE-8-Installation zeigt; zeigt es auf ein anderes JDK
+(aktuell Temurin), bleibt es unverändert. Der Abschluss steht als Zeile
+`Java: X aktualisiert, Y übersprungen (bereits aktuell), Z fehlgeschlagen.`
+im Log; bei laufenden Java-Prozessen lautet der Zähler
+`Y übersprungen (laufende Java-Prozesse)`. Fehler
+werden mit EventID 9630 protokolliert, übersprungene Läufe mit 9631. Der
+Schritt läuft mit einem Watchdog von 7 Minuten. Ein vom Oracle-Installer
+eventuell neu angelegter Autostart-Eintrag (`SunJavaUpdateSched`) wird beim
+nächsten Wartungslauf vom Bloatware-Schritt entfernt; dieser läuft bewusst vor
+dem Java-Update.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
@@ -384,7 +413,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 10 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 16 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 
 ### Interne Hilfsfunktionen (`Private/`)
