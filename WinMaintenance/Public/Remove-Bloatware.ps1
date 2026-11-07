@@ -6,8 +6,8 @@
     .DESCRIPTION
         Prueft die in 'Get-BloatwareDefinition' hinterlegten Eintraege
         (standardmaessig NVIDIA App, NVIDIA HD-Audiotreiber, Game Bar, Xbox,
-        Xbox-Service und Microsoft Edge fuer Game Bar) und entfernt sie, sofern
-        sie installiert sind.
+        Xbox-Service, Microsoft Edge fuer Game Bar und Java Auto Updater
+        (jusched)) und entfernt sie, sofern sie installiert sind.
 
         Vor jeder Deinstallation wird geprueft, ob der Eintrag ueberhaupt
         vorhanden ist. Ein nicht installierter Eintrag wird uebersprungen; das
@@ -17,12 +17,16 @@
         Je Typ: Win32-Programme werden ueber ihren Uninstall-/QuietUninstall-
         Befehl entfernt (MSI mit '/qn /norestart'), Store-Pakete ueber
         'Remove-AppxPackage' (inklusive best-effort Entfernung der
-        Bereitstellung), Dienste werden gestoppt und deaktiviert.
+        Bereitstellung), Dienste werden gestoppt und deaktiviert,
+        Autostart-Eintraege aus den Run-/RunOnce-Schluesseln entfernt.
+        Fuer Autostart koennen zusaetzlich Policy-Werte gesetzt werden
+        (z. B. EnableJavaUpdate=0 beim Java Auto Updater).
 
         Am Ende steht im Log eine Bewertungszeile, z. B.:
-        'Bloatware: 1/6 unerwuenschten Programmen war installiert, 1 wurde
-        deinstalliert.' Werden Dienste deaktiviert oder schlagen Eintraege
-        fehl, ergaenzt die Zeile die entsprechenden Zaehler.
+        'Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde
+        deinstalliert.' Werden Dienste oder Autostart-Eintraege deaktiviert
+        oder schlagen Eintraege fehl, ergaenzt die Zeile die entsprechenden
+        Zaehler.
 
         Der Schritt laeuft mit erhoehten Rechten (HKLM-Uninstall-Schluessel,
         Dienste). Ist der Aufrufer nicht erhoeht, wird der Ablauf per UAC in
@@ -75,7 +79,7 @@
         $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
     }
 
-    if (-not $PSCmdlet.ShouldProcess('Bloatware', 'definierte unerwuenschte Programme entfernen')) {
+    if (-not $PSCmdlet.ShouldProcess('Bloatware', 'definierte unerwuenschte Programme und Autostart-Eintraege entfernen/deaktivieren')) {
         Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'Bloatware deinstallieren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
@@ -137,7 +141,8 @@ Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         $totalCount = $definitions.Count
         $installedCount = 0
         $uninstalledCount = 0
-        $disabledCount = 0
+        $disabledServiceCount = 0
+        $disabledAutostartCount = 0
         $skippedCount = 0
         $failedNames = @()
 
@@ -182,7 +187,10 @@ Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
                 $failedNames += $definition.Name
             }
             elseif ($definition.Type -eq 'Service') {
-                $disabledCount++
+                $disabledServiceCount++
+            }
+            elseif ($definition.Type -eq 'Autostart') {
+                $disabledAutostartCount++
             }
             else {
                 $uninstalledCount++
@@ -190,12 +198,20 @@ Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         }
 
         $summary = "Bloatware: $installedCount/$totalCount unerwuenschten Programmen war installiert, $uninstalledCount wurde deinstalliert."
-        if ($disabledCount -gt 0) {
-            if ($disabledCount -eq 1) {
+        if ($disabledServiceCount -gt 0) {
+            if ($disabledServiceCount -eq 1) {
                 $summary += ' 1 Dienst wurde deaktiviert.'
             }
             else {
-                $summary += " $disabledCount Dienste wurden deaktiviert."
+                $summary += " $disabledServiceCount Dienste wurden deaktiviert."
+            }
+        }
+        if ($disabledAutostartCount -gt 0) {
+            if ($disabledAutostartCount -eq 1) {
+                $summary += ' 1 Autostart-Eintrag wurde deaktiviert.'
+            }
+            else {
+                $summary += " $disabledAutostartCount Autostart-Eintraege wurden deaktiviert."
             }
         }
         if ($failedNames.Count -gt 0) {

@@ -23,6 +23,11 @@
         Service: Der Dienst wird gestoppt und auf Starttyp 'Disabled'
         gesetzt. Er wird bewusst nicht geloescht.
 
+        Autostart: Der Run-/RunOnce-Wert wird entfernt. Optional werden
+        Policy-Werte aus der Definition gesetzt (z. B. EnableJavaUpdate=0),
+        damit der Auto-Updater nicht erneut aktiviert wird. Fehlt der
+        Run-Wert bereits, ist das kein Fehler (idempotent).
+
     .PARAMETER Installation
         Ein Installationsobjekt aus 'Get-BloatwareInstallation'.
 
@@ -110,6 +115,43 @@
             [pscustomobject]@{
                 Action = 'deaktiviert'
                 Message = "$($Installation.ServiceName) deaktiviert."
+            }
+        }
+        'Autostart' {
+            $messages = @()
+
+            if (-not [string]::IsNullOrWhiteSpace($Installation.KeyPath) -and
+                -not [string]::IsNullOrWhiteSpace($Installation.ValueName)) {
+                $existing = Get-ItemProperty -Path $Installation.KeyPath -Name $Installation.ValueName -ErrorAction SilentlyContinue
+                if ($null -ne $existing) {
+                    Remove-ItemProperty -Path $Installation.KeyPath -Name $Installation.ValueName -ErrorAction Stop
+                    $messages += "$($Installation.ValueName) Autostart deaktiviert."
+                }
+                else {
+                    $messages += "$($Installation.ValueName) war bereits nicht mehr als Autostart vorhanden."
+                }
+            }
+            else {
+                $messages += 'Autostart-Eintrag war bereits nicht mehr vorhanden.'
+            }
+
+            $policy = $null
+            if ($Installation.PSObject.Properties['Policy']) {
+                $policy = $Installation.Policy
+            }
+            if ($null -ne $policy) {
+                foreach ($policyEntry in @($policy)) {
+                    if (-not (Test-Path -LiteralPath $policyEntry.Path)) {
+                        New-Item -Path $policyEntry.Path -Force | Out-Null
+                    }
+                    New-ItemProperty -Path $policyEntry.Path -Name $policyEntry.Name -Value $policyEntry.Value -PropertyType DWord -Force | Out-Null
+                    $messages += "$($policyEntry.Name)=$($policyEntry.Value) unter $($policyEntry.Path) gesetzt."
+                }
+            }
+
+            [pscustomobject]@{
+                Action = 'deaktiviert'
+                Message = ($messages -join ' ')
             }
         }
         default {

@@ -25,6 +25,10 @@
             Service   Windows-Dienste. 'Match' enthaelt Dienstnamen. Der Dienst
                       wird gestoppt und auf Starttyp 'Disabled' gesetzt
                       (deaktiviert, nicht geloescht).
+            Autostart Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU.
+                      'Match' enthaelt regulaere Ausdruecke fuer den Wertnamen
+                      oder den Befehl. Der Wert wird entfernt; optional werden
+                      Policy-Werte gesetzt (z. B. EnableJavaUpdate=0).
 
         Erweiterung: Fuer ein weiteres Programm genuegt ein zusaetzlicher
         Eintrag in der Liste unten. 'Remove-Bloatware' muss dafuer nicht
@@ -32,10 +36,17 @@
 
             [pscustomobject]@{
                 Name = 'eindeutiger Name'
-                Type = 'Registry' | 'Appx' | 'Service'
+                Type = 'Registry' | 'Appx' | 'Service' | 'Autostart'
                 Match = @('Muster-oder-Name')
                 Description = 'kurze Beschreibung'
             }
+
+        Fuer 'Autostart' kann optional eine Liste von Policy-Werten angegeben
+        werden, die beim Deaktivieren gesetzt werden:
+
+            Policy = @(
+                [pscustomobject]@{ Path = 'HKLM:\...'; Name = 'EnableJavaUpdate'; Value = 0 }
+            )
 
         Fehlt ein Eintrag auf dem System, wird er ohne Fehler uebersprungen.
 
@@ -49,7 +60,7 @@
 
     .OUTPUTS
         PSCustomObject[] mit den Eigenschaften Name, Type, Match und
-        Description.
+        Description sowie optional Policy (bei Autostart).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -74,6 +85,12 @@
                 Type = 'Service'
                 Match = @('WinMaintenanceTestBloatware')
                 Description = 'Harmloser Testdienst (nicht installiert)'
+            },
+            [pscustomobject]@{
+                Name = 'Test-Autostart-Eintrag'
+                Type = 'Autostart'
+                Match = @('^WinMaintenanceTestAutostart$')
+                Description = 'Harmloser Autostart-Test (nicht vorhanden)'
             }
         )
     }
@@ -120,6 +137,24 @@
             Type = 'Appx'
             Match = @('Microsoft.Edge.GameAssist')
             Description = 'Edge Game Assist in der Game Bar'
+        },
+        [pscustomobject]@{
+            Name = 'Java Auto Updater (jusched)'
+            Type = 'Autostart'
+            Match = @('^SunJavaUpdateSched$', 'jusched\.exe')
+            Description = 'Java Auto Updater (jusched) - Autostart deaktivieren'
+            Policy = @(
+                [pscustomobject]@{
+                    Path = 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy'
+                    Name = 'EnableJavaUpdate'
+                    Value = 0
+                },
+                [pscustomobject]@{
+                    Path = 'HKLM:\SOFTWARE\JavaSoft\Java Update\Policy'
+                    Name = 'EnableJavaUpdate'
+                    Value = 0
+                }
+            )
         }
     )
 }

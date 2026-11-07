@@ -35,7 +35,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 06.11.2026
-    Version:  0.20.0
+    Version:  0.21.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
