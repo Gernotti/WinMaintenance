@@ -15,6 +15,11 @@
                       gefiltert ueber die regulaeren Ausdruecke in 'Match'.
             Appx      'Get-AppxPackage' fuer die Paketnamen in 'Match'.
             Service   'Get-Service' fuer die Dienstnamen in 'Match'.
+            Autostart Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU,
+                      gefiltert ueber Wertname oder Befehl in 'Match'.
+                      Zusaetzlich werden Policy-Werte aus der Definition
+                      geprueft; fehlt der Run-Wert, aber ein Policy-Wert
+                      weicht ab, wird ein Policy-only-Eintrag geliefert.
 
     .PARAMETER Definition
         Ein Eintrag aus 'Get-BloatwareDefinition'.
@@ -123,8 +128,107 @@
                 }
             }
         }
+        'Autostart' {
+            $runPaths = @(
+                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
+                'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run',
+                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce',
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce',
+                'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce'
+            )
+
+            $policy = $null
+            if ($Definition.PSObject.Properties['Policy']) {
+                $policy = $Definition.Policy
+            }
+
+            $seen = @{}
+            $matchCount = 0
+            foreach ($runPath in $runPaths) {
+                $item = Get-ItemProperty -Path $runPath -ErrorAction SilentlyContinue
+                if ($null -eq $item) {
+                    continue
+                }
+
+                foreach ($property in $item.PSObject.Properties) {
+                    # PS*-Eigenschaften (PSPath, PSParentPath, ...) sind
+                    # Metadaten und keine Autostart-Werte.
+                    if ($property.Name -like 'PS*') {
+                        continue
+                    }
+
+                    $command = [string]$property.Value
+                    $matchesDefinition = $false
+                    foreach ($pattern in $patterns) {
+                        if ($property.Name -match $pattern -or $command -match $pattern) {
+                            $matchesDefinition = $true
+                            break
+                        }
+                    }
+                    if (-not $matchesDefinition) {
+                        continue
+                    }
+
+                    $key = "$runPath|$($property.Name)"
+                    if ($seen.ContainsKey($key)) {
+                        continue
+                    }
+                    $seen[$key] = $true
+                    $matchCount++
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Autostart'
+                        DisplayName = $property.Name
+                        ValueName = $property.Name
+                        KeyPath = $runPath
+                        Command = $command
+                        Policy = $policy
+                        PolicyOnly = $false
+                    }
+                }
+            }
+
+            # Kein Run-Eintrag gefunden, aber ein Policy-Wert (z. B.
+            # EnableJavaUpdate) weicht noch vom Zielwert ab: als
+            # Policy-only-Eintrag liefern, damit der Wert trotzdem gesetzt
+            # wird. Nur vorhandene Policy-Schluessel betrachten, damit auf
+            # Systemen ohne Java keine neuen Schluessel entstehen.
+            if ($matchCount -eq 0 -and $null -ne $policy) {
+                $policyNeedsUpdate = $false
+                foreach ($policyEntry in @($policy)) {
+                    if (-not (Test-Path -LiteralPath $policyEntry.Path)) {
+                        continue
+                    }
+
+                    $current = Get-ItemProperty -Path $policyEntry.Path -Name $policyEntry.Name -ErrorAction SilentlyContinue
+                    $currentValue = $null
+                    if ($null -ne $current -and $current.PSObject.Properties[$policyEntry.Name]) {
+                        $currentValue = $current.PSObject.Properties[$policyEntry.Name].Value
+                    }
+                    if ($null -eq $currentValue -or [int]$currentValue -ne [int]$policyEntry.Value) {
+                        $policyNeedsUpdate = $true
+                        break
+                    }
+                }
+
+                if ($policyNeedsUpdate) {
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Autostart'
+                        DisplayName = 'Java Update Policy'
+                        ValueName = $null
+                        KeyPath = $null
+                        Command = $null
+                        Policy = $policy
+                        PolicyOnly = $true
+                    }
+                }
+            }
+        }
         default {
-            throw "Unbekannter Bloatware-Typ '$($Definition.Type)' fuer '$($Definition.Name)'. Gueltig sind: Registry, Appx, Service."
+            throw "Unbekannter Bloatware-Typ '$($Definition.Type)' fuer '$($Definition.Name)'. Gueltig sind: Registry, Appx, Service, Autostart."
         }
     }
 }

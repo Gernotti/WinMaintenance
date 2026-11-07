@@ -282,7 +282,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             }
 
             $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
-            $logContent | Should Match 'Bloatware: 0/3 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
+            $logContent | Should Match 'Bloatware: 0/4 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
             $logContent | Should Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen\.'
             $logContent | Should Match '=== Bloatware deinstallieren uebersprungen \|'
             $logContent | Should Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'

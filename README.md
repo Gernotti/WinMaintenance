@@ -267,15 +267,22 @@ würde die Installation ohne Erhöhung scheitern.
 `Remove-Bloatware` entfernt unerwünschte Programme, die bei Updates
 unabsichtlich mitinstalliert werden. Die Liste steht in
 `Private/Get-BloatwareDefinition.ps1` (derzeit NVIDIA App, NVIDIA
-HD-Audiotreiber, Game Bar, Xbox, Xbox-Service und Microsoft Edge für Game Bar)
-und lässt sich durch einen weiteren Eintrag ergänzen. Unterstützt werden drei
-Typen:
+HD-Audiotreiber, Game Bar, Xbox, Xbox-Service, Microsoft Edge für Game Bar
+und Java Auto Updater `jusched`) und lässt sich durch einen weiteren Eintrag
+ergänzen. Unterstützt werden vier Typen:
 
 | Typ | Erkennung | Entfernung |
 |---|---|---|
 | `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart` |
 | `Appx` | `Get-AppxPackage` (Paketname) | `Remove-AppxPackage` plus best-effort Entfernung der Bereitstellung |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
+| `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
+
+Der Eintrag `Java Auto Updater (jusched)` deaktiviert den Autostart von
+`jusched.exe` und setzt zusätzlich `EnableJavaUpdate=0` unter den
+Java-Update-Policy-Schlüsseln (32/64 Bit), damit der Auto-Updater nicht
+erneut aktiviert wird. Laufende Prozesse werden nicht beendet; die
+Deaktivierung wirkt ab der nächsten Anmeldung.
 
 Vor jeder Deinstallation wird geprüft, ob der Eintrag überhaupt installiert
 ist. Ein nicht installierter Eintrag wird übersprungen; das ist **kein
@@ -285,11 +292,11 @@ Eintrags fehl, werden die übrigen weiterhin versucht; der Schritt schlägt am
 Ende fehl. Der Abschluss steht als Bewertungszeile im Log, z. B.:
 
 ```text
-Bloatware: 1/6 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
+Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
 ```
 
-Bei deaktivierten Diensten bzw. Fehlern ergänzt die Zeile die entsprechenden
-Zähler. Ist keiner der Einträge installiert, erscheint die Bewertungszeile
+Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die
+Zeile die entsprechenden Zähler. Ist keiner der Einträge installiert, erscheint die Bewertungszeile
 trotzdem (`0/<Anzahl> …`) und der Schritt wird mit Warnung (EventID 9970)
 übersprungen; Fehler beim Entfernen eines installierten Eintrags werden mit
 EventID 9971 protokolliert. Der Schritt läuft mit erhöhten Rechten und mit

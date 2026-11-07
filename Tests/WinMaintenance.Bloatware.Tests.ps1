@@ -167,6 +167,60 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             }
         }
 
+        It 'zaehlt deaktivierte Autostart-Eintraege getrennt von Diensten' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Java Auto Updater (jusched)'; Type = 'Autostart'; Match = @('jusched'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Xbox-Service'; Type = 'Service'; Match = @('XboxService'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                if ($Definition.Type -eq 'Autostart') {
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Autostart'
+                        DisplayName = 'SunJavaUpdateSched'
+                        ValueName = 'SunJavaUpdateSched'
+                        KeyPath = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                        Command = 'jusched.exe'
+                    }
+                }
+                else {
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Service'
+                        DisplayName = 'XboxService'
+                        ServiceName = 'XboxService'
+                        Status = 'Running'
+                    }
+                }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                param($Installation)
+                if ($Installation.Type -eq 'Autostart') {
+                    [pscustomobject]@{ Action = 'deaktiviert'; Message = 'SunJavaUpdateSched Autostart deaktiviert.' }
+                }
+                else {
+                    [pscustomobject]@{ Action = 'deaktiviert'; Message = 'XboxService deaktiviert.' }
+                }
+            }
+
+            try {
+                Remove-Bloatware -SkipElevation
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\. 1 Autostart-Eintrag wurde deaktiviert\.'
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'wirft bei einem unbekannten -Name' {
             Mock Get-BloatwareDefinition {
                 @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
@@ -248,6 +302,86 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $installations = @(Get-BloatwareInstallation -Definition $definition)
             $installations.Count | Should Be 1
             $installations[0].ServiceName | Should Be 'XboxService'
+        }
+
+        It 'erkennt einen Autostart-Eintrag anhand des Wertnamens' {
+            Mock Get-ItemProperty {
+                param($Path)
+                if ($Path -match 'WOW6432Node.*\\Run$') {
+                    [pscustomobject]@{
+                        PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                        SunJavaUpdateSched = '"C:\Program Files (x86)\Common Files\Java\Java Update\jusched.exe"'
+                    }
+                }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Java Auto Updater (jusched)'
+                Type = 'Autostart'
+                Match = @('^SunJavaUpdateSched$', 'jusched\.exe')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].Type | Should Be 'Autostart'
+            $installations[0].ValueName | Should Be 'SunJavaUpdateSched'
+            $installations[0].KeyPath | Should Match 'WOW6432Node'
+        }
+
+        It 'erkennt einen Autostart-Eintrag anhand des Befehls' {
+            Mock Get-ItemProperty {
+                param($Path)
+                if ($Path -match 'WOW6432Node.*\\Run$') {
+                    [pscustomobject]@{
+                        PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                        JavaUpdate = '"C:\Program Files (x86)\Common Files\Java\Java Update\jusched.exe"'
+                    }
+                }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Java Auto Updater (jusched)'
+                Type = 'Autostart'
+                Match = @('jusched\.exe')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].ValueName | Should Be 'JavaUpdate'
+            $installations[0].Command | Should Match 'jusched\.exe'
+        }
+
+        It 'liefert einen Policy-only-Eintrag, wenn der Run-Wert fehlt, aber EnableJavaUpdate abweicht' {
+            Mock Get-ItemProperty {
+                param($Path, $Name)
+                if ($Path -eq 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy' -and $Name -eq 'EnableJavaUpdate') {
+                    [pscustomobject]@{ EnableJavaUpdate = 1 }
+                }
+            }
+            Mock Test-Path {
+                param($LiteralPath)
+                $LiteralPath -eq 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy'
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Java Auto Updater (jusched)'
+                Type = 'Autostart'
+                Match = @('^SunJavaUpdateSched$', 'jusched\.exe')
+                Description = 'Test'
+                Policy = @(
+                    [pscustomobject]@{
+                        Path = 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy'
+                        Name = 'EnableJavaUpdate'
+                        Value = 0
+                    }
+                )
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should Be 1
+            $installations[0].PolicyOnly | Should Be $true
         }
 
         It 'liefert ein leeres Ergebnis, wenn nichts installiert ist' {
@@ -381,6 +515,68 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             $result.Action | Should Be 'deaktiviert'
             Assert-MockCalled Stop-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $Force } -Scope It
             Assert-MockCalled Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $StartupType -eq 'Disabled' } -Scope It
+        }
+
+        It 'entfernt einen Autostart-Eintrag und setzt EnableJavaUpdate=0' {
+            Mock Get-ItemProperty {
+                [pscustomobject]@{ SunJavaUpdateSched = 'jusched.exe' }
+            }
+            Mock Remove-ItemProperty { }
+            Mock Test-Path { $true }
+            Mock New-ItemProperty { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Autostart'
+                DisplayName = 'SunJavaUpdateSched'
+                ValueName = 'SunJavaUpdateSched'
+                KeyPath = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                Command = 'jusched.exe'
+                Policy = @(
+                    [pscustomobject]@{
+                        Path = 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy'
+                        Name = 'EnableJavaUpdate'
+                        Value = 0
+                    }
+                )
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deaktiviert'
+            $result.Message | Should Match 'Autostart deaktiviert'
+            Assert-MockCalled Remove-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Path -eq 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -and $Name -eq 'SunJavaUpdateSched'
+            }
+            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Path -eq 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy' -and $Name -eq 'EnableJavaUpdate' -and $Value -eq 0 -and $PropertyType -eq 'DWord'
+            }
+        }
+
+        It 'ist idempotent, wenn der Autostart-Eintrag bereits fehlt' {
+            Mock Get-ItemProperty { $null }
+            Mock Remove-ItemProperty { }
+            Mock Test-Path { $true }
+            Mock New-ItemProperty { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Autostart'
+                DisplayName = 'SunJavaUpdateSched'
+                ValueName = 'SunJavaUpdateSched'
+                KeyPath = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                Command = 'jusched.exe'
+                Policy = @(
+                    [pscustomobject]@{
+                        Path = 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy'
+                        Name = 'EnableJavaUpdate'
+                        Value = 0
+                    }
+                )
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deaktiviert'
+            $result.Message | Should Match 'bereits nicht mehr'
+            Assert-MockCalled Remove-ItemProperty -Times 0 -Exactly -Scope It
+            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -Scope It
         }
     }
 }
