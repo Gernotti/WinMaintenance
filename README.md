@@ -302,7 +302,7 @@ ergänzen. Unterstützt werden vier Typen:
 
 | Typ | Erkennung | Entfernung |
 |---|---|---|
-| `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart` |
+| `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart`; NVIDIA-Komponenten (RunDll32 + `NVI2.DLL`) direkt mit `-silent -n`, Exit-Code 1 = Neustart erforderlich; sonst `cmd.exe /c` mit zusätzlicher Quote-Umschließung |
 | `Appx` | `Get-AppxPackage` (Paketname) | `Remove-AppxPackage` plus best-effort Entfernung der Bereitstellung |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
