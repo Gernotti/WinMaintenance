@@ -11,9 +11,13 @@
 
         Registry: Bevorzugt wird QuietUninstallString, sonst UninstallString.
         MSI-Eintraege werden als 'msiexec /x <GUID> /qn /norestart'
-        ausgefuehrt; bei anderen Befehlen wird der hinterlegte Befehl ueber
-        'cmd.exe /c' gestartet. Exit-Codes 0, 1605 (bereits entfernt), 3010
-        und 1641 (Neustart erforderlich) gelten als Erfolg.
+        ausgefuehrt. NVIDIA-Komponenten (RunDll32 + NVI2.DLL) werden direkt
+        mit '-silent -n' gestartet; Exit-Code 1 bedeutet dort 'Neustart
+        erforderlich'. Bei allen anderen Befehlen wird der hinterlegte Befehl
+        ueber 'cmd.exe /c' gestartet; die Befehlszeile wird dabei in ein
+        zusaetzliches Paar Anfuehrungszeichen gesetzt, damit cmd.exe mehrere
+        gequotete Pfadsegmente nicht zerlegt. Exit-Codes 0, 1605 (bereits
+        entfernt), 3010 und 1641 (Neustart erforderlich) gelten als Erfolg.
 
         Appx: 'Remove-AppxPackage' entfernt das Paket des angemeldeten
         Benutzers. Zusaetzlich wird eine vorhandene Bereitstellung
@@ -55,21 +59,42 @@
             }
 
             $rebootHint = $false
+            $rebootExitCodes = @(3010, 1641)
             if ($command -match '(?i)MsiExec(?:\.exe)?\s+/[IX]\s*(\{[0-9A-Fa-f\-]+\})') {
                 $msiExecutable = Join-Path $env:SystemRoot 'System32\msiexec.exe'
                 $process = Start-Process -FilePath $msiExecutable `
                     -ArgumentList @('/x', $Matches[1], '/qn', '/norestart') `
                     -Wait -PassThru -WindowStyle Hidden
             }
+            elseif ($command -match '(?i)^\s*"(?<Exe>[^"]*RunDll32\.exe)"\s+"(?<Dll>[^"]*NVI2\.DLL)"\s*,\s*UninstallPackage\s+(?<Package>\S+)') {
+                # NVIDIA NVI2 direkt starten: Der Aufruf ueber cmd.exe wuerde
+                # die Befehlszeile mit mehreren gequoteten Pfadsegmenten
+                # zerlegen. Ohne '-silent' oeffnet der Deinstaller eine
+                # interaktive Oberflaeche; '-n' unterdrueckt einen erzwungenen
+                # Neustart. Laut NVIDIA-Dokumentation bedeutet Exit-Code 1
+                # 'Erfolg, Neustart erforderlich'.
+                $nvidiaExe = $Matches['Exe']
+                $nvidiaDll = $Matches['Dll']
+                $nvidiaPackage = $Matches['Package']
+                $process = Start-Process -FilePath $nvidiaExe `
+                    -ArgumentList @("`"$nvidiaDll`",UninstallPackage $nvidiaPackage", '-silent', '-n') `
+                    -Wait -PassThru -WindowStyle Hidden
+                $rebootExitCodes += 1
+            }
             else {
+                # Die gesamte Befehlszeile in ein zusaetzliches Paar
+                # Anfuehrungszeichen setzen. Ohne diese Umschliessung entfernt
+                # cmd.exe /c bei mehreren gequoteten Pfadsegmenten das erste
+                # und das letzte Anfuehrungszeichen und zerlegt den Befehl.
                 $commandProcessor = Join-Path $env:SystemRoot 'System32\cmd.exe'
+                $wrappedCommand = '"{0}"' -f $command
                 $process = Start-Process -FilePath $commandProcessor `
-                    -ArgumentList @('/c', $command) `
+                    -ArgumentList @('/c', $wrappedCommand) `
                     -Wait -PassThru -WindowStyle Hidden
             }
 
             $exitCode = $process.ExitCode
-            if ($exitCode -eq 3010 -or $exitCode -eq 1641) {
+            if ($rebootExitCodes -contains $exitCode) {
                 $rebootHint = $true
             }
             elseif ($exitCode -ne 0 -and $exitCode -ne 1605) {

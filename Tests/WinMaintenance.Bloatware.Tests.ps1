@@ -431,12 +431,12 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
         }
 
-        It 'fuehrt andere Uninstall-Befehle ueber cmd.exe aus' {
+        It 'fuehrt andere Uninstall-Befehle ueber cmd.exe aus und schuetzt gequotete Pfade' {
             Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
 
             $installation = [pscustomobject]@{
                 Type = 'Registry'
-                DisplayName = 'NVIDIA App'
+                DisplayName = 'Testprogramm'
                 UninstallString = '"C:\Program Files\Test\uninstall.exe" /S'
                 QuietUninstallString = ''
             }
@@ -444,8 +444,61 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             $result = Uninstall-BloatwareInstallation -Installation $installation
             $result.Action | Should Be 'deinstalliert'
             Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
-                $FilePath -like '*cmd.exe' -and (($ArgumentList -join ' ') -match 'uninstall\.exe')
+                $FilePath -like '*cmd.exe' -and
+                $ArgumentList[0] -eq '/c' -and
+                $ArgumentList[1].StartsWith('"') -and
+                $ArgumentList[1].EndsWith('"') -and
+                $ArgumentList[1] -match 'uninstall\.exe'
             }
+        }
+
+        It 'ruft NVIDIA-NVI2-Deinstaller direkt mit -silent -n auf' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA App 11.0.9.565'
+                UninstallString = '"C:\WINDOWS\SysWOW64\RunDll32.EXE" "C:\Program Files\NVIDIA Corporation\Installer2\InstallerCore\NVI2.DLL",UninstallPackage Display.NvApp'
+                QuietUninstallString = ''
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                $FilePath -like '*RunDll32.EXE' -and
+                ($ArgumentList[0] -match 'NVI2\.DLL",UninstallPackage Display\.NvApp$') -and
+                ($ArgumentList -contains '-silent') -and
+                ($ArgumentList -contains '-n') -and
+                ($ArgumentList -notcontains '/c')
+            }
+        }
+
+        It 'wertet bei NVIDIA-NVI2 Exit-Code 1 als Erfolg mit Neustarthinweis' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 1 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA HD-Audiotreiber 1.4.6.6'
+                UninstallString = '"C:\WINDOWS\SysWOW64\RunDll32.EXE" "C:\Program Files\NVIDIA Corporation\Installer2\InstallerCore\NVI2.DLL",UninstallPackage HDAudio.Driver'
+                QuietUninstallString = ''
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should Be 'deinstalliert'
+            $result.Message | Should Match 'Neustart erforderlich'
+        }
+
+        It 'wertet Exit-Code 1 bei einem anderen Uninstall-Befehl weiterhin als Fehler' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 1 } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'Testprogramm'
+                UninstallString = '"C:\Program Files\Test\uninstall.exe" /S'
+                QuietUninstallString = ''
+            }
+
+            { Uninstall-BloatwareInstallation -Installation $installation } | Should Throw 'Exit-Code 1'
         }
 
         It 'meldet einen erforderlichen Neustart als Erfolg' {
