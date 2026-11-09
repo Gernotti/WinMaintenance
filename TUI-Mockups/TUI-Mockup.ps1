@@ -103,6 +103,10 @@ function Apply-Dependencies {
     if (-not ($state.steps[1].enabled -and $state.steps[2].enabled)) {
         $state.steps[3].enabled = $false
     }
+    # Java-Unteroption 'forciert beenden' haengt logisch am Java-Hauptpunkt (Index 8).
+    if (-not $state.steps[8].enabled) {
+        $state.javaStop = $false
+    }
 }
 
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
@@ -165,7 +169,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.22.3   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.22.4   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -321,7 +325,10 @@ while (-not $started -and -not $script:cancelled) {
                 Apply-Dependencies
             } else {
                 if ($state.optCursor -eq 0) { $state.bloatAutostart = -not $state.bloatAutostart }
-                elseif ($state.optCursor -eq 1) { $state.javaStop = -not $state.javaStop }
+                elseif ($state.optCursor -eq 1) {
+                    # Java-Unteroption nur umschalten, wenn der Java-Hauptpunkt aktiviert ist.
+                    if ($state.steps[8].enabled) { $state.javaStop = -not $state.javaStop }
+                }
             }
             $showCancelled = $false
         }
