@@ -169,7 +169,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.22.4   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.22.5   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -199,19 +199,22 @@ while (-not $started -and -not $script:cancelled) {
             $leftLine = (" {0,2} | {1,-4} | {2,-30} | {3,5}" -f ($i+1), $mark, $s.name, $to)
             $rightText = ''
             $isOptRow = $false
+            $optOn = $false
             if ($i -eq 8) { # Java
                 $om = if ($state.javaStop) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Java zum Updaten forciert beenden"
                 $isOptRow = $true
                 $optIdx = 1
+                $optOn = $state.javaStop
             } elseif ($i -eq 6) { # Bloatware
                 $om = if ($state.bloatAutostart) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Bloatware-Autostarts deaktivieren"
                 $isOptRow = $true
                 $optIdx = 0
+                $optOn = $state.bloatAutostart
             }
             $leftFg = if ($s.enabled) { 'White' } else { 'DarkGray' }
-            $rightFg = 'White'
+            $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
             $leftHighlighted = ($state.pane -eq 0 -and $i -eq $state.cursor)
             $rightHighlighted = ($state.pane -eq 1 -and $isOptRow -and $state.optCursor -eq $optIdx)
             $segs = @()
