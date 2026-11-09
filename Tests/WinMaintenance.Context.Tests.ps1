@@ -430,7 +430,25 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
 
     InModuleScope WinMaintenance {
 
-        It 'nutzt die uebergebene Dauer und schreibt EventID 1999' {
+        It 'meldet einen fehlerfreien Abschluss bei Exit-Code 0' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_stop_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 0 -LogPath $logFile
+
+                $summary | Should Be 'Vollwartung ohne Fehler abgeschlossen in 00:05:00.'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Vollwartung ohne Fehler abgeschlossen'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 1999 -and $Message -eq $summary
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'nutzt die uebergebene Dauer und schreibt den Fehlercode in EventID 1999' {
             Mock Write-EventLog { }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_stop_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -440,8 +458,9 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
                 $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 3
 
                 $summary | Should Match '00:05:00'
-                $summary | Should Match 'ExitCode=3'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'ExitCode=3'
+                $summary | Should Match '^Vollwartung mit Fehlercode 3 abgeschlossen in '
+                $summary | Should Not Match 'ohne Fehler'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'mit Fehlercode 3'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 1999 -and $Message -eq $summary
                 }

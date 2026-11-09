@@ -620,9 +620,10 @@ $($Action.ToString())
 # 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
 #    Verzeichnisse (Exit-Code 1)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes 4 -Action {
-    Invoke-DiskCleanup
+$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes 5 -Action {
+    # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
     Clear-TempDirectory
+    Invoke-DiskCleanup
 }
 if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
@@ -879,7 +880,12 @@ if (-not $summary) {
         $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -LogPath $session.LogPath
     }
     catch {
-        $summary = "Vollwartung abgeschlossen in $($elapsed.ToString()). ExitCode=$ExitCode"
+        if ($ExitCode -eq 0) {
+            $summary = "Vollwartung ohne Fehler abgeschlossen in $($elapsed.ToString())."
+        }
+        else {
+            $summary = "Vollwartung mit Fehlercode $ExitCode abgeschlossen in $($elapsed.ToString())."
+        }
         Write-Warning "Zusammenfassung konnte nicht ins EventLog geschrieben werden: $($_.Exception.Message)"
     }
     finally {

@@ -102,6 +102,10 @@ Rahmenzeichen bleiben lesbar). Die Vollwartung schreibt zusätzlich ins
 Windows-EventLog (Quelle `FullMaintenanceScript`): Start inklusive Version
 (EventID 1001), Schritte (2000/2001) – auch für Temp-Verzeichnisse, Retrim je
 Laufwerk und die beiden Defender-Abschnitte – sowie den Abschluss (1999).
+Der Abschlusstext in Ereignis 1999 und in der Logdatei unterscheidet Erfolg
+und Fehler: `Vollwartung ohne Fehler abgeschlossen in <Dauer>.` bei Exit-Code 0,
+sonst `Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.`.
+Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
 
 Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe
 `IDEAS.md`). Überschreitet ein Schritt sein Zeitlimit, wird ein sanfter Abbruch
@@ -140,7 +144,7 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 17).
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
-| 1    | 1    | Datenträgerbereinigung           | `Invoke-DiskCleanup`, `Clear-TempDirectory` |
+| 1    | 1    | Datenträgerbereinigung           | `Clear-TempDirectory`, `Invoke-DiskCleanup` |
 | 2    | 2    | SFC (erste Runde)                | `Invoke-SfcScan`               |
 | 3    | 3    | DISM RestoreHealth               | `Repair-ComponentStore`        |
 | 4    | 4    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
@@ -369,7 +373,11 @@ geleert. Weitere Verzeichnisse ergänzt man über einen zusätzlichen Eintrag in
 Das Löschen erfordert erhöhte Rechte (Dienstekonten, Windows-Update-Cache);
 ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
 Vollwartung läuft die Bereinigung als Teil von Schritt 1
-(Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Der
+(Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Zuerst werden die
+temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
+Aufrufe teilen sich ein Watchdog-Zeitbudget von 5 Minuten zuzüglich
+30 Sekunden Karenzzeit für einen sanften Abbruch. So verhindert ein hängender
+`cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
 Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, Z
