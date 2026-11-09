@@ -31,7 +31,8 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
   weiterhin eine erhöhte PowerShell.
 - Task-Scheduler-Dienst (für `Update-CondaPackage`, `Clear-DevCache` und
   `Update-CliTool` im Benutzerkontext)
-- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget.
+- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget (Java),
+  `store.exe` aus einer aktuellen Microsoft-Store-Version (Store-App-Updates).
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
   mit einer Warnung. Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
@@ -118,7 +119,8 @@ Abschlusszeile mit dem Status `abgebrochen` und dem Grund
 `Watchdog: Zeitlimit … überschritten`. `Invoke-MaintenanceStep` nimmt dafür
 `-WatchdogMinutes` entgegen (0 deaktiviert den Watchdog für einen Schritt);
 der Benutzerkontext-Lauf nutzt `-TimeoutMinutes`. Für Microsoft Store Updates
-gilt ein Watchdog von 4 Minuten. Beim Schritt `Defragmentierung` überwacht der
+gilt ein Grundbudget von 4 Minuten plus 3 Minuten je gefundenem Update
+(siehe Abschnitt Microsoft-Store-Updates). Beim Schritt `Defragmentierung` überwacht der
 Watchdog jedes Laufwerk separat: HDDs (Defrag) mit 15 Minuten, SSDs (Retrim)
 mit 4 Minuten. Ein hängendes Laufwerk wird abgebrochen, die übrigen werden
 weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
@@ -159,7 +161,7 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 17).
 | 13   | 13   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
 | 14   | 14   | Windows Update                   | `Install-PendingWindowsUpdate` |
 | 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 16   | 16   | Microsoft Store Updates (winget) | `Update-StoreApplication`      |
+| 16   | 16   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
 | 17   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
@@ -194,7 +196,7 @@ kein Wartungsschritt ausgeführt.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
-| `Update-StoreApplication`     | Microsoft-Store-Updates über `winget` (`--include-unknown`, Benutzerkontext) |
+| `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -382,6 +384,51 @@ Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, Z
 uebersprungen, N MB freigegeben, M nicht vorhanden.` im Log.
+
+### Microsoft-Store-Updates
+
+`Update-StoreApplication` nutzt die bereits mit aktuellen Store-Versionen
+mitgelieferte **Store-CLI `store.exe`** im Benutzerkontext. Die bisherige
+winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
+ist kein vollständiger Ersatz für die Update-Suche der Store-App.
+Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
+Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
+Warnung **9911** übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+
+Ablauf ohne Namens- oder Herausgeberfilter:
+
+1. Appx-Versionen des angemeldeten Benutzers erfassen.
+2. `store updates` ausführen (maximal 60 Sekunden).
+3. Bei verfügbaren Updates `store updates --apply` ausführen (maximal
+   **120 Sekunden plus 180 Sekunden je gefundenem Update**). Die Installationsbestätigung wird automatisch mit `y`
+   beantwortet; danach wird die Standardeingabe geschlossen.
+4. `store updates` zur Nachkontrolle (maximal 30 Sekunden) und erneuter
+   Appx-Versionsvergleich. Der äußere Watchdog beginnt mit vier Minuten und
+   wird nach der Suche um drei Minuten je gefundenem Update erweitert.
+
+Die Anzahl muss aus der Store-Antwort eindeutig lesbar sein; unbekannte oder
+widersprüchliche Angaben brechen vor der Installation ab. Das Budget wird aus
+der Anzahl berechnet, nicht durch wiederholte Lebenszeichen verlängert.
+Beispiel: Bei drei Updates erhält der Installationsprozess 11 Minuten,
+der gesamte Benutzerkontext-Kindprozess einschließlich Zusammenfassung
+13 Minuten. Die Budgetgrenzen gelten weiterhin endlich.
+
+Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
+**Kein Update gefunden** ergibt `uebersprungen` mit explizit null
+Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen oder eine
+nicht eindeutige Nachkontrolle** ergeben Fehlerereignis **9910** und in der
+Vollwartung Schritt-/Gesamtcode **16**. Nachgewiesene Appx-Versionsanstiege
+werden mit Paketname und alter/neuer Version geloggt; nur mit erfolgreicher
+Nachkontrolle wird der Schritt als `erledigt` markiert.
+
+Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
+Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
+nachweisbaren Appx-Versionsanstieg wird mit Warnung **9911** übersprungen,
+statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
+Installationen). Gleichzeitige automatische Updates können ebenfalls einen
+Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
+alleinigen Auslöser. Andere Benutzerkonten werden nicht geprüft; auch die
+Store-CLI garantiert keine lückenlose Abdeckung jeder App-Art.
 
 ### Ubuntu-Update über WSL
 

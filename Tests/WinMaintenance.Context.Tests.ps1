@@ -395,20 +395,11 @@ Describe 'Update-StoreApplication (LogPath)' {
 
     InModuleScope WinMaintenance {
 
-        function winget {
-            param()
-            $global:LASTEXITCODE = 0
-            Write-Verbose 'Test-Stub winget'
-        }
-
-        It 'schreibt die Ausgabe an den angegebenen LogPath' {
+        It 'schreibt die Store-CLI-Ausgabe an den angegebenen LogPath' {
             Mock Write-EventLog { }
-            $script:WmintWingetArgs = @()
-            Mock winget {
-                $script:WmintWingetArgs = $args
-                $global:LASTEXITCODE = 0
-                'Mock: winget upgrade'
-            }
+            Mock Get-Command { [pscustomobject]@{ Name = 'store.exe'; Source = 'store.exe'; CommandType = 'Application' } } -ParameterFilter { $Name -eq 'store.exe' }
+            Mock Get-AppxPackage { @() }
+            Mock Invoke-StoreCliCommand { [pscustomobject]@{ ExitCode = 0; Output = 'No updates found.' } }
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_store_' + [guid]::NewGuid().ToString('N') + '.log')
 
@@ -416,8 +407,11 @@ Describe 'Update-StoreApplication (LogPath)' {
                 Update-StoreApplication -LogPath $logPath
 
                 (Test-Path -LiteralPath $logPath) | Should Be $true
-                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'Mock: winget upgrade'
-                ($script:WmintWingetArgs -join ' ') | Should Match '--include-unknown'
+                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'No updates found'
+                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'Microsoft Store Updates uebersprungen'
+                Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $ArgumentList.Count -eq 1 -and $ArgumentList[0] -eq 'updates'
+                }
             }
             finally {
                 Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
