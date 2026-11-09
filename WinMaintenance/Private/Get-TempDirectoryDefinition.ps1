@@ -24,12 +24,14 @@
 
         Fehlt der Pfad auf dem System, wird der Eintrag uebersprungen.
 
-        Bewusst nicht enthalten sind Verzeichnisse, die bereits die
-        Datentraegerbereinigung (cleanmgr) leert: Benutzer-Temp
-        (%TEMP%), Windows-Temp, Windows-SystemTemp, die Windows-
-        Fehlerberichte (WER) sowie Minidump und MEMORY.DMP. Sie liefen
-        sonst doppelt. cleanmgr loescht dort allerdings nur Dateien, die
-        seit mindestens 7 Tagen nicht mehr verwendet wurden.
+        Enthalten sind auch die klassischen Temp-Verzeichnisse
+        Benutzer-Temp (%TEMP%), Windows-Temp (%SystemRoot%\Temp) und
+        Windows-SystemTemp (%SystemRoot%\SystemTemp), weil cleanmgr dort
+        nur Dateien loescht, die seit mindestens 7 Tagen nicht mehr
+        verwendet wurden und deshalb haeufig liegen bleiben.
+
+        Bewusst nicht enthalten bleiben die Windows-Fehlerberichte (WER)
+        sowie Minidump und MEMORY.DMP; sie bleiben cleanmgr vorbehalten.
 
         Fuer den Integrationstest ersetzt die Umgebungsvariable
         WINMAINTENANCE_TEST_TEMP_ROOT alle Pfade durch einen Sandkasten; so
@@ -49,6 +51,21 @@
     if ($testRoot) {
         return @(
             [pscustomobject]@{
+                Name = 'Benutzer-Temp'
+                Path = Join-Path $testRoot 'user-temp'
+                Description = 'Temporaere Dateien des Benutzers (Test)'
+            },
+            [pscustomobject]@{
+                Name = 'Windows-Temp'
+                Path = Join-Path $testRoot 'windows-temp'
+                Description = 'Temporaere Dateien von Windows (Test)'
+            },
+            [pscustomobject]@{
+                Name = 'Windows-SystemTemp'
+                Path = Join-Path $testRoot 'system-temp'
+                Description = 'Systemweite temporaere Dateien (Test)'
+            },
+            [pscustomobject]@{
                 Name = 'LocalService-Temp'
                 Path = Join-Path $testRoot 'service-temp'
                 Description = 'Temporaere Dateien des Dienstekontos LocalService (Test)'
@@ -62,6 +79,21 @@
     }
 
     @(
+        [pscustomobject]@{
+            Name = 'Benutzer-Temp'
+            Path = '%TEMP%'
+            Description = 'Temporaere Dateien des angemeldeten Benutzers'
+        },
+        [pscustomobject]@{
+            Name = 'Windows-Temp'
+            Path = '%SystemRoot%\Temp'
+            Description = 'Temporaere Dateien von Windows'
+        },
+        [pscustomobject]@{
+            Name = 'Windows-SystemTemp'
+            Path = '%SystemRoot%\SystemTemp'
+            Description = 'Systemweite temporaere Dateien'
+        },
         [pscustomobject]@{
             Name = 'LocalService-Temp'
             Path = '%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp'

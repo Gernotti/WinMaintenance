@@ -10,10 +10,12 @@
         Ausgabe wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
         Benutzerprofil geschrieben.
 
-        Verzeichnisse, die bereits die Datentraegerbereinigung (cleanmgr)
-        leert (Benutzer-Temp, Windows-Temp, Windows-SystemTemp, WER-Berichte,
-        Minidump, MEMORY.DMP), sind bewusst nicht enthalten und laufen damit
-        nicht doppelt.
+        Zusaetzlich zu den Dienstekonten-, UWP-, Update-Cache- und
+        Absturz-Verzeichnissen werden die klassischen Temp-Verzeichnisse
+        (Benutzer-Temp, Windows-Temp, Windows-SystemTemp) geleert, weil
+        cleanmgr dort nur alte Dateien entfernt und neuere liegen laesst.
+        Windows-Fehlerberichte (WER), Minidump und MEMORY.DMP bleiben
+        cleanmgr vorbehalten.
 
         Gesperrte oder gerade verwendete Dateien und Verzeichnisse werden
         uebersprungen und im Log gezaehlt. Sie fuehren zu keinem Fehler und zu
@@ -169,7 +171,7 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
             }
 
             $definitionMegabytes = [math]::Round($definitionBytes / 1MB, 1)
-            "$($definitionFiles) Dateien und $($definitionDirectories) Verzeichnisse geloescht, $($definitionSkipped) uebersprungen, $definitionMegabytes MB freigegeben." |
+            "$($definitionFiles) Dateien und $($definitionDirectories) Verzeichnisse geloescht, es verbleiben $($definitionSkipped) Eintraege in Benutzung, $definitionMegabytes MB freigegeben." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
             $totalFiles += $definitionFiles
@@ -179,7 +181,7 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
         }
 
         $totalMegabytes = [math]::Round($totalBytes / 1MB, 1)
-        "Temporaere Verzeichnisse: $totalFiles Dateien und $totalDirectories Verzeichnisse geloescht, $totalSkipped uebersprungen, $totalMegabytes MB freigegeben, $missingCount nicht vorhanden." |
+        "Temporaere Verzeichnisse: $totalFiles Dateien und $totalDirectories Verzeichnisse geloescht, es verbleiben $totalSkipped Eintraege in Benutzung, $totalMegabytes MB freigegeben, $missingCount nicht vorhanden." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $SkipStepLog) {

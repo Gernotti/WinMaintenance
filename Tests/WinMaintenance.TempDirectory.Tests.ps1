@@ -21,6 +21,9 @@ Describe 'Get-TempDirectoryDefinition' {
             $names = @($definitions.Name)
 
             foreach ($expected in @(
+                    'Benutzer-Temp',
+                    'Windows-Temp',
+                    'Windows-SystemTemp',
                     'LocalService-Temp',
                     'NetworkService-Temp',
                     'UWP-TempStates',
@@ -29,19 +32,23 @@ Describe 'Get-TempDirectoryDefinition' {
                 ($names -contains $expected) | Should Be $true
             }
 
+            ($definitions | Where-Object { $_.Name -eq 'Benutzer-Temp' }).Path |
+                Should Be '%TEMP%'
+            ($definitions | Where-Object { $_.Name -eq 'Windows-Temp' }).Path |
+                Should Be '%SystemRoot%\Temp'
+            ($definitions | Where-Object { $_.Name -eq 'Windows-SystemTemp' }).Path |
+                Should Be '%SystemRoot%\SystemTemp'
             ($definitions | Where-Object { $_.Name -eq 'LocalService-Temp' }).Path |
                 Should Be '%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp'
             ($definitions | Where-Object { $_.Name -eq 'UWP-TempStates' }).Path |
                 Should Be '%LOCALAPPDATA%\Packages\*\LocalCache\TempState'
         }
 
-        It 'enthaelt keine Pfade, die cleanmgr bereits abdeckt' {
+        It 'ueberlaesst WER- und Speicherabbild-Pfade weiterhin cleanmgr' {
             $env:WINMAINTENANCE_TEST_TEMP_ROOT = $null
             $definitions = @(Get-TempDirectoryDefinition)
 
             foreach ($covered in @(
-                    'Benutzer-Temp',
-                    'Windows-Temp',
                     'WER-ReportQueue',
                     'WER-ReportArchive',
                     'Minidump',
@@ -49,10 +56,9 @@ Describe 'Get-TempDirectoryDefinition' {
                 ($definitions.Name -contains $covered) | Should Be $false
             }
 
-            @($definitions.Path | Where-Object { $_ -eq '%TEMP%' }).Count | Should Be 0
-            @($definitions.Path | Where-Object { $_ -eq '%SystemRoot%\Temp' }).Count | Should Be 0
             @($definitions.Path | Where-Object { $_ -like '*\WER\*' }).Count | Should Be 0
             @($definitions.Path | Where-Object { $_ -like '*MEMORY.DMP' }).Count | Should Be 0
+            @($definitions.Path | Where-Object { $_ -like '*\Minidump*' }).Count | Should Be 0
         }
     }
 }
@@ -100,7 +106,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Temporaere Verzeichnisse leeren'
-                $log | Should Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, 0 uebersprungen'
+                $log | Should Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, es verbleiben 0 Eintraege in Benutzung'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2000 }
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2001 }
             }
@@ -131,7 +137,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 { Clear-TempDirectory } | Should Not Throw
 
                 (Test-Path -LiteralPath $lockedFile) | Should Be $true
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 uebersprungen'
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'es verbleiben 1 Eintraege in Benutzung'
                 Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }

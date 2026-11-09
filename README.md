@@ -345,17 +345,25 @@ hinterlegten Verzeichnisse:
 
 | Eintrag | Pfad |
 |---|---|
+| `Benutzer-Temp` | `%TEMP%` |
+| `Windows-Temp` | `%SystemRoot%\Temp` |
+| `Windows-SystemTemp` | `%SystemRoot%\SystemTemp` |
 | `LocalService-Temp` | `%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp` |
 | `NetworkService-Temp` | `%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Temp` |
 | `UWP-TempStates` | `%LOCALAPPDATA%\Packages\*\LocalCache\TempState` |
 | `Windows-Update-Cache` | `%SystemRoot%\SoftwareDistribution\Download` |
 | `CrashDumps` | `%LOCALAPPDATA%\CrashDumps` |
 
-Bereits von `cleanmgr` abgedeckt und deshalb hier bewusst nicht enthalten:
+Die klassischen Temp-Verzeichnisse (`%TEMP%`, `%SystemRoot%\Temp`,
+`%SystemRoot%\SystemTemp`) werden bewusst zusätzlich direkt geleert, weil
+`cleanmgr` im Handler `Temporary Files` nur Dateien entfernt, die seit
+mindestens 7 Tagen nicht mehr verwendet wurden (`LastAccess = 7`); neuere
+Dateien blieben sonst liegen.
+
+Weiterhin `cleanmgr` vorbehalten und deshalb hier nicht enthalten:
 
 | cleanmgr-Handler | abgedeckte Pfade |
 |---|---|
-| `Temporary Files` | `%TEMP%`, `%SystemRoot%\Temp`, `%SystemRoot%\SystemTemp`, u. a. |
 | `Windows Error Reporting Files` | `%ProgramData%\Microsoft\Windows\WER\` (ReportQueue und ReportArchive) |
 | `System error memory dump files` | `%SystemRoot%\MEMORY.DMP` |
 | `System error minidump files` | `%SystemRoot%\Minidump` |
@@ -382,8 +390,9 @@ Aufrufe teilen sich ein Watchdog-Zeitbudget von 5 Minuten zuzüglich
 `cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
 Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
-`Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, Z
-uebersprungen, N MB freigegeben, M nicht vorhanden.` im Log.
+`Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, es
+verbleiben Z Eintraege in Benutzung, N MB freigegeben, M nicht vorhanden.` im
+Log.
 
 ### Microsoft-Store-Updates
 
