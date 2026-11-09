@@ -341,6 +341,8 @@ while (-not $started -and -not $script:cancelled) {
 if ($started) {
     Write-Host "Konfiguration gespeichert. (Mockup) Wartung wuerde jetzt starten." -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
+    exit 0
 } else {
     Write-Host "Abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow
+    exit 1
 }

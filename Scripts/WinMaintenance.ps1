@@ -217,6 +217,10 @@ if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleH
             $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
             if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
             & $powerShellPath @tuiArgList
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
+                exit 0
+            }
         }
     }
 }
