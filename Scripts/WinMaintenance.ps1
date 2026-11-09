@@ -186,6 +186,57 @@ catch {
 }
 
 # ------------------------------------------------------------
+# TUI zur Schrittauswahl (optional, nur interaktiv)
+# ------------------------------------------------------------
+$configPath = Join-Path $PSScriptRoot 'WinMaintenance.json'
+
+# Standardkonfiguration (alle Schritte aktiv, Default-Timeouts)
+$script:stepEnabled = @{
+    'DiskCleanup' = $true; 'Sfc1' = $true; 'Dism' = $true; 'Sfc2' = $true;
+    'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
+    'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
+    'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true
+}
+$script:stepTimeout = @{
+    'DiskCleanup' = 5; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
+    'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
+    'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
+    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4
+}
+$script:javaStopProcesses = $false
+$script:bloatAutostartDisable = $true
+
+if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
+    try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
+    if ($interactive) {
+        $tuiScript = Join-Path $PSScriptRoot '..\TUI-Mockups\TUI-Mockup.ps1'
+        if (Test-Path -LiteralPath $tuiScript) {
+            & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $tuiScript -ConfigPath $configPath
+        }
+    }
+}
+
+# Konfiguration laden (falls vorhanden)
+if (Test-Path -LiteralPath $configPath) {
+    try {
+        $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($cfg.steps) {
+            foreach ($s in $cfg.steps) {
+                if ($script:stepEnabled.ContainsKey($s.id)) {
+                    $script:stepEnabled[$s.id] = [bool]$s.enabled
+                    $script:stepTimeout[$s.id] = [int]$s.timeout
+                }
+            }
+        }
+        if ($null -ne $cfg.javaStopProcesses) { $script:javaStopProcesses = [bool]$cfg.javaStopProcesses }
+        if ($null -ne $cfg.bloatwareAutostartDisable) { $script:bloatAutostartDisable = [bool]$cfg.bloatwareAutostartDisable }
+    }
+    catch {
+        Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
+}
+
+# ------------------------------------------------------------
 # Hilfsfunktion: Skript im Benutzerkontext ausfuehren
 # ------------------------------------------------------------
 function Invoke-UserContextScript {
@@ -641,74 +692,106 @@ $($Action.ToString())
 # 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
 #    Verzeichnisse (Exit-Code 1)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes 5 -Action {
-    # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
-    Clear-TempDirectory
-    Invoke-DiskCleanup
+if ($script:stepEnabled['DiskCleanup']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -Action {
+        # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
+        Clear-TempDirectory
+        Invoke-DiskCleanup
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Datentraegerbereinigung uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 2. SFC (erste Runde) - prueft und repariert Systemdateien (Exit-Code 2)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -WatchdogMinutes 4 -Action {
-    Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
+if ($script:stepEnabled['Sfc1']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
+        Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "SFC (erste Runde) uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 3. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 3)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes 16 -Action {
-    Repair-ComponentStore
+if ($script:stepEnabled['Dism']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Dism'] -Action {
+        Repair-ComponentStore
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "DISM RestoreHealth uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 4. SFC (zweite Runde) - nutzt reparierten Komponentenstore (Exit-Code 4)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -WatchdogMinutes 4 -Action {
-    Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
+if ($script:stepEnabled['Sfc2']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
+        Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "SFC (zweite Runde) uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 5. Defragmentierung - nur HDDs, SSDs werden uebersprungen
 #    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
 #    der Schritt-Watchdog bleibt daher deaktiviert.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes 0 -Action {
-    Optimize-Drive
+if ($script:stepEnabled['Defrag']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Defrag'] -Action {
+        Optimize-Drive
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Defragmentierung uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 6. Chocolatey - aktualisiert alle Pakete
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes 11 -Action {
-    Update-ChocolateyPackage
+if ($script:stepEnabled['Choco']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes $script:stepTimeout['Choco'] -Action {
+        Update-ChocolateyPackage
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Chocolatey Upgrade uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 7. Bloatware entfernen - nach Chocolatey, damit neu mitinstallierte
 #    unerwuenschte Programme direkt wieder verschwinden. Der Watchdog ist
 #    deaktiviert: Deinstallationen duerfen nicht gewaltsam abgebrochen werden.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes 0 -Action {
-    Remove-Bloatware
+if ($script:stepEnabled['Bloatware']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['Bloatware'] -Action {
+        Remove-Bloatware
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Bloatware deinstallieren uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 8. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
 #    (Exit-Code 8). Benoetigt Administratorrechte (miktex --admin);
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 8 -WatchdogMinutes 5 -Action {
-    Update-MikTexPackage
+if ($script:stepEnabled['MikTex']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['MikTex'] -Action {
+        Update-MikTexPackage
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "MiKTeX/LaTeX Update uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 9. Java-Updates - Oracle JRE 8 x64/x86 (Exit-Code 9).
@@ -716,58 +799,86 @@ if ($stepExit -ne 0) { $ExitCode = $stepExit }
 #    und MSI-Installation je Architektur. Laufen Java-Prozesse der
 #    JRE-8-Installationen, wird mit Warnung uebersprungen.
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 9 -WatchdogMinutes 7 -Action {
-    Update-JavaRuntime
+if ($script:stepEnabled['Java']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['Java'] -Action {
+        if ($script:javaStopProcesses) { Update-JavaRuntime -StopJavaProcesses } else { Update-JavaRuntime }
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Java-Updates uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 10. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 10)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 10 -WatchdogMinutes 3 -Action {
-    Update-CliTool
+if ($script:stepEnabled['CliTools']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
+        Update-CliTool
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "CLI-Tools aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 11. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 11)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 11 -WatchdogMinutes 3 -Action {
-    Update-CondaPackage
+if ($script:stepEnabled['Conda']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+        Update-CondaPackage
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Conda Update uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 12. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -WatchdogMinutes 2 -Action {
-    Clear-DevCache
+if ($script:stepEnabled['DevCache']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
+        Clear-DevCache
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Entwickler-Caches leeren uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 13. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 13)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 13 -WatchdogMinutes 5 -Action {
-    Update-WslDistribution
+if ($script:stepEnabled['Wsl']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
+        Update-WslDistribution
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Ubuntu-Update (WSL) uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 14. Windows Update - OS-Updates installieren (Exit-Code 14)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 14 -WatchdogMinutes 12 -Action {
-    Install-PendingWindowsUpdate
+if ($script:stepEnabled['WinUpdate']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+        Install-PendingWindowsUpdate
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Windows Update uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 15. Defender - Signaturen + Schnellscan (Exit-Code 15)
 # ============================================================
-$stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 15 -WatchdogMinutes 9 -Action {
-    Invoke-DefenderMaintenance
+if ($script:stepEnabled['Defender']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
+        Invoke-DefenderMaintenance
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Defender Update + Schnellscan uebersprungen (TUI)." -ForegroundColor Gray
 }
-if ($stepExit -ne 0) { $ExitCode = $stepExit }
 
 # ============================================================
 # 16. Microsoft Store Updates (Benutzerkontext, Exit-Code 16)
