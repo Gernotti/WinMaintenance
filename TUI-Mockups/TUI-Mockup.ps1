@@ -108,6 +108,8 @@ function Apply-Dependencies {
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Apply-Dependencies
 
+$showSaved = $false
+
 # WSL-Passwort vor dem TUI abfragen/speichern, falls erforderlich
 if ($WslPasswordRequired) {
     $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
@@ -133,6 +135,7 @@ $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
 $jsonHolding = $false
 $showCancelled = $false
+$showSaved = $false
 $optionCount = 2
 $script:cancelled = $false
 $started = $false
@@ -162,7 +165,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  (Mockup J)   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.22.x   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -240,6 +243,8 @@ while (-not $started -and -not $script:cancelled) {
     $rows += New-Row ''
     if ($countdownActive) {
         $rows += New-Row ("Start der Wartung in {0} Sekunden ..." -f $remaining) 'Yellow'
+    } elseif ($showSaved) {
+        $rows += New-Row 'Konfiguration gespeichert (F2).' 'Green'
     } elseif ($showCancelled) {
         $rows += New-Row 'Countdown abgebrochen.' 'DarkGray'
     } else {
@@ -264,6 +269,8 @@ while (-not $started -and -not $script:cancelled) {
     if (-not [Console]::KeyAvailable) { continue }
 
     $key = [Console]::ReadKey($true)
+
+    $showSaved = $false
 
     if ($countdownActive) {
         $countdownActive = $false
@@ -330,7 +337,7 @@ while (-not $started -and -not $script:cancelled) {
         }
         'RightArrow' { if ($state.pane -eq 0) { $state.steps[$state.cursor].timeout++; $showCancelled = $false } }
         'Enter' { Save-Config; $started = $true }
-        'F2' { Save-Config; $showCancelled = $false }
+        'F2' { Save-Config; $showSaved = $true; $showCancelled = $false }
         'Escape' { $script:cancelled = $true }
     }
     if ($script:cancelled) { break }
