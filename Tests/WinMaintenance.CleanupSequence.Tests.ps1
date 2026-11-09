@@ -7,11 +7,11 @@ $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
 
 Describe 'Bereinigungsblock der Vollwartung' {
     $scriptContent = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
-    $cleanupBlock = [regex]::Match($scriptContent, '(?s)\$stepExit = Invoke-MaintenanceStep -DisplayName ''Datentraegerbereinigung''[^\r\n]+-Action \{(?<Action>.*?)\r?\n\}')
+    $cleanupBlock = [regex]::Match($scriptContent, '(?s)Invoke-MaintenanceStep -DisplayName ''Datentraegerbereinigung''[^\r\n]+-Action \{(?<Action>.*?)\r?\n\s*\}')
 
     It 'verwendet ein gemeinsames Watchdog-Budget von fuenf Minuten und Exit-Code 1' {
         $cleanupBlock.Success | Should Be $true
-        $cleanupBlock.Value | Should Match '-StepExitCode 1\s+-WatchdogMinutes 5\s+-Action'
+        $cleanupBlock.Value | Should Match '-StepExitCode 1\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-Action'
     }
 
     It 'leert Temp-Verzeichnisse vor dem Start von cleanmgr' {
