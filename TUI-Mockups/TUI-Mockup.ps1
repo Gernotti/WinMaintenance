@@ -165,7 +165,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.22.x   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.22.3   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
