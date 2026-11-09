@@ -94,8 +94,14 @@ $global:SimulateStoreFailure = [bool]$FailStore
 
 # Sandkasten fuer Clear-TempDirectory: keine echten Temp-Ordner leeren.
 $tempRoot = Join-Path $env:USERPROFILE 'temp-root'
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'user-temp') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'windows-temp') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'system-temp') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $tempRoot 'service-temp') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $tempRoot 'update-download') -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $tempRoot 'user-temp\user.tmp') -Value 'user' -Encoding Ascii
+Set-Content -LiteralPath (Join-Path $tempRoot 'windows-temp\win.tmp') -Value 'win' -Encoding Ascii
+Set-Content -LiteralPath (Join-Path $tempRoot 'system-temp\sys.tmp') -Value 'sys' -Encoding Ascii
 Set-Content -LiteralPath (Join-Path $tempRoot 'service-temp\service.tmp') -Value 'service' -Encoding Ascii
 Set-Content -LiteralPath (Join-Path $tempRoot 'update-download\update.tmp') -Value 'update' -Encoding Ascii
 $env:WINMAINTENANCE_TEST_TEMP_ROOT = $tempRoot
@@ -294,7 +300,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 $logContent | Should Match ([regex]::Escape($section))
             }
 
-            $logContent | Should Match 'Temporaere Verzeichnisse: 2 Dateien und 0 Verzeichnisse geloescht'
+            $logContent | Should Match 'Temporaere Verzeichnisse: 5 Dateien und 0 Verzeichnisse geloescht'
             $logContent | Should Match 'Bloatware: 0/4 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
             $logContent | Should Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen\.'
             $logContent | Should Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?, 0 fehlgeschlagen\.'
@@ -303,6 +309,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should Match '=== SFC \(erste Runde\) erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should Match '=== Ubuntu-Update \(WSL\) uebersprungen \|'
             $logContent | Should Match 'Grund: WSL nicht verfuegbar'
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should Be $false
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\windows-temp\win.tmp')) | Should Be $false
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\system-temp\sys.tmp')) | Should Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\service-temp\service.tmp')) | Should Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should Be $false
 
