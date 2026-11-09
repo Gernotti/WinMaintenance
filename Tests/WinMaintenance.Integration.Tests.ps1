@@ -64,7 +64,7 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog)
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
@@ -90,6 +90,7 @@ $env:WINMAINTENANCE_TEST_JAVA = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
+$global:SimulateStoreFailure = [bool]$FailStore
 
 # Sandkasten fuer Clear-TempDirectory: keine echten Temp-Ordner leeren.
 $tempRoot = Join-Path $env:USERPROFILE 'temp-root'
@@ -175,7 +176,13 @@ function global:defrag { return 'Mock: defrag' }
 function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
 function global:miktex { $global:LASTEXITCODE = 0; return 'Mock: miktex --admin update' }
 function global:Invoke-RestMethod { return "1.8.0_511`n1.7.0_521" }
-function global:winget { return 'Mock: winget upgrade' }
+function global:winget { $global:LASTEXITCODE = 0; return 'Mock: winget upgrade' }
+function global:store.exe {
+    if ($global:SimulateStoreFailure) { $global:LASTEXITCODE = 5; return 'Mock: Store-Suche fehlgeschlagen' }
+    $global:LASTEXITCODE = 0
+    return 'No updates found.'
+}
+function global:Get-AppxPackage { return @() }
 function global:python { $global:LASTEXITCODE = 0; return 'Mock: python -m pip cache purge' }
 function global:dotnet { $global:LASTEXITCODE = 0; return 'Mock: dotnet nuget locals all --clear' }
 function global:pi { $global:LASTEXITCODE = 0; return 'Mock: pi update' }
@@ -185,6 +192,7 @@ function global:llmfit.exe { $global:LASTEXITCODE = 0; return 'Mock: llmfit upda
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 
 & '__SCRIPT__'
+exit $LASTEXITCODE
 '@
 
     # Das Skript wird unveraendert in den Sandbox-Lauf kopiert; die
@@ -347,6 +355,36 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
             $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 16' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
+            $LASTEXITCODE | Should Be 16
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile)
+            @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
+            $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
+            $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 16 abgeschlossen'
+
+            $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
+            $logText = Get-Content -LiteralPath $logFile.FullName -Raw
+            $logText | Should Match 'Store-Update-Suche fehlgeschlagen \(Exit-Code 5\)'
+            $logText | Should Match '=== Microsoft Store Updates gescheitert'
+            $logText | Should Not Match '=== Microsoft Store Updates erledigt'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

@@ -198,7 +198,11 @@ function Invoke-UserContextScript {
         [string]$LogFile,
 
         # 0 = kein Watchdog. Sonst maximale erlaubte Laufzeit in Minuten.
-        [int]$TimeoutMinutes = 0
+        [int]$TimeoutMinutes = 0,
+
+        # Optionale Datei, in die der Kindprozess genau einmal die Anzahl
+        # gefundenen Store-Updates schreibt. Nur fuer diesen Schritt verwendet.
+        [string]$WatchdogStatusPath = ''
     )
 
     # Die im Skriptkopf ermittelte Engine ($powerShellPath) wird verwendet.
@@ -217,11 +221,12 @@ function Invoke-UserContextScript {
 
     # Nicht erhoeht: direkt im Benutzerkontext starten.
     if (-not $isElevated) {
-        if ($TimeoutMinutes -le 0) {
+        if ($TimeoutMinutes -le 0 -and [string]::IsNullOrWhiteSpace($WatchdogStatusPath)) {
             & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $ScriptPath *> $LogFile
             return $LASTEXITCODE
         }
 
+        $effectiveTimeoutMinutes = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 4 }
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
         $startInfo.FileName = $powerShellPath
         $startInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
@@ -240,22 +245,38 @@ function Invoke-UserContextScript {
         $outTask = $process.StandardOutput.ReadToEndAsync()
         $errTask = $process.StandardError.ReadToEndAsync()
 
+        $startedAt = Get-Date
+        $deadline = $startedAt.AddMinutes($effectiveTimeoutMinutes)
+        $watchdogExtended = $false
+
         try {
-            $completed = $process.WaitForExit([int]([TimeSpan]::FromMinutes($TimeoutMinutes).TotalMilliseconds))
-            if (-not $completed) {
-                # Sanfter Abbruchversuch, danach Karenzzeit von 30 Sekunden.
-                try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
-                $graceDeadline = (Get-Date).AddSeconds(30)
-                while (-not $process.HasExited -and (Get-Date) -lt $graceDeadline) {
-                    Start-Sleep -Milliseconds 500
+            while (-not $process.HasExited) {
+                if ($process.WaitForExit(1000)) { break }
+
+                # Die Update-Anzahl wird genau einmal gelesen und verlaengert das
+                # Budget um drei Minuten je gefundenem Update (plus Grundbudget).
+                if (-not $watchdogExtended -and -not [string]::IsNullOrWhiteSpace($WatchdogStatusPath) -and (Test-Path -LiteralPath $WatchdogStatusPath)) {
+                    $dynamicSeconds = Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $WatchdogStatusPath -BaseTimeoutSeconds ($effectiveTimeoutMinutes * 60)
+                    $deadline = $startedAt.AddSeconds($dynamicSeconds)
+                    $watchdogExtended = $true
+                    Write-Verbose "Store-Watchdog auf $dynamicSeconds Sekunden erhoeht."
                 }
-                if (-not $process.HasExited) {
-                    try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
-                    if (-not $process.HasExited) {
-                        try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+
+                if ((Get-Date) -gt $deadline) {
+                    # Sanfter Abbruchversuch, danach Karenzzeit von 30 Sekunden.
+                    try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+                    $graceDeadline = (Get-Date).AddSeconds(30)
+                    while (-not $process.HasExited -and (Get-Date) -lt $graceDeadline) {
+                        Start-Sleep -Milliseconds 500
                     }
-                    $null = $process.WaitForExit(10000)
-                    throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($TimeoutMinutes Minuten)."
+                    if (-not $process.HasExited) {
+                        try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                        if (-not $process.HasExited) {
+                            try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                        }
+                        $null = $process.WaitForExit(10000)
+                        throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($effectiveTimeoutMinutes Minuten)."
+                    }
                 }
             }
 
@@ -281,11 +302,11 @@ function Invoke-UserContextScript {
 
     # Erhoeht: ueber eine temporaere Aufgabe de-elevieren.
     $module = Get-Module -Name 'WinMaintenance'
-    $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 60 }
+    $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 4 }
     return & $module {
-        param($PowerShellPath, $Path, $Log, $Timeout)
-        Invoke-UnelevatedCommand -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Path) -LogFile $Log -WorkingDirectory $env:USERPROFILE -TimeoutMinutes $Timeout
-    } $powerShellPath $ScriptPath $LogFile $effectiveTimeout
+        param($PowerShellPath, $Path, $Log, $Timeout, $WatchdogStatusPath)
+        Invoke-UnelevatedCommand -FilePath $PowerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Path) -LogFile $Log -WorkingDirectory $env:USERPROFILE -TimeoutMinutes $Timeout -WatchdogStatusPath $WatchdogStatusPath
+    } $powerShellPath $ScriptPath $LogFile $effectiveTimeout $WatchdogStatusPath
 }
 
 # ------------------------------------------------------------
@@ -762,6 +783,7 @@ $userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
 $userSummaryTimeFile = Join-Path $userContextDirectory 'summarytime.txt'
 $userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
 $userStoreExitFile = Join-Path $userContextDirectory 'storeexit.txt'
+$userStoreWatchdogFile = Join-Path $userContextDirectory 'store-watchdog.count'
 $userChildLog = Join-Path $userContextDirectory 'child.log'
 $userChildScript = Join-Path $userContextDirectory 'final.ps1'
 
@@ -774,6 +796,7 @@ $escapedSummaryFile = $userSummaryFile.Replace("'", "''")
 $escapedSummaryTimeFile = $userSummaryTimeFile.Replace("'", "''")
 $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
 $escapedStoreExitFile = $userStoreExitFile.Replace("'", "''")
+$escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 
 $childText = @"
 `$ErrorActionPreference = 'Stop'
@@ -781,7 +804,7 @@ Import-Module '$escapedManifest' -Force
 
 `$storeExit = 0
 try {
-    Update-StoreApplication -LogPath '$escapedDailyLog'
+    Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
     `$storeExit = 16
@@ -817,7 +840,7 @@ $storeExitCode = 16
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md).
-    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes 4
+    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes 4 -WatchdogStatusPath $userStoreWatchdogFile
 
     if (Test-Path -LiteralPath $userStoreExitFile) {
         $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())

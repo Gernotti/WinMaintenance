@@ -48,7 +48,9 @@
 
         [string]$WorkingDirectory = $env:USERPROFILE,
 
-        [int]$TimeoutMinutes = 60
+        [int]$TimeoutMinutes = 60,
+
+        [string]$WatchdogStatusPath = ''
     )
 
     $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
@@ -69,7 +71,16 @@
         $definition.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
         $definition.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA (Limited)
         $definition.Settings.Hidden = $true
-        $definition.Settings.ExecutionTimeLimit = "PT$($TimeoutMinutes)M"
+        # Im dynamischen Store-Modus entfaellt die feste Aufgabenfrist; der
+        # aufrufende Prozess ueberwacht das berechnete Budget selbst. Die
+        # harte Obergrenze bleibt dennoch begrenzt.
+        $taskTimeoutMinutes = if ([string]::IsNullOrWhiteSpace($WatchdogStatusPath)) {
+            [Math]::Max(1, $TimeoutMinutes)
+        }
+        else {
+            3004
+        }
+        $definition.Settings.ExecutionTimeLimit = "PT$($taskTimeoutMinutes)M"
         $definition.Settings.StartWhenAvailable = $true
         $definition.Settings.DisallowStartIfOnBatteries = $false
         $definition.Settings.StopIfGoingOnBatteries = $false
@@ -83,8 +94,11 @@
         $registeredTask = $taskFolder.RegisterTaskDefinition($taskName, $definition, 6, $currentUser, $null, 3)
         $runningTask = $registeredTask.Run($null)
 
-        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        $startedAt = Get-Date
+        $deadline = $startedAt.AddMinutes($TimeoutMinutes)
+        $watchdogExtended = $false
         $started = $false
+        $timedOut = $false
 
         while (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
             if ($runningTask.State -eq 4) {
@@ -99,7 +113,17 @@
                 break
             }
 
+            # Die Anzahl gefundener Updates wird einmalig gelesen und erhoeht
+            # das Budget um drei Minuten je Update.
+            if (-not $watchdogExtended -and -not [string]::IsNullOrWhiteSpace($WatchdogStatusPath) -and (Test-Path -LiteralPath $WatchdogStatusPath)) {
+                $dynamicSeconds = Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $WatchdogStatusPath -BaseTimeoutSeconds ($TimeoutMinutes * 60)
+                $deadline = $startedAt.AddSeconds($dynamicSeconds)
+                $watchdogExtended = $true
+                Write-Verbose "Store-Watchdog auf $dynamicSeconds Sekunden erhoeht."
+            }
+
             if ((Get-Date) -gt $deadline) {
+                $timedOut = $true
                 throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($TimeoutMinutes Minuten)."
             }
 
@@ -119,6 +143,12 @@
         throw "Befehl im Benutzerkontext konnte nicht ausgefuehrt werden: $($_.Exception.Message)"
     }
     finally {
+        if ($timedOut -and $runningTask) {
+            try { $runningTask.Stop() } catch { Write-Verbose "Temporaere Aufgabe konnte nicht gestoppt werden: $($_.Exception.Message)" }
+        }
+        if ($timedOut -and $registeredTask) {
+            try { $registeredTask.Stop(0) } catch { Write-Verbose "Temporaere Aufgabe konnte nicht gestoppt werden: $($_.Exception.Message)" }
+        }
         if ($taskFolder) {
             try {
                 $taskFolder.DeleteTask($taskName, 0)
