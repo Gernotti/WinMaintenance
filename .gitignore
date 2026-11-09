@@ -38,3 +38,4 @@ $RECYCLE.BIN/
 # --- OpenCode (local session state) ---
 .opencode/session/
 .opencode/cache/
+Scripts/WinMaintenance.json
