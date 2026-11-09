@@ -10,6 +10,10 @@
         bestimmt. Die Zusammenfassung wird zusaetzlich an die Tageslogdatei
         angehaengt.
 
+        Der Text unterscheidet den Ausgang: Exit-Code 0 ergibt
+        'Vollwartung ohne Fehler abgeschlossen in <Dauer>.', jeder andere Code
+        'Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.'
+
         Der Aufruf erfolgt ohne erhoehte Rechte; das Wartungsskript fuehrt
         diesen Schritt in einem de-elevierten Kindprozess aus.
 
@@ -59,7 +63,12 @@
         $duration = $Elapsed
     }
 
-    $summary = "Vollwartung abgeschlossen in $($duration.ToString()). ExitCode=$ExitCode"
+    if ($ExitCode -eq 0) {
+        $summary = "Vollwartung ohne Fehler abgeschlossen in $($duration.ToString())."
+    }
+    else {
+        $summary = "Vollwartung mit Fehlercode $ExitCode abgeschlossen in $($duration.ToString())."
+    }
     # Kosmetische Leerzeile vor der Zusammenfassung.
     if (Test-Path -LiteralPath $LogPath) {
         [IO.File]::AppendAllText($LogPath, [Environment]::NewLine, (New-Object Text.UTF8Encoding($true)))

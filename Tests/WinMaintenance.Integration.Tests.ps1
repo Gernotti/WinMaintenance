@@ -227,14 +227,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match 'ExitCode=0'
+            $summaryMsg | Should Match '^Vollwartung ohne Fehler abgeschlossen in '
 
             # Reihenfolge der Wartungsschritte (EventID 2000) absichern.
             $startRows = @($rows | Where-Object { (($_ -split '\|')[0]) -eq '2000' })
             $startedSteps = @($startRows | ForEach-Object { ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2])))) -replace ' gestartet\.$', '' })
             $expectedOrder = @(
-                'Datentraegerbereinigung',
                 'Temporaere Verzeichnisse leeren',
+                'Datentraegerbereinigung',
                 'SFC (erste Runde)',
                 'DISM RestoreHealth',
                 'SFC (zweite Runde)',
@@ -282,7 +282,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Windows Update',
                     'Microsoft Store Updates',
                     'Zusammenfassung',
-                    'Vollwartung abgeschlossen')) {
+                    'Vollwartung ohne Fehler abgeschlossen')) {
                 $logContent | Should Match ([regex]::Escape($section))
             }
 
@@ -340,7 +340,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match 'ExitCode=4'
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 4 abgeschlossen in '
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 2'
@@ -416,7 +416,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match 'ExitCode=0'
+            $summaryMsg | Should Match '^Vollwartung ohne Fehler abgeschlossen in '
 
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
             $logFiles.Count | Should Be 1
