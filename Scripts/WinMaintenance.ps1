@@ -36,7 +36,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 07.11.2026
-    Version:  0.22.5
+    Version:  0.22.6
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -212,7 +212,7 @@ if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
 if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
     try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
     if ($interactive) {
-        $tuiScript = Join-Path $PSScriptRoot '..\TUI-Mockups\TUI-Mockup.ps1'
+        $tuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
         if (Test-Path -LiteralPath $tuiScript) {
             $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
             if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }

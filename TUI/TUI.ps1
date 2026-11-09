@@ -169,7 +169,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.22.5   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.22.6   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -356,7 +356,7 @@ while (-not $started -and -not $script:cancelled) {
 [Console]::CursorVisible = $true
 [Console]::Clear()
 if ($started) {
-    Write-Host "Konfiguration gespeichert. (Mockup) Wartung wuerde jetzt starten." -ForegroundColor Green
+    Write-Host "Konfiguration gespeichert. Wartung wird gestartet." -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
     exit 0
 } else {
