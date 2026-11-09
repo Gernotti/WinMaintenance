@@ -10,7 +10,10 @@
     - Solange keine Taste gedrueckt: Countdown 'Start der Wartung in ... Sekunden' (10 s).
     - Inkrementelles Neuzeichnen: nur geaenderte Zeilen werden aktualisiert.
 #>
-param([string]$ConfigPath)
+param(
+    [string]$ConfigPath,
+    [switch]$WslPasswordRequired
+)
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 
 $defaultSteps = @(
@@ -105,7 +108,26 @@ function Apply-Dependencies {
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Apply-Dependencies
 
-$countdownActive = $true
+# WSL-Passwort vor dem TUI abfragen/speichern, falls erforderlich
+if ($WslPasswordRequired) {
+    $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
+    if (Test-Path -LiteralPath $modulePath) {
+        try {
+            Import-Module $modulePath -Force -ErrorAction SilentlyContinue
+            $null = Confirm-WslSudoCredential
+        } catch { }
+    }
+}
+
+# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen und Countdown abbrechen
+$wslIndex = 12
+if ($state.steps[$wslIndex].enabled) {
+    $state.cursor = $wslIndex
+    $state.pane = 0
+    $countdownActive = $false
+} else {
+    $countdownActive = $true
+}
 $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)

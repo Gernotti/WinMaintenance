@@ -206,12 +206,17 @@ $script:stepTimeout = @{
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
 
+$wslPasswordRequired = $false
+if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
+
 if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
     try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
     if ($interactive) {
         $tuiScript = Join-Path $PSScriptRoot '..\TUI-Mockups\TUI-Mockup.ps1'
         if (Test-Path -LiteralPath $tuiScript) {
-            & $powerShellPath -NoProfile -ExecutionPolicy Bypass -File $tuiScript -ConfigPath $configPath
+            $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
+            if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
+            & $powerShellPath @tuiArgList
         }
     }
 }
