@@ -9,7 +9,14 @@
         Updates, 'store updates --apply' installiert gefundene Updates.
         Die Installationsbestaetigung wird mit 'y' beantwortet, anschliessend
         wird stdin geschlossen. Das Installationslimit betraegt 120 Sekunden
-        plus 180 Sekunden je explizit gefundenem Update (maximal 1000).
+        plus 180 Sekunden je installierbarem Update (maximal 1000).
+
+        Die Kopfzeile "Updates available (N found)" zaehlt auch externe
+        Anwendungen (z. B. winget-Apps), die die Store-CLI erkennbar nicht
+        selbst installiert ("External application updates ... must be
+        updated manually"). Installiert wird nur der Store-managed-Anteil
+        aus dem Installationshinweis; verbleibende externe Updates werden
+        mit Warnung 9911 gemeldet und muessen manuell aktualisiert werden.
 
         Anders als die winget-msstore-Quelle umfasst die Store-CLI auch
         paketierte Store-Apps. Fehlt sie, wird mit Warnung 9911 uebersprungen;
@@ -87,10 +94,22 @@
 
         # Die Anzahl wird ausschliesslich aus der Suchausgabe gelesen. Tabellenzeilen
         # oder allgemeine Texte sind kein Nachweis fuer zu installierende Updates.
-        $pendingUpdateCount = Get-StoreUpdateCount -Output $scan.Output
-        $installationTimeoutSeconds = 120 + (180 * $pendingUpdateCount)
-        $outerWatchdogBudgetSeconds = 240 + (180 * $pendingUpdateCount)
-        "Gefundene Store-Updates: $pendingUpdateCount. Installationslimit: $installationTimeoutSeconds Sekunden; aeusseres Watchdog-Budget: $outerWatchdogBudgetSeconds Sekunden." |
+        $pendingUpdates = Get-StoreUpdateCount -Output $scan.Output
+        "Store-Updates: gesamt $($pendingUpdates.TotalCount); ueber die CLI installierbar (Store-managed): $($pendingUpdates.InstallableCount)." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($pendingUpdates.InstallableCount -lt 1) {
+            # "External application updates": installiert die Store-CLI erkennbar nicht.
+            $reason = ('Store-CLI meldet {0} Updates, aber keinen installierbaren Store-Anteil. Externe Anwendungen muessen manuell aktualisiert werden.' -f $pendingUpdates.TotalCount)
+            Write-MaintenanceEvent -Message $reason -EventID 9911 -Type Warning
+            Write-Warning $reason
+            Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            return
+        }
+
+        $installationTimeoutSeconds = 120 + (180 * $pendingUpdates.InstallableCount)
+        $outerWatchdogBudgetSeconds = 240 + (180 * $pendingUpdates.InstallableCount)
+        "Installierbare Store-Updates: $($pendingUpdates.InstallableCount). Installationslimit: $installationTimeoutSeconds Sekunden; aeusseres Watchdog-Budget: $outerWatchdogBudgetSeconds Sekunden." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not [string]::IsNullOrWhiteSpace($WatchdogStatusPath)) {
@@ -100,7 +119,7 @@
             }
             # Genau einmal schreiben; nachfolgende Aufrufe ueberschreiben den Wert nicht.
             if (-not (Test-Path -LiteralPath $WatchdogStatusPath)) {
-                [IO.File]::WriteAllText($WatchdogStatusPath, [string]$pendingUpdateCount, (New-Object Text.UTF8Encoding($false)))
+                [IO.File]::WriteAllText($WatchdogStatusPath, [string]$pendingUpdates.InstallableCount, (New-Object Text.UTF8Encoding($false)))
             }
         }
 
@@ -131,17 +150,55 @@
         "Store: $updatedCount Appx-Paketfamilien mit nachgewiesenem Versionsanstieg." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        if (($verify.Output -replace $ansiPattern, '') -notmatch $noUpdatesPattern) {
-            throw 'Store-Nachkontrolle meldet weiterhin Updates oder eine unbekannte Antwort. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
+        # Nachkontrolle auswerten: "keine Updates", weiterhin installierbare
+        # Store-Updates oder nur noch externe Anwendungen (installiert die
+        # CLI nicht). Andere Antworten bleiben Fehler.
+        $verifyText = $verify.Output -replace $ansiPattern, ''
+        $verifyNoUpdates = $verifyText -match $noUpdatesPattern
+        $verifyExternalRemaining = 0
+        if (-not $verifyNoUpdates) {
+            $verifyInstallableCount = -1
+            $verifyKnownAnswer = $false
+            try {
+                $verifyUpdates = Get-StoreUpdateCount -Output $verify.Output
+                $verifyInstallableCount = $verifyUpdates.InstallableCount
+                $verifyExternalRemaining = $verifyUpdates.TotalCount - $verifyUpdates.InstallableCount
+                $verifyKnownAnswer = $true
+            } catch {
+                # Bewusst weiterhin ausgefuehrt: unten meldet die Pruefung eine
+                # unbekannte Nachkontrollantwort einheitlich als Fehler.
+                Write-Verbose ('Store-Nachkontrolle nicht auswertbar: ' + $_.Exception.Message)
+            }
+            if ($verifyText -match '(?im)^[ \t]*Store-managed updates? available' -or $verifyInstallableCount -ge 1) {
+                throw 'Store-Nachkontrolle meldet weiterhin installierbare Store-Updates. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
+            }
+            if (-not $verifyKnownAnswer) {
+                throw 'Store-Nachkontrolle nicht auswertbar. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
+            }
         }
+        if ($verifyText -match '(?im)^[ \t]*External application updates? available') {
+            # Die Aufzaelung externer Anwendungen allein ist ein Nachweis genug.
+            $verifyExternalRemaining = [Math]::Max($verifyExternalRemaining, 1)
+        }
+
         if ($updatedCount -eq 0) {
             # Win32-Apps oder asynchron installierte Pakete sind im Appx-Vergleich
             # nicht sicher nachweisbar. Deshalb keinen Aktualisierungserfolg erfinden.
             $reason = 'Store-Befehle erfolgreich, aber kein Appx-Versionsanstieg nachgewiesen. Installation/Win32-Apps gegebenenfalls manuell pruefen.'
+            if ($verifyExternalRemaining -ge 1) {
+                $reason = "$reason Externe Anwendungen muessen manuell aktualisiert werden."
+            }
             Write-MaintenanceEvent -Message $reason -EventID 9911 -Type Warning
             Write-Warning $reason
             Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
+        }
+
+        if ($verifyExternalRemaining -ge 1) {
+            $reason = ('Store-Updates installiert; {0} externe Anwendung(en) verbleiben (installiert die Store-CLI nicht). Externe Anwendungen manuell aktualisieren.' -f $verifyExternalRemaining)
+            $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $reason -EventID 9911 -Type Warning
+            Write-Warning $reason
         }
 
         Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath

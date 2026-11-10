@@ -179,7 +179,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = 'Updates available: Test.App'
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 }
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
@@ -191,7 +191,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].ExitCode = 7
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Store-Update-Suche fehlgeschlagen'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
@@ -204,7 +204,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[1].ExitCode = 8
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Store-Update-Installation fehlgeschlagen'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 2 -Exactly -Scope It
             Assert-MockCalled Get-AppxPackage -Times 1 -Exactly -Scope It
@@ -217,7 +217,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].ExitCode = 9
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Store-Update-Nachkontrolle fehlgeschlagen'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
@@ -230,7 +230,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = 'Operation completed successfully.'
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Vollstaendiger Abschluss nicht bestaetigt'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
@@ -258,7 +258,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = $null
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'keine auswertbare Antwort'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -268,7 +268,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = " `r`n`t "
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'keine auswertbare Antwort'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -278,7 +278,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = $null
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Vollstaendiger Abschluss nicht bestaetigt'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
@@ -288,7 +288,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = " `r`n`t "
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Vollstaendiger Abschluss nicht bestaetigt'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
@@ -298,7 +298,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 1
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Appx-Testfehler'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -308,7 +308,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 2
 
-            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false; 'NO_THROW' | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } catch { 'THREW: ' + $_.Exception.Message | Out-File 'C:\Users\Michael\AppData\Local\Temp\opencode\store-debug.txt' -Encoding utf8 } 'Appx-Testfehler'
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -327,6 +327,224 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should Match '1 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
             $log | Should Not Match '(?i)(durch (?:diesen|unseren) (?:Lauf|Aufruf)|von (?:diesem|unserem) (?:Lauf|Aufruf)|durch (?:die )?Store-CLI (?:aktualisiert|installiert))'
             $log | Should Not Match '1 (?:App|Anwendung|Paket)(?:s|en|e)? (?:erfolgreich )?aktualisiert'
+        }
+
+        It 'ueberspringt die Installation, wenn die Suche nur externe Anwendungen meldet' {
+            Initialize-StoreTest
+            $esc = [char]27
+            $headerLine = "$esc[38;5;8m" + '── ' + "$esc[38;5;69m" + 'Updates available (1 found)' + "$esc[38;5;8m" + (' ' + ('─' * 64)) + "$esc[0m"
+            # Echte Suchausgabe vom 10.11.2026: KeePassXC wird als "External application" ohne
+            # Installationshinweis gelistet; die CLI installiert sie erkennbar nicht.
+            $script:StoreTestResponses[0].Output = @(
+                'Checking for updates…'
+                ''
+                $headerLine
+                ''
+                "$esc[38;5;189m" + 'External application updates available' + "$esc[0m"
+                'These applications must be updated manually.'
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12  │ 2026-11-10 │'
+                ''
+            ) -join "`r`n"
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false -WarningAction SilentlyContinue } | Should Not Throw
+
+            Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
+            Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+            }
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should Match 'installierbar \(Store-managed\): 0'
+            $log | Should Match 'Microsoft Store Updates uebersprungen'
+        }
+
+        It 'berechnet das Installationslimit aus dem installierbaren Store-Anteil (echte gemischte Suche)' {
+            Initialize-StoreTest
+            $esc = [char]27
+            $headerLine = "$esc[38;5;8m" + '── ' + "$esc[38;5;69m" + 'Updates available (2 found)' + "$esc[38;5;8m" + (' ' + ('─' * 64)) + "$esc[0m"
+            $script:StoreTestResponses[0].Output = @(
+                'Checking for updates…'
+                ''
+                $headerLine
+                ''
+                "$esc[38;5;189m" + 'Store-managed update available' + "$esc[0m"
+                '│ Windows Web Experience │ Microsoft Windows │ 526.28801.50.0 │ 2026-11-02 │'
+                "$esc[38;5;189m" + 'External application updates available' + "$esc[0m"
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12  │ 2026-11-10 │'
+                ''
+                "Would you like to install the 1 Store update(s) now? $esc[38;5;12m" + '[y/n]' + "$esc[0m" + "$esc[38;5;2m" + '(y)' + "$esc[0m" + ': '
+            ) -join "`r`n"
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Not Throw
+
+            ($script:StoreTestInvocations.Timeout -join '|') | Should Be '60|300|30'
+        }
+
+        It 'schliesst den Schritt ab, wenn nach der Installation nur externe Anwendungen verbleiben' {
+            Initialize-StoreTest
+            $esc = [char]27
+            $script:StoreTestResponses[2].Output = @(
+                'Checking for updates…'
+                "$esc[38;5;69m" + 'Updates available (1 found)' + "$esc[0m"
+                "$esc[38;5;189m" + 'External application updates available' + "$esc[0m"
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12 │ 2026-11-10 │'
+            ) -join "`r`n"
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false -WarningAction SilentlyContinue } | Should Not Throw
+
+            $script:StoreTestCliCalls | Should Be 3
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+            }
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should Match 'Microsoft Store Updates erledigt'
+            $log | Should Match '1 externe Anwendung\(en\) verbleiben'
+        }
+
+        It 'bricht ab, wenn die Nachkontrolle weiterhin installierbare Store-Updates meldet' {
+            Initialize-StoreTest
+            $script:StoreTestResponses[2].Output = @(
+                'Checking for updates…'
+                'Updates available (1 found)'
+                'Store-managed update available'
+                '│ Test.App │ Microsoft Corporation │ 2.0.0.0 │ 2026-11-10 │'
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+
+            $script:StoreTestCliCalls | Should Be 3
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
+        }
+    }
+}
+
+Describe 'Get-StoreUpdateCount (Suchausgabe-Auswertung)' {
+    InModuleScope WinMaintenance {
+        $esc = [char]27
+
+        # Die gemischte echte Suchausgabe vom 10.11.2026 (Web Experience Pack = Store-managed,
+        # KeePassXC = externe Anwendung), mit ANSI-Farbcodes wie in der Live-Aufnahme.
+        $mixedHeader = "$esc[38;5;8m" + '── ' + "$esc[38;5;69m" + 'Updates available (2 found)' + "$esc[38;5;8m" + (' ' + ('─' * 64)) + "$esc[0m"
+        $bulkHeader = "$esc[38;5;8m" + '── ' + "$esc[38;5;69m" + 'Updates available (14 found)' + "$esc[38;5;8m" + (' ' + ('─' * 62)) + "$esc[0m"
+        $bulkPrompt = "Would you like to install the 13 Store update(s) now? $esc[38;5;12m" + '[y/n]' + "$esc[0m" + "$esc[38;5;2m" + '(y)' + "$esc[0m" + ': '
+        $mixedPrompt = "Would you like to install the 1 Store update(s) now? $esc[38;5;12m" + '[y/n]' + "$esc[0m" + "$esc[38;5;2m" + '(y)' + "$esc[0m" + ': '
+
+        It 'liest Gesamt- und installierbare Anzahl aus der echten gemischten Suche' {
+            $output = @(
+                'Checking for updates…'
+                ''
+                $mixedHeader
+                ''
+                "$esc[38;5;189m" + 'Store-managed update available' + "$esc[0m"
+                '│ Windows Web Experience │ Microsoft Windows │ 526.28801.50.0 │ 2026-11-02 │'
+                "$esc[38;5;189m" + 'External application updates available' + "$esc[0m"
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12  │ 2026-11-10 │'
+                ''
+                $mixedPrompt
+            ) -join "`r`n"
+
+            $result = Get-StoreUpdateCount -Output $output
+            $result.TotalCount | Should Be 2
+            $result.InstallableCount | Should Be 1
+        }
+
+        It 'liest die gleichen Zahlen ohne ANSI-Codes und mit CR/LF gemischt' {
+            $output = @(
+                'Checking for updates…'
+                '── ' + 'Updates available (2 found)' + ' ' + ('─' * 64)
+                'Store-managed update available'
+                'External application updates available' + "`r"
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+
+            $result = Get-StoreUpdateCount -Output $output
+            $result.TotalCount | Should Be 2
+            $result.InstallableCount | Should Be 1
+        }
+
+        It 'liest den Bulk-Run mit 13 installierbaren Updates bei 14 gefundenen' {
+            $output = @(
+                'Checking for updates…'
+                ''
+                $bulkHeader
+                ''
+                'Store-managed updates available for bulk installation'
+                '│ App-Installer │ Microsoft Corporation │ 1.29.380.0 │ 2026-09-18 │'
+                '│ Microsoft Store │ Microsoft Corporation │ 22609.1401.12.0 │ 2026-11-06 │'
+                'External application updates available'
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12 │ 2026-11-10 │'
+                ''
+                $bulkPrompt
+            ) -join "`r`n"
+
+            $result = Get-StoreUpdateCount -Output $output
+            $result.TotalCount | Should Be 14
+            $result.InstallableCount | Should Be 13
+        }
+
+        It 'nimmt ohne Installationshinweis konservativ die Kopfanzahl als installierbar an' {
+            $result = Get-StoreUpdateCount -Output 'Updates available (2 found)'
+            $result.TotalCount | Should Be 2
+            $result.InstallableCount | Should Be 2
+        }
+
+        It 'erkennt eine rein externe Aufzaelung als nicht installierbar' {
+            $output = @(
+                'Checking for updates…'
+                "$esc[38;5;69m" + 'Updates available (1 found)' + "$esc[0m"
+                'External application updates available'
+                'These applications must be updated manually.'
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12 │ 2026-11-10 │'
+            ) -join "`r`n"
+
+            $result = Get-StoreUpdateCount -Output $output
+            $result.TotalCount | Should Be 1
+            $result.InstallableCount | Should Be 0
+        }
+
+        It 'liest einen Installationshinweis mit Null installierbaren Updates' {
+            $output = @(
+                '── ' + 'Updates available (1 found)' + ' ' + ('─' * 60)
+                'External application updates available'
+                '│ KeePassXC │ KeePassXC Team │ 2.7.12 │ 2026-11-10 │'
+                'Would you like to install the 0 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+
+            $result = Get-StoreUpdateCount -Output $output
+            $result.TotalCount | Should Be 1
+            $result.InstallableCount | Should Be 0
+        }
+
+        It 'meldet 0/0 fuer alle bekannten keine-Updates-Formulierungen' {
+            foreach ($text in @('No updates found.', 'No updates were found!', 'Keine Updates gefunden.', 'Keine Aktualisierungen verfügbar.')) {
+                $result = Get-StoreUpdateCount -Output $text
+                $result.TotalCount | Should Be 0
+                $result.InstallableCount | Should Be 0
+            }
+        }
+
+        It 'wirft bei einer Antwort ohne erkennbare Kopfzeile' {
+            { Get-StoreUpdateCount -Output 'Updates available: Test.App' } | Should Throw
+            # Tabellenzeilen ohne Kopfzeile zaehlen nie.
+            { Get-StoreUpdateCount -Output ('│ Test.App │ 2.0.0.0 │' + "`r`n" + '│ Next.App │ 1.0.0.0 │') } | Should Throw
+        }
+
+        It 'wirft bei mehr als einem Installationshinweis oder einem widerspruechlichen Anteil' {
+            $doubled = @($mixedPrompt, $mixedPrompt) -join "`r`n"
+            { Get-StoreUpdateCount -Output ($mixedHeader + $doubled) } | Should Throw
+
+            $overCount = @(
+                '── ' + 'Updates available (2 found)' + ' ' + ('─' * 60)
+                'Would you like to install the 3 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+            { Get-StoreUpdateCount -Output $overCount } | Should Throw
+        }
+
+        It 'wirft bei leeren oder Leerraum-Antworten' {
+            { Get-StoreUpdateCount -Output '' } | Should Throw
+            { Get-StoreUpdateCount -Output " `r`n`t " } | Should Throw
         }
     }
 }
