@@ -408,27 +408,39 @@ Ablauf ohne Namens- oder Herausgeberfilter:
 
 1. Appx-Versionen des angemeldeten Benutzers erfassen.
 2. `store updates` ausführen (maximal 60 Sekunden).
-3. Bei verfügbaren Updates `store updates --apply` ausführen (maximal
-   **120 Sekunden plus 180 Sekunden je gefundenem Update**). Die Installationsbestätigung wird automatisch mit `y`
+3. Bei installierbaren Updates `store updates --apply` ausführen (maximal
+   **120 Sekunden plus 180 Sekunden je installierbarem Update**). Die
+   Installationsbestätigung wird automatisch mit `y`
    beantwortet; danach wird die Standardeingabe geschlossen.
 4. `store updates` zur Nachkontrolle (maximal 30 Sekunden) und erneuter
    Appx-Versionsvergleich. Der äußere Watchdog beginnt mit vier Minuten und
-   wird nach der Suche um drei Minuten je gefundenem Update erweitert.
+   wird nach der Suche um drei Minuten je installierbarem Update erweitert.
 
-Die Anzahl muss aus der Store-Antwort eindeutig lesbar sein; unbekannte oder
-widersprüchliche Angaben brechen vor der Installation ab. Das Budget wird aus
-der Anzahl berechnet, nicht durch wiederholte Lebenszeichen verlängert.
-Beispiel: Bei drei Updates erhält der Installationsprozess 11 Minuten,
-der gesamte Benutzerkontext-Kindprozess einschließlich Zusammenfassung
-13 Minuten. Die Budgetgrenzen gelten weiterhin endlich.
+Die Kopfzeile „Updates available (N found)" zählt auch externe Anwendungen
+mit (etwa winget-Apps wie KeePassXC); die Store-CLI installiert erkennbar
+nur den Store-managed-Anteil („Store-managed update(s) available“), dessen
+Anzahl im Installationshinweis mitgeliefert wird. Unbekannte Formatabweichungen, fehlende
+oder widersprüchliche Angaben brechen vor der Installation ab. Das Budget
+wird aus der installierbaren Anzahl berechnet, nicht durch wiederholte
+Lebenszeichen verlängert. Beispiel: Bei drei installierbaren Updates
+erhält der Installationsprozess 11 Minuten, der gesamte
+Benutzerkontext-Kindprozess einschließlich Zusammenfassung 13 Minuten. Die
+Budgetgrenzen gelten weiterhin endlich.
+
+Ist kein Update installierbar (nur „External application updates“),
+wird nichts installiert, die Liste mit Warnung **9911** gemeldet und der
+Schritt als `uebersprungen` abgeschlossen.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `uebersprungen` mit explizit null
-Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen oder eine
-nicht eindeutige Nachkontrolle** ergeben Fehlerereignis **9910** und in der
-Vollwartung Schritt-/Gesamtcode **16**. Nachgewiesene Appx-Versionsanstiege
-werden mit Paketname und alter/neuer Version geloggt; nur mit erfolgreicher
-Nachkontrolle wird der Schritt als `erledigt` markiert.
+Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
+installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
+Fehlerereignis **9910** und in der Vollwartung Schritt-/Gesamtcode **16**.
+Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
+Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
+Installation externe Anwendungen (die die CLI nicht installieren kann);
+das wird mit Warnung **9911** gemeldet und als `erledigt` abgeschlossen.
+Diese Anwendungen müssen manuell aktualisiert werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
