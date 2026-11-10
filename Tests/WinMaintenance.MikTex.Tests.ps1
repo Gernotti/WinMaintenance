@@ -94,7 +94,9 @@ Describe 'Update-MikTexPackage' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-MikTexPackage -LogPath $logFile } | Should Throw 'fehlgeschlagen'
+                $thrown = $null
+                try { Update-MikTexPackage -LogPath $logFile } catch { $thrown = $_.Exception.Message }
+                $thrown | Should Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'MiKTeX/LaTeX: 2 von 3 Befehlen erfolgreich, 1 fehlgeschlagen'

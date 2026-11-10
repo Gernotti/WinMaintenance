@@ -102,3 +102,7 @@ ohne echtes WSL als übersprungen gilt.
     DPAPI-verschlüsselt (z. B. `ConvertFrom-SecureString`) unter `.secrets/`
     ablegen; der Ordner ist per `.gitignore` ausgeschlossen. Klartext nur im
     Speicher und nur so lange wie nötig.
+14. **Doppelte Engine-Unterstützung**: Alle Funktionen und Tests müssen sowohl unter
+    Windows PowerShell 5.1 als auch unter PowerShell 7 laufen. Pester 3.4 `Should Throw`
+    greift unter PowerShell 7 nicht; Ausnahmeprüfungen daher als `try/catch` mit
+    `Should Match` bzw. `Should Not BeNullOrEmpty` formulieren.

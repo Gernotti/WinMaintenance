@@ -360,7 +360,9 @@ Describe 'Update-JavaRuntime' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-JavaRuntime -SkipElevation -LogPath $logFile } | Should Throw 'fehlgeschlagen'
+                $thrown = $null
+                try { Update-JavaRuntime -SkipElevation -LogPath $logFile } catch { $thrown = $_.Exception.Message }
+                $thrown | Should Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 1 fehlgeschlagen\.'

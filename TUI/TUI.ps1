@@ -34,7 +34,7 @@ $defaultSteps = @(
     @{ id='Defender'; name='Defender Update + Scan'; group='Sicherheit'; enabled=$true; timeout=6 },
     @{ id='Store'; name='Microsoft Store Updates'; group='Updates'; enabled=$true; timeout=4 }
 )
-$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; cursor=0; pane=0; optCursor=0; prevCursor=0 }
+$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; cursor=0; pane=0; optCursor=0; prevCursor=0 }
 
 if (Test-Path -LiteralPath $ConfigPath) {
     try {
@@ -42,17 +42,18 @@ if (Test-Path -LiteralPath $ConfigPath) {
         if($cfg.steps){ $map=@{}; foreach($s in $cfg.steps){$map[$s.id]=$s}; foreach($s in $state.steps){ if($map.ContainsKey($s.id)){ $s.enabled=[bool]$map[$s.id].enabled; $s.timeout=[int]$map[$s.id].timeout } } }
         if($null -ne $cfg.javaStopProcesses){$state.javaStop=[bool]$cfg.javaStopProcesses}
         if($null -ne $cfg.bloatwareAutostartDisable){$state.bloatAutostart=[bool]$cfg.bloatwareAutostartDisable}
+        if($null -ne $cfg.storeExternalUpdates){$state.storeExt=[bool]$cfg.storeExternalUpdates}
     } catch {}
 }
 
 function Save-Config {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt }
     $dir=Split-Path -Parent $ConfigPath; if(-not(Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Path $dir -Force|Out-Null}
     ($out|ConvertTo-Json -Depth 5)|Set-Content -LiteralPath $ConfigPath -Encoding UTF8
 }
 
 function Get-JsonLines {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt }
     return @(($out | ConvertTo-Json -Depth 5) -split "`r?`n")
 }
 
@@ -106,6 +107,10 @@ function Apply-Dependencies {
     # Java-Unteroption 'forciert beenden' haengt logisch am Java-Hauptpunkt (Index 8).
     if (-not $state.steps[8].enabled) {
         $state.javaStop = $false
+    }
+    # Unteroption 'Store-fremde Apps aktualisieren' haengt am Store-Hauptpunkt (Index 15).
+    if (-not $state.steps[15].enabled) {
+        $state.storeExt = $false
     }
 }
 
@@ -169,7 +174,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.22.7   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.23.0   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -204,7 +209,7 @@ while (-not $started -and -not $script:cancelled) {
                 $om = if ($state.javaStop) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Java zum Updaten forciert beenden"
                 $isOptRow = $true
-                $optIdx = 1
+                $optIdx = 0
                 $optOn = $state.javaStop
             } elseif ($i -eq 6) { # Bloatware
                 $om = if ($state.bloatAutostart) { '[x]' } else { '[ ]' }
@@ -212,6 +217,12 @@ while (-not $started -and -not $script:cancelled) {
                 $isOptRow = $true
                 $optIdx = 0
                 $optOn = $state.bloatAutostart
+            } elseif ($i -eq 15) { # Store
+                $om = if ($state.storeExt) { '[x]' } else { '[ ]' }
+                $rightText = "       $om Store-fremde Apps (z. B. KeePassXC) selbst aktualisieren"
+                $isOptRow = $true
+                $optIdx = 0
+                $optOn = $state.storeExt
             }
             $leftFg = if ($s.enabled) { 'White' } else { 'DarkGray' }
             $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
@@ -296,21 +307,21 @@ while (-not $started -and -not $script:cancelled) {
             if ($state.pane -eq 0) {
                 if ($state.cursor -gt 0) { $state.cursor-- } else { $state.cursor = $state.steps.Count - 1 }
             } else {
-                if ($state.optCursor -gt 0) { $state.optCursor-- }
+                $state.optCursor = 0
             }
         }
         'DownArrow' {
             if ($state.pane -eq 0) {
                 if ($state.cursor -lt ($state.steps.Count-1)) { $state.cursor++ } else { $state.cursor = 0 }
             } else {
-                if ($state.optCursor -lt 1) { $state.optCursor++ }
+                $state.optCursor = 0
             }
         }
         'Tab' {
             if ($state.pane -eq 0) {
                 $state.prevCursor = $state.cursor
                 $state.pane = 1
-                if ($state.cursor -le 7) { $state.optCursor = 0 } else { $state.optCursor = 1 }
+                $state.optCursor = 0
             } else {
                 $state.pane = 0
                 $state.cursor = $state.prevCursor
@@ -327,10 +338,13 @@ while (-not $started -and -not $script:cancelled) {
                 }
                 Apply-Dependencies
             } else {
-                if ($state.optCursor -eq 0) { $state.bloatAutostart = -not $state.bloatAutostart }
-                elseif ($state.optCursor -eq 1) {
-                    # Java-Unteroption nur umschalten, wenn der Java-Hauptpunkt aktiviert ist.
+                # Unteroptionen je Zeile; nur umschalten, wenn der Hauptpunkt aktiviert ist.
+                if ($state.cursor -eq 6) { $state.bloatAutostart = -not $state.bloatAutostart }
+                elseif ($state.cursor -eq 8) {
                     if ($state.steps[8].enabled) { $state.javaStop = -not $state.javaStop }
+                }
+                elseif ($state.cursor -eq 15) {
+                    if ($state.steps[15].enabled) { $state.storeExt = -not $state.storeExt }
                 }
             }
             $showCancelled = $false

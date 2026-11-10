@@ -179,7 +179,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = 'Updates available: Test.App'
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
@@ -191,7 +195,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].ExitCode = 7
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
@@ -204,7 +212,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[1].ExitCode = 8
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 2 -Exactly -Scope It
             Assert-MockCalled Get-AppxPackage -Times 1 -Exactly -Scope It
@@ -217,7 +229,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].ExitCode = 9
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
@@ -230,7 +246,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = 'Operation completed successfully.'
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
@@ -258,7 +278,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = $null
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -268,7 +292,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = " `r`n`t "
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -278,7 +306,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = $null
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
@@ -288,7 +320,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = " `r`n`t "
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
@@ -298,7 +334,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 1
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -308,7 +348,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 2
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -411,7 +455,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
                 'Would you like to install the 1 Store update(s) now? [y/n] (y): '
             ) -join "`r`n"
 
-            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Throw
+            $thrown = $null
+
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Not BeNullOrEmpty
 
             $script:StoreTestCliCalls | Should Be 3
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
@@ -526,25 +574,37 @@ Describe 'Get-StoreUpdateCount (Suchausgabe-Auswertung)' {
         }
 
         It 'wirft bei einer Antwort ohne erkennbare Kopfzeile' {
-            { Get-StoreUpdateCount -Output 'Updates available: Test.App' } | Should Throw
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output 'Updates available: Test.App' } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
             # Tabellenzeilen ohne Kopfzeile zaehlen nie.
-            { Get-StoreUpdateCount -Output ('│ Test.App │ 2.0.0.0 │' + "`r`n" + '│ Next.App │ 1.0.0.0 │') } | Should Throw
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output ('│ Test.App │ 2.0.0.0 │' + "`r`n" + '│ Next.App │ 1.0.0.0 │') } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
         }
 
         It 'wirft bei mehr als einem Installationshinweis oder einem widerspruechlichen Anteil' {
             $doubled = @($mixedPrompt, $mixedPrompt) -join "`r`n"
-            { Get-StoreUpdateCount -Output ($mixedHeader + $doubled) } | Should Throw
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output ($mixedHeader + $doubled) } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
 
             $overCount = @(
                 '── ' + 'Updates available (2 found)' + ' ' + ('─' * 60)
                 'Would you like to install the 3 Store update(s) now? [y/n] (y): '
             ) -join "`r`n"
-            { Get-StoreUpdateCount -Output $overCount } | Should Throw
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output $overCount } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
         }
 
         It 'wirft bei leeren oder Leerraum-Antworten' {
-            { Get-StoreUpdateCount -Output '' } | Should Throw
-            { Get-StoreUpdateCount -Output " `r`n`t " } | Should Throw
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output '' } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
+            $thrown = $null
+            try { Get-StoreUpdateCount -Output " `r`n`t " } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Not BeNullOrEmpty
         }
     }
 }

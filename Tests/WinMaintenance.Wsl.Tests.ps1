@@ -277,7 +277,9 @@ Describe 'Update-WslDistribution' {
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
 
             try {
-                { Update-WslDistribution -LogPath $logFile } | Should Throw 'fehlgeschlagen'
+                $thrown = $null
+                try { Update-WslDistribution -LogPath $logFile } catch { $thrown = $_.Exception.Message }
+                $thrown | Should Match 'fehlgeschlagen'
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should Match 'E: Fehler'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
