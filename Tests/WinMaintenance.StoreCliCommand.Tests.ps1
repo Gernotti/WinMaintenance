@@ -84,22 +84,28 @@ Describe 'Invoke-StoreCliCommand' {
     }
 
     It 'weist Argumente mit eingebetteten Anfuehrungszeichen zurueck' {
-        { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList @('un"zulaessig') } | Should Throw 'Anfuehrungszeichen'
+        $thrown = $null
+        try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList @('un"zulaessig') } catch { $thrown = $_.Exception.Message }
+        $thrown | Should Match 'Anfuehrungszeichen'
     }
 
     It 'meldet fehlende Anwendungen auf Deutsch' {
-        { Invoke-StoreCliCommand -FilePath 'wmint-store-cli-nicht-vorhanden.exe' } | Should Throw 'nicht gefunden'
+        $thrown = $null
+        try { Invoke-StoreCliCommand -FilePath 'wmint-store-cli-nicht-vorhanden.exe' } catch { $thrown = $_.Exception.Message }
+        $thrown | Should Match 'nicht\ gefunden'
     }
 
     It 'meldet auch eine vorhandene, aber nicht startbare Anwendung auf Deutsch' {
         $invalidExe = Join-Path $TestDrive 'ungueltig.exe'
         [IO.File]::WriteAllText($invalidExe, 'Kein ausfuehrbares Programm.')
-        { Invoke-StoreCliCommand -FilePath $invalidExe } | Should Throw 'konnte nicht gestartet werden'
+        $thrown = $null
+        try { Invoke-StoreCliCommand -FilePath $invalidExe } catch { $thrown = $_.Exception.Message }
+        $thrown | Should Match 'konnte\ nicht\ gestartet\ werden'
     }
 
     It 'validiert die Grenzen des Zeitlimits' {
-        # Pester 3 unter PowerShell 7 bildet Parameterbindungsfehler nicht
-        # verlaesslich mit Should Throw ab. Im frischen 5.1-Prozess pruefen.
+        # Parameterpruefung in einem eigenen Prozess, damit sie in Windows
+        # PowerShell 5.1 und PowerShell 7 gleich ausgewertet wird.
         $helperPath = (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-StoreCliCommand.ps1').Replace("'", "''")
         foreach ($invalidTimeout in @(0, 181001)) {
             $code = ". '$helperPath'; try { Invoke-StoreCliCommand -FilePath 'nicht-vorhanden.exe' -TimeoutSeconds $invalidTimeout -ErrorAction Stop; exit 9 } catch { if (`$_.FullyQualifiedErrorId -like 'ParameterArgumentValidationError*') { exit 0 }; exit 8 }"
@@ -121,7 +127,9 @@ Describe 'Invoke-StoreCliCommand' {
         $code = '$child = Start-Process -FilePath $env:ComSpec -ArgumentList ''/d /c ping -n 60 127.0.0.1 >nul'' -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText(''{0}'', [string]$child.Id); Start-Sleep -Seconds 60' -f $escapedPath
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try {
-            { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 1 } | Should Throw 'Zeitlimit von 1 Sekunden'
+            $thrown = $null
+            try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 1 } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Match 'Zeitlimit\ von\ 1\ Sekunden'
             $watch.Stop()
             ($watch.Elapsed.TotalSeconds -lt 15) | Should Be $true
             (Test-Path -LiteralPath $pidFile) | Should Be $true

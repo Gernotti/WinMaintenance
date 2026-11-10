@@ -182,7 +182,11 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             $script:MaintenanceForceCurrentContext = $true
             $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
 
-            { Clear-TempDirectory -Name 'gibt-es-nicht' } | Should Throw 'Unbekannte Temp-Namen'
+            $thrown = $null
+
+            try { Clear-TempDirectory -Name 'gibt-es-nicht' } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Match 'Unbekannte\ Temp-Namen'
         }
 
         It 'erhoeht sich per UAC, wenn der Prozess nicht erhoeht ist' {

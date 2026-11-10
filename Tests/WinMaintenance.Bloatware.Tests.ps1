@@ -119,7 +119,9 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             }
 
             try {
-                { Remove-Bloatware -SkipElevation } | Should Throw 'fehlgeschlagen'
+                $thrown = $null
+                try { Remove-Bloatware -SkipElevation } catch { $thrown = $_.Exception.Message }
+                $thrown | Should Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
                 $log | Should Match 'Kaputt \(Kaputt\): fehlgeschlagen - Testfehler'
@@ -226,7 +228,11 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
             }
 
-            { Remove-Bloatware -Name 'gibt-es-nicht' -SkipElevation } | Should Throw 'Unbekannte Bloatware-Namen'
+            $thrown = $null
+
+            try { Remove-Bloatware -Name 'gibt-es-nicht' -SkipElevation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Match 'Unbekannte\ Bloatware-Namen'
         }
 
         It 'erhoeht den Ablauf per UAC, wenn der Prozess nicht erhoeht ist' {
@@ -405,7 +411,11 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
                 Description = 'Test'
             }
 
-            { Get-BloatwareInstallation -Definition $definition } | Should Throw 'Unbekannter Bloatware-Typ'
+            $thrown = $null
+
+            try { Get-BloatwareInstallation -Definition $definition } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Match 'Unbekannter\ Bloatware-Typ'
         }
     }
 }
@@ -498,7 +508,11 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
                 QuietUninstallString = ''
             }
 
-            { Uninstall-BloatwareInstallation -Installation $installation } | Should Throw 'Exit-Code 1'
+            $thrown = $null
+
+            try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Match 'Exit-Code\ 1'
         }
 
         It 'meldet einen erforderlichen Neustart als Erfolg' {
@@ -526,7 +540,11 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
                 QuietUninstallString = ''
             }
 
-            { Uninstall-BloatwareInstallation -Installation $installation } | Should Throw 'Exit-Code 5'
+            $thrown = $null
+
+            try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Match 'Exit-Code\ 5'
         }
 
         It 'entfernt ein Appx-Paket und dessen Bereitstellung' {

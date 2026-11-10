@@ -197,6 +197,7 @@ kein Wartungsschritt ausgeführt.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 16: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -430,6 +431,42 @@ Budgetgrenzen gelten weiterhin endlich.
 Ist kein Update installierbar (nur „External application updates“),
 wird nichts installiert, die Liste mit Warnung **9911** gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
+
+#### Unteroption: Store-fremde Anwendungen selbst aktualisieren
+
+Die TUI bietet unter dem Schritt „Microsoft Store Updates“ die Unteroption
+„Store-fremde Apps (z. B. KeePassXC) selbst aktualisieren“ an (Standard: aus).
+Sie ist nur aktivierbar, wenn der Store-Schritt aktiviert ist, und wird
+gemeinsam mit ihm in der Konfiguration gespeichert (`storeExternalUpdates`).
+
+Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
+
+1. Im Benutzerkontext: `Get-StoreExternalApplicationPlan` führt `store updates`
+   aus, wertet den Abschnitt „External application updates“ aus und speichert
+   nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
+2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung **9911** übersprungen.
+3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
+   Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
+   Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
+   und werden mit Warnung **9911** gemeldet.
+4. Der Installationsort wird aus der Uninstall-Registrierung gelesen. Das
+   Update läuft nur, wenn er genau einmal vorkommt und unterhalb von
+   `Program Files` bzw. `Program Files (x86)` liegt. Andere Orte (etwa
+   Benutzerverzeichnisse) werden übersprungen, damit der Installationsort nicht
+   verändert wird.
+5. `winget upgrade --id … --exact --source winget --silent` läuft im
+   erhöhten Hauptprozess. Exit-Code `-1978335189` bedeutet „kein neueres
+   Paket“ und wird ohne Warnung behandelt.
+6. Nach dem Update werden Version und Installationsort erneut geprüft. Eine
+   Änderung des Installationsorts oder eine ausbleibende Versionsänderung wird
+   mit Warnung **9911** gemeldet.
+
+Die Zusammenfassung wird erst nach diesem Schritt geschrieben, damit die
+Ausgaben der Store-fremden Anwendungen davor im Log stehen. Fehler in diesem
+Ablauf verändern den Exit-Code des Store-Schritts nicht; sie werden als
+Warnung **9911** protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
+zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `uebersprungen` mit explizit null

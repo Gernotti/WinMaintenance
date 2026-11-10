@@ -36,7 +36,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 07.11.2026
-    Version:  0.22.7
+    Version:  0.23.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -205,6 +205,7 @@ $script:stepTimeout = @{
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
+$script:storeExternalUpdates = $false
 
 $wslPasswordRequired = $false
 if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
@@ -239,6 +240,7 @@ if (Test-Path -LiteralPath $configPath) {
         }
         if ($null -ne $cfg.javaStopProcesses) { $script:javaStopProcesses = [bool]$cfg.javaStopProcesses }
         if ($null -ne $cfg.bloatwareAutostartDisable) { $script:bloatAutostartDisable = [bool]$cfg.bloatwareAutostartDisable }
+        if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -918,6 +920,18 @@ $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
 $escapedStoreExitFile = $userStoreExitFile.Replace("'", "''")
 $escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 
+# Unteroption: Store-fremde Anwendungen (z. B. KeePassXC). Die Store-CLI-Suche
+# laeuft im Benutzerkontext und schreibt einen Plan; das Update selbst laeuft
+# danach im erhoehten Hauptprozess, ohne zusaetzliche UAC-Abfrage.
+$userExternalPlanFile = Join-Path $userContextDirectory 'store-external-plan.txt'
+$escapedExternalPlanFile = $userExternalPlanFile.Replace("'", "''")
+$storeExternalChildLine = ''
+$storeWatchdogMinutes = 4
+if ($script:storeExternalUpdates) {
+    $storeExternalChildLine = "Get-StoreExternalApplicationPlan -OutputPath '$escapedExternalPlanFile' -LogPath '$escapedDailyLog'"
+    $storeWatchdogMinutes = 4 + 2
+}
+
 $childText = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
@@ -930,11 +944,20 @@ catch {
     `$storeExit = 16
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
+$storeExternalChildLine
 
 `$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
 Set-Content -LiteralPath '$escapedExitCodeFile' -Value `$finalExit -Encoding Ascii
 Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding Ascii
+"@
 
+# Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
+# Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
+$summaryChildText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+
+`$finalExit = [int]((Get-Content -LiteralPath '$escapedExitCodeFile' -Raw).Trim())
 `$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 `$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
 `$summaryStopwatch.Stop()
@@ -943,6 +966,8 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 "@
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
+$userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
+[IO.File]::WriteAllText($userSummaryScript, $summaryChildText, (New-Object Text.UTF8Encoding $true))
 
 # Schritt 16: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -959,8 +984,9 @@ $summary = $null
 $storeExitCode = 16
 $summarySeconds = $null
 try {
-    # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md).
-    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes 4 -WatchdogStatusPath $userStoreWatchdogFile
+    # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
+    # mit Unteroption 10 Minuten.
+    $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes $storeWatchdogMinutes -WatchdogStatusPath $userStoreWatchdogFile
 
     if (Test-Path -LiteralPath $userStoreExitFile) {
         $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
@@ -972,6 +998,14 @@ try {
     elseif ($childExit -ne 0) {
         $ExitCode = 16
     }
+
+    # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
+    # Hauptprozess ausfuehren (keine zusaetzliche UAC-Abfrage).
+    if ($script:storeExternalUpdates -and (Test-Path -LiteralPath $userExternalPlanFile)) {
+        Update-StoreExternalApplication -PlanPath $userExternalPlanFile -LogPath $session.LogPath
+    }
+
+    Invoke-UserContextScript -ScriptPath $userSummaryScript -LogFile $userChildLog -TimeoutMinutes 2 | Out-Null
 
     if (Test-Path -LiteralPath $userSummaryFile) {
         $summary = (Get-Content -LiteralPath $userSummaryFile -Raw).Trim()

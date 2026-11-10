@@ -1,0 +1,58 @@
+﻿function Get-StoreExternalApplicationPlan {
+    <#
+    .SYNOPSIS
+        Ermittelt die Store-fremden Anwendungen mit Update fuer den erhoehten Schritt.
+
+    .DESCRIPTION
+        Laeuft im Benutzerkontext, weil die Store-CLI dort arbeitet. Fuehrt
+        'store updates' aus, liest den Abschnitt "External application
+        updates available" und speichert nur die Anwendungsnamen als
+        Plan (eine Zeile je Anwendung, UTF-8). Installiert wird hier nichts.
+
+        Der Plan wird anschliessend von Update-StoreExternalApplication im
+        bereits erhoehten Hauptlauf gelesen. So entsteht keine zusaetzliche
+        UAC-Abfrage waehrend des Laufs.
+
+    .PARAMETER OutputPath
+        Zieldatei fuer den Plan.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+
+    .EXAMPLE
+        Get-StoreExternalApplicationPlan -OutputPath "$env:TEMP\plan.txt"
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$OutputPath,
+
+        [string]$LogPath = $script:MaintenanceLogFile
+    )
+
+    $names = @()
+    $storeCommand = Get-Command -Name 'store.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $storeCommand) {
+        $message = 'Store-CLI (store.exe) nicht verfuegbar - Store-fremde Anwendungen nicht geprueft.'
+        $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceEvent -Message $message -EventID 9911 -Type Warning
+        Write-Warning $message
+    }
+    else {
+        $storePath = if ($storeCommand.CommandType -eq 'Application') { $storeCommand.Source } else { $storeCommand.Name }
+        $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
+        $scan.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if ($scan.ExitCode -ne 0) {
+            $message = "Store-Suche fuer Store-fremde Anwendungen fehlgeschlagen (Exit-Code $($scan.ExitCode))."
+            $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $message -EventID 9911 -Type Warning
+            Write-Warning $message
+        }
+        else {
+            $names = @(Get-StoreExternalApplicationName -Output $scan.Output)
+        }
+    }
+
+    "Store-fremde Anwendungen mit Update: $($names.Count)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+    [IO.File]::WriteAllLines($OutputPath, [string[]]$names, (New-Object Text.UTF8Encoding $true))
+}
