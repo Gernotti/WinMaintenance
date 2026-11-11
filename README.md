@@ -491,6 +491,17 @@ Installation externe Anwendungen (die die CLI nicht installieren kann);
 das wird mit Warnung **9911** gemeldet und als `erledigt` abgeschlossen.
 Diese Anwendungen müssen manuell aktualisiert werden.
 
+**Einschränkung der Store-CLI:** Vor der Suche wird der geplante Task
+`\Microsoft\Windows\InstallService\ScanForUpdatesAsUser` best-effort
+angestoßen, damit die CLI nicht auf einem veralteten Cache arbeitet. Dennoch
+deckt `store.exe` als Preview nicht alle Update-Typen ab, die das vollständige
+Microsoft-Store-GUI verwaltet. Beispiele, die die CLI typischerweise nicht
+anzeigt oder erst nach einem GUI-Scan erkennt: Systemkomponenten wie die
+WebP-Bilderweiterung, manche Inbox-Apps (z. B. Windows-Editor) sowie
+Desktop-Bridge-Apps wie WinSCP. Für diese Lücken bleibt das Store-GUI die
+autoritative Quelle; gegebenenfalls müssen sie dort manuell aktualisiert
+werden.
+
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
 nachweisbaren Appx-Versionsanstieg wird mit Warnung **9911** übersprungen,

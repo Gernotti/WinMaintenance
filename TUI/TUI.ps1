@@ -6,6 +6,7 @@
     - Enter: Konfiguration speichern + Wartung starten.
     - Esc: abbrechen (kein Speichern, kein Start).
     - F2: nur speichern.
+    - F5: Standardwerte wiederherstellen.
     - 'J' (gehalten): JSON-Vorschau einblenden und ueber 5 s zum Ende scrollen.
     - Solange keine Taste gedrueckt: Countdown 'Start der Wartung in ... Sekunden' (10 s).
     - Inkrementelles Neuzeichnen: nur geaenderte Zeilen werden aktualisiert.
@@ -17,7 +18,7 @@ param(
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 
 $defaultSteps = @(
-    @{ id='DiskCleanup'; name='Datentraegerbereinigung'; group='Reparatur'; enabled=$true; timeout=5 },
+    @{ id='DiskCleanup'; name='Datentraegerbereinigung'; group='Reparatur'; enabled=$true; timeout=7 },
     @{ id='Sfc1'; name='SFC'; group='Reparatur'; enabled=$true; timeout=4 },
     @{ id='Dism'; name='DISM RestoreHealth'; group='Reparatur'; enabled=$true; timeout=16 },
     @{ id='Sfc2'; name='SFC (zweiter Durchlauf)'; group='Reparatur'; enabled=$true; timeout=4 },
@@ -34,7 +35,7 @@ $defaultSteps = @(
     @{ id='Defender'; name='Defender Update + Scan'; group='Sicherheit'; enabled=$true; timeout=6 },
     @{ id='Store'; name='Microsoft Store Updates'; group='Updates'; enabled=$true; timeout=4 }
 )
-$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; cursor=0; pane=0; optCursor=0; prevCursor=0 }
+$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; cursor=0; pane=0; prevCursor=0 }
 
 if (Test-Path -LiteralPath $ConfigPath) {
     try {
@@ -100,6 +101,13 @@ function Render-Screen($rows) {
     $script:prevRows = $rows
 }
 
+function Get-NearestOptionRow {
+    param([int]$Cursor)
+    if ($Cursor -ge 15) { return 15 }
+    if ($Cursor -ge 8) { return 8 }
+    return 6
+}
+
 function Apply-Dependencies {
     if (-not ($state.steps[1].enabled -and $state.steps[2].enabled)) {
         $state.steps[3].enabled = $false
@@ -145,7 +153,6 @@ $jsonScrollStart = (Get-Date)
 $jsonHolding = $false
 $showCancelled = $false
 $showSaved = $false
-$optionCount = 2
 $script:cancelled = $false
 $started = $false
 
@@ -174,7 +181,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.24.0   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.24.1   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -209,47 +216,36 @@ while (-not $started -and -not $script:cancelled) {
                 $om = if ($state.javaStop) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Java zum Updaten forciert beenden"
                 $isOptRow = $true
-                $optIdx = 0
                 $optOn = $state.javaStop
             } elseif ($i -eq 6) { # Bloatware
                 $om = if ($state.bloatAutostart) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Bloatware-Autostarts deaktivieren"
                 $isOptRow = $true
-                $optIdx = 0
                 $optOn = $state.bloatAutostart
             } elseif ($i -eq 15) { # Store
                 $om = if ($state.storeExt) { '[x]' } else { '[ ]' }
-                $rightText = "       $om Store-fremde Apps (z. B. KeePassXC) selbst aktualisieren"
+                $rightText = "       $om Store-fremde Apps (z.B. KeePassXC) mit aktualisieren"
                 $isOptRow = $true
-                $optIdx = 0
                 $optOn = $state.storeExt
             }
             $leftFg = if ($s.enabled) { 'White' } else { 'DarkGray' }
             $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
             $leftHighlighted = ($state.pane -eq 0 -and $i -eq $state.cursor)
-            $rightHighlighted = ($state.pane -eq 1 -and $isOptRow -and $state.optCursor -eq $optIdx)
+            $rightHighlighted = ($state.pane -eq 1 -and $isOptRow -and $i -eq $state.cursor)
             $segs = @()
-            if ($rightText -eq '') {
-                if ($leftHighlighted) {
-                    $segs += New-Seg $leftLine 'Black' 'Cyan'
-                } else {
-                    $segs += New-Seg $leftLine $leftFg $null
+            if ($leftHighlighted) {
+                # Linke Auswahl immer exakt auf den Hauptteil begrenzen, damit
+                # die Laenge nicht davon abhaengt, ob eine Unteroption existiert.
+                $segs += New-Seg $leftLine 'Black' 'Cyan'
+                if ($rightText -ne '') {
+                    $segs += New-Seg $rightText $rightFg $null
                 }
+            } elseif ($rightHighlighted) {
+                $segs += New-Seg $leftLine $leftFg $null
+                $segs += New-Seg $rightText 'Black' 'Cyan'
             } else {
-                if ($leftHighlighted) {
-                    # links: leftLine + erste 3 Zeichen von rightText hervorheben, Rest normal
-                    $prefixLen = [Math]::Min(3, $rightText.Length)
-                    $segs += New-Seg ($leftLine + $rightText.Substring(0, $prefixLen)) 'Black' 'Cyan'
-                    $segs += New-Seg $rightText.Substring($prefixLen) $rightFg $null
-                } elseif ($rightHighlighted) {
-                    # rechts: erste 5 Zeichen normal, Rest + 3 Zeichen hervorheben
-                    $prefixLen = [Math]::Min(5, $rightText.Length)
-                    $segs += New-Seg $leftLine $leftFg $null
-                    $segs += New-Seg $rightText.Substring(0, $prefixLen) $rightFg $null
-                    $rest = $rightText.Substring($prefixLen)
-                    $segs += New-Seg ($rest + '   ') 'Black' 'Cyan'
-                } else {
-                    $segs += New-Seg $leftLine $leftFg $null
+                $segs += New-Seg $leftLine $leftFg $null
+                if ($rightText -ne '') {
                     $segs += New-Seg $rightText $rightFg $null
                 }
             }
@@ -270,7 +266,7 @@ while (-not $started -and -not $script:cancelled) {
     }
     $rows += New-Row ''
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ' Enter=Speichern+Start  Esc=Abbrechen  F2=Nur speichern  |  Up/Down  Space  Left/Right Timeout  J (halten)=JSON' 'DarkCyan'
+    $rows += New-Row ' Enter=Speichern+Start  Esc=Abbrechen  F2=Nur speichern  F5=Standardwerte  |  Up/Down  Space  Left/Right Timeout  J (halten)=JSON' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'
 
     Render-Screen $rows
@@ -304,28 +300,37 @@ while (-not $started -and -not $script:cancelled) {
     switch ($key.Key) {
         'J' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'UpArrow' {
+            $optRows = @(6,8,15)
             if ($state.pane -eq 0) {
                 if ($state.cursor -gt 0) { $state.cursor-- } else { $state.cursor = $state.steps.Count - 1 }
             } else {
-                $state.optCursor = 0
+                $idx = [Array]::IndexOf($optRows, $state.cursor)
+                if ($idx -le 0) { $idx = $optRows.Count - 1 } else { $idx-- }
+                $state.cursor = $optRows[$idx]
             }
+            $showCancelled = $false
         }
         'DownArrow' {
+            $optRows = @(6,8,15)
             if ($state.pane -eq 0) {
                 if ($state.cursor -lt ($state.steps.Count-1)) { $state.cursor++ } else { $state.cursor = 0 }
             } else {
-                $state.optCursor = 0
+                $idx = [Array]::IndexOf($optRows, $state.cursor)
+                if ($idx -lt 0 -or $idx -ge ($optRows.Count - 1)) { $idx = 0 } else { $idx++ }
+                $state.cursor = $optRows[$idx]
             }
+            $showCancelled = $false
         }
         'Tab' {
             if ($state.pane -eq 0) {
                 $state.prevCursor = $state.cursor
                 $state.pane = 1
-                $state.optCursor = 0
+                $state.cursor = Get-NearestOptionRow -Cursor $state.prevCursor
             } else {
                 $state.pane = 0
                 $state.cursor = $state.prevCursor
             }
+            $showCancelled = $false
         }
         'Spacebar' {
             if ($state.pane -eq 0) {
@@ -362,6 +367,17 @@ while (-not $started -and -not $script:cancelled) {
         'RightArrow' { if ($state.pane -eq 0) { $state.steps[$state.cursor].timeout++; $showCancelled = $false } }
         'Enter' { Save-Config; $started = $true }
         'F2' { Save-Config; $showSaved = $true; $showCancelled = $false }
+        'F5' {
+            $state.steps = @()
+            foreach ($s in $defaultSteps) {
+                $state.steps += @{ id=$s.id; name=$s.name; group=$s.group; enabled=[bool]$s.enabled; timeout=[int]$s.timeout }
+            }
+            $state.javaStop = $false
+            $state.bloatAutostart = $true
+            $state.storeExt = $false
+            Apply-Dependencies
+            $showCancelled = $false
+        }
         'Escape' { $script:cancelled = $true }
     }
     if ($script:cancelled) { break }
