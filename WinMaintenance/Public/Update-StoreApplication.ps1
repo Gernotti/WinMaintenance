@@ -5,8 +5,10 @@
 
     .DESCRIPTION
         Nutzt die mit neueren Microsoft-Store-Versionen gelieferte store.exe
-        im Benutzerkontext. 'store updates' sucht ohne Namensfilter nach
-        Updates, 'store updates --apply' installiert gefundene Updates.
+        im Benutzerkontext. Vor der Suche wird der Store-Scan-Task
+        ScanForUpdatesAsUser best-effort gestartet, damit die CLI nicht auf
+        einem veralteten Cache arbeitet. 'store updates' sucht ohne Namensfilter
+        nach Updates, 'store updates --apply' installiert gefundene Updates.
         Die Installationsbestaetigung wird mit 'y' beantwortet, anschliessend
         wird stdin geschlossen. Das Installationslimit betraegt 120 Sekunden
         plus 180 Sekunden je installierbarem Update (maximal 1000).
@@ -79,6 +81,21 @@
         # Antworten werden nie als Nachweis 'alle Apps aktuell' gewertet.
         $noUpdatesPattern = '(?im)^\s*(?:No updates (?:were )?found[.!]?|Keine (?:Updates|Aktualisierungen)(?: gefunden| verfuegbar| verfügbar)[.!]?)\s*$'
         $ansiPattern = "$([char]27)\[[0-?]*[ -/]*[@-~]"
+        # Best-Effort: Store-Katalog vor der Abfrage aktualisieren. Die Store-CLI
+        # nutzt einen Cache, der erst durch einen Scan (z. B. durch das Store-GUI)
+        # aktuell wird; sonst werden Updates wie Windows-Editor oder WinSCP nicht
+        # angeboten. Der Task laeuft asynchron; eine kurze Wartezeit erhoeht die
+        # Chance, dass die CLI den aktualisierten Katalog sieht.
+        try {
+            $scanTask = Get-ScheduledTask -TaskName 'ScanForUpdatesAsUser' -TaskPath '\Microsoft\Windows\InstallService\' -ErrorAction Stop
+            Start-ScheduledTask -InputObject $scanTask
+            'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 15 Sekunden Wartezeit fuer Cache-Aktualisierung.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Start-Sleep -Seconds 15
+        } catch {
+            Write-Verbose ('Store-Scan-Task konnte nicht gestartet werden: ' + $_.Exception.Message)
+        }
+
         '--- store updates (Suche ohne Filter) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
         $scan.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
