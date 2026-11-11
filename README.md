@@ -1,4 +1,4 @@
-# WinMaintenance
+﻿# WinMaintenance
 
 PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 (SFC/DISM), Datenträgerbereinigung, Defragmentierung, Paket-Updates
@@ -139,10 +139,18 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 16 = 16. Wird ein Schritt eingefügt, entfernt oder umsortiert, werden
-die Codes bewusst mitgezogen – Übersichtlichkeit hat Vorrang vor der
-historischen Bedeutung einzelner Codes. Der Code für eine abgebrochene
-Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 17).
+Schritt 16 = 16. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
+mitgezählt – Übersichtlichkeit hat Vorrang vor der historischen Bedeutung
+einzelner Codes.
+
+Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert,
+damit sie sich nie mit Schritt-Codes überschneiden:
+
+| Code | Bedeutung                                                          |
+|-----:|--------------------------------------------------------------------|
+| 99   | UAC-Erhöhung abgebrochen oder fehlgeschlagen; kein Schritt lief    |
+| 98   | Fehler beim Finalisieren der Logdateien/Zusammenfassung            |
 
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
@@ -169,9 +177,9 @@ Erhöhung folgt jeweils auf den letzten Schritt-Code (aktuell 17).
 einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Exit-Code **17**
-bedeutet, dass die UAC-Erhöhung abgebrochen oder fehlgeschlagen ist; es wurde
-kein Wartungsschritt ausgeführt.
+Schritt-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Kann
+die Zusammenfassung weder im Benutzerkontext noch im erhöhten Fallback
+finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 
 ## Modulfunktionen
 
@@ -473,6 +481,10 @@ Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
 Fehlerereignis **9910** und in der Vollwartung Schritt-/Gesamtcode **16**.
+Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
+gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
+Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
+als Fehler, sondern wird mit Warnung **9911** protokolliert.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);

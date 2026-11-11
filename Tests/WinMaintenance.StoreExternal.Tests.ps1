@@ -77,6 +77,32 @@ Describe 'Test-IsUnderProgramFilesRoot' {
     }
 }
 
+Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
+    InModuleScope WinMaintenance {
+        # Regression: Das Modul laeuft mit Set-StrictMode -Version Latest.
+        # Uninstall-Schluessel ohne DisplayName-Wert duerfen keine Exception
+        # ausloesen (Passierte im Live-Lauf 2026-11-11, Event 9911).
+        It 'uebersteht Uninstall-Schluessel ohne DisplayName ohne Exception' {
+            $entries = $null
+            $thrown = $null
+            try { $entries = @(Get-InstalledApplicationEntry -DisplayName 'WinMaintenance-Test-Nicht-Vorhanden') } catch { $thrown = $_.Exception.Message }
+            $thrown | Should Be $null
+            $entries.Count | Should Be 0
+        }
+
+        It 'findet einen realen Eintrag mit Version und Installationsort' {
+            $props = @(Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue)
+            $candidates = @($props | Where-Object { $_.PSObject.Properties['DisplayName'] -and -not [string]::IsNullOrWhiteSpace($_.DisplayName) -and $_.PSObject.Properties['InstallLocation'] -and -not [string]::IsNullOrWhiteSpace($_.InstallLocation) })
+            if ($candidates.Count -eq 0) { return }
+            $sample = $candidates[0]
+            $entries = @(Get-InstalledApplicationEntry -DisplayName $sample.DisplayName)
+            $expectedLocation = ([string]$sample.InstallLocation).TrimEnd('\')
+            $matched = @($entries | Where-Object { $_.InstallLocation -eq $expectedLocation })
+            ($matched.Count -ge 1) | Should Be $true
+        }
+    }
+}
+
 Describe 'Store-fremde Anwendungen (Plan und Ausfuehrung)' {
     AfterEach {
         InModuleScope WinMaintenance {

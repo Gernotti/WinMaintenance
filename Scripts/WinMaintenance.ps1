@@ -35,14 +35,16 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 07.11.2026
-    Version:  0.23.0
+    Modified: 11.11.2026
+    Version:  0.24.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
-    Die Exit-Codes 1 bis 16 entsprechen der Position des fehlgeschlagenen
-    Schritts, 17 steht fuer eine abgebrochene oder fehlgeschlagene Erhoehung
+    Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
+    Schritts (aktuell 1 bis 16). Die Codes 90 bis 99 sind skripteigene
+    uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen,
+    98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
 #>
 #Requires -Version 5.1
@@ -94,7 +96,7 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     }
     catch {
         Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-        exit 16
+        exit 99
     }
 }
 
@@ -1057,11 +1059,13 @@ if (-not $summary) {
         $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -LogPath $session.LogPath
     }
     catch {
-        if ($ExitCode -eq 0) {
-            $summary = "Vollwartung ohne Fehler abgeschlossen in $($elapsed.ToString())."
-        }
-        else {
-            $summary = "Vollwartung mit Fehlercode $ExitCode abgeschlossen in $($elapsed.ToString())."
+        # Uebergeordneter Exit-Code 98: Die Logdateien/Zusammenfassung konnten
+        # nicht finalisiert werden (weder im Benutzerkontext noch hier).
+        $previousExitCode = $ExitCode
+        $ExitCode = 98
+        $summary = "Vollwartung mit Fehlercode 98 (Finalisierung der Logdateien fehlgeschlagen) in $($elapsed.ToString())."
+        if ($previousExitCode -ne 0) {
+            $summary = "$summary Vorheriger Schritt-Fehlercode: $previousExitCode."
         }
         Write-Warning "Zusammenfassung konnte nicht ins EventLog geschrieben werden: $($_.Exception.Message)"
     }

@@ -23,7 +23,10 @@
         es gibt keinen stillen Rueckfall auf die eingeschraenkte winget-Suche.
         Eine abschliessende Suche und Appx-Versionsvergleiche unterscheiden
         'keine Updates', nachgewiesene Aktualisierungen und unbestaetigte
-        Ergebnisse. Nichtnull-Exit-Codes sind Fehler (EventID 9910).
+        Ergebnisse. Angebote der Nachkontrolle, deren Version gleich oder
+        aelter als die installierte ist, gelten als veralteter Cache der
+        Store-CLI (Warnung 9911 statt Fehler). Nichtnull-Exit-Codes sind
+        Fehler (EventID 9910).
 
     .PARAMETER LogPath
         Optionaler vollstaendiger Pfad der Logdatei. Ohne Angabe wird die
@@ -170,7 +173,38 @@
                 Write-Verbose ('Store-Nachkontrolle nicht auswertbar: ' + $_.Exception.Message)
             }
             if ($verifyText -match '(?im)^[ \t]*Store-managed updates? available' -or $verifyInstallableCount -ge 1) {
-                throw 'Store-Nachkontrolle meldet weiterhin installierbare Store-Updates. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
+                # Stale-Cache der Store-CLI: Angebote, deren Version gleich oder
+                # aelter als die installierte ist, koennen nicht installiert
+                # werden und sind kein Fehler (Live-Fall 2026-11-11: PowerShell
+                # 7.6.9.0 angeboten, aber 7.7.0.0 installiert). Nur echte oder
+                # nicht zuordnenbare Angebote bleiben ein Fehler.
+                $staleOfferCount = 0
+                $genuineOfferCount = 0
+                $verifyOffers = @(Get-StoreManagedUpdateOffer -Output $verify.Output)
+                if ($verifyOffers.Count -ge 1) {
+                    $installedPackages = @()
+                    try {
+                        $installedPackages = @(Get-AppxPackage -ErrorAction Stop)
+                    } catch {
+                        Write-Verbose ('Installierte Pakete fuer die Angebotspruefung nicht lesbar: ' + $_.Exception.Message)
+                    }
+                    foreach ($offer in $verifyOffers) {
+                        if ($installedPackages.Count -ge 1 -and
+                            (Test-StoreUpdateOfferStale -Name $offer.Name -Version $offer.Version -InstalledPackage $installedPackages)) {
+                            $staleOfferCount++
+                        } else {
+                            $genuineOfferCount++
+                        }
+                    }
+                }
+                if ($verifyOffers.Count -ge 1 -and $genuineOfferCount -eq 0) {
+                    $staleReason = ('Store-Nachkontrolle listet {0} veraltete(s) Angebot(e): angebotene Version ist gleich oder aelter als die installierte (Stale-Cache der Store-CLI). Kein Fehler.' -f $staleOfferCount)
+                    $staleReason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceEvent -Message $staleReason -EventID 9911 -Type Warning
+                    Write-Warning $staleReason
+                } else {
+                    throw 'Store-Nachkontrolle meldet weiterhin installierbare Store-Updates. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
+                }
             }
             if (-not $verifyKnownAnswer) {
                 throw 'Store-Nachkontrolle nicht auswertbar. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'

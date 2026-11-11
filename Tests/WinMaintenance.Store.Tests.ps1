@@ -451,7 +451,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
                 'Checking for updates…'
                 'Updates available (1 found)'
                 'Store-managed update available'
-                '│ Test.App │ Microsoft Corporation │ 2.0.0.0 │ 2026-11-10 │'
+                '│ Test.App │ Microsoft Corporation │ 3.0.0.0 │ 2026-11-10 │'
                 'Would you like to install the 1 Store update(s) now? [y/n] (y): '
             ) -join "`r`n"
 
@@ -464,6 +464,101 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $script:StoreTestCliCalls | Should Be 3
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
+        }
+
+        It 'behandelt als veraltetes Angebot, wenn die Nachkontrolle eine gleiche oder aeltere Version listet' {
+            Initialize-StoreTest
+            $script:StoreTestResponses[2].Output = @(
+                'Checking for updates…'
+                'Updates available (1 found)'
+                'Store-managed update available'
+                '│ Test.App │ Microsoft Corporation │ 2.0.0.0 │ 2026-11-10 │'
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+
+            $thrown = $null
+            try { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should Be $null
+
+            $script:StoreTestCliCalls | Should Be 3
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should Match 'veraltete'
+            $log | Should Match 'Microsoft Store Updates erledigt'
+        }
+    }
+}
+
+Describe 'Get-StoreManagedUpdateOffer' {
+    InModuleScope WinMaintenance {
+        It 'liest Name und Version aus der Store-managed-Tabelle' {
+            $fixture = @(
+                'Updates available (2 found)'
+                'Store-managed updates available for bulk installation'
+                '│ Name │ Publisher │ Version │ Date │'
+                '│ PowerShell │ Microsoft Corporation │ 7.6.9.0 │ 2026-10-26 │'
+                '│ Windows Sandbox │ Microsoft Windows │ 0.8.107.0 │ 2026-07-15 │'
+                '└────────────────────────────────────────────────────┘'
+                'External application updates available'
+                '│ KeePassXC │ Team │ 2.7.12 │ 2026-11-10 │'
+            ) -join "`r`n"
+            $offers = @(Get-StoreManagedUpdateOffer -Output $fixture)
+            $offers.Count | Should Be 2
+            $offers[0].Name | Should Be 'PowerShell'
+            $offers[0].Version | Should Be '7.6.9.0'
+            $offers[1].Name | Should Be 'Windows Sandbox'
+            $offers[1].Version | Should Be '0.8.107.0'
+        }
+
+        It 'liefert ohne Abschnitt eine leere Liste' {
+            @(Get-StoreManagedUpdateOffer -Output 'No updates found.').Count | Should Be 0
+        }
+
+        It 'ignoriert ANSI-Codes' {
+            $esc = [char]27
+            $fixture = "$esc[38;5;189mStore-managed update available$esc[0m`r`n│ PowerShell │ Microsoft Corporation │ 7.6.9.0 │ 2026-10-26 │"
+            $offers = @(Get-StoreManagedUpdateOffer -Output $fixture)
+            $offers.Count | Should Be 1
+            $offers[0].Version | Should Be '7.6.9.0'
+        }
+    }
+}
+
+Describe 'Test-StoreUpdateOfferStale' {
+    InModuleScope WinMaintenance {
+        function Get-StaleTestInstalled {
+            @(
+                [pscustomobject]@{ Name = 'Microsoft.PowerShell'; Version = '7.7.0.0' }
+                [pscustomobject]@{ Name = 'MicrosoftWindows.WindowsSandbox'; Version = '0.8.114.0' }
+            )
+        }
+
+        It 'erkennt ein aelteres Angebot als veraltet' {
+            Test-StoreUpdateOfferStale -Name 'PowerShell' -Version '7.6.9.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $true
+        }
+
+        It 'erkennt eine gleiche Version als veraltet' {
+            Test-StoreUpdateOfferStale -Name 'PowerShell' -Version '7.7.0.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $true
+        }
+
+        It 'erkennt ein neueres Angebot als echt' {
+            Test-StoreUpdateOfferStale -Name 'PowerShell' -Version '7.8.0.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $false
+        }
+
+        It 'erkennt Windows Sandbox als veraltet' {
+            Test-StoreUpdateOfferStale -Name 'Windows Sandbox' -Version '0.8.107.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $true
+        }
+
+        It 'lehnt nicht zuordenbare Angebote ab' {
+            Test-StoreUpdateOfferStale -Name 'Unbekannte App' -Version '1.0.0.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $false
+        }
+
+        It 'lehnt nicht parsebare Versionen ab' {
+            Test-StoreUpdateOfferStale -Name 'PowerShell' -Version 'unbekannt' -InstalledPackage (Get-StaleTestInstalled) | Should Be $false
+        }
+
+        It 'lehnt leere Paketlisten ab' {
+            Test-StoreUpdateOfferStale -Name 'PowerShell' -Version '7.6.9.0' -InstalledPackage @() | Should Be $false
         }
     }
 }
