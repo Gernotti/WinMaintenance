@@ -20,14 +20,34 @@
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )
 
-    $entries = Get-ItemProperty -Path $uninstallPaths -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -eq $DisplayName }
+    # Unter StrictMode werfen fehlende Registrierungswerte eine Exception;
+    # deshalb Eigenschaften vor dem Zugriff pruefen (wie in
+    # Get-BloatwareInstallation).
+    $entries = @()
+    foreach ($uninstallPath in $uninstallPaths) {
+        foreach ($item in @(Get-ItemProperty -Path $uninstallPath -ErrorAction SilentlyContinue)) {
+            if (-not $item.PSObject.Properties['DisplayName']) {
+                continue
+            }
+            if ($item.DisplayName -ne $DisplayName) {
+                continue
+            }
 
-    foreach ($entry in @($entries)) {
-        [pscustomobject]@{
-            DisplayName = [string]$entry.DisplayName
-            DisplayVersion = [string]$entry.DisplayVersion
-            InstallLocation = ([string]$entry.InstallLocation).TrimEnd('\')
+            $displayVersion = ''
+            if ($item.PSObject.Properties['DisplayVersion']) {
+                $displayVersion = [string]$item.DisplayVersion
+            }
+            $installLocation = ''
+            if ($item.PSObject.Properties['InstallLocation']) {
+                $installLocation = ([string]$item.InstallLocation).TrimEnd('\')
+            }
+
+            $entries += [pscustomobject]@{
+                DisplayName = [string]$item.DisplayName
+                DisplayVersion = $displayVersion
+                InstallLocation = $installLocation
+            }
         }
     }
+    $entries
 }
