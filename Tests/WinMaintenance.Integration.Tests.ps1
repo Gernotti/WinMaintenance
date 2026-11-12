@@ -322,6 +322,22 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+
+            # Regression: Die Gesamtzeit endet erst nach dem Store-Schritt und
+            # muss daher mindestens die Summe der Schrittzeiten abdecken.
+            # Die Schrittzeiten sind auf eine Nachkommastelle gerundet; die
+            # Toleranz deckt diesen Rundungsfehler ab.
+            $stepSeconds = 0.0
+            foreach ($stepMatch in [regex]::Matches($stdout, '(?m)^(?<name>.+?) in (?<sec>[\d.,]+) Sekunden abgeschlossen')) {
+                if ($stepMatch.Groups['name'].Value -notmatch 'Zusammenfassung') {
+                    $rawSeconds = $stepMatch.Groups['sec'].Value.Replace(',', '.')
+                    $stepSeconds += [double]::Parse($rawSeconds, [Globalization.CultureInfo]::InvariantCulture)
+                }
+            }
+            $totalMatch = [regex]::Match($stdout, 'Vollwartung ohne Fehler abgeschlossen in (?<total>\d{2}:\d{2}:\d{2}(?:\.\d+)?)')
+            $totalMatch.Success | Should Be $true
+            $totalSeconds = [TimeSpan]::Parse($totalMatch.Groups['total'].Value, [Globalization.CultureInfo]::InvariantCulture).TotalSeconds
+            ($totalSeconds -ge ($stepSeconds - 1.0)) | Should Be $true
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

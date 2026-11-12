@@ -36,7 +36,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 11.11.2026
-    Version:  0.24.3
+    Version:  0.24.4
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -902,9 +902,11 @@ if ($script:stepEnabled['Defender']) {
 # 16. Microsoft Store Updates (Benutzerkontext, Exit-Code 16)
 # 17. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
-$session.Stopwatch.Stop()
-$elapsedTicks = $session.Stopwatch.Elapsed.Ticks
-$elapsed = $session.Stopwatch.Elapsed
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 16 (Store-Updates) und wird
+# erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
+# in der Gesamtzeit enthalten ist.
+$elapsedTicks = [long]0
+$elapsed = [TimeSpan]::Zero
 
 $userContextDirectory = Join-Path $env:TEMP ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $userContextDirectory -Force | Out-Null
@@ -958,23 +960,11 @@ Set-Content -LiteralPath '$escapedExitCodeFile' -Value `$finalExit -Encoding Asc
 Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding Ascii
 "@
 
-# Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
-# Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
-$summaryChildText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-
-`$finalExit = [int]((Get-Content -LiteralPath '$escapedExitCodeFile' -Raw).Trim())
-`$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
-`$summaryStopwatch.Stop()
-Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
-Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
-"@
+# Der Text des Zusammenfassungs-Laufs entsteht erst nach dem Store-Schritt,
+# weil er die dann aktuelle Gesamtzeit ($elapsedTicks) enthaelt.
 
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
-[IO.File]::WriteAllText($userSummaryScript, $summaryChildText, (New-Object Text.UTF8Encoding $true))
 
 # Schritt 16: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -1012,6 +1002,27 @@ try {
         Update-StoreExternalApplication -PlanPath $userExternalPlanFile -LogPath $session.LogPath
     }
 
+    # Gesamtzeit hier anhalten: Der Store-Schritt gehoert zur Vollwartung, die
+    # Zusammenfassung selbst nicht mehr.
+    $session.Stopwatch.Stop()
+    $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
+    $elapsed = $session.Stopwatch.Elapsed
+
+    # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
+    # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
+    $summaryChildText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+
+`$finalExit = [int]((Get-Content -LiteralPath '$escapedExitCodeFile' -Raw).Trim())
+`$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
+`$summaryStopwatch.Stop()
+Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
+Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
+"@
+    [IO.File]::WriteAllText($userSummaryScript, $summaryChildText, (New-Object Text.UTF8Encoding $true))
+
     Invoke-UserContextScript -ScriptPath $userSummaryScript -LogFile $userChildLog -TimeoutMinutes 2 | Out-Null
 
     if (Test-Path -LiteralPath $userSummaryFile) {
@@ -1041,6 +1052,13 @@ catch {
     $ExitCode = 16
 }
 finally {
+    # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die
+    # Fallback-Zusammenfassung eine vollstaendige Dauer bekommt.
+    if ($session.Stopwatch.IsRunning) {
+        $session.Stopwatch.Stop()
+    }
+    $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
+    $elapsed = $session.Stopwatch.Elapsed
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
