@@ -167,7 +167,7 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 11   | 11   | Conda Update                     | `Update-CondaPackage`          |
 | 12   | 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
 | 13   | 13   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 14   | 14   | Windows Update                   | `Install-PendingWindowsUpdate` |
+| 14   | 14   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 16   | 16   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
 | 17   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
@@ -192,6 +192,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, ohne DownloadsFolder) |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
+| `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
@@ -402,6 +403,21 @@ Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, es
 verbleiben Z Eintraege in Benutzung, N MB freigegeben, M nicht vorhanden.` im
 Log.
+
+### Windows-Update-Cache leeren (Unteroption)
+
+Die TUI bietet unter dem Schritt „Windows Update“ die Unteroption
+„Update-Cache vorher sicher leeren“ an (Standard: **aus**). Ist sie aktiviert,
+führt die Vollwartung vor `Install-PendingWindowsUpdate` die Funktion
+`Clear-WindowsUpdateCache` aus.
+
+Diese stoppt den Dienst `wuauserv` (Windows Update) sowie best-effort `bits`
+und `dosvc` (Delivery Optimization), löscht den Inhalt von
+`%SystemRoot%\SoftwareDistribution\Download` und startet zuvor laufende
+Dienste wieder. Gesperrte Dateien – etwa weil Windows Update gerade aktiv ist
+oder ein Neustart aussteht – werden übersprungen; der Schritt gilt dennoch als
+erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **14**
+(Windows-Update-Schritt).
 
 ### Microsoft-Store-Updates
 

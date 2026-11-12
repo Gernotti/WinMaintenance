@@ -3,7 +3,7 @@
     RootModule = 'WinMaintenance.psm1'
 
     # Semantische Versionierung (MAJOR.MINOR.PATCH)
-    ModuleVersion = '0.24.1'
+    ModuleVersion = '0.24.2'
 
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
@@ -22,6 +22,7 @@
         'Repair-ComponentStore',
         'Invoke-DiskCleanup',
         'Clear-TempDirectory',
+        'Clear-WindowsUpdateCache',
         'Optimize-Drive',
         'Update-ChocolateyPackage',
         'Remove-Bloatware',

@@ -36,7 +36,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 11.11.2026
-    Version:  0.24.1
+    Version:  0.24.2
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -208,6 +208,7 @@ $script:stepTimeout = @{
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
+$script:windowsUpdateCacheClear = $false
 
 $wslPasswordRequired = $false
 if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
@@ -243,6 +244,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.javaStopProcesses) { $script:javaStopProcesses = [bool]$cfg.javaStopProcesses }
         if ($null -ne $cfg.bloatwareAutostartDisable) { $script:bloatAutostartDisable = [bool]$cfg.bloatwareAutostartDisable }
         if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
+        if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -874,6 +876,9 @@ if ($script:stepEnabled['Wsl']) {
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+        if ($script:windowsUpdateCacheClear) {
+            Clear-WindowsUpdateCache
+        }
         Install-PendingWindowsUpdate
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }

@@ -35,7 +35,7 @@ $defaultSteps = @(
     @{ id='Defender'; name='Defender Update + Scan'; group='Sicherheit'; enabled=$true; timeout=6 },
     @{ id='Store'; name='Microsoft Store Updates'; group='Updates'; enabled=$true; timeout=4 }
 )
-$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; cursor=0; pane=0; prevCursor=0 }
+$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; winUpdateCache=$false; cursor=0; pane=0; prevCursor=0 }
 
 if (Test-Path -LiteralPath $ConfigPath) {
     try {
@@ -44,17 +44,18 @@ if (Test-Path -LiteralPath $ConfigPath) {
         if($null -ne $cfg.javaStopProcesses){$state.javaStop=[bool]$cfg.javaStopProcesses}
         if($null -ne $cfg.bloatwareAutostartDisable){$state.bloatAutostart=[bool]$cfg.bloatwareAutostartDisable}
         if($null -ne $cfg.storeExternalUpdates){$state.storeExt=[bool]$cfg.storeExternalUpdates}
+        if($null -ne $cfg.windowsUpdateCacheClear){$state.winUpdateCache=[bool]$cfg.windowsUpdateCacheClear}
     } catch {}
 }
 
 function Save-Config {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache }
     $dir=Split-Path -Parent $ConfigPath; if(-not(Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Path $dir -Force|Out-Null}
     ($out|ConvertTo-Json -Depth 5)|Set-Content -LiteralPath $ConfigPath -Encoding UTF8
 }
 
 function Get-JsonLines {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache }
     return @(($out | ConvertTo-Json -Depth 5) -split "`r?`n")
 }
 
@@ -103,9 +104,11 @@ function Render-Screen($rows) {
 
 function Get-NearestOptionRow {
     param([int]$Cursor)
-    if ($Cursor -ge 15) { return 15 }
-    if ($Cursor -ge 8) { return 8 }
-    return 6
+    $optRows = @(6, 8, 13, 15)
+    foreach ($row in $optRows) {
+        if ($row -ge $Cursor) { return $row }
+    }
+    return $optRows[-1]
 }
 
 function Apply-Dependencies {
@@ -119,6 +122,10 @@ function Apply-Dependencies {
     # Unteroption 'Store-fremde Apps aktualisieren' haengt am Store-Hauptpunkt (Index 15).
     if (-not $state.steps[15].enabled) {
         $state.storeExt = $false
+    }
+    # Unteroption 'Windows-Update-Cache leeren' haengt am Windows-Update-Hauptpunkt (Index 13).
+    if (-not $state.steps[13].enabled) {
+        $state.winUpdateCache = $false
     }
 }
 
@@ -181,7 +188,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.24.1   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.24.2   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -227,6 +234,11 @@ while (-not $started -and -not $script:cancelled) {
                 $rightText = "       $om Store-fremde Apps (z.B. KeePassXC) mit aktualisieren"
                 $isOptRow = $true
                 $optOn = $state.storeExt
+            } elseif ($i -eq 13) { # Windows Update
+                $om = if ($state.winUpdateCache) { '[x]' } else { '[ ]' }
+                $rightText = "       $om Update-Cache vorher sicher leeren"
+                $isOptRow = $true
+                $optOn = $state.winUpdateCache
             }
             $leftFg = if ($s.enabled) { 'White' } else { 'DarkGray' }
             $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
@@ -300,7 +312,7 @@ while (-not $started -and -not $script:cancelled) {
     switch ($key.Key) {
         'J' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'UpArrow' {
-            $optRows = @(6,8,15)
+            $optRows = @(6,8,13,15)
             if ($state.pane -eq 0) {
                 if ($state.cursor -gt 0) { $state.cursor-- } else { $state.cursor = $state.steps.Count - 1 }
             } else {
@@ -311,7 +323,7 @@ while (-not $started -and -not $script:cancelled) {
             $showCancelled = $false
         }
         'DownArrow' {
-            $optRows = @(6,8,15)
+            $optRows = @(6,8,13,15)
             if ($state.pane -eq 0) {
                 if ($state.cursor -lt ($state.steps.Count-1)) { $state.cursor++ } else { $state.cursor = 0 }
             } else {
@@ -348,6 +360,9 @@ while (-not $started -and -not $script:cancelled) {
                 elseif ($state.cursor -eq 8) {
                     if ($state.steps[8].enabled) { $state.javaStop = -not $state.javaStop }
                 }
+                elseif ($state.cursor -eq 13) {
+                    if ($state.steps[13].enabled) { $state.winUpdateCache = -not $state.winUpdateCache }
+                }
                 elseif ($state.cursor -eq 15) {
                     if ($state.steps[15].enabled) { $state.storeExt = -not $state.storeExt }
                 }
@@ -375,6 +390,7 @@ while (-not $started -and -not $script:cancelled) {
             $state.javaStop = $false
             $state.bloatAutostart = $true
             $state.storeExt = $false
+            $state.winUpdateCache = $false
             Apply-Dependencies
             $showCancelled = $false
         }
