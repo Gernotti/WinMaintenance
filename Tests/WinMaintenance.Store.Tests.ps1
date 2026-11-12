@@ -65,6 +65,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
                 }
                 $script:StoreTestResponses[$responseIndex]
             }
+            # Kein echter Scan-Task und keine 15-sekündige Wartezeit je Test: der
+            # Task gilt im Test als nicht verfügbar, damit der best-effort-Block
+            # weder einen echten Task startet noch wartet. Die Wartezeit selbst
+            # ist in den Hilfsfunktions-Tests separat geprüft.
+            Mock Get-ScheduledTask { throw 'Store-Scan-Task im Test nicht verfügbar.' }
         }
 
         It 'überspringt bei Exit-Code 0 und keinen Updates die Installation und protokolliert null Updates' {
@@ -93,6 +98,18 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Match '0 Aktualisierungen durchgefuehrt'
+        }
+
+        It 'versucht vor der Store-Suche den Scan-Task zu starten' {
+            Initialize-StoreTest
+            $script:StoreTestResponses[0].Output = 'No updates found.'
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Not Throw
+
+            Assert-MockCalled Get-ScheduledTask -Times 1 -Exactly -Scope It -ParameterFilter {
+                $TaskName -eq 'ScanForUpdatesAsUser' -and $TaskPath -eq '\Microsoft\Windows\InstallService\'
+            }
+            Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
         }
 
         It 'warnt mit EventID 9911 und startet nichts, wenn store.exe fehlt' {

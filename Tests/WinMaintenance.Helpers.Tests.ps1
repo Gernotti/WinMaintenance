@@ -181,5 +181,23 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'Wait-StoreScanCacheRefresh wartet standardmaessig 15 Sekunden und bei Seconds 0 nicht' {
+            Mock Start-Sleep { }
+            Mock Write-MaintenanceLogOutput { }
+
+            Wait-StoreScanCacheRefresh
+            Wait-StoreScanCacheRefresh -Seconds 0
+
+            # Genau ein Sleep, und zwar mit dem Standardwert 15.
+            Assert-MockCalled Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 15 }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 2 -Exactly
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like 'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 15 Sekunden Wartezeit*'
+            }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like 'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 0 Sekunden Wartezeit*'
+            }
+        }
     }
 }
