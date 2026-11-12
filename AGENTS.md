@@ -26,6 +26,11 @@ ihnen herstellen.
   Eine Funktion pro Datei, Dateiname == Funktionsname (`Verb-Noun.ps1`).
 - `Scripts/` – eigenständige, direkt ausführbare Wartungsskripte.
 - `Tests/` – Pester-Tests (`*.Tests.ps1`).
+- `Reports/` – dauerhafte Berichte: Markdown/CSV als Quelle, ODT/ODS als lesbare
+  Fassung (Erzeugung über die UNO-API, siehe `Tools/build-report.py`).
+- `Tools/` – Hilfsskripte außerhalb des Moduls, z. B. `build-report.py` zum
+  Erzeugen der LibreOffice-Pendants in `Reports/` (mit dem Python von
+  LibreOffice ausführen).
 - `IDEAS.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 
 ## Befehle
