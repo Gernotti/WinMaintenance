@@ -81,20 +81,9 @@
         # Antworten werden nie als Nachweis 'alle Apps aktuell' gewertet.
         $noUpdatesPattern = '(?im)^\s*(?:No updates (?:were )?found[.!]?|Keine (?:Updates|Aktualisierungen)(?: gefunden| verfuegbar| verfügbar)[.!]?)\s*$'
         $ansiPattern = "$([char]27)\[[0-?]*[ -/]*[@-~]"
-        # Best-Effort: Store-Katalog vor der Abfrage aktualisieren. Die Store-CLI
-        # nutzt einen Cache, der erst durch einen Scan (z. B. durch das Store-GUI)
-        # aktuell wird; sonst werden Updates wie Windows-Editor oder WinSCP nicht
-        # angeboten. Der Task laeuft asynchron; eine kurze Wartezeit erhoeht die
-        # Chance, dass die CLI den aktualisierten Katalog sieht.
-        try {
-            $scanTask = Get-ScheduledTask -TaskName 'ScanForUpdatesAsUser' -TaskPath '\Microsoft\Windows\InstallService\' -ErrorAction Stop
-            Start-ScheduledTask -InputObject $scanTask
-            'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 15 Sekunden Wartezeit fuer Cache-Aktualisierung.' |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Start-Sleep -Seconds 15
-        } catch {
-            Write-Verbose ('Store-Scan-Task konnte nicht gestartet werden: ' + $_.Exception.Message)
-        }
+        # Best-Effort: Store-Katalog vor der Abfrage aktualisieren (Scan-Task
+        # starten und Cache-Wartezeit abwarten, siehe Invoke-StoreScanTask).
+        Invoke-StoreScanTask -LogPath $LogPath
 
         '--- store updates (Suche ohne Filter) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60

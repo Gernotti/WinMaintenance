@@ -46,7 +46,9 @@ Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht
 per UAC neu startet, und `WINMAINTENANCE_TEST_NO_WSL=1`, damit der WSL-Schritt
-ohne echtes WSL als übersprungen gilt.
+ohne echtes WSL als übersprungen gilt. `WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT=1`
+verhindert im Kindprozess des Store-Schritts den Start des echten Scan-Tasks und
+die 15-sekündige Cache-Wartezeit.
 
 ## Regeln
 
