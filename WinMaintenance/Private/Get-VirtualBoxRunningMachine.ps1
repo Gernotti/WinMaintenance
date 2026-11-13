@@ -68,5 +68,8 @@
         }
     )
 
-    return $names
+    # Das Komma verhindert, dass PowerShell ein leeres Array beim Zurueckgeben
+    # aufloest: Ohne es waere "keine Maschine laeuft" ($null) nicht von
+    # "Zustand unbekannt" zu unterscheiden.
+    return , $names
 }

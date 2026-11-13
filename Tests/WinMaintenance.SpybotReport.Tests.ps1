@@ -24,7 +24,7 @@ Describe 'Spybot-Report im Log' {
         # damit die Tests unabhaengig von der installierten Spybot-Version sind.
         Mock Get-Command {
             [pscustomobject]@{ Name = 'stub'; CommandType = 'Application'; Source = 'stub'; Path = 'stub' }
-        } -ParameterFilter { $Name -like '*SDScan.exe' -or $Name -like '*SDCleaner.exe' }
+        } -ParameterFilter { $Name -like '*SDScan.exe' -or $Name -like '*SDScanCmd.exe' -or $Name -like '*SDCleaner.exe' }
 
         It 'schreibt die bereinigten Funde ins Log und in die Zusammenfassung' {
             Mock Write-EventLog { }
@@ -34,11 +34,17 @@ Describe 'Spybot-Report im Log' {
                     InstallDir = 'C:\Program Files (x86)\SpybotSD2'
                     UpdateCommand = 'C:\Program Files (x86)\SpybotSD2\SDUpdateCmd.exe'
                     ScanCommand = 'C:\Program Files (x86)\SpybotSD2\SDScan.exe'
+                    ScanCmdCommand = 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe'
                     CleanerCommand = 'C:\Program Files (x86)\SpybotSD2\SDCleaner.exe'
+                    CleaningInstructionsFile = (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml')
                 }
             }
             Mock Invoke-ExternalCommandWithTimeout {
                 param($FilePath)
+                if ($FilePath -eq 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe') {
+                    Set-Content -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Value '<cleaningInstructions />' -Encoding UTF8
+                    return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 3.0 }
+                }
                 if ($FilePath -eq 'C:\Program Files (x86)\SpybotSD2\SDScan.exe') {
                     return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 60.0 }
                 }
@@ -72,6 +78,7 @@ Describe 'Spybot-Report im Log' {
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -83,11 +90,17 @@ Describe 'Spybot-Report im Log' {
                     InstallDir = 'C:\Program Files (x86)\SpybotSD2'
                     UpdateCommand = 'C:\Program Files (x86)\SpybotSD2\SDUpdateCmd.exe'
                     ScanCommand = 'C:\Program Files (x86)\SpybotSD2\SDScan.exe'
+                    ScanCmdCommand = 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe'
                     CleanerCommand = 'C:\Program Files (x86)\SpybotSD2\SDCleaner.exe'
+                    CleaningInstructionsFile = (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml')
                 }
             }
             Mock Invoke-ExternalCommandWithTimeout {
                 param($FilePath)
+                if ($FilePath -eq 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe') {
+                    Set-Content -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Value '<cleaningInstructions />' -Encoding UTF8
+                    return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 3.0 }
+                }
                 if ($FilePath -eq 'C:\Program Files (x86)\SpybotSD2\SDScan.exe') {
                     return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 60.0 }
                 }
@@ -119,6 +132,7 @@ Describe 'Spybot-Report im Log' {
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -258,6 +272,7 @@ Describe 'Write-SpybotScanReport' {
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -269,6 +284,7 @@ Describe 'Write-SpybotScanReport' {
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_report_cleaning.xml') -Force -ErrorAction SilentlyContinue
             }
         }
     }

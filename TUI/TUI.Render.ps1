@@ -124,7 +124,7 @@ function Build-TuiScreen {
     $rows += New-Row ''
 
     if ($null -ne $JsonLines) {
-        $visible = [Math]::Max(5, $Height - 8)
+        $visible = [Math]::Max(5, $Height - 11)
         $progress = [Math]::Min(1.0, [Math]::Max(0.0, $JsonProgress))
         $maxOffset = [Math]::Max(0, $JsonLines.Count - $visible)
         $offset = [int]($progress * $maxOffset)
@@ -186,19 +186,26 @@ function Build-TuiScreen {
     }
 
     $rows += New-Row ''
+    $statusText = ''
+    $statusColor = 'White'
     if ($CountdownSeconds -ge 0) {
-        $rows += New-Row ("Start der Wartung in {0} Sekunden ..." -f $CountdownSeconds) 'Yellow'
+        $statusText = "Start der Wartung in {0} Sekunden ..." -f $CountdownSeconds
+        $statusColor = 'Yellow'
     }
     elseif ($ShowSaved) {
-        $rows += New-Row 'Konfiguration gespeichert (F2).' 'Green'
+        $statusText = 'Konfiguration gespeichert (F2).'
+        $statusColor = 'Green'
     }
     elseif ($ShowCancelled) {
-        $rows += New-Row 'Countdown abgebrochen.' 'DarkGray'
+        $statusText = 'Countdown abgebrochen.'
+        $statusColor = 'DarkGray'
     }
-    else {
+    # Ohne Meldung bleibt es bei einer Leerzeile, damit die abschliessende
+    # Legendenzeile im Fenster Platz hat.
+    if ($statusText -ne '') {
+        $rows += New-Row $statusText $statusColor
         $rows += New-Row ''
     }
-    $rows += New-Row ''
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ' Enter=Speichern+Start  Esc=Abbrechen  F2=Nur speichern  F5=Standardwerte  |  Up/Down  Space  Left/Right Timeout  J (halten)=JSON' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'

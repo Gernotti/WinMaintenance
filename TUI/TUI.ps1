@@ -95,7 +95,7 @@ while (-not $started -and -not $script:cancelled) {
 
     $rows = Build-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
-        -Title ("  WinMaintenance TUI v0.27.3   config: {0}" -f $ConfigPath) `
+        -Title ("  WinMaintenance TUI v0.27.4   config: {0}" -f $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -JsonLines $jsonLines -JsonProgress $jsonProgress
