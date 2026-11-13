@@ -1,0 +1,515 @@
+﻿<#
+.SYNOPSIS
+    Reine Zustands- und Tastenlogik der TUI (ohne Konsolenausgabe).
+
+.DESCRIPTION
+    Wird von 'TUI.ps1' dot-sourced. Die Datei enthaelt bewusst keine
+    Ausgabe und keine Konsolenzugriffe, damit die Logik in den Pester-Tests
+    ohne Terminal geprueft werden kann.
+
+    Alle Zuordnungen von Wartungsschritten zu ihren Unteroptionen stehen nur
+    noch hier und werden ueber die Schritt-Id aufgeloest. Frueher standen die
+    Zeilennummern an mehreren Stellen im Rendering und in der Tastenlogik;
+    dadurch blieb nach dem Einfuegen eines Schritts eine Unteroption
+    umschaltbar bzw. nicht mehr umschaltbar.
+#>
+
+function Get-TuiStepDefinition {
+    <#
+    .SYNOPSIS
+        Liefert die Standardliste der Wartungsschritte fuer die TUI.
+
+    .DESCRIPTION
+        Jeder Schritt ist eine Hashtable mit Id, Name, Gruppe, Enabled und
+        Timeout in Minuten. Die Reihenfolge entspricht der Anzeige und der
+        Nummerierung in der TUI.
+
+    .EXAMPLE
+        $steps = Get-TuiStepDefinition
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable[]])]
+    param()
+
+    return @(
+        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; timeout = 7 },
+        @{ id = 'Sfc1'; name = 'SFC'; group = 'Reparatur'; enabled = $true; timeout = 4 },
+        @{ id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'; enabled = $true; timeout = 16 },
+        @{ id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'; enabled = $true; timeout = 4 },
+        @{ id = 'Defrag'; name = 'Defragmentierung/Retrim'; group = 'Reparatur'; enabled = $true; timeout = 15 },
+        @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; timeout = 11 },
+        @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; timeout = 0 },
+        @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; timeout = 5 },
+        @{ id = 'Java'; name = 'Java-Updates (Oracle JRE 8)'; group = 'Updates'; enabled = $true; timeout = 7 },
+        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
+        @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 3 },
+        @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Cleanup'; enabled = $true; timeout = 2 },
+        @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
+        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
+        @{ id = 'Defender'; name = 'Defender Update + Scan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
+        @{ id = 'VirtualBox'; name = 'VirtualBox + Extension Pack'; group = 'Updates'; enabled = $true; timeout = 8 },
+        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 50 },
+        @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
+    )
+}
+
+function Get-TuiOptionDefinition {
+    <#
+    .SYNOPSIS
+        Liefert die Unteroptionen mit ihrer Zuordnung zu Wartungsschritten.
+
+    .DESCRIPTION
+        Jede Unteroption nennt die Schritt-Id, das Zustandsfeld, das
+        umgeschaltet wird, und den Anzeigetext. Die Zeilennummer im Menue wird
+        daraus berechnet und nicht mehr fest verdrahtet.
+
+    .EXAMPLE
+        Get-TuiOptionDefinition | Where-Object StepId -eq 'Spybot'
+    #>
+    [CmdletBinding()]
+    param()
+
+    return @(
+        @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false },
+        @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true },
+        @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $true },
+        @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true },
+        @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true }
+    )
+}
+
+function New-TuiState {
+    <#
+    .SYNOPSIS
+        Erzeugt einen frischen TUI-Zustand mit den Standardwerten.
+
+    .EXAMPLE
+        $state = New-TuiState
+    #>
+    # Reine Zustandserzeugung im Speicher, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param()
+
+    return @{
+        steps = @(Get-TuiStepDefinition)
+        javaStop = $false
+        bloatAutostart = $true
+        storeExt = $false
+        winUpdateCache = $false
+        spybotScan = $false
+        cursor = 0
+        pane = 0
+        prevCursor = 0
+    }
+}
+
+function Find-TuiStepIndex {
+    <#
+    .SYNOPSIS
+        Ermittelt die Zeilennummer eines Schritts anhand seiner Id.
+
+    .DESCRIPTION
+        Liefert -1, wenn die Id nicht vorkommt.
+
+    .EXAMPLE
+        Find-TuiStepIndex -State $state -Id 'Spybot'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Id
+    )
+
+    for ($i = 0; $i -lt $State.steps.Count; $i++) {
+        if ($State.steps[$i].id -eq $Id) { return $i }
+    }
+    return -1
+}
+
+function Get-TuiOptionRow {
+    <#
+    .SYNOPSIS
+        Liefert die Zeilennummern aller Schritte mit Unteroption.
+
+    .EXAMPLE
+        Get-TuiOptionRow -State $state
+    #>
+    [CmdletBinding()]
+    [OutputType([int[]])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    $rows = @()
+    foreach ($definition in (Get-TuiOptionDefinition)) {
+        $index = Find-TuiStepIndex -State $State -Id $definition.StepId
+        if ($index -ge 0) { $rows += $index }
+    }
+    return @($rows | Sort-Object)
+}
+
+function Get-NearestOptionRow {
+    <#
+    .SYNOPSIS
+        Liefert die naechste Zeile mit Unteroption ab dem Cursor.
+
+    .DESCRIPTION
+        Springt beim Wechsel in die rechte Spalte zur naechsten Zeile mit
+        Unteroption; gibt es keine mehr, wird die letzte genommen.
+
+    .EXAMPLE
+        Get-NearestOptionRow -Cursor 5 -OptionRows @(6, 8, 13, 16, 17)
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$Cursor,
+
+        [Parameter(Mandatory = $true)]
+        [int[]]$OptionRows
+    )
+
+    foreach ($row in $OptionRows) {
+        if ($row -ge $Cursor) { return $row }
+    }
+    return $OptionRows[-1]
+}
+
+function Get-TuiOptionDescriptor {
+    <#
+    .SYNOPSIS
+        Liefert die Unteroption einer Zeile (oder $null).
+
+    .DESCRIPTION
+        Das Ergebnis enthaelt Id, Flag, Label, den aktuellen Wert und ob die
+        Unteroption bedienbar ist (Hauptpunkt aktiv).
+
+    .EXAMPLE
+        Get-TuiOptionDescriptor -State $state -Index 16
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    if ($Index -lt 0 -or $Index -ge $State.steps.Count) { return $null }
+
+    $id = $State.steps[$Index].id
+    foreach ($definition in (Get-TuiOptionDefinition)) {
+        if ($definition.StepId -eq $id) {
+            $enabled = [bool]$State[$definition.Flag]
+            $usable = $true
+            if ($definition.Gated) { $usable = [bool]$State.steps[$Index].enabled }
+            return [pscustomobject]@{
+                Id = $id
+                Flag = $definition.Flag
+                Label = $definition.Label
+                Enabled = $enabled
+                Usable = $usable
+                Gated = [bool]$definition.Gated
+            }
+        }
+    }
+    return $null
+}
+
+function Update-TuiDependency {
+    <#
+    .SYNOPSIS
+        Setzt Abhaengigkeiten zwischen Hauptpunkten und Unteroptionen durch.
+
+    .DESCRIPTION
+        Unteroptionen werden abgeschaltet, wenn ihr Hauptpunkt nicht laeuft.
+        Der zweite SFC-Durchlauf bleibt nur aktiv, wenn SFC und DISM beide
+        aktiv sind.
+
+    .EXAMPLE
+        Update-TuiDependency -State $state
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
+    $dism = Find-TuiStepIndex -State $State -Id 'Dism'
+    $sfc2 = Find-TuiStepIndex -State $State -Id 'Sfc2'
+    if ($sfc1 -ge 0 -and $dism -ge 0 -and $sfc2 -ge 0) {
+        if (-not ($State.steps[$sfc1].enabled -and $State.steps[$dism].enabled)) {
+            $State.steps[$sfc2].enabled = $false
+        }
+    }
+
+    foreach ($definition in (Get-TuiOptionDefinition)) {
+        if (-not $definition.Gated) { continue }
+        $index = Find-TuiStepIndex -State $State -Id $definition.StepId
+        if ($index -lt 0) { continue }
+        if (-not $State.steps[$index].enabled) {
+            $State[$definition.Flag] = $false
+        }
+    }
+}
+
+function ConvertTo-TuiConfigObject {
+    <#
+    .SYNOPSIS
+        Wandelt den TUI-Zustand in das Konfigurationsobjekt (JSON-Form).
+
+    .EXAMPLE
+        ConvertTo-TuiConfigObject -State $state | ConvertTo-Json -Depth 5
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return [ordered]@{
+        steps = @($State.steps | ForEach-Object {
+                [ordered]@{ id = $_.id; name = $_.name; group = $_.group; enabled = $_.enabled; timeout = $_.timeout }
+            })
+        javaStopProcesses = $State.javaStop
+        bloatwareAutostartDisable = $State.bloatAutostart
+        storeExternalUpdates = $State.storeExt
+        windowsUpdateCacheClear = $State.winUpdateCache
+        spybotScan = $State.spybotScan
+    }
+}
+
+function Export-TuiConfig {
+    <#
+    .SYNOPSIS
+        Schreibt den TUI-Zustand als JSON-Konfiguration.
+
+    .EXAMPLE
+        Export-TuiConfig -State $state -Path '.\WinMaintenance.json'
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not $PSCmdlet.ShouldProcess($Path, 'TUI-Konfiguration schreiben')) { return }
+
+    $directory = Split-Path -Parent $Path
+    if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+
+    $json = ConvertTo-TuiConfigObject -State $State | ConvertTo-Json -Depth 5
+    Set-Content -LiteralPath $Path -Value $json -Encoding UTF8
+}
+
+function Import-TuiConfig {
+    <#
+    .SYNOPSIS
+        Uebernimmt eine vorhandene JSON-Konfiguration in den TUI-Zustand.
+
+    .DESCRIPTION
+        Schritte werden ueber ihre Id zugeordnet; unbekannte Ids bleiben
+        unberuecksichtigt, fehlende Eintraege behalten ihren Standardwert.
+        Eine unlesbare Datei wird stillschweigend ignoriert (die TUI startet
+        dann mit Standardwerten).
+
+    .EXAMPLE
+        Import-TuiConfig -State $state -Path '.\WinMaintenance.json'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+
+    try {
+        $config = (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) | ConvertFrom-Json
+    }
+    catch {
+        return
+    }
+    if ($null -eq $config) { return }
+
+    if ($null -ne $config.steps) {
+        $byId = @{}
+        foreach ($entry in $config.steps) { $byId[$entry.id] = $entry }
+        foreach ($step in $State.steps) {
+            if ($byId.ContainsKey($step.id)) {
+                $step.enabled = [bool]$byId[$step.id].enabled
+                $step.timeout = [int]$byId[$step.id].timeout
+            }
+        }
+    }
+
+    if ($null -ne $config.javaStopProcesses) { $State.javaStop = [bool]$config.javaStopProcesses }
+    if ($null -ne $config.bloatwareAutostartDisable) { $State.bloatAutostart = [bool]$config.bloatwareAutostartDisable }
+    if ($null -ne $config.storeExternalUpdates) { $State.storeExt = [bool]$config.storeExternalUpdates }
+    if ($null -ne $config.windowsUpdateCacheClear) { $State.winUpdateCache = [bool]$config.windowsUpdateCacheClear }
+    if ($null -ne $config.spybotScan) { $State.spybotScan = [bool]$config.spybotScan }
+}
+
+function Reset-TuiState {
+    <#
+    .SYNOPSIS
+        Setzt den Zustand auf die Standardwerte zurueck (F5).
+
+    .EXAMPLE
+        Reset-TuiState -State $state
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    $fresh = New-TuiState
+    foreach ($key in @($fresh.Keys)) {
+        $State[$key] = $fresh[$key]
+    }
+    Update-TuiDependency -State $State
+}
+
+function Invoke-TuiKey {
+    <#
+    .SYNOPSIS
+        Verarbeitet einen Tastendruck im TUI-Zustand.
+
+    .DESCRIPTION
+        Aendert nur den uebergebenen Zustand und liefert eine Aktion zurueck:
+
+          'weiter'    - Neuzeichnen
+          'unbehandelt' - Taste ohne Wirkung (Anzeige bleibt unveraendert)
+          'json'      - JSON-Vorschau anfordern
+          'speichern' - F2: speichern, weiter anzeigen
+          'start'     - Enter: speichern und Wartung starten
+          'abbrechen' - Escape: ohne Speichern beenden
+
+    .EXAMPLE
+        $action = Invoke-TuiKey -State $state -Key ([ConsoleKeyInfo]::new([char]9, 'Tab', $false, $false, $false))
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key
+    )
+
+    $optionRows = @(Get-TuiOptionRow -State $State)
+
+    switch ($Key.Key) {
+        'J' {
+            return 'json'
+        }
+        'UpArrow' {
+            if ($State.pane -eq 0) {
+                if ($State.cursor -gt 0) { $State.cursor-- } else { $State.cursor = $State.steps.Count - 1 }
+            }
+            else {
+                $index = [Array]::IndexOf($optionRows, $State.cursor)
+                if ($index -le 0) { $index = $optionRows.Count - 1 } else { $index-- }
+                $State.cursor = $optionRows[$index]
+            }
+            return 'weiter'
+        }
+        'DownArrow' {
+            if ($State.pane -eq 0) {
+                if ($State.cursor -lt ($State.steps.Count - 1)) { $State.cursor++ } else { $State.cursor = 0 }
+            }
+            else {
+                $index = [Array]::IndexOf($optionRows, $State.cursor)
+                if ($index -lt 0 -or $index -ge ($optionRows.Count - 1)) { $index = 0 } else { $index++ }
+                $State.cursor = $optionRows[$index]
+            }
+            return 'weiter'
+        }
+        'Tab' {
+            if ($State.pane -eq 0) {
+                $State.prevCursor = $State.cursor
+                $State.pane = 1
+                $State.cursor = Get-NearestOptionRow -Cursor $State.prevCursor -OptionRows $optionRows
+            }
+            else {
+                $State.pane = 0
+                $State.cursor = $State.prevCursor
+            }
+            return 'weiter'
+        }
+        'Spacebar' {
+            if ($State.pane -eq 0) {
+                $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
+                $dism = Find-TuiStepIndex -State $State -Id 'Dism'
+                $sfc2 = Find-TuiStepIndex -State $State -Id 'Sfc2'
+                if ($State.cursor -eq $sfc2) {
+                    if ($State.steps[$sfc1].enabled -and $State.steps[$dism].enabled) {
+                        $State.steps[$sfc2].enabled = -not $State.steps[$sfc2].enabled
+                    }
+                }
+                else {
+                    $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
+                }
+                Update-TuiDependency -State $State
+            }
+            else {
+                # Unteroptionen nur umschalten, wenn der Hauptpunkt aktiviert ist.
+                $descriptor = Get-TuiOptionDescriptor -State $State -Index $State.cursor
+                if ($null -ne $descriptor -and $descriptor.Usable) {
+                    $State[$descriptor.Flag] = -not $State[$descriptor.Flag]
+                }
+            }
+            return 'weiter'
+        }
+        'LeftArrow' {
+            if ($State.pane -eq 1) {
+                $State.pane = 0
+                $State.cursor = $State.prevCursor
+            }
+            elseif ($State.steps[$State.cursor].timeout -gt 0) {
+                $State.steps[$State.cursor].timeout--
+            }
+            return 'weiter'
+        }
+        'RightArrow' {
+            if ($State.pane -eq 0) { $State.steps[$State.cursor].timeout++ }
+            return 'weiter'
+        }
+        'Enter' {
+            return 'start'
+        }
+        'F2' {
+            return 'speichern'
+        }
+        'F5' {
+            Reset-TuiState -State $State
+            return 'weiter'
+        }
+        'Escape' {
+            return 'abbrechen'
+        }
+        default {
+            return 'unbehandelt'
+        }
+    }
+}

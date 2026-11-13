@@ -14,6 +14,11 @@
         aus der Ausgabe gelesen und im zweiten Aufruf uebergeben. Damit ist
         keine Lizenzpruefsumme im Code hinterlegt.
 
+        Liefert der Standard-Dateiname einen Fehler (HTTP 404), wird die
+        Verzeichnisliste der Version gelesen und der dort vorhandene Name mit
+        Build-Nummer verwendet. Erst wenn auch dieser Download scheitert,
+        lautet das Ergebnis 'uebersprungen'.
+
         Ein fehlgeschlagener Download oder eine fehlende Freigabe fuehrt zu
         Status 'uebersprungen', eine abweichende Pruefsumme oder ein Fehler
         von VBoxManage zu Status 'fehlgeschlagen'. Der Aufrufer entscheidet,
@@ -60,6 +65,7 @@
     $fileName = "Oracle_VM_VirtualBox_Extension_Pack-$Version.vbox-extpack"
     $packageUrl = '{0}/{1}/{2}' -f $DownloadBaseUrl, $Version, $fileName
     $sumsUrl = '{0}/{1}/SHA256SUMS' -f $DownloadBaseUrl, $Version
+    $listingUrl = '{0}/{1}/' -f $DownloadBaseUrl, $Version
 
     $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VBoxExtPack_' + [guid]::NewGuid().ToString('N'))
     try {
@@ -67,12 +73,49 @@
         $packagePath = Join-Path $tempDirectory $fileName
 
         "Lade Extension Pack: $packageUrl" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        $downloaded = $false
+        $downloadError = $null
         try {
             Invoke-WebRequest -Uri $packageUrl -OutFile $packagePath -UseBasicParsing -TimeoutSec $DownloadTimeoutSeconds -ErrorAction Stop
+            $downloaded = $true
         }
         catch {
-            $result.Reason = "Download fehlgeschlagen: $($_.Exception.Message)"
-            "Download fehlgeschlagen: $($result.Reason)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $downloadError = $_.Exception.Message
+            "Download fehlgeschlagen: $downloadError" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        # Manche Spiegel bieten den Dateinamen nur mit angehaengter
+        # Build-Nummer an. In dem Fall wird die Verzeichnisliste der Version
+        # gelesen und der tatsaechlich vorhandene Name verwendet.
+        if (-not $downloaded) {
+            try {
+                $listingText = [string](Invoke-WebRequest -Uri $listingUrl -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop).Content
+                $pattern = 'href="(?<name>Oracle(?:_VM)?_VirtualBox_Extension_Pack-' + [regex]::Escape($Version) + '[^"]*\.vbox-extpack)"'
+                $alternatives = @([regex]::Matches($listingText, $pattern) | ForEach-Object { $_.Groups['name'].Value } | Select-Object -Unique)
+                foreach ($alternative in $alternatives) {
+                    if ($alternative -eq $fileName) { continue }
+                    $candidatePath = Join-Path $tempDirectory $alternative
+                    $candidateUrl = '{0}/{1}/{2}' -f $DownloadBaseUrl, $Version, $alternative
+                    "Versuche alternativen Dateinamen: $alternative" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    try {
+                        Invoke-WebRequest -Uri $candidateUrl -OutFile $candidatePath -UseBasicParsing -TimeoutSec $DownloadTimeoutSeconds -ErrorAction Stop
+                        $fileName = $alternative
+                        $packagePath = $candidatePath
+                        $downloaded = $true
+                        break
+                    }
+                    catch {
+                        "  fehlgeschlagen: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                }
+            }
+            catch {
+                "Verzeichnisliste nicht abrufbar: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
+        if (-not $downloaded) {
+            $result.Reason = "Download fehlgeschlagen: $downloadError"
             return $result
         }
 
