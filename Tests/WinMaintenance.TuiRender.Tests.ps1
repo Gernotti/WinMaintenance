@@ -180,6 +180,30 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $text.Contains('Esc=Abbrechen') | Should Be $true
     }
 
+    It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
+        $state = New-TuiState
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $texte = @($rows | ForEach-Object { Get-RowText $_ })
+
+        $letzterSchritt = -1
+        for ($i = 0; $i -lt $texte.Count; $i++) {
+            if ($texte[$i] -match 'Microsoft Store Updates') { $letzterSchritt = $i; break }
+        }
+        $letzterSchritt | Should BeGreaterThan 0
+
+        $texte[$letzterSchritt + 1] | Should BeNullOrEmpty
+        $texte[$letzterSchritt + 2] | Should Match '^=+$'
+        $texte[$texte.Count - 1] | Should Match '^=+$'
+    }
+
+    It 'haelt das Bild in der Fensterhoehe' {
+        $state = New-TuiState
+        foreach ($hoehe in @(30, 40, 50)) {
+            (Build-TuiScreen -State $state -Width 120 -Height $hoehe).Count | Should BeLessThan $hoehe
+        }
+        (Build-TuiScreen -State $state -Width 120 -Height 30 -CountdownSeconds 5).Count | Should Be 30
+    }
+
     It 'haelt jede Zeile innerhalb der Fensterbreite' {
         $state = New-TuiState
         foreach ($breite in @(120, 100, 80, 60)) {

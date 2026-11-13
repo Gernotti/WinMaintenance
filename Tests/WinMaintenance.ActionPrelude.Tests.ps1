@@ -247,9 +247,12 @@ exit 1
         It 'liefert ein leeres Array, wenn keine Maschine laeuft' {
             $fake = New-FakeVBoxManage -Content 'exit 0'
             try {
-                $names = @(Get-VirtualBoxRunningMachine -VBoxManagePath $fake)
+                $result = Get-VirtualBoxRunningMachine -VBoxManagePath $fake
 
-                $names.Count | Should Be 0
+                # Leeres Array, nicht $null: "keine VM" und "Zustand unbekannt"
+                # muessen unterscheidbar bleiben.
+                ($null -eq $result) | Should Be $false
+                @($result).Count | Should Be 0
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
