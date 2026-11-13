@@ -223,6 +223,40 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             }
         }
 
+        It 'laesst mit -SkipAutostart Autostart-Eintraege unangetastet' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Java Auto Updater (jusched)'; Type = 'Autostart'; Match = @('jusched'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Xbox-Service'; Type = 'Service'; Match = @('XboxService'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                [pscustomobject]@{ DefinitionName = $Definition.Name; Type = $Definition.Type; DisplayName = $Definition.Name }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                param($Installation)
+                [pscustomobject]@{ Action = 'deaktiviert'; Message = "$($Installation.DisplayName) deaktiviert." }
+            }
+
+            try {
+                Remove-Bloatware -SkipElevation -SkipAutostart
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should Match 'Autostart-Eintraege werden nicht deaktiviert \(Unteroption aus\)\.'
+                $log | Should Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
+                $log | Should Not Match 'Autostart-Eintrag wurde deaktiviert'
+                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter { $Installation.Type -eq 'Service' }
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'wirft bei einem unbekannten -Name' {
             Mock Get-BloatwareDefinition {
                 @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })

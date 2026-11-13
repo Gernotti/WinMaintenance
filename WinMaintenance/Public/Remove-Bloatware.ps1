@@ -20,7 +20,8 @@
         Bereitstellung), Dienste werden gestoppt und deaktiviert,
         Autostart-Eintraege aus den Run-/RunOnce-Schluesseln entfernt.
         Fuer Autostart koennen zusaetzlich Policy-Werte gesetzt werden
-        (z. B. EnableJavaUpdate=0 beim Java Auto Updater).
+        (z. B. EnableJavaUpdate=0 beim Java Auto Updater). Mit
+        -SkipAutostart bleiben Autostart-Eintraege unangetastet.
 
         Am Ende steht im Log eine Bewertungszeile, z. B.:
         'Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde
@@ -49,11 +50,19 @@
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute Erhoehung im Kindprozess.
 
+    .PARAMETER SkipAutostart
+        Deaktiviert keine Autostart-Eintraege (Typ 'Autostart', z. B. Java
+        Auto Updater). Entspricht der TUI-Unteroption 'Bloatware-Autostarts
+        deaktivieren' im ausgeschalteten Zustand.
+
     .EXAMPLE
         Remove-Bloatware
 
     .EXAMPLE
         Remove-Bloatware -Name 'Game Bar' -Verbose
+
+    .EXAMPLE
+        Remove-Bloatware -SkipAutostart
 
     .EXAMPLE
         Remove-Bloatware -WhatIf
@@ -64,7 +73,9 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$SkipElevation
+        [switch]$SkipElevation,
+
+        [switch]$SkipAutostart
     )
 
     $definitions = @(Get-BloatwareDefinition)
@@ -77,6 +88,10 @@
         }
 
         $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    if ($SkipAutostart) {
+        $definitions = @($definitions | Where-Object { $_.Type -ne 'Autostart' })
     }
 
     if (-not $PSCmdlet.ShouldProcess('Bloatware', 'definierte unerwuenschte Programme und Autostart-Eintraege entfernen/deaktivieren')) {
@@ -101,9 +116,11 @@
             $nameArgument = "-Name @($quotedNames)"
         }
 
+        $skipAutostartArgument = if ($SkipAutostart) { '-SkipAutostart' } else { '' }
+
         $childText = @"
 Import-Module '$escapedManifest' -Force
-Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
+Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$escapedLogPath'
 "@
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
@@ -137,6 +154,11 @@ Remove-Bloatware -SkipElevation $nameArgument -LogPath '$escapedLogPath'
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Bloatware deinstallieren'
         Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
+
+        if ($SkipAutostart) {
+            'Autostart-Eintraege werden nicht deaktiviert (Unteroption aus).' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
 
         $totalCount = $definitions.Count
         $installedCount = 0

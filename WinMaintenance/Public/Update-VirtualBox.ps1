@@ -162,6 +162,15 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
         # Schritts nutzbar gemacht und am Ende wieder zurueckgestellt.
         $serviceState = Start-VirtualBoxService -LogPath $LogPath
 
+        # Nach dem Start des Dienstes braucht VBoxManage vereinzelt einen
+        # zweiten Anlauf; bei einem eigens gestarteten Dienst etwas geduldiger.
+        $queryRetryCount = 2
+        $queryRetryDelaySeconds = 1
+        if ($null -ne $serviceState -and $serviceState.Started) {
+            $queryRetryCount = 3
+            $queryRetryDelaySeconds = 2
+        }
+
         $installedVersion = $installation.Version
         "Installiert: VirtualBox $installedVersion in $($installation.InstallDir)" |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -176,7 +185,7 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        $runningMachines = Get-VirtualBoxRunningMachine -VBoxManagePath $installation.VBoxManagePath
+        $runningMachines = Get-VirtualBoxRunningMachine -VBoxManagePath $installation.VBoxManagePath -LogPath $LogPath -RetryCount $queryRetryCount -RetryDelaySeconds $queryRetryDelaySeconds
         if ($null -eq $runningMachines) {
             'Laufende Maschinen nicht ermittelbar (VBoxManage antwortet nicht) - Update wird versucht.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -267,7 +276,7 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
                 $vboxManagePath = $installation.VBoxManagePath
             }
 
-            $extensionPack = Get-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath
+            $extensionPack = Get-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath -LogPath $LogPath -RetryCount $queryRetryCount -RetryDelaySeconds $queryRetryDelaySeconds
             if ($null -eq $extensionPack) {
                 $extensionPackText = 'Extension Pack: Status nicht ermittelbar - uebersprungen'
                 Write-MaintenanceEvent -Message "${stepName}: Extension-Pack-Status nicht ermittelbar (VBoxManage antwortet nicht)." -EventID 9641 -Type Warning

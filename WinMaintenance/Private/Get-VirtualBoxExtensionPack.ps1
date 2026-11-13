@@ -9,10 +9,20 @@
 
         Liefert $null, wenn VBoxManage fehlt oder nicht arbeiten kann (z. B.
         wenn der Dienst VBoxSDS deaktiviert ist). Der Aufrufer wertet das als
-        'Status unbekannt' und ueberspringt den Schritt mit Warnung.
+        'Status unbekannt' und ueberspringt den Schritt mit Warnung. Die
+        Fehlerausgabe von VBoxManage wird dabei ins Log geschrieben.
 
     .PARAMETER VBoxManagePath
         Vollstaendiger Pfad zu VBoxManage.exe.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Fehlerausgabe von VBoxManage.
+
+    .PARAMETER RetryCount
+        Anzahl der Versuche insgesamt (Standard 2).
+
+    .PARAMETER RetryDelaySeconds
+        Wartezeit zwischen zwei Versuchen in Sekunden (Standard 1).
 
     .EXAMPLE
         Get-VirtualBoxExtensionPack -VBoxManagePath 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
@@ -22,7 +32,13 @@
     #>
     [CmdletBinding()]
     param(
-        [string]$VBoxManagePath
+        [string]$VBoxManagePath,
+
+        [string]$LogPath,
+
+        [int]$RetryCount = 2,
+
+        [int]$RetryDelaySeconds = 1
     )
 
     if ([string]::IsNullOrWhiteSpace($VBoxManagePath)) {
@@ -32,20 +48,11 @@
         return $null
     }
 
-    try {
-        $output = (& $VBoxManagePath list extpacks 2>&1 | Out-String)
-    }
-    catch {
+    $query = Invoke-VirtualBoxManageQuery -VBoxManagePath $VBoxManagePath -Arguments @('list', 'extpacks') -LogPath $LogPath -RetryCount $RetryCount -RetryDelaySeconds $RetryDelaySeconds
+    if (-not $query.Success) {
         return $null
     }
-
-    $exitCode = 0
-    if (Test-Path -LiteralPath variable:LASTEXITCODE) {
-        $exitCode = $LASTEXITCODE
-    }
-    if ($exitCode -ne 0) {
-        return $null
-    }
+    $output = $query.Output
 
     $name = $null
     $version = $null
