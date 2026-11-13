@@ -199,5 +199,22 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $InputObject -like 'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 0 Sekunden Wartezeit*'
             }
         }
+
+        It 'ConvertTo-ProcessArgumentString laesst Argumente ohne Sonderzeichen unveraendert' {
+            (ConvertTo-ProcessArgumentString -Argument 'C:\Windows\System32') | Should Be 'C:\Windows\System32'
+            (ConvertTo-ProcessArgumentString -Argument '/autoclean') | Should Be '/autoclean'
+        }
+
+        It 'ConvertTo-ProcessArgumentString quotet Leerzeichen und leere Argumente' {
+            (ConvertTo-ProcessArgumentString -Argument 'C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml') |
+                Should Be '"C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml"'
+            (ConvertTo-ProcessArgumentString -Argument '') | Should Be '""'
+        }
+
+        It 'ConvertTo-ProcessArgumentString maskiert Anfuehrungszeichen und Backslashes' {
+            (ConvertTo-ProcessArgumentString -Argument 'a"b') | Should Be '"a\"b"'
+            (ConvertTo-ProcessArgumentString -Argument 'C:\Ordner mit Leerzeichen\') |
+                Should Be '"C:\Ordner mit Leerzeichen\\"'
+        }
     }
 }

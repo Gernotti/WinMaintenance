@@ -130,7 +130,9 @@ Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und
-den Fortschritt des aktuellen Schritts. Meldet ein Werkzeug einen Prozentwert
+den Fortschritt des aktuellen Schritts. Beide beziehen sich nur auf die in der
+TUI aktiven Schritte; die Statuszeile zeigt z. B. `Schritt 1/1`, wenn nur
+Spybot-Update ausgewählt ist. Meldet ein Werkzeug einen Prozentwert
 (`sfc`: „Überprüfung 31 % abgeschlossen.“, DISM: Fortschrittsbalken), wird
 dieser live übernommen; sonst schätzt der Balken anhand der erwarteten Dauer.
 Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
@@ -439,6 +441,10 @@ Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
 Warnung **9911** übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
+Der Schritt läuft nur, wenn er in der TUI aktiviert ist. Ist er abgewählt,
+erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
+zählt ihn nicht mit.
+
 Ablauf ohne Namens- oder Herausgeberfilter:
 
 1. Appx-Versionen des angemeldeten Benutzers erfassen.
@@ -619,6 +625,12 @@ sonst hat er nichts zu tun. Messungen auf dem Referenzsystem:
 | `SDCleaner.exe /autoclean` (ohne Auftragsdatei) | 2 s, 0 gelöste Funde, keine Bereinigungsdatei |
 | `SDCleaner.exe "<Auftrag>" /autoclean` | Reinigt die Funde des Auftrags und schreibt `Cleaning\<Zeitstempel>.xml` |
 
+`Invoke-ExternalCommandWithTimeout` setzt Argumente vor dem Start einzeln in
+Anführungszeichen (`ConvertTo-ProcessArgumentString`). Ohne dieses Quoting
+zerlegte Windows den Pfad `C:\Program Files (x86)\...` in mehrere Argumente;
+`SDCleaner.exe` endete dann nach rund zwei Sekunden mit Exit-Code 0, ohne etwas
+zu bereinigen (im Log sah es trotzdem nach Erfolg aus).
+
 `SDScanCmd.exe` hängt, sobald seine Standardausgabe umgeleitet ist; deshalb
 startet `Invoke-ExternalCommandWithTimeout` ihn mit `-NoOutputRedirect` in einem
 eigenen, versteckten Fenster. Der Auftrag entsteht nur mit Administratorrechten;
@@ -631,7 +643,8 @@ mit Warnung (9651) und weist das in der Abschlusszeile aus.
 Funde stehen einzeln im Log: Spybot legt nach Scan und Bereinigung eine
 Bereinigungsdatei unter `ProgramData\Spybot - Search & Destroy\Cleaning` ab;
 `Get-SpybotScanReport` liest sie, `Write-SpybotScanReport` schreibt die Funde
-ins Log:
+ins Log. Spybots Prüfvermerk `ftStatus` („Fehler bei Überprüfung!“) ist kein
+Fund und wird nicht mitgezählt:
 
 ```
 Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml

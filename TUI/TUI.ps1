@@ -9,6 +9,7 @@
     - F5: Standardwerte wiederherstellen.
     - 'J' (gehalten): JSON-Vorschau einblenden und ueber 5 s zum Ende scrollen.
     - Solange keine Taste gedrueckt: Countdown 'Start der Wartung in ... Sekunden' (10 s).
+      Er entfaellt nur, wenn das Ubuntu-Update aktiv ist und sein sudo-Passwort fehlt.
     - Inkrementelles Neuzeichnen: nur geaenderte Zeilen werden aktualisiert.
 
     Zustand, Tastenlogik und Konfigurationsdatei liegen in 'TUI.State.ps1',
@@ -31,8 +32,13 @@ Update-TuiDependency -State $state
 
 $showSaved = $false
 
+# WSL-Schritt und Passwortbedarf vorab bestimmen: Passwortabfrage und
+# angehaltener Countdown sind nur noetig, wenn das Ubuntu-Update wirklich laeuft.
+$wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
+$wslStepEnabled = ($wslIndex -ge 0 -and [bool]$state.steps[$wslIndex].enabled)
+
 # WSL-Passwort vor dem TUI abfragen/speichern, falls erforderlich
-if ($WslPasswordRequired) {
+if ($WslPasswordRequired -and $wslStepEnabled) {
     $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
     if (Test-Path -LiteralPath $modulePath) {
         try {
@@ -44,14 +50,15 @@ if ($WslPasswordRequired) {
     }
 }
 
-# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen. Der Countdown laeuft
-# unabhaengig davon immer: Ohne Tastendruck startet die Wartung nach 10 Sekunden.
-$wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
-if ($wslIndex -ge 0 -and $state.steps[$wslIndex].enabled) {
+# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen.
+if ($wslStepEnabled) {
     $state.cursor = $wslIndex
     $state.pane = 0
 }
-$countdownActive = $true
+
+# Countdown: laeuft immer, ausser das Ubuntu-Update ist aktiv und sein
+# sudo-Passwort fehlt (dann muss der Nutzer ohnehin sofort eingeben).
+$countdownActive = Test-TuiCountdownActive -State $state -WslPasswordRequired:$WslPasswordRequired
 $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
@@ -98,7 +105,7 @@ while (-not $started -and -not $script:cancelled) {
 
     $rows = Build-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
-        -Title ("  WinMaintenance TUI v0.27.5   config: {0}" -f $ConfigPath) `
+        -Title ("  WinMaintenance TUI v0.27.6   config: {0}" -f $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -JsonLines $jsonLines -JsonProgress $jsonProgress

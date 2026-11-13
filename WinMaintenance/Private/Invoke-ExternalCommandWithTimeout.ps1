@@ -20,7 +20,9 @@
         Name oder Pfad des Befehls (z. B. 'defrag').
 
     .PARAMETER ArgumentList
-        Argumente fuer den Befehl.
+        Argumente fuer den Befehl. Sie werden vor dem Start einzeln gequotet,
+        damit Pfade mit Leerzeichen (z. B. 'C:\Program Files (x86)\...') als
+        ein Argument beim Werkzeug ankommen.
 
     .PARAMETER TimeoutMinutes
         Maximale Laufzeit in Minuten. 0 oder negativ: kein Zeitlimit.
@@ -101,7 +103,14 @@
     # Anwendung mit Zeitlimit: als eigenen Prozess ausfuehren.
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $resolved.Source
-    $startInfo.Arguments = ($ArgumentList -join ' ')
+    # Argumente einzeln quoten: 'Arguments' ist eine einzige Kommandozeile.
+    # Ohne Quoting zerfaellt z. B. 'C:\Program Files (x86)\...' in mehrere
+    # Argumente und das Werkzeug arbeitet auf dem falschen Pfad.
+    $quotedArguments = @()
+    foreach ($argument in $ArgumentList) {
+        $quotedArguments += ConvertTo-ProcessArgumentString -Argument $argument
+    }
+    $startInfo.Arguments = ($quotedArguments -join ' ')
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
