@@ -1,0 +1,261 @@
+﻿# Pester-Tests fuer die Zeichenbausteine und den Bildaufbau der TUI.
+# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+#
+# Anlass: Beim Auslagern der Zustandslogik nach TUI.State.ps1 waren die
+# Zeichenfunktionen (New-Seg, New-Row, New-SegmentRow, Write-TuiScreen) verloren
+# gegangen. Die TUI lief weiter, zeichnete aber nichts. Diese Tests sichern
+# den Bildaufbau ohne Terminal und pruefen, dass TUI.ps1 nur Funktionen
+# aufruft, die auch wirklich definiert sind.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+. (Join-Path $repoRoot 'TUI\TUI.Render.ps1')
+
+function Get-RowText {
+    param($Row)
+    return (@($Row.segments) | ForEach-Object { $_.text }) -join ''
+}
+
+function Get-ScreenText {
+    param([object[]]$Rows)
+    return (@($Rows) | ForEach-Object { Get-RowText $_ }) -join "`n"
+}
+
+Describe 'TUI-Rendering: Bausteine' {
+
+    It 'erzeugt ein Segment mit Text, Farben und Signatur' {
+        $seg = New-Seg 'abc' 'Red' 'Blue'
+        $seg.text | Should Be 'abc'
+        $seg.fg | Should Be 'Red'
+        $seg.bg | Should Be 'Blue'
+        $seg.sig | Should Be 'Red|Blue|abc'
+    }
+
+    It 'setzt Weiss als Vordergrundfarbe' {
+        $seg = New-Seg 'abc'
+        $seg.fg | Should Be 'White'
+        $seg.bg | Should BeNullOrEmpty
+    }
+
+    It 'erzeugt eine Zeile aus einem Segment' {
+        $row = New-Row 'Zeile' 'Green'
+        $row.segments.Count | Should Be 1
+        (Get-RowText $row) | Should Be 'Zeile'
+        $row.sig | Should Be 'Green||Zeile'
+    }
+
+    It 'erzeugt eine Zeile aus mehreren Segmenten' {
+        $row = New-SegmentRow @((New-Seg 'a' 'Red'), (New-Seg 'b' 'Blue'))
+        $row.segments.Count | Should Be 2
+        (Get-RowText $row) | Should Be 'ab'
+        $row.sig | Should Be 'Red||a||Blue||b'
+    }
+}
+
+Describe 'TUI-Rendering: Bildaufbau' {
+
+    It 'zeichnet alle 18 Schritte mit Nummer, Haken und Timeout' {
+        $state = New-TuiState
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| \[[x ]\]' })
+
+        $state.steps.Count | Should Be 18
+        $stepRows.Count | Should Be 18
+        (Get-RowText $stepRows[0]).Contains(' 1 | [x]  | Datentraegerbereinigung') | Should Be $true
+        (Get-RowText $stepRows[16]).Contains('17 | [x]  | Spybot-Update') | Should Be $true
+        (Get-RowText $stepRows[16]).Contains('50m') | Should Be $true
+        (Get-RowText $stepRows[17]).Contains('Microsoft Store Updates') | Should Be $true
+    }
+
+    It 'zeigt "kein" bei deaktiviertem Timeout' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.steps[$index].timeout = 0
+        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+
+        $text.Contains('Bloatware deinstallieren') | Should Be $true
+        $text.Contains('kein') | Should Be $true
+    }
+
+    It 'zeichnet die Unteroptionen genau einmal an ihrer Zeile' {
+        $state = New-TuiState
+        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+
+        ([regex]::Matches($text, [regex]::Escape('Vollstaendigen System-Scan durchfuehren'))).Count | Should Be 1
+        ([regex]::Matches($text, [regex]::Escape('Store-fremde Apps'))).Count | Should Be 1
+        ([regex]::Matches($text, [regex]::Escape('Bloatware-Autostarts deaktivieren'))).Count | Should Be 1
+        ([regex]::Matches($text, [regex]::Escape('Java zum Updaten forciert beenden'))).Count | Should Be 1
+        ([regex]::Matches($text, [regex]::Escape('Update-Cache vorher sicher leeren'))).Count | Should Be 1
+    }
+
+    It 'zeigt den Zustand der Unteroptionen' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.spybotScan = $true
+        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('[x] Vollstaendigen System-Scan durchfuehren') | Should Be $true
+
+        $state.spybotScan = $false
+        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('[ ] Vollstaendigen System-Scan durchfuehren') | Should Be $true
+
+        $spybot | Should Be 16
+    }
+
+    It 'hebt die Cursorzeile in der linken Spalte hervor' {
+        $state = New-TuiState
+        $state.cursor = 5
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+
+        $stepRows[5].segments[0].bg | Should Be 'Cyan'
+        $stepRows[0].segments[0].bg | Should BeNullOrEmpty
+    }
+
+    It 'hebt in der rechten Spalte nur die Unteroption hervor' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.prevCursor = 0
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+
+        $stepRows[16].segments.Count | Should Be 2
+        $stepRows[16].segments[0].bg | Should BeNullOrEmpty
+        $stepRows[16].segments[1].bg | Should Be 'Cyan'
+    }
+
+    It 'blendet die Zeile ohne Unteroption in der rechten Spalte nicht hervor' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = 0
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+
+        $stepRows[0].segments.Count | Should Be 1
+        $stepRows[0].segments[0].bg | Should BeNullOrEmpty
+    }
+
+    It 'zeigt den Countdown nur bei aktiver Wartezeit' {
+        $state = New-TuiState
+        $mitCountdown = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -CountdownSeconds 7)
+        $ohneCountdown = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+
+        $mitCountdown.Contains('Start der Wartung in 7 Sekunden ...') | Should Be $true
+        $ohneCountdown.Contains('Start der Wartung in') | Should Be $false
+    }
+
+    It 'zeigt Speicher- und Abbruchhinweis' {
+        $state = New-TuiState
+        $gespeichert = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -ShowSaved)
+        $abgebrochen = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -ShowCancelled)
+
+        $gespeichert.Contains('Konfiguration gespeichert (F2).') | Should Be $true
+        $abgebrochen.Contains('Countdown abgebrochen.') | Should Be $true
+    }
+
+    It 'zeigt die JSON-Vorschau statt der Schrittliste' {
+        $state = New-TuiState
+        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -JsonLines @('{', '  "a": 1', '}'))
+
+        $text.Contains('JSON-Vorschau') | Should Be $true
+        $text.Contains('Datentraegerbereinigung') | Should Be $false
+    }
+
+    It 'begrenzt die Breite der Trennlinie auf das Fenster' {
+        $state = New-TuiState
+        $rows = Build-TuiScreen -State $state -Width 60 -Height 40
+        (Get-RowText $rows[0]).Length | Should Be 59
+
+        $schmal = Build-TuiScreen -State $state -Width 10 -Height 40
+        (Get-RowText $schmal[0]).Length | Should Be 19
+    }
+
+    It 'behaelt die Legende am unteren Rand' {
+        $state = New-TuiState
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $text = Get-RowText $rows[$rows.Count - 2]
+
+        $text.Contains('Enter=Speichern+Start') | Should Be $true
+        $text.Contains('Esc=Abbrechen') | Should Be $true
+    }
+
+    It 'haelt jede Zeile innerhalb der Fensterbreite' {
+        $state = New-TuiState
+        foreach ($breite in @(120, 100, 80, 60)) {
+            $rows = Build-TuiScreen -State $state -Width $breite -Height 40
+            foreach ($row in $rows) {
+                (Get-RowText $row).Length | Should BeLessThan $breite
+            }
+        }
+    }
+
+    It 'kuerzt zu lange Texte mit Auslassungszeichen' {
+        (Limit-TuiText -Text 'Store-fremde Apps' -MaxLength 10) | Should Be 'Store-f...'
+        (Limit-TuiText -Text 'kurz' -MaxLength 10) | Should Be 'kurz'
+        (Limit-TuiText -Text 'kurz' -MaxLength 0) | Should BeNullOrEmpty
+        (Limit-TuiText -Text 'abc' -MaxLength 2) | Should Be 'ab'
+    }
+
+    It 'kuerzt ueberlange Zeilen segmentweise' {
+        $row = Limit-TuiRow -Segments @((New-Seg 'aaaa' 'Red'), (New-Seg 'bbbbbbbb' 'Blue')) -MaxLength 8
+        (Get-RowText $row) | Should Be 'aaaab...'
+        $row.segments[1].fg | Should Be 'Blue'
+    }
+
+    It 'liefert Rueckfallwerte fuer die Konsolengroesse' {
+        $size = Get-TuiConsoleSize -DefaultWidth 111 -DefaultHeight 44
+        $size.Width | Should BeGreaterThan 0
+        $size.Height | Should BeGreaterThan 0
+    }
+}
+
+Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
+
+    It 'bindet Zustands- und Renderinglogik ein' {
+        $tuiPath = Join-Path $repoRoot 'TUI\TUI.ps1'
+        $inhalt = Get-Content -LiteralPath $tuiPath -Raw
+
+        $inhalt.Contains("TUI.State.ps1") | Should Be $true
+        $inhalt.Contains("TUI.Render.ps1") | Should Be $true
+    }
+
+    It 'ruft keine Funktion auf, die nirgends definiert ist' {
+        $tuiPath = Join-Path $repoRoot 'TUI\TUI.ps1'
+        $defined = @()
+        foreach ($datei in @('TUI\TUI.State.ps1', 'TUI\TUI.Render.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $datei), [ref]$tokens, [ref]$errors)
+            $defined += @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
+                    ForEach-Object { $_.Name })
+        }
+
+        $tokens = $null
+        $errors = $null
+        $tuiAst = [System.Management.Automation.Language.Parser]::ParseFile($tuiPath, [ref]$tokens, [ref]$errors)
+        $aufrufe = @($tuiAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true) |
+                ForEach-Object { $_.GetCommandName() } |
+                Where-Object { $_ } |
+                Select-Object -Unique)
+
+        # Ausnahmen: Funktionen aus dem WinMaintenance-Modul, das TUI.ps1 selbst laedt.
+        $ausnahmen = @('Confirm-WslSudoCredential')
+
+        $fehlend = @()
+        foreach ($name in $aufrufe) {
+            if ($defined -contains $name) { continue }
+            if ($ausnahmen -contains $name) { continue }
+            if ($null -ne (Get-Command -Name $name -ErrorAction SilentlyContinue)) { continue }
+            $fehlend += $name
+        }
+
+        ($fehlend -join ', ') | Should BeNullOrEmpty
+    }
+
+    It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
+        foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'Build-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
+            (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should Not BeNullOrEmpty
+        }
+    }
+}
