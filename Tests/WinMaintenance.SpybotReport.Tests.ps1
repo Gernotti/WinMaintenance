@@ -180,6 +180,42 @@ Describe 'Get-SpybotScanReport' {
             }
         }
 
+        It 'zaehlt Spybots Pruefvermerk ftStatus nicht als Fund' {
+            $daten = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $daten 'Cleaning') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $daten 'Logs') -Force | Out-Null
+            $xmlPath = Join-Path $daten 'Cleaning\261113-2149.xml'
+
+            $xmlText = @'
+<?xml version="1.0" encoding="utf-8" ?>
+<cleaningInstructions source="SDScanCmd" closeInternet="0">
+  <product name="Log">
+    <file found="1" cleaned="1" error="0" item="setupact.log" path="C:\WINDOWS\" action="delete" />
+  </product>
+  <product name="Fehler bei &#220;berpr&#252;fung!">
+    <ftStatus found="1" cleaned="0" error="0" tempItemIndex="1" />
+  </product>
+</cleaningInstructions>
+'@
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Set-Content -LiteralPath $xmlPath -Value $xmlText -Encoding UTF8
+
+                $report = Get-SpybotScanReport -Since (Get-Date).AddMinutes(-5) -DataDirectory $daten -LogPath $logFile
+
+                $report | Should Not Be $null
+                $report.Kind | Should Be 'cleaning'
+                $report.Items.Count | Should Be 1
+                $report.Found | Should Be 1
+                $report.Cleaned | Should Be 1
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $daten -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'ignoriert Dateien aus einem frueheren Lauf' {
             $daten = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path (Join-Path $daten 'Cleaning') -Force | Out-Null

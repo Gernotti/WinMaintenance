@@ -16,6 +16,9 @@
         Punkts nach dem Loesen enthaelt. Fehlt sie (z. B. wenn nichts
         gefunden wurde), wird der Textbericht gelesen.
 
+        Spybots Vermerk '<ftStatus>' im Bereinigungsauftrag ("Fehler bei
+        Ueberpruefung!") ist kein Fund und bleibt bei der Zaehlung aussen vor.
+
         Dateien werden nur beruecksichtigt, wenn sie nach dem uebergebenen
         Startzeitpunkt geschrieben wurden; damit zaehlen nur die Funde des
         gerade gelaufenen Scans und nicht die eines frueheren Laufs.
@@ -68,6 +71,10 @@
                 $productName = $productNode.GetAttribute('name')
                 foreach ($entryNode in $productNode.ChildNodes) {
                     if ($entryNode.NodeType -ne [System.Xml.XmlNodeType]::Element) { continue }
+                    # '<ftStatus>' ist kein Fund, sondern Spybots Vermerk
+                    # 'Fehler bei Ueberpruefung!' (z. B. unlesbare Datei).
+                    # Mitgezaehlt wuerde die Fundzahl um eins zu hoch sein.
+                    if ($entryNode.Name -eq 'ftStatus') { continue }
 
                     $found = $false
                     $cleaned = $false

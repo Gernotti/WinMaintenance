@@ -262,12 +262,13 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains('[Console]::Clear()') | Should Be $true
     }
 
-    It 'startet den Countdown unabhaengig von der Schrittauswahl' {
-        # Frueher brach ein aktives Ubuntu-Update den 10-Sekunden-Countdown ab.
+    It 'haelt den Countdown nur bei fehlendem WSL-Passwort an' {
+        # Ab 0.27.6 entscheidet Test-TuiCountdownActive; TUI.ps1 darf den
+        # Countdown nicht mehr fest auf $true setzen.
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        $inhalt.Contains('$countdownActive = $true') | Should Be $true
-        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should Be 1
+        $inhalt.Contains('Test-TuiCountdownActive -State $state -WslPasswordRequired:$WslPasswordRequired') | Should Be $true
+        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should Be 0
         ([regex]::Matches($inhalt, '\$countdownActive = \$false')).Count | Should Be 1
     }
 
@@ -308,5 +309,39 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'Build-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
             (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should Not BeNullOrEmpty
         }
+    }
+}
+
+Describe 'TUI-Countdown (WSL-Passwort)' {
+
+    It 'laesst den Countdown laufen, wenn kein Passwort fehlt' {
+        $state = New-TuiState
+
+        (Test-TuiCountdownActive -State $state) | Should Be $true
+        $state.steps | ForEach-Object { $_.enabled = $false }
+        (Test-TuiCountdownActive -State $state) | Should Be $true
+    }
+
+    It 'haelt den Countdown an, wenn Ubuntu-Update aktiv ist und das Passwort fehlt' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$index].enabled = $true
+
+        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should Be $false
+    }
+
+    It 'laesst den Countdown laufen, wenn das Passwort fehlt, aber Ubuntu-Update aus ist' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$index].enabled = $false
+
+        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should Be $true
+    }
+
+    It 'laesst den Countdown laufen, wenn die WSL-Schritt-Id fehlt' {
+        $state = New-TuiState
+        $state.steps = @($state.steps | Where-Object { $_.id -ne 'Wsl' })
+
+        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should Be $true
     }
 }

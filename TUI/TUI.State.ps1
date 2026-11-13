@@ -130,6 +130,48 @@ function Find-TuiStepIndex {
     return -1
 }
 
+function Test-TuiCountdownActive {
+    <#
+    .SYNOPSIS
+        Entscheidet, ob der 10-Sekunden-Countdown der TUI laeuft.
+
+    .DESCRIPTION
+        Der Countdown startet die Wartung ohne Tastendruck. Er wird nur dann
+        angehalten, wenn der WSL-Schritt aktiv ist und dessen sudo-Passwort
+        fehlt: Dann muss der Nutzer ohnehin eine Eingabe machen und soll das
+        sofort merken, statt nach Ablauf des Countdowns erneut gefragt zu
+        werden. Fehlt das Passwort, obwohl der WSL-Schritt aus ist, stoert es
+        nicht und der Countdown laeuft weiter.
+
+    .PARAMETER State
+        TUI-Zustand aus 'New-TuiState'.
+
+    .PARAMETER WslPasswordRequired
+        Das WSL-sudo-Passwort fehlt bzw. ist nicht gespeichert.
+
+    .EXAMPLE
+        Test-TuiCountdownActive -State $state -WslPasswordRequired
+
+    .OUTPUTS
+        System.Boolean - $true, wenn der Countdown laufen soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [switch]$WslPasswordRequired
+    )
+
+    if (-not $WslPasswordRequired) { return $true }
+
+    $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
+    if ($wslIndex -lt 0) { return $true }
+
+    return -not [bool]$State.steps[$wslIndex].enabled
+}
+
 function Get-TuiOptionRow {
     <#
     .SYNOPSIS

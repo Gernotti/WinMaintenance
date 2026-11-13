@@ -198,6 +198,36 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             }
         }
 
+        It 'Invoke-ExternalCommandWithTimeout uebergibt Pfade mit Leerzeichen als ein Argument' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $probeScript = Join-Path ([IO.Path]::GetTempPath()) ('wmprobe_' + [guid]::NewGuid().ToString('N') + '.ps1')
+            $probeOutput = Join-Path ([IO.Path]::GetTempPath()) ('wmprobe_' + [guid]::NewGuid().ToString('N') + '.txt')
+            $script:MaintenanceLogFile = $logFile
+
+            # Der Kindprozess schreibt das erste Argument in eine Datei; so ist
+            # sichtbar, ob der Pfad als ein Argument angekommen ist.
+            Set-Content -LiteralPath $probeScript -Value 'param($Value) [IO.File]::WriteAllText($env:WMINT_ARG_PROBE, [string]$Value)' -Encoding Ascii
+            $env:WMINT_ARG_PROBE = $probeOutput
+
+            try {
+                $spacedPath = 'C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml'
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' `
+                    -ArgumentList @('-NoProfile', '-File', $probeScript, $spacedPath) -TimeoutMinutes 1 -StepName 'Test'
+
+                $result.Completed | Should Be $true
+                $result.ExitCode | Should Be 0
+                (Get-Content -LiteralPath $probeOutput -Raw).Trim() | Should Be $spacedPath
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $probeScript -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $probeOutput -Force -ErrorAction SilentlyContinue
+                Remove-Item -Path Env:\WMINT_ARG_PROBE -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'bricht ein Laufwerk bei Watchdog-Abbruch ab und faehrt mit dem naechsten fort' {
             Mock Write-EventLog { }
             Mock Get-Volume {

@@ -418,9 +418,40 @@ $stepExpectedMinutes = @{
     'Microsoft Store Updates' = 0.22
 }
 
+# Zuordnung Schritt-Id -> Anzeigename des Fortschritts. Die erwarteten
+# Laufzeiten sind nach Anzeigenamen geschluesselt; ueber diese Zuordnung
+# zaehlen Gesamtbalken und Statuszeile nur die in der TUI aktiven Schritte.
+$stepDisplayNames = @{
+    'DiskCleanup' = 'Datentraegerbereinigung'
+    'Sfc1' = 'SFC (erste Runde)'
+    'Dism' = 'DISM RestoreHealth'
+    'Sfc2' = 'SFC (zweite Runde)'
+    'Defrag' = 'Defragmentierung'
+    'Choco' = 'Chocolatey Upgrade'
+    'Bloatware' = 'Bloatware deinstallieren'
+    'MikTex' = 'MiKTeX/LaTeX Update'
+    'Java' = 'Java-Updates'
+    'VirtualBox' = 'VirtualBox-Update'
+    'CliTools' = 'CLI-Tools aktualisieren'
+    'Conda' = 'Conda Update'
+    'DevCache' = 'Entwickler-Caches leeren'
+    'Wsl' = 'Ubuntu-Update (WSL)'
+    'WinUpdate' = 'Windows Update'
+    'Defender' = 'Defender Update + Schnellscan'
+    'Spybot' = 'Spybot-Update'
+    'Store' = 'Microsoft Store Updates'
+}
+
+$activeStepNames = @()
+foreach ($stepId in $stepDisplayNames.Keys) {
+    if ($script:stepEnabled[$stepId]) {
+        $activeStepNames += $stepDisplayNames[$stepId]
+    }
+}
+
 $totalExpectedSeconds = 0
-foreach ($minutes in $stepExpectedMinutes.Values) {
-    $totalExpectedSeconds += $minutes * 60
+foreach ($activeStepName in $activeStepNames) {
+    $totalExpectedSeconds += $stepExpectedMinutes[$activeStepName] * 60
 }
 
 # Zaehler fuer die Statuszeile des Gesamtbalkens.
@@ -451,7 +482,7 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
         StepIndex = 0
         StepCount = $StepCount
     }
-} $progressEnabled $totalExpectedSeconds $stepExpectedMinutes.Count
+} $progressEnabled $totalExpectedSeconds $activeStepNames.Count
 
 # ------------------------------------------------------------
 # Hilfsfunktion: fuehrt einen Schritt aus und liefert den Schritt-Exit-Code
@@ -1000,17 +1031,19 @@ $escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 # danach im erhoehten Hauptprozess, ohne zusaetzliche UAC-Abfrage.
 $userExternalPlanFile = Join-Path $userContextDirectory 'store-external-plan.txt'
 $escapedExternalPlanFile = $userExternalPlanFile.Replace("'", "''")
+
+# Der Store-Schritt laeuft nur, wenn er in der TUI aktiviert ist. Sonst wuerde
+# der Fortschritt einen Schritt mitzaehlen, den der Nutzer abgewaehlt hat.
+$storeEnabled = [bool]$script:stepEnabled['Store']
+
 $storeExternalChildLine = ''
 $storeWatchdogMinutes = 4
-if ($script:storeExternalUpdates) {
+if ($script:storeExternalUpdates -and $storeEnabled) {
     $storeExternalChildLine = "Get-StoreExternalApplicationPlan -OutputPath '$escapedExternalPlanFile' -LogPath '$escapedDailyLog'"
     $storeWatchdogMinutes = 4 + 2
 }
 
-$childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-
+$storeChildText = @"
 `$storeExit = 0
 try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
@@ -1019,6 +1052,16 @@ catch {
     `$storeExit = 18
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
+"@
+if (-not $storeEnabled) {
+    $storeChildText = '$storeExit = 0'
+}
+
+$childText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+
+$storeChildText
 $storeExternalChildLine
 
 `$finalExit = if (`$storeExit -ne 0) { `$storeExit } else { $ExitCode }
@@ -1034,14 +1077,21 @@ $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
 # Schritt 18: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
-
-$script:stepCounter = $script:stepCounter + 1
 $module = Get-Module -Name 'WinMaintenance'
-& $module {
-    param($Index, $Seconds)
-    Write-MaintenanceProgress -StepName 'Microsoft Store Updates' -ExpectedSeconds $Seconds -StepIndex $Index
-} $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
+if ($storeEnabled) {
+    Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
+
+    $script:stepCounter = $script:stepCounter + 1
+    & $module {
+        param($Index, $Seconds)
+        Write-MaintenanceProgress -StepName 'Microsoft Store Updates' -ExpectedSeconds $Seconds -StepIndex $Index
+    } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
+}
+else {
+    Write-Host "`nMicrosoft Store Updates uebersprungen (TUI)." -ForegroundColor Gray
+    'Microsoft Store Updates uebersprungen (TUI).' |
+        Write-MaintenanceStepLog -LogPath $session.LogPath
+}
 
 $summary = $null
 $storeExitCode = 18
@@ -1130,14 +1180,16 @@ finally {
 
 $storeStopwatch.Stop()
 $storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
-& $module { Write-MaintenanceProgress -CompleteStep }
-if ($storeExitCode -eq 0) {
-    $storeColor = 'Green'
+if ($storeEnabled) {
+    & $module { Write-MaintenanceProgress -CompleteStep }
+    if ($storeExitCode -eq 0) {
+        $storeColor = 'Green'
+    }
+    else {
+        $storeColor = 'Red'
+    }
+    Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 }
-else {
-    $storeColor = 'Red'
-}
-Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 
 # Schritt 17: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
