@@ -1,19 +1,26 @@
-﻿function Invoke-SpybotScan {
+﻿function Update-Spybot {
     <#
     .SYNOPSIS
-        Aktualisiert Spybot-Signaturen, scannt das System und bereinigt Funde.
+        Aktualisiert Spybot-Signaturen und Programm; optional mit System-Scan
+        und Bereinigung der Funde.
 
     .DESCRIPTION
-        Fuehrt die drei Schritte von Spybot - Search & Destroy 2 in einem
-        Durchlauf aus:
+        Fuehrt die Aktualisierung von Spybot - Search & Destroy 2 aus:
 
-        1. Signaturupdate ueber 'SDUpdateCmd.exe /silent /taskbarhide'
-        2. System-Scan ueber 'SDScanCmd.exe /silent /taskbarhide /fixall'
+        1. Signatur- und Programmupdate ueber
+           'SDUpdateCmd.exe /silent /taskbarhide'
+
+        Das Update ist die Hauptaufgabe des Schritts. Der System-Scan ist eine
+        Unteroption, weil er je nach System sehr lange dauert:
+
+        2. Mit -Scan: System-Scan ueber
+           'SDScanCmd.exe /silent /taskbarhide /fixall'
            (optional '/deepscan')
-        3. Bewertung des Scan-Exit-Codes und Protokollierung
 
-        Mit '/fixall' bereinigt Spybot die Funde nach dem Scan selbst. Die
-        Exit-Codes werden ausgewertet:
+        '/fixall' entspricht dem Loesen der gefundenen Punkte: Spybot
+        bereinigt die Funde nach dem Scan selbst, ohne interaktives
+        Ergebnisfenster. Der Schritt protokolliert vor dem Scan, dass die
+        Bereinigung aktiv ist, und bewertet anschliessend den Exit-Code:
 
           0 = keine Funde
           2 = Spyware bereinigt
@@ -21,55 +28,62 @@
           6 = Spyware und Usage Tracks bereinigt
           1 = Fehler
 
-        Der Scan benoetigt Administratorrechte. Laeuft der Aufrufer nicht
+        Abschlusszeilen im Log, zum Beispiel:
+
+          'Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).'
+          'Spybot: Signaturen aktualisiert, Scan: keine Funde (Exit-Code 0).'
+          'Spybot: Signaturen aktualisiert, Scan: Spyware und Usage Tracks
+           bereinigt (Exit-Code 6).'
+
+        Der Schritt benoetigt Administratorrechte. Laeuft der Aufrufer nicht
         erhoeht, wird der gesamte Ablauf ueber 'Invoke-ElevatedCommand' in
         einem erhoehten Prozess ausgefuehrt (eine UAC-Abfrage).
 
-        Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: Der Scan
-        laeuft mit den vorhandenen Signaturen weiter, die Abschlusszeile
-        weist das Update jedoch als fehlgeschlagen aus.
-
-        Das Log enthaelt eine Abschlusszeile, zum Beispiel
-        'Spybot: Signaturen aktualisiert, Scan: keine Funde (Exit-Code 0).'
-
-    .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
-        verwendet.
+    .PARAMETER Scan
+        Fuehrt den System-Scan inklusive Bereinigung aus. Entspricht der
+        TUI-Unteroption 'Vollstaendigen System-Scan durchfuehren' und ist
+        standardmaessig deaktiviert.
 
     .PARAMETER DeepScan
-        Startet den gruendlichen Scan ('/deepscan'). Standardmaessig laeuft
-        der normale Scan.
+        Startet den gruendlichen Scan ('/deepscan'). Nur wirksam zusammen mit
+        -Scan.
 
     .PARAMETER SkipSignatureUpdate
-        Ueberspringt das Signaturupdate und scannt mit den vorhandenen
-        Signaturen.
+        Ueberspringt das Signatur- und Programmupdate.
 
     .PARAMETER SignatureTimeoutMinutes
-        Zeitlimit fuer das Signaturupdate in Minuten (Standard 10).
+        Zeitlimit fuer das Update in Minuten (Standard 10).
 
     .PARAMETER ScanTimeoutMinutes
         Zeitlimit fuer den Scan in Minuten (Standard 25, kleiner als der
         Watchdog des Schritts, damit der Abbruch sauber protokolliert wird).
 
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute Erhoehung im Kindprozess.
 
     .EXAMPLE
-        Invoke-SpybotScan
+        Update-Spybot
 
     .EXAMPLE
-        Invoke-SpybotScan -DeepScan
+        Update-Spybot -Scan
 
     .EXAMPLE
-        Invoke-SpybotScan -WhatIf
+        Update-Spybot -Scan -DeepScan
+
+    .EXAMPLE
+        Update-Spybot -WhatIf
 
     .NOTES
         Fehler werden mit EventID 9650 protokolliert; uebersprungene Anteile
-        (kein Spybot, fehlendes Signaturupdate) mit 9651.
+        (kein Spybot, fehlendes Signaturupdate) mit 9651, Funde mit 9652.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [string]$LogPath = $script:MaintenanceLogFile,
+        [switch]$Scan,
 
         [switch]$DeepScan,
 
@@ -79,10 +93,12 @@
 
         [double]$ScanTimeoutMinutes = 25,
 
+        [string]$LogPath = $script:MaintenanceLogFile,
+
         [switch]$SkipElevation
     )
 
-    $stepName = 'Spybot-Scan'
+    $stepName = 'Spybot-Update'
 
     $installation = Get-SpybotInstallation
     if ($null -eq $installation) {
@@ -95,7 +111,7 @@
         return
     }
 
-    if (-not $PSCmdlet.ShouldProcess('Spybot - Search & Destroy', 'Signaturen aktualisieren, scannen und Funde bereinigen')) {
+    if (-not $PSCmdlet.ShouldProcess('Spybot - Search & Destroy', 'Signaturen und Programm aktualisieren, optional System-Scan mit Bereinigung')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
@@ -104,7 +120,7 @@
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Spybot_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
-        $childScript = Join-Path $tempDirectory 'invoke-spybot.ps1'
+        $childScript = Join-Path $tempDirectory 'update-spybot.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
@@ -112,6 +128,9 @@
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $extraArguments = ''
+        if ($Scan) {
+            $extraArguments += ' -Scan'
+        }
         if ($DeepScan) {
             $extraArguments += ' -DeepScan'
         }
@@ -122,7 +141,7 @@
         $childText = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
-Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'
+Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'
 "@
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
@@ -141,7 +160,7 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
                 if (Test-Path -LiteralPath $childLog) {
                     $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
                 }
-                throw "Spybot-Scan im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw "Spybot-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
             }
         }
         finally {
@@ -164,7 +183,7 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        # Schritt 1: Signaturen.
+        # Schritt 1: Signaturen und Programm.
         $updateText = 'Signaturupdate uebersprungen'
         if ($SkipSignatureUpdate) {
             'Signaturupdate per Schalter uebersprungen.' |
@@ -192,7 +211,14 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
             "$updateText." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        # Schritt 2: Scan und Bereinigung.
+        # Schritt 2: optionaler System-Scan mit Bereinigung.
+        if (-not $Scan) {
+            $summary = "Spybot: $updateText, kein System-Scan (Unteroption aus)."
+            $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            return
+        }
+
         $scanArguments = @('/silent', '/taskbarhide', '/fixall')
         if ($DeepScan) {
             $scanArguments += '/deepscan'
@@ -200,6 +226,9 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
 
         '--- SDScanCmd.exe /silent /taskbarhide /fixall ---' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        'Bereinigung aktiv: Spybot entfernt gefundene Punkte nach dem Scan selbst (/fixall).' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
         $scanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.ScanCommand -ArgumentList $scanArguments -TimeoutMinutes $ScanTimeoutMinutes -StepName 'Spybot: Scan' -LogPath $LogPath
 
         if ($scanResult.Killed -or $scanResult.TimedOut) {
@@ -210,6 +239,7 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
         if ($null -ne $scanResult.ExitCode) {
             $scanExitCode = [int]$scanResult.ExitCode
         }
+
         $scanText = $null
         switch ($scanExitCode) {
             0 { $scanText = 'keine Funde' }
@@ -234,7 +264,7 @@ Invoke-SpybotScan -SkipElevation$extraArguments -SignatureTimeoutMinutes $Signat
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Spybot-Scan Fehler: $($_.Exception.Message)" -EventID 9650 -Type Error
+        Write-MaintenanceEvent -Message "Spybot-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9650 -Type Error
         throw
     }
 }

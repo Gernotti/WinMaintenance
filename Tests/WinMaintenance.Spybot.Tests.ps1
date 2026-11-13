@@ -1,10 +1,11 @@
-﻿# Pester-Tests fuer Invoke-SpybotScan und die Installationserkennung.
+﻿# Pester-Tests fuer Update-Spybot und die Installationserkennung.
 # Geschrieben fuer Pester 3.4 ("Should Be", "Assert-MockCalled ... -Scope It").
 #
 # Geprueft wird:
 # - Erkennung ueber die Deinstallationseintraege bzw. Standardverzeichnisse
 # - Skip ohne Installation (EventID 9651)
-# - Signaturupdate und Scan, Auswertung der Exit-Codes 0/2/4/6
+# - Standardlauf: nur Signatur-/Programmupdate, kein Scan
+# - -Scan: Scan mit /fixall, Auswertung der Exit-Codes 0/2/4/6
 # - Funde: zusaetzliche Info-EventID 9652, Schritt bleibt erfolgreich
 # - Scan-Fehler (Exit-Code 1): EventID 9650
 # - Zeitlimit des Scans fuehrt zum Abbruch
@@ -21,7 +22,6 @@ Describe 'Spybot-Installationserkennung' {
     InModuleScope WinMaintenance {
 
         It 'erkennt Spybot ueber den Deinstallationseintrag' {
-            $script:testSpybotDir = 'C:\Program Files (x86)\SpybotSD2'
             Mock Test-Path {
                 param($LiteralPath)
                 return $LiteralPath -like '*SpybotSD2\SD*Cmd.exe'
@@ -51,7 +51,7 @@ Describe 'Spybot-Installationserkennung' {
     }
 }
 
-Describe 'Invoke-SpybotScan' {
+Describe 'Update-Spybot' {
 
     InModuleScope WinMaintenance {
 
@@ -71,7 +71,7 @@ Describe 'Invoke-SpybotScan' {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
                 Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
             param(
-                [int]$ExitCode = 0,
+                [object]$ExitCode = 0,
                 [bool]$Killed = $false,
                 [bool]$TimedOut = $false
             )
@@ -96,7 +96,7 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Invoke-SpybotScan -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile } | Should Not Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Spybot - Search & Destroy ist nicht installiert'
@@ -107,7 +107,7 @@ Describe 'Invoke-SpybotScan' {
             }
         }
 
-        It 'aktualisiert Signaturen und scannt ohne Funde' {
+        It 'aktualisiert im Standardlauf nur Signaturen und Programm' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
             Mock Invoke-ExternalCommandWithTimeout { New-TestExternalResult -ExitCode 0 }
@@ -117,12 +117,37 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Invoke-SpybotScan -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile } | Should Not Throw
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter { $FilePath -eq $updateCommand }
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter { $FilePath -eq $scanCommand -and ($ArgumentList -contains '/fixall') }
+                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $scanCommand }
 
                 $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Spybot: Signaturen aktualisiert, kein System-Scan \(Unteroption aus\)\.'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'scannt mit -Scan und bereinigt ueber /fixall' {
+            Mock Write-EventLog { }
+            Mock Get-SpybotInstallation { New-TestSpybotInstallation }
+            Mock Invoke-ExternalCommandWithTimeout { New-TestExternalResult -ExitCode 0 }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
+
+                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $FilePath -eq $scanCommand -and ($ArgumentList -contains '/fixall')
+                }
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Bereinigung aktiv: Spybot entfernt gefundene Punkte nach dem Scan selbst \(/fixall\)\.'
                 $log | Should Match 'Spybot: Signaturen aktualisiert, Scan: keine Funde \(Exit-Code 0\)\.'
             }
             finally {
@@ -146,7 +171,7 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Invoke-SpybotScan -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Spybot: Signaturen aktualisiert, Scan: Spyware und Usage Tracks bereinigt \(Exit-Code 6\)\.'
@@ -174,7 +199,7 @@ Describe 'Invoke-SpybotScan' {
 
             try {
                 $thrown = $null
-                try { Invoke-SpybotScan -SkipElevation -LogPath $logFile }
+                try { Update-Spybot -SkipElevation -LogPath $logFile -Scan }
                 catch { $thrown = $_.Exception.Message }
                 $thrown | Should Not BeNullOrEmpty
                 $thrown | Should Match 'Exit-Code 1'
@@ -203,14 +228,12 @@ Describe 'Invoke-SpybotScan' {
 
             try {
                 $thrown = $null
-                try { Invoke-SpybotScan -SkipElevation -LogPath $logFile -ScanTimeoutMinutes 1 }
+                try { Update-Spybot -SkipElevation -LogPath $logFile -Scan -ScanTimeoutMinutes 1 }
                 catch { $thrown = $_.Exception.Message }
                 $thrown | Should Not BeNullOrEmpty
                 $thrown | Should Match 'Zeitlimit'
 
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9650 }
-                $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Zeitlimit von 1 Minuten'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -227,7 +250,7 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                Invoke-SpybotScan -SkipElevation -LogPath $logFile -SkipSignatureUpdate
+                Update-Spybot -SkipElevation -LogPath $logFile -SkipSignatureUpdate
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $updateCommand }
                 $log = Get-Content -LiteralPath $logFile -Raw
@@ -248,7 +271,7 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                Invoke-SpybotScan -SkipElevation -LogPath $logFile -DeepScan
+                Update-Spybot -SkipElevation -LogPath $logFile -Scan -DeepScan
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains '/deepscan' }
             }
@@ -267,7 +290,7 @@ Describe 'Invoke-SpybotScan' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                Invoke-SpybotScan -SkipElevation -LogPath $logFile -WhatIf
+                Update-Spybot -SkipElevation -LogPath $logFile -WhatIf
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw

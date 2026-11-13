@@ -275,7 +275,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defender Signaturupdate',
                 'Defender Schnellscan',
                 'VirtualBox-Update',
-                'Spybot-Scan',
+                'Spybot-Update',
                 'Microsoft Store Updates'
             )
             ($startedSteps -join '|') | Should Be ($expectedOrder -join '|')
@@ -305,7 +305,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Defender Schnellscan',
                     'Windows Update',
                     'VirtualBox-Update',
-                    'Spybot-Scan',
+                    'Spybot-Update',
                     'Microsoft Store Updates',
                     'Zusammenfassung',
                     'Vollwartung ohne Fehler abgeschlossen')) {

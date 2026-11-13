@@ -20,7 +20,7 @@
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
     - VirtualBox-Update inklusive Extension Pack
-    - Spybot-Scan inklusive Signaturupdate und Bereinigung
+    - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -38,7 +38,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 12.11.2026
-    Version:  0.25.0
+    Version:  0.26.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -213,6 +213,7 @@ $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
+$script:spybotScan = $false
 
 $wslPasswordRequired = $false
 if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
@@ -249,6 +250,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.bloatwareAutostartDisable) { $script:bloatAutostartDisable = [bool]$cfg.bloatwareAutostartDisable }
         if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
         if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
+        if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -409,7 +411,7 @@ $stepExpectedMinutes = @{
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'VirtualBox-Update' = 2.0
-    'Spybot-Scan' = 8.0
+    'Spybot-Update' = 1.0
     'Microsoft Store Updates' = 0.22
 }
 
@@ -919,16 +921,18 @@ if ($script:stepEnabled['VirtualBox']) {
 }
 
 # ============================================================
-# 17. Spybot - Signaturupdate, Scan und Bereinigung (Exit-Code 17).
-#    Der Scan laeuft mit /fixall; der Watchdog deckt auch lange Scans ab.
+# 17. Spybot - Signaturen und Programm aktualisieren (Exit-Code 17).
+#    Der System-Scan mit Bereinigung ist die TUI-Unteroption
+#    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
+#    der Watchdog deckt auch lange Scans ab.
 # ============================================================
 if ($script:stepEnabled['Spybot']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Scan' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
-        Invoke-SpybotScan
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
+        if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Spybot-Scan uebersprungen (TUI)." -ForegroundColor Gray
+    Write-Host "Spybot-Update uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
