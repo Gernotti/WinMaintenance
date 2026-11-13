@@ -35,18 +35,20 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 18
     }
 
-    It 'fuehrt Spybot vor dem Store-Schritt' {
+    It 'fuehrt VirtualBox zwischen Java und CLI-Tools, Spybot vor dem Store-Schritt' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
+        [Array]::IndexOf($ids, 'Java') | Should Be 8
+        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 9
+        [Array]::IndexOf($ids, 'CliTools') | Should Be 10
         [Array]::IndexOf($ids, 'Spybot') | Should Be 16
         [Array]::IndexOf($ids, 'Store') | Should Be 17
-        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 15
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should Be '6,8,13,16,17'
+        ($rows -join ',') | Should Be '6,8,14,16,17'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -78,25 +80,25 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'springt auf die naechste Zeile mit Unteroption' {
-        $rows = @(6, 8, 13, 16, 17)
+        $rows = @(6, 8, 14, 16, 17)
         Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 7 -OptionRows $rows | Should Be 8
-        Get-NearestOptionRow -Cursor 14 -OptionRows $rows | Should Be 16
+        Get-NearestOptionRow -Cursor 13 -OptionRows $rows | Should Be 14
     }
 
     It 'faellt hinter der letzten Zeile auf die letzte zurueck' {
-        Get-NearestOptionRow -Cursor 18 -OptionRows @(6, 8, 13, 16, 17) | Should Be 17
+        Get-NearestOptionRow -Cursor 18 -OptionRows @(6, 8, 14, 16, 17) | Should Be 17
     }
 
-    It 'wechselt mit Tab aus Zeile 14 auf Spybot' {
+    It 'wechselt mit Tab aus der Defender-Zeile auf Spybot' {
         $state = New-TuiState
-        $state.cursor = 14
+        $state.cursor = 15
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should Be 'weiter'
         $state.pane | Should Be 1
         $state.cursor | Should Be 16
-        $state.prevCursor | Should Be 14
+        $state.prevCursor | Should Be 15
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {

@@ -133,6 +133,38 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             }
         }
 
+        It 'protokolliert Fehlerausgaben von Werkzeugen ohne PowerShell-Stacktrace' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'pip'; Command = 'cmd.exe'; Arguments = @('/c', 'echo pip-Warnung 1>&2'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                # PowerShell 7 fuehrt die stderr-Zeile als nicht abbrechenden
+                # Fehlerdatensatz; Windows PowerShell 5.1 bricht hier ab und
+                # wertet den Cache als fehlgeschlagen. Geprueft wird in beiden
+                # Faellen nur, dass der Text ohne PowerShell-Stacktrace im Log
+                # steht.
+                $thrown = $null
+                try { Clear-DevCache } catch { $thrown = $_.Exception.Message }
+                if ($null -ne $thrown) { $thrown | Should Match 'pip-Warnung' }
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'pip-Warnung'
+                $log | Should Not Match 'NativeCommandError'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'wirft bei einem unbekannten -Name' {
             Mock Write-EventLog { }
             Mock Get-DevCacheDefinition {

@@ -13,13 +13,13 @@
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
     - MiKTeX-/LaTeX-Paketupdates (laeuft im erhoehten Kontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
+    - VirtualBox-Update inklusive Extension Pack
     - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Ubuntu-Update (WSL, apt-get ueber sudo)
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
-    - VirtualBox-Update inklusive Extension Pack
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
@@ -37,14 +37,14 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 12.11.2026
-    Version:  0.27.0
+    Modified: 13.11.2026
+    Version:  0.27.5
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 16). Die Codes 90 bis 99 sind skripteigene
+    Schritts (aktuell 1 bis 18). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen,
     98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
@@ -407,13 +407,13 @@ $stepExpectedMinutes = @{
     'Bloatware deinstallieren' = 1.0
     'MiKTeX/LaTeX Update' = 2.0
     'Java-Updates' = 3.0
+    'VirtualBox-Update' = 2.0
     'CLI-Tools aktualisieren' = 1.11
     'Conda Update' = 0.51
     'Entwickler-Caches leeren' = 0.04
     'Ubuntu-Update (WSL)' = 0.18
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
-    'VirtualBox-Update' = 2.0
     'Spybot-Update' = 1.0
     'Microsoft Store Updates' = 0.22
 }
@@ -861,10 +861,24 @@ if ($script:stepEnabled['Java']) {
 }
 
 # ============================================================
-# 10. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 10)
+# 10. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 10).
+#    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
+#    Version; laufende virtuelle Maschinen fuehren zum Skip.
+# ============================================================
+if ($script:stepEnabled['VirtualBox']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
+        Update-VirtualBox
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "VirtualBox-Update uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 11. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 11)
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
         Update-CliTool
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -873,10 +887,10 @@ if ($script:stepEnabled['CliTools']) {
 }
 
 # ============================================================
-# 11. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 11)
+# 12. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 12)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
         Update-CondaPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -885,10 +899,10 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 12. Entwickler-Caches leeren - pip, NuGet (Exit-Code 12)
+# 13. Entwickler-Caches leeren - pip, NuGet (Exit-Code 13)
 # ============================================================
 if ($script:stepEnabled['DevCache']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -897,10 +911,10 @@ if ($script:stepEnabled['DevCache']) {
 }
 
 # ============================================================
-# 13. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 13)
+# 14. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 14)
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
         Update-WslDistribution
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -909,10 +923,10 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 14. Windows Update - OS-Updates installieren (Exit-Code 14)
+# 15. Windows Update - OS-Updates installieren (Exit-Code 15)
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
         if ($script:windowsUpdateCacheClear) {
             Clear-WindowsUpdateCache
         }
@@ -924,29 +938,15 @@ if ($script:stepEnabled['WinUpdate']) {
 }
 
 # ============================================================
-# 15. Defender - Signaturen + Schnellscan (Exit-Code 15)
+# 16. Defender - Signaturen + Schnellscan (Exit-Code 16)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
         Invoke-DefenderMaintenance
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
     Write-Host "Defender Update + Schnellscan uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 16. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 16).
-#    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
-#    Version; laufende virtuelle Maschinen fuehren zum Skip.
-# ============================================================
-if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
-        Update-VirtualBox
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "VirtualBox-Update uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
