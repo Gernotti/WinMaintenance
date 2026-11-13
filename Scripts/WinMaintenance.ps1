@@ -523,10 +523,29 @@ function Invoke-MaintenanceStep {
     $logPath = $session.LogPath
     $escapedLogPath = $logPath.Replace("'", "''")
 
+    # Der Kindprozess kennt nur den Quelltext der Aktion. Skriptvariablen, die
+    # die Aktion referenziert (z. B. die TUI-Unteroptionen), werden deshalb als
+    # Zuweisungen vorangestellt; sonst waeren sie dort leer und die Optionen
+    # wirkungslos.
+    $scriptValues = @{}
+    foreach ($variable in (Get-Variable -Scope Script)) {
+        $scriptValues[$variable.Name] = $variable.Value
+    }
+    $preludeLines = @()
+    foreach ($entry in (Get-MaintenanceActionPrelude -ScriptBlock $Action -Values $scriptValues)) {
+        if ([string]::IsNullOrEmpty([string]$entry.Literal)) {
+            Write-Warning "Skriptvariable '$($entry.Name)' (Typ $($entry.TypeName)) kann nicht in den Kindprozess uebernommen werden und fehlt dort."
+            continue
+        }
+        $preludeLines += "`$script:$($entry.Name) = $($entry.Literal)"
+    }
+    $preludeText = $preludeLines -join "`r`n"
+
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedModulePath' -Force
 & (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
+$preludeText
 & {
 $($Action.ToString())
 } | Out-Null
@@ -791,11 +810,14 @@ if ($script:stepEnabled['Choco']) {
 # ============================================================
 # 7. Bloatware entfernen - nach Chocolatey, damit neu mitinstallierte
 #    unerwuenschte Programme direkt wieder verschwinden. Der Watchdog ist
-#    deaktiviert: Deinstallationen duerfen nicht gewaltsam abgebrochen werden.
+#    standardmaessig deaktiviert (Timeout 0): Deinstallationen duerfen nicht
+#    gewaltsam abgebrochen werden. Wird in der TUI ein Timeout gesetzt,
+#    greift er wie bei jedem anderen Schritt. Die TUI-Unteroption
+#    'Bloatware-Autostarts deaktivieren' steuert -SkipAutostart.
 # ============================================================
 if ($script:stepEnabled['Bloatware']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['Bloatware'] -Action {
-        Remove-Bloatware
+        Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

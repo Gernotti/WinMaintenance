@@ -352,6 +352,12 @@ EventID 9971 protokolliert. Der Schritt läuft mit erhöhten Rechten und mit
 deaktiviertem Watchdog, damit laufende Deinstallationen nicht gewaltsam
 abgebrochen werden.
 
+Die TUI-Unteroption „Bloatware-Autostarts deaktivieren“ (Standard: **an**)
+steuert, ob Autostart-Einträge (Typ `Autostart`, z. B. Java Auto Updater)
+angefasst werden. Ausgeschaltet entfernt der Schritt nur noch Programme und
+Dienste; im Log steht dann `Autostart-Eintraege werden nicht deaktiviert
+(Unteroption aus).`
+
 ### Temporäre Verzeichnisse
 
 `Clear-TempDirectory` leert die in `Private/Get-TempDirectoryDefinition.ps1`
@@ -560,8 +566,11 @@ Sonderfälle:
   möglich.
 - **Dienst `VBoxSDS` deaktiviert:** Der Schritt stellt den Dienst auf
   „Manuell“, startet ihn und stellt ihn am Ende wieder auf „Deaktiviert“
-  zurück. Nur wenn VBoxManage danach weiterhin nicht antwortet, wird das
-  Extension Pack mit Warnung (9641) übersprungen.
+  zurück. VBoxManage erhält nach dem Start bis zu drei Versuche mit zwei
+  Sekunden Pause, weil der Dienst unmittelbar nach dem Start vereinzelt noch
+  nicht antwortet. Bleibt es dennoch wirkungslos, steht die Originalausgabe
+  von VBoxManage samt Exit-Code im Log; das Extension Pack wird mit Warnung
+  (9641) übersprungen.
 - **Dienst lief bereits:** bleibt unangetastet, er wird also nicht gestoppt.
 - **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
   sondern Warnung (9641) mit Klartextgrund im Log.
