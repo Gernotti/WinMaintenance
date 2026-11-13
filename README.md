@@ -170,7 +170,7 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 14   | 14   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 16   | 16   | VirtualBox + Extension Pack      | `Update-VirtualBox`            |
-| 17   | 17   | Spybot-Scan                      | `Invoke-SpybotScan`            |
+| 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
 | 18   | 18   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
 | 19   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
@@ -207,7 +207,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Invoke-SpybotScan`           | Spybot-Signaturen aktualisieren, Scan mit `/fixall`, Funde bewerten (erhöht) |
+| `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 18: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -551,9 +551,11 @@ Sonderfälle:
 - **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (EventID 9641)
   übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
   möglich.
-- **VBoxManage antwortet nicht** (z. B. wenn der Dienst `VBoxSDS` deaktiviert
-  ist): Nur die Basisinstallation wird aktualisiert, das Extension Pack mit
-  Warnung (9641) übersprungen.
+- **Dienst `VBoxSDS` deaktiviert:** Der Schritt stellt den Dienst auf
+  „Manuell“, startet ihn und stellt ihn am Ende wieder auf „Deaktiviert“
+  zurück. Nur wenn VBoxManage danach weiterhin nicht antwortet, wird das
+  Extension Pack mit Warnung (9641) übersprungen.
+- **Dienst lief bereits:** bleibt unangetastet, er wird also nicht gestoppt.
 - **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
   sondern Warnung (9641) mit Klartextgrund im Log.
 - **Neustartbedarf** (MSI-Exit-Code 3010/1641) wird im Log vermerkt.
@@ -561,15 +563,26 @@ Sonderfälle:
 Mit `-SkipExtensionPack` lässt sich nur die Basisinstallation aktualisieren.
 Fehler protokolliert der Schritt mit EventID **9640**.
 
-### Spybot-Scan
+### Spybot-Update
 
-`Invoke-SpybotScan` aktualisiert zuerst die Signaturen
-(`SDUpdateCmd.exe /silent /taskbarhide`) und startet dann den Scan mit
-`SDScanCmd.exe /silent /taskbarhide /fixall`; mit `-DeepScan` zusätzlich
-`/deepscan`. Die Installation wird über die Deinstallationseinträge
-(`Spybot - Search & Destroy`) bzw. die Standardverzeichnisse erkannt.
+`Update-Spybot` ist der Aktualisierungsschritt für Spybot – Search & Destroy 2.
+Die Hauptaufgabe ist das Signatur- und Programmupdate über
+`SDUpdateCmd.exe /silent /taskbarhide`. Die Installation wird über die
+Deinstallationseinträge (`Spybot - Search & Destroy`) bzw. die
+Standardverzeichnisse erkannt.
 
-Die Abschlusszeile bewertet den Scan-Exit-Code:
+Der System-Scan ist eine **Unteroption** („Vollständigen System-Scan
+durchführen“, Standard aus), weil er je nach System sehr lange dauert. Ohne
+Unteroption lautet die Abschlusszeile:
+
+`Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
+
+Mit `-Scan` (bzw. aktivierter Unteroption) läuft
+`SDScanCmd.exe /silent /taskbarhide /fixall`, mit `-DeepScan` zusätzlich
+`/deepscan`. `/fixall` entspricht dem Lösen der gefundenen Punkte: Spybot
+bereinigt die Funde nach dem Scan selbst, ohne interaktives Ergebnisfenster.
+Das Log hält vor dem Scan fest, dass die Bereinigung aktiv ist, und bewertet
+danach den Exit-Code:
 
 | Exit-Code | Bedeutung                                  |
 |----------:|--------------------------------------------|
@@ -579,13 +592,14 @@ Die Abschlusszeile bewertet den Scan-Exit-Code:
 | 6         | Spyware und Usage Tracks bereinigt         |
 | 1         | Fehler                                     |
 
-Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
-den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
-als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von
-0/2/4/6 oder ein Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**).
+Funde werden zusätzlich mit EventID **9652** protokolliert. Ein fehlgeschlagenes
+Signaturupdate ist kein Abbruchgrund: der Scan läuft mit den vorhandenen
+Signaturen weiter, die Abschlusszeile weist das Update jedoch als
+fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von 0/2/4/6
+oder ein Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**).
 Fehlt Spybot, wird der Schritt mit 9651 übersprungen. Mit
-`-SkipSignatureUpdate` entfällt das Signaturupdate, `-ScanTimeoutMinutes`
-(Standard 25) begrenzt die Scan-Dauer.
+`-SkipSignatureUpdate` entfällt das Update, `-ScanTimeoutMinutes` (Standard 25)
+begrenzt die Scan-Dauer.
 
 ### Ubuntu-Update über WSL
 

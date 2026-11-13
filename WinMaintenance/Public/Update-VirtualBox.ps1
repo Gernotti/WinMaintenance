@@ -21,8 +21,13 @@
         ist nicht moeglich.
 
         Kann VBoxManage nicht arbeiten (z. B. wenn der Dienst VBoxSDS
-        deaktiviert ist), wird nur die Basisinstallation aktualisiert und das
-        Extension Pack mit einer Warnung uebersprungen.
+        deaktiviert ist), wird der Dienst fuer die Dauer des Schritts nutzbar
+        gemacht: Ist VBoxSDS deaktiviert, stellt der Schritt ihn auf
+        'Manuell', startet ihn und stellt ihn am Ende wieder auf
+        'Deaktiviert' zurueck. Ein bereits laufender Dienst bleibt
+        unangetastet. Bleibt VBoxManage trotzdem wirkungslos, wird nur die
+        Basisinstallation aktualisiert und das Extension Pack mit einer
+        Warnung uebersprungen.
 
         Die Installation erfolgt im Maschinenkontext und benoetigt
         Administratorrechte. Laeuft der Aufrufer nicht erhoeht, wird der
@@ -147,9 +152,15 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
         return
     }
 
+    $serviceState = $null
     try {
         $stopwatch = Start-MaintenanceStep -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+        # VBoxManage (Pruefung laufender Maschinen, Extension Pack) braucht den
+        # Dienst VBoxSDS. Ist er deaktiviert, wird er fuer die Dauer des
+        # Schritts nutzbar gemacht und am Ende wieder zurueckgestellt.
+        $serviceState = Start-VirtualBoxService -LogPath $LogPath
 
         $installedVersion = $installation.Version
         "Installiert: VirtualBox $installedVersion in $($installation.InstallDir)" |
@@ -303,5 +314,11 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9640 -Type Error
         throw
+    }
+    finally {
+        # Dienst nur zurueckstellen, wenn der Schritt ihn angefasst hat.
+        if ($null -ne $serviceState) {
+            Stop-VirtualBoxService -State $serviceState -LogPath $LogPath
+        }
     }
 }

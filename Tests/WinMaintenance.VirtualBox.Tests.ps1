@@ -68,9 +68,154 @@ Describe 'VirtualBox-Hilfsfunktionen' {
     }
 }
 
+Describe 'VirtualBox-Dienst VBoxSDS' {
+
+    InModuleScope WinMaintenance {
+
+        It 'stellt einen deaktivierten Dienst auf Manuell und startet ihn' {
+            Mock Get-Service { [pscustomobject]@{ Name = 'VBoxSDS'; Status = 'Stopped' } }
+            Mock Get-ItemProperty { [pscustomobject]@{ Start = 4 } }
+            Mock Set-Service { }
+            Mock Start-Service { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $state = Start-VirtualBoxService -LogPath $logFile
+
+                $state.Found | Should Be $true
+                $state.OriginalStartMode | Should Be 'Deaktiviert'
+                $state.StartModeChanged | Should Be $true
+                $state.Started | Should Be $true
+                Assert-MockCalled Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Manual' }
+                Assert-MockCalled Start-Service -Times 1 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'startet einen gestoppten Dienst ohne den Startmodus zu aendern' {
+            Mock Get-Service { [pscustomobject]@{ Name = 'VBoxSDS'; Status = 'Stopped' } }
+            Mock Get-ItemProperty { [pscustomobject]@{ Start = 3 } }
+            Mock Set-Service { }
+            Mock Start-Service { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $state = Start-VirtualBoxService -LogPath $logFile
+
+                $state.OriginalStartMode | Should Be 'Manuell'
+                $state.StartModeChanged | Should Be $false
+                $state.Started | Should Be $true
+                Assert-MockCalled Set-Service -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laesst einen laufenden Dienst unangetastet' {
+            Mock Get-Service { [pscustomobject]@{ Name = 'VBoxSDS'; Status = 'Running' } }
+            Mock Get-ItemProperty { [pscustomobject]@{ Start = 2 } }
+            Mock Set-Service { }
+            Mock Start-Service { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $state = Start-VirtualBoxService -LogPath $logFile
+
+                $state.OriginalStartMode | Should Be 'Automatisch'
+                $state.StartModeChanged | Should Be $false
+                $state.Started | Should Be $false
+                Assert-MockCalled Start-Service -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet einen fehlenden Dienst ohne Fehler' {
+            Mock Get-Service { $null }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $state = Start-VirtualBoxService -LogPath $logFile
+
+                $state.Found | Should Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match "Dienst 'VBoxSDS' nicht gefunden"
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'stoppt und deaktiviert den Dienst am Ende wieder' {
+            Mock Stop-Service { }
+            Mock Set-Service { }
+
+            $state = [pscustomobject]@{
+                ServiceName = 'VBoxSDS'
+                Found = $true
+                OriginalStartMode = 'Deaktiviert'
+                StartModeChanged = $true
+                Started = $true
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Stop-VirtualBoxService -State $state -LogPath $logFile
+
+                Assert-MockCalled Stop-Service -Times 1 -Exactly -Scope It
+                Assert-MockCalled Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Disabled' }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laesst einen bereits laufenden Dienst beim Aufraeumen in Ruhe' {
+            Mock Stop-Service { }
+            Mock Set-Service { }
+
+            $state = [pscustomobject]@{
+                ServiceName = 'VBoxSDS'
+                Found = $true
+                OriginalStartMode = 'Manuell'
+                StartModeChanged = $false
+                Started = $false
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vboxsvc_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Stop-VirtualBoxService -State $state -LogPath $logFile
+
+                Assert-MockCalled Stop-Service -Times 0 -Exactly -Scope It
+                Assert-MockCalled Set-Service -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 Describe 'Update-VirtualBox' {
 
     InModuleScope WinMaintenance {
+
+        # Der echte Dienst VBoxSDS darf durch Tests nicht angefasst werden.
+        # Die Mocks gelten fuer alle Tests dieses Describe; die beiden
+        # Verdrahtungstests weiter unten pruefen die Aufrufe.
+        Mock Start-VirtualBoxService {
+            [pscustomobject]@{
+                ServiceName = 'VBoxSDS'
+                Found = $true
+                OriginalStartMode = 'Manuell'
+                StartModeChanged = $false
+                Started = $false
+            }
+        }
+        Mock Stop-VirtualBoxService { }
 
         # Stub fuer das externe Kommando; der Mock steuert den Exit-Code.
         function winget {
@@ -267,6 +412,56 @@ Describe 'Update-VirtualBox' {
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9640 }
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'winget upgrade meldet Exit-Code 1\.'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'startet den Dienst vor der Pruefung und stellt ihn am Ende zurueck' {
+
+            Mock Write-EventLog { }
+            Mock Get-WingetCommand { 'winget' }
+            Mock Get-VirtualBoxInstallation { New-TestVirtualBoxInstallation -Version '7.2.24' }
+            Mock Get-VirtualBoxLatestVersion { '7.2.24' }
+            Mock Get-VirtualBoxRunningMachine { @() }
+            Mock Get-VirtualBoxExtensionPack { [pscustomobject]@{ Installed = $true; Name = 'Oracle VM VirtualBox Extension Pack'; Version = '7.2.24' } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vbox_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                Update-VirtualBox -SkipElevation -LogPath $logFile
+
+                Assert-MockCalled Start-VirtualBoxService -Times 1 -Exactly -Scope It
+                Assert-MockCalled Stop-VirtualBoxService -Times 1 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'stellt den Dienst auch nach einem Fehler zurueck' {
+            Mock Write-EventLog { }
+            Mock Get-WingetCommand { 'winget' }
+            Mock Get-VirtualBoxInstallation { New-TestVirtualBoxInstallation -Version '7.2.22' }
+            Mock Get-VirtualBoxLatestVersion { '7.2.24' }
+            Mock Get-VirtualBoxRunningMachine { @() }
+            Mock winget { $global:LASTEXITCODE = 1 }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_vbox_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                $thrown = $null
+                try { Update-VirtualBox -SkipElevation -LogPath $logFile }
+                catch { $thrown = $_.Exception.Message }
+                $thrown | Should Not BeNullOrEmpty
+
+                Assert-MockCalled Start-VirtualBoxService -Times 1 -Exactly -Scope It
+                Assert-MockCalled Stop-VirtualBoxService -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

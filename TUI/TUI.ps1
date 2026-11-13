@@ -34,10 +34,10 @@ $defaultSteps = @(
     @{ id='WinUpdate'; name='Windows Update'; group='Updates'; enabled=$true; timeout=12 },
     @{ id='Defender'; name='Defender Update + Scan'; group='Sicherheit'; enabled=$true; timeout=6 },
     @{ id='VirtualBox'; name='VirtualBox + Extension Pack'; group='Updates'; enabled=$true; timeout=8 },
-    @{ id='Spybot'; name='Spybot-Scan'; group='Sicherheit'; enabled=$true; timeout=40 },
+    @{ id='Spybot'; name='Spybot-Update'; group='Sicherheit'; enabled=$true; timeout=40 },
     @{ id='Store'; name='Microsoft Store Updates'; group='Updates'; enabled=$true; timeout=4 }
 )
-$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; winUpdateCache=$false; cursor=0; pane=0; prevCursor=0 }
+$state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; winUpdateCache=$false; spybotScan=$false; cursor=0; pane=0; prevCursor=0 }
 
 if (Test-Path -LiteralPath $ConfigPath) {
     try {
@@ -47,17 +47,18 @@ if (Test-Path -LiteralPath $ConfigPath) {
         if($null -ne $cfg.bloatwareAutostartDisable){$state.bloatAutostart=[bool]$cfg.bloatwareAutostartDisable}
         if($null -ne $cfg.storeExternalUpdates){$state.storeExt=[bool]$cfg.storeExternalUpdates}
         if($null -ne $cfg.windowsUpdateCacheClear){$state.winUpdateCache=[bool]$cfg.windowsUpdateCacheClear}
+        if($null -ne $cfg.spybotScan){$state.spybotScan=[bool]$cfg.spybotScan}
     } catch {}
 }
 
 function Save-Config {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache; spybotScan=$state.spybotScan }
     $dir=Split-Path -Parent $ConfigPath; if(-not(Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Path $dir -Force|Out-Null}
     ($out|ConvertTo-Json -Depth 5)|Set-Content -LiteralPath $ConfigPath -Encoding UTF8
 }
 
 function Get-JsonLines {
-    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache }
+    $out=[ordered]@{ steps=@($state.steps | ForEach-Object { [ordered]@{ id=$_.id; name=$_.name; group=$_.group; enabled=$_.enabled; timeout=$_.timeout } }); javaStopProcesses=$state.javaStop; bloatwareAutostartDisable=$state.bloatAutostart; storeExternalUpdates=$state.storeExt; windowsUpdateCacheClear=$state.winUpdateCache; spybotScan=$state.spybotScan }
     return @(($out | ConvertTo-Json -Depth 5) -split "`r?`n")
 }
 
@@ -106,7 +107,7 @@ function Render-Screen($rows) {
 
 function Get-NearestOptionRow {
     param([int]$Cursor)
-    $optRows = @(6, 8, 13, 17)
+    $optRows = @(6, 8, 13, 16, 17)
     foreach ($row in $optRows) {
         if ($row -ge $Cursor) { return $row }
     }
@@ -121,9 +122,13 @@ function Apply-Dependencies {
     if (-not $state.steps[8].enabled) {
         $state.javaStop = $false
     }
-    # Unteroption 'Store-fremde Apps aktualisieren' haengt am Store-Hauptpunkt (Index 15).
+    # Unteroption 'Store-fremde Apps aktualisieren' haengt am Store-Hauptpunkt (Index 17).
     if (-not $state.steps[17].enabled) {
         $state.storeExt = $false
+    }
+    # Unteroption 'System-Scan' haengt am Spybot-Hauptpunkt (Index 16).
+    if (-not $state.steps[16].enabled) {
+        $state.spybotScan = $false
     }
     # Unteroption 'Windows-Update-Cache leeren' haengt am Windows-Update-Hauptpunkt (Index 13).
     if (-not $state.steps[13].enabled) {
@@ -190,7 +195,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.25.0   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.26.0   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -231,6 +236,11 @@ while (-not $started -and -not $script:cancelled) {
                 $rightText = "       $om Bloatware-Autostarts deaktivieren"
                 $isOptRow = $true
                 $optOn = $state.bloatAutostart
+            } elseif ($i -eq 16) { # Spybot
+                $om = if ($state.spybotScan) { '[x]' } else { '[ ]' }
+                $rightText = "       $om Vollstaendigen System-Scan durchfuehren"
+                $isOptRow = $true
+                $optOn = $state.spybotScan
             } elseif ($i -eq 17) { # Store
                 $om = if ($state.storeExt) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Store-fremde Apps (z.B. KeePassXC) mit aktualisieren"
@@ -314,7 +324,7 @@ while (-not $started -and -not $script:cancelled) {
     switch ($key.Key) {
         'J' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'UpArrow' {
-            $optRows = @(6,8,13,17)
+            $optRows = @(6,8,13,16,17)
             if ($state.pane -eq 0) {
                 if ($state.cursor -gt 0) { $state.cursor-- } else { $state.cursor = $state.steps.Count - 1 }
             } else {
@@ -325,7 +335,7 @@ while (-not $started -and -not $script:cancelled) {
             $showCancelled = $false
         }
         'DownArrow' {
-            $optRows = @(6,8,13,17)
+            $optRows = @(6,8,13,16,17)
             if ($state.pane -eq 0) {
                 if ($state.cursor -lt ($state.steps.Count-1)) { $state.cursor++ } else { $state.cursor = 0 }
             } else {
@@ -365,7 +375,10 @@ while (-not $started -and -not $script:cancelled) {
                 elseif ($state.cursor -eq 13) {
                     if ($state.steps[13].enabled) { $state.winUpdateCache = -not $state.winUpdateCache }
                 }
-                elseif ($state.cursor -eq 15) {
+                elseif ($state.cursor -eq 16) {
+                    if ($state.steps[16].enabled) { $state.spybotScan = -not $state.spybotScan }
+                }
+                elseif ($state.cursor -eq 17) {
                     if ($state.steps[17].enabled) { $state.storeExt = -not $state.storeExt }
                 }
             }
@@ -393,6 +406,7 @@ while (-not $started -and -not $script:cancelled) {
             $state.bloatAutostart = $true
             $state.storeExt = $false
             $state.winUpdateCache = $false
+            $state.spybotScan = $false
             Apply-Dependencies
             $showCancelled = $false
         }
