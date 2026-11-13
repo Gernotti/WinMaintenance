@@ -1,0 +1,372 @@
+﻿# Pester-Tests fuer die Zustands- und Tastenlogik der TUI.
+# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+#
+# Geprueft wird:
+# - Standardliste der Schritte und ihre Reihenfolge
+# - Zuordnung von Unteroptionen zu Zeilen (Schritt-Id statt fester Nummer)
+# - Sprunglogik beim Wechsel in die Unteroptionen-Spalte
+# - Umschalten von Hauptpunkten und Unteroptionen inklusive Abhaengigkeiten
+# - Verhalten von Enter, F2, F5, Escape und unbekannten Tasten
+# - Lesen und Schreiben der JSON-Konfiguration
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+
+function New-TestKey {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
+    param([string]$Name)
+    $character = [char]0
+    switch ($Name) {
+        'Enter' { $character = [char]13 }
+        'Tab' { $character = [char]9 }
+        'Spacebar' { $character = [char]32 }
+        'Escape' { $character = [char]27 }
+        'J' { $character = [char]74 }
+    }
+    return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $false)
+}
+
+Describe 'TUI: Schrittliste und Unteroptionen' {
+
+    It 'enthaelt 18 Schritte mit eindeutigen Ids' {
+        $steps = Get-TuiStepDefinition
+        $steps.Count | Should Be 18
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 18
+    }
+
+    It 'fuehrt Spybot vor dem Store-Schritt' {
+        $steps = Get-TuiStepDefinition
+        $ids = @($steps | ForEach-Object { $_.id })
+        [Array]::IndexOf($ids, 'Spybot') | Should Be 16
+        [Array]::IndexOf($ids, 'Store') | Should Be 17
+        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 15
+    }
+
+    It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
+        $state = New-TuiState
+        $rows = Get-TuiOptionRow -State $state
+        ($rows -join ',') | Should Be '6,8,13,16,17'
+    }
+
+    It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Id | Should Be 'Spybot'
+        $descriptor.Flag | Should Be 'spybotScan'
+        $descriptor.Label | Should Match 'System-Scan'
+        $descriptor.Enabled | Should Be $false
+        $descriptor.Usable | Should Be $true
+    }
+
+    It 'beschreibt die Store-Zeile als Unteroption' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Store'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Flag | Should Be 'storeExt'
+        $descriptor.Label | Should Match 'Store-fremde Apps'
+    }
+
+    It 'liefert fuer Zeilen ohne Unteroption nichts' {
+        $state = New-TuiState
+        Get-TuiOptionDescriptor -State $state -Index 0 | Should Be $null
+        Get-TuiOptionDescriptor -State $state -Index 99 | Should Be $null
+    }
+}
+
+Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
+
+    It 'springt auf die naechste Zeile mit Unteroption' {
+        $rows = @(6, 8, 13, 16, 17)
+        Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should Be 6
+        Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should Be 6
+        Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should Be 6
+        Get-NearestOptionRow -Cursor 7 -OptionRows $rows | Should Be 8
+        Get-NearestOptionRow -Cursor 14 -OptionRows $rows | Should Be 16
+    }
+
+    It 'faellt hinter der letzten Zeile auf die letzte zurueck' {
+        Get-NearestOptionRow -Cursor 18 -OptionRows @(6, 8, 13, 16, 17) | Should Be 17
+    }
+
+    It 'wechselt mit Tab aus Zeile 14 auf Spybot' {
+        $state = New-TuiState
+        $state.cursor = 14
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should Be 'weiter'
+        $state.pane | Should Be 1
+        $state.cursor | Should Be 16
+        $state.prevCursor | Should Be 14
+    }
+
+    It 'springt in der rechten Spalte zyklisch weiter' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = 16
+        Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
+        $state.cursor | Should Be 17
+        Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
+        $state.cursor | Should Be 6
+        Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
+        $state.cursor | Should Be 17
+    }
+
+    It 'kehrt mit Tab in die linke Spalte zurueck' {
+        $state = New-TuiState
+        $state.cursor = 15
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Out-Null
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Out-Null
+        $state.pane | Should Be 0
+        $state.cursor | Should Be 15
+    }
+
+    It 'kehrt mit der linken Pfeiltaste aus der rechten Spalte zurueck' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.prevCursor = 12
+        $state.cursor = 13
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
+        $state.pane | Should Be 0
+        $state.cursor | Should Be 12
+    }
+}
+
+Describe 'TUI: Umschalten und Abhaengigkeiten' {
+
+    It 'schaltet eine Unteroption um, solange der Hauptpunkt aktiv ist' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.spybotScan | Should Be $true
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.spybotScan | Should Be $false
+    }
+
+    It 'schaltet die Store-Unteroption um (Rueckfall auf Zeile 17)' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Store'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.storeExt | Should Be $true
+    }
+
+    It 'ignoriert eine Unteroption, wenn der Hauptpunkt abgewaehlt ist' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.steps[$spybot].enabled = $false
+        $state.pane = 1
+        $state.cursor = $spybot
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.spybotScan | Should Be $false
+    }
+
+    It 'schaltet Bloatware-Autostarts unabhaengig vom Hauptpunkt um' {
+        $state = New-TuiState
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.steps[$bloat].enabled = $false
+        $state.pane = 1
+        $state.cursor = $bloat
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatAutostart | Should Be $false
+    }
+
+    It 'schaltet Unteroptionen ab, wenn der Hauptpunkt deaktiviert wird' {
+        $state = New-TuiState
+        $state.spybotScan = $true
+        $state.winUpdateCache = $true
+        $state.javaStop = $true
+        $state.storeExt = $true
+
+        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store')) {
+            $index = Find-TuiStepIndex -State $state -Id $id
+            $state.steps[$index].enabled = $false
+        }
+        Update-TuiDependency -State $state
+
+        $state.spybotScan | Should Be $false
+        $state.winUpdateCache | Should Be $false
+        $state.javaStop | Should Be $false
+        $state.storeExt | Should Be $false
+    }
+
+    It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
+        $state = New-TuiState
+        $dism = Find-TuiStepIndex -State $state -Id 'Dism'
+        $state.steps[$dism].enabled = $false
+        Update-TuiDependency -State $state
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc2')].enabled | Should Be $false
+    }
+
+    It 'laesst den zweiten SFC-Lauf ohne SFC und DISM nicht einschalten' {
+        $state = New-TuiState
+        $dism = Find-TuiStepIndex -State $state -Id 'Dism'
+        $state.steps[$dism].enabled = $false
+        Update-TuiDependency -State $state
+
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Sfc2'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.steps[$state.cursor].enabled | Should Be $false
+    }
+
+    It 'passt den Timeout mit links und rechts an und bleibt bei 0 stehen' {
+        $state = New-TuiState
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.steps[$state.cursor].timeout = 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'RightArrow') | Out-Null
+        $state.steps[$state.cursor].timeout | Should Be 2
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
+        $state.steps[$state.cursor].timeout | Should Be 0
+    }
+}
+
+Describe 'TUI: Tastenaktionen' {
+
+    It 'liefert start fuer Enter' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Enter') | Should Be 'start'
+    }
+
+    It 'liefert speichern fuer F2' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F2') | Should Be 'speichern'
+    }
+
+    It 'liefert abbrechen fuer Escape' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Escape') | Should Be 'abbrechen'
+    }
+
+    It 'liefert json fuer J' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'J') | Should Be 'json'
+    }
+
+    It 'meldet unbekannte Tasten als unbehandelt' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Q') | Should Be 'unbehandelt'
+    }
+
+    It 'stellt mit F5 die Standardwerte wieder her' {
+        $state = New-TuiState
+        $state.steps[0].enabled = $false
+        $state.steps[0].timeout = 99
+        $state.spybotScan = $true
+        $state.storeExt = $true
+        $state.bloatAutostart = $false
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
+
+        $state.steps[0].enabled | Should Be $true
+        $state.steps[0].timeout | Should Be 7
+        $state.spybotScan | Should Be $false
+        $state.storeExt | Should Be $false
+        $state.bloatAutostart | Should Be $true
+    }
+}
+
+Describe 'TUI: Konfigurationsdatei' {
+
+    It 'schreibt und liest alle Optionen zurueck' {
+        $state = New-TuiState
+        $state.steps[3].enabled = $false
+        $state.steps[5].timeout = 42
+        $state.spybotScan = $true
+        $state.storeExt = $true
+        $state.javaStop = $true
+        $state.winUpdateCache = $true
+        $state.bloatAutostart = $false
+
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Export-TuiConfig -State $state -Path $path
+            Test-Path -LiteralPath $path | Should Be $true
+
+            $gelesen = New-TuiState
+            Import-TuiConfig -State $gelesen -Path $path
+
+            $gelesen.spybotScan | Should Be $true
+            $gelesen.storeExt | Should Be $true
+            $gelesen.javaStop | Should Be $true
+            $gelesen.winUpdateCache | Should Be $true
+            $gelesen.bloatAutostart | Should Be $false
+            $gelesen.steps[3].enabled | Should Be $false
+            $gelesen.steps[5].timeout | Should Be 42
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'behaelt Standardwerte fuer fehlende Schluessel' {
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            '{"steps":[{"id":"Spybot","name":"Spybot-Update","group":"Sicherheit","enabled":false,"timeout":12}]}' |
+                Set-Content -LiteralPath $path -Encoding UTF8
+
+            $state = New-TuiState
+            Import-TuiConfig -State $state -Path $path
+
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should Be $false
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 12
+            $state.steps[0].enabled | Should Be $true
+            $state.bloatAutostart | Should Be $true
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'ignoriert unbekannte Schritt-Ids' {
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            '{"steps":[{"id":"GibtEsNicht","name":"X","group":"Y","enabled":false,"timeout":99}]}' |
+                Set-Content -LiteralPath $path -Encoding UTF8
+
+            $state = New-TuiState
+            Import-TuiConfig -State $state -Path $path
+
+            $state.steps.Count | Should Be 18
+            ($state.steps | Where-Object { -not $_.enabled }).Count | Should Be 0
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'startet bei defekter Datei mit Standardwerten' {
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            '{ das ist kein json' | Set-Content -LiteralPath $path -Encoding UTF8
+
+            $state = New-TuiState
+            { Import-TuiConfig -State $state -Path $path } | Should Not Throw
+            $state.steps.Count | Should Be 18
+            $state.steps[0].enabled | Should Be $true
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'fehlt die Datei, bleibt der Zustand unveraendert' {
+        $state = New-TuiState
+        { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should Not Throw
+        $state.steps.Count | Should Be 18
+    }
+
+    It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
+        $state = New-TuiState
+        $state.spybotScan = $true
+        $objekt = ConvertTo-TuiConfigObject -State $state
+
+        $objekt.steps.Count | Should Be 18
+        $objekt.spybotScan | Should Be $true
+        $objekt.bloatwareAutostartDisable | Should Be $true
+        $objekt.storeExternalUpdates | Should Be $false
+        $objekt.windowsUpdateCacheClear | Should Be $false
+        $objekt.javaStopProcesses | Should Be $false
+    }
+}

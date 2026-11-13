@@ -203,7 +203,8 @@ function global:npm.cmd { $global:LASTEXITCODE = 0; return 'Mock: npm install -g
 function global:llmfit.exe { $global:LASTEXITCODE = 0; return 'Mock: llmfit update' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 function global:SDUpdateCmd.exe { $global:LASTEXITCODE = 0; return 'Mock: Spybot Signaturupdate' }
-function global:SDScanCmd.exe { $global:LASTEXITCODE = 0; return 'Mock: Spybot Scan ohne Funde' }
+function global:SDScan.exe { $global:LASTEXITCODE = 0; return 'Mock: Spybot Scan ohne Funde' }
+function global:SDCleaner.exe { $global:LASTEXITCODE = 0; return 'Mock: Spybot Bereinigung' }
 
 & '__SCRIPT__'
 exit $LASTEXITCODE

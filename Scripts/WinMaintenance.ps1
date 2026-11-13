@@ -38,7 +38,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 12.11.2026
-    Version:  0.26.0
+    Version:  0.27.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -207,7 +207,7 @@ $script:stepTimeout = @{
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 40
+    'VirtualBox' = 8; 'Spybot' = 50
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true

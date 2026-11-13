@@ -546,6 +546,13 @@ Die PUEL-Lizenz wird automatisch akzeptiert, indem der von VBoxManage
 ausgegebene SHA256-Digest im zweiten Aufruf übergeben wird; eine
 Lizenzprüfsumme ist damit nicht im Code hinterlegt.
 
+Wird der Standard-Dateiname `Oracle_VM_VirtualBox_Extension_Pack-<Version>.vbox-extpack`
+nicht ausgeliefert (HTTP 404, obwohl die Datei in der Verzeichnisliste steht),
+liest der Schritt die Verzeichnisliste derselben Version und weicht auf den dort
+genannten Namen mit Build-Nummer aus, zum Beispiel
+`Oracle_VirtualBox_Extension_Pack-7.2.22-175245.vbox-extpack`. Erst wenn auch
+dieser Download scheitert, gilt das Extension Pack als übersprungen.
+
 Sonderfälle:
 
 - **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (EventID 9641)
@@ -577,29 +584,52 @@ Unteroption lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
-Mit `-Scan` (bzw. aktivierter Unteroption) läuft
-`SDScanCmd.exe /silent /taskbarhide /fixall`, mit `-DeepScan` zusätzlich
-`/deepscan`. `/fixall` entspricht dem Lösen der gefundenen Punkte: Spybot
-bereinigt die Funde nach dem Scan selbst, ohne interaktives Ergebnisfenster.
-Das Log hält vor dem Scan fest, dass die Bereinigung aktiv ist, und bewertet
-danach den Exit-Code:
+Mit `-Scan` (bzw. aktivierter Unteroption) laufen zwei Phasen:
 
-| Exit-Code | Bedeutung                                  |
-|----------:|--------------------------------------------|
-| 0         | keine Funde                                |
-| 2         | Spyware bereinigt                          |
-| 4         | Usage Tracks bereinigt                     |
-| 6         | Spyware und Usage Tracks bereinigt         |
-| 1         | Fehler                                     |
+| Phase        | Aufruf                                                     |
+|--------------|------------------------------------------------------------|
+| Scan         | `SDScan.exe /scan /silent /taskbarhide /autoclose`         |
+| Bereinigung  | `SDCleaner.exe /autoclean /silent /taskbarhide /autoclose` |
 
-Funde werden zusätzlich mit EventID **9652** protokolliert. Ein fehlgeschlagenes
-Signaturupdate ist kein Abbruchgrund: der Scan läuft mit den vorhandenen
-Signaturen weiter, die Abschlusszeile weist das Update jedoch als
-fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von 0/2/4/6
-oder ein Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**).
-Fehlt Spybot, wird der Schritt mit 9651 übersprungen. Mit
-`-SkipSignatureUpdate` entfällt das Update, `-ScanTimeoutMinutes` (Standard 25)
-begrenzt die Scan-Dauer.
+Der Scan läuft über das Scanmodul (`SDScan.exe`), nicht über den
+Kommandozeilen-Scanner (`SDScanCmd.exe`). Messungen auf dem Referenzsystem:
+
+| Aufruf | Ergebnis |
+|--------|----------|
+| `SDUpdateCmd.exe /silent /taskbarhide` | 23 s, Signaturupdate erfolgreich |
+| `SDScanCmd.exe /silent /taskbarhide /fixall` | nach 78 Minuten abgebrochen: kein Ergebnis, kein Report, keine Datei-E/A trotz voller CPU-Last |
+| `SDScanCmd.exe /silent /taskbarhide /fixnone /createtxtreport` | 40 s, aber ohne Funde und ohne Report (eingeschränkte Dateiliste) |
+| `SDScan.exe /scan /silent /taskbarhide /autoclose` | 15:21 min, 7 Funde, Report `Logs\Checks.*.txt`, kein sichtbares Fenster |
+
+`SDScan.exe` bereinigt nicht selbst; `SDCleaner.exe /autoclean` löst die Funde
+des letzten Scans. Fehlt der Reiniger, bleibt der Schritt erfolgreich und
+meldet die Funde als nicht bereinigt (Warnung 9651).
+
+Funde stehen einzeln im Log: Spybot legt nach Scan und Bereinigung eine
+Bereinigungsdatei unter `ProgramData\Spybot - Search & Destroy\Cleaning` ab;
+`Get-SpybotScanReport` liest sie, `Write-SpybotScanReport` schreibt die Funde
+ins Log:
+
+```
+Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml
+  - 7-Zip: Folder history (Registrierungswert, bereinigt)
+  - Log: setupact.log (Datei, bereinigt)
+  ... und 5 weitere Funde
+```
+
+Die Zusammenfassung nennt Fundzahl, Bereinigungsstatus und Scandauer, zum
+Beispiel `Spybot: Signaturen aktualisiert, Scan: 7 Funde, 7 bereinigt
+(Bereinigung ausgeführt, Dauer 00:15:21).` Fehlt die Bereinigungsdatei, weicht
+der Schritt auf den Textbericht `Logs\Checks.*.txt` aus; dort stehen die Funde
+als „nicht bereinigt“.
+
+Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
+den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
+als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code ungleich 0 oder ein
+Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**). Fehlt Spybot,
+wird der Schritt mit 9651 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
+Update; `-ScanTimeoutMinutes` (Standard 30) und `-CleanTimeoutMinutes`
+(Standard 5) begrenzen Scan und Bereinigung.
 
 ### Ubuntu-Update über WSL
 

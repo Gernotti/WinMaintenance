@@ -6,9 +6,9 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Sucht den Eintrag 'Spybot - Search
         & Destroy' in den Deinstallationseintraegen (64 und 32 Bit) und
-        prueft, ob 'SDUpdateCmd.exe' und 'SDScanCmd.exe' im Installations-
-        verzeichnis liegen. Fehlt der Registrierungseintrag, werden die
-        Standardverzeichnisse geprueft.
+        prueft, ob 'SDUpdateCmd.exe', 'SDScan.exe' und 'SDCleaner.exe' im
+        Installations- verzeichnis liegen. Fehlt der Registrierungseintrag,
+        werden die Standardverzeichnisse geprueft.
 
         Liefert $null, wenn Spybot nicht installiert ist.
 
@@ -16,8 +16,8 @@
         Get-SpybotInstallation
 
     .OUTPUTS
-        PSCustomObject mit Version, InstallDir, UpdateCommand und ScanCommand
-        oder $null.
+        PSCustomObject mit Version, InstallDir, UpdateCommand, ScanCommand und
+        CleanerCommand oder $null.
     #>
     [CmdletBinding()]
     param()
@@ -29,7 +29,8 @@
             Version = '2.9.85.5'
             InstallDir = 'C:\WinMaintenanceTest\SpybotSD2'
             UpdateCommand = 'SDUpdateCmd.exe'
-            ScanCommand = 'SDScanCmd.exe'
+            ScanCommand = 'SDScan.exe'
+            CleanerCommand = 'SDCleaner.exe'
         }
     }
 
@@ -85,7 +86,8 @@
 
     foreach ($candidate in $candidateDirectories) {
         $updateCommand = Join-Path $candidate.Path 'SDUpdateCmd.exe'
-        $scanCommand = Join-Path $candidate.Path 'SDScanCmd.exe'
+        $scanCommand = Join-Path $candidate.Path 'SDScan.exe'
+        $cleanerCommand = Join-Path $candidate.Path 'SDCleaner.exe'
         if (-not (Test-Path -LiteralPath $updateCommand)) {
             continue
         }
@@ -98,6 +100,7 @@
             InstallDir = $candidate.Path
             UpdateCommand = $updateCommand
             ScanCommand = $scanCommand
+            CleanerCommand = $cleanerCommand
         }
     }
 

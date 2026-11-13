@@ -14,26 +14,40 @@
         Unteroption, weil er je nach System sehr lange dauert:
 
         2. Mit -Scan: System-Scan ueber
-           'SDScanCmd.exe /silent /taskbarhide /fixall'
+           'SDScan.exe /scan /silent /taskbarhide /autoclose'
            (optional '/deepscan')
 
-        '/fixall' entspricht dem Loesen der gefundenen Punkte: Spybot
-        bereinigt die Funde nach dem Scan selbst, ohne interaktives
-        Ergebnisfenster. Der Schritt protokolliert vor dem Scan, dass die
-        Bereinigung aktiv ist, und bewertet anschliessend den Exit-Code:
+        3. Mit -Scan: Loesen der Funde ueber
+           'SDCleaner.exe /autoclean /silent /taskbarhide /autoclose'
 
-          0 = keine Funde
-          2 = Spyware bereinigt
-          4 = Usage Tracks bereinigt
-          6 = Spyware und Usage Tracks bereinigt
-          1 = Fehler
+        Der Scan laeuft bewusst ueber das Scanmodul (SDScan.exe) und nicht
+        ueber den Kommandozeilen-Scanner (SDScanCmd.exe): Nur das Scanmodul
+        fuehrt den konfigurierten System-Scan durch. SDScanCmd.exe arbeitet in
+        dieser Installation mit einer eigenen, stark eingeschraenkten
+        Dateiliste und blieb mit '/fixall' unbeendet (gemessen: ueber 78
+        Minuten ohne Ergebnis und ohne Report).
+
+        SDScan.exe bereinigt nicht selbst; 'SDCleaner.exe /autoclean' loest
+        die Funde des letzten Scans. Der Schritt protokolliert vor der
+        Bereinigung, dass sie aktiv ist, und wertet danach den Report aus.
 
         Abschlusszeilen im Log, zum Beispiel:
 
           'Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).'
-          'Spybot: Signaturen aktualisiert, Scan: keine Funde (Exit-Code 0).'
-          'Spybot: Signaturen aktualisiert, Scan: Spyware und Usage Tracks
-           bereinigt (Exit-Code 6).'
+          'Spybot: Signaturen aktualisiert, Scan: 7 Funde, 7 bereinigt
+           (Bereinigung ausgefuehrt, Dauer 00:15:21).'
+          'Spybot: Signaturen aktualisiert, Scan: 0 Funde, 0 bereinigt
+           (Bereinigung ausgefuehrt, Dauer 00:14:45).'
+
+        Zusaetzlich werden die einzelnen Funde protokolliert. Spybot legt nach
+        Scan und Bereinigung eine Bereinigungsdatei unter
+        'ProgramData\Spybot - Search & Destroy\Cleaning' ab (bzw. einen
+        Textbericht unter 'Logs'); daraus liest 'Get-SpybotScanReport'
+        Produkt, Punkt, Art und Ergebnis und 'Write-SpybotScanReport'
+        schreibt sie ins Log:
+
+          'Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml'
+          '  - 7-Zip: Folder history (Registrierungswert, bereinigt)'
 
         Der Schritt benoetigt Administratorrechte. Laeuft der Aufrufer nicht
         erhoeht, wird der gesamte Ablauf ueber 'Invoke-ElevatedCommand' in
@@ -55,8 +69,12 @@
         Zeitlimit fuer das Update in Minuten (Standard 10).
 
     .PARAMETER ScanTimeoutMinutes
-        Zeitlimit fuer den Scan in Minuten (Standard 25, kleiner als der
-        Watchdog des Schritts, damit der Abbruch sauber protokolliert wird).
+        Zeitlimit fuer den Scan in Minuten (Standard 30). Gemessen wurden auf
+        einem ueblichen System rund 15 Minuten; das Limit liegt darunter dem
+        Watchdog des Schritts, damit der Abbruch sauber protokolliert wird.
+
+    .PARAMETER CleanTimeoutMinutes
+        Zeitlimit fuer die Bereinigung in Minuten (Standard 5).
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
@@ -91,7 +109,9 @@
 
         [double]$SignatureTimeoutMinutes = 10,
 
-        [double]$ScanTimeoutMinutes = 25,
+        [double]$ScanTimeoutMinutes = 30,
+
+        [double]$CleanTimeoutMinutes = 5,
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
@@ -141,7 +161,7 @@
         $childText = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
-Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'
+Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -CleanTimeoutMinutes $CleanTimeoutMinutes -LogPath '$escapedLogPath'
 "@
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
@@ -219,16 +239,32 @@ Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureT
             return
         }
 
-        $scanArguments = @('/silent', '/taskbarhide', '/fixall')
+        $scanCommandPath = [string]$installation.ScanCommand
+        if ([string]::IsNullOrWhiteSpace($scanCommandPath) -or
+            $null -eq (Get-Command -Name $scanCommandPath -ErrorAction SilentlyContinue)) {
+            'SDScan.exe nicht gefunden - System-Scan uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message 'Spybot: SDScan.exe nicht gefunden, System-Scan uebersprungen.' -EventID 9651 -Type Warning
+            $summary = "Spybot: $updateText, Scan uebersprungen (SDScan.exe fehlt)."
+            $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            return
+        }
+
+        # Der System-Scan laeuft ueber das Scanmodul (SDScan.exe), weil nur
+        # dieses den konfigurierten System-Scan durchfuehrt. Der
+        # Kommandozeilen-Scanner (SDScanCmd.exe) arbeitet mit einer eigenen
+        # Dateiliste, ist in dieser Installation auf einen Bruchteil des
+        # Umfangs beschraenkt und blieb mit '/fixall' unbeendet.
+        $scanArguments = @('/scan', '/silent', '/taskbarhide', '/autoclose')
         if ($DeepScan) {
             $scanArguments += '/deepscan'
         }
 
-        '--- SDScanCmd.exe /silent /taskbarhide /fixall ---' |
-            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        'Bereinigung aktiv: Spybot entfernt gefundene Punkte nach dem Scan selbst (/fixall).' |
+        '--- SDScan.exe /scan /silent /taskbarhide /autoclose ---' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
+        $scanStarted = Get-Date
         $scanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.ScanCommand -ArgumentList $scanArguments -TimeoutMinutes $ScanTimeoutMinutes -StepName 'Spybot: Scan' -LogPath $LogPath
 
         if ($scanResult.Killed -or $scanResult.TimedOut) {
@@ -239,25 +275,82 @@ Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureT
         if ($null -ne $scanResult.ExitCode) {
             $scanExitCode = [int]$scanResult.ExitCode
         }
-
-        $scanText = $null
-        switch ($scanExitCode) {
-            0 { $scanText = 'keine Funde' }
-            2 { $scanText = 'Spyware bereinigt' }
-            4 { $scanText = 'Usage Tracks bereinigt' }
-            6 { $scanText = 'Spyware und Usage Tracks bereinigt' }
-            default { $scanText = $null }
-        }
-
-        if ($null -eq $scanText) {
+        if ($scanExitCode -ne 0) {
             throw "Spybot-Scan meldet Exit-Code $scanExitCode (Scan fehlgeschlagen)."
         }
 
-        $summary = "Spybot: $updateText, Scan: $scanText (Exit-Code $scanExitCode)."
+        $scanDuration = [timespan]::FromSeconds(0)
+        if ($null -ne $scanResult.ElapsedSeconds) {
+            $scanDuration = [timespan]::FromSeconds([double]$scanResult.ElapsedSeconds)
+        }
+        ('System-Scan abgeschlossen (Dauer {0:hh\:mm\:ss}).' -f $scanDuration) |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        # Schritt 3: Funde loesen. Das Scanmodul bereinigt nicht selbst;
+        # SDCleaner.exe uebernimmt die Funde des letzten Scans ('/autoclean').
+        $cleaningText = 'Bereinigung uebersprungen'
+        $cleanerCommandPath = [string]$installation.CleanerCommand
+        if ([string]::IsNullOrWhiteSpace($cleanerCommandPath) -or
+            $null -eq (Get-Command -Name $cleanerCommandPath -ErrorAction SilentlyContinue)) {
+            $cleaningText = 'Bereinigung uebersprungen (SDCleaner.exe fehlt)'
+            'SDCleaner.exe nicht gefunden - Funde bleiben bestehen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message 'Spybot: SDCleaner.exe nicht gefunden, Funde nicht geloest.' -EventID 9651 -Type Warning
+        }
+        else {
+            '--- SDCleaner.exe /autoclean /silent /taskbarhide /autoclose ---' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            'Bereinigung aktiv: Spybot loest die Funde des Scans (/autoclean).' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $cleanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.CleanerCommand -ArgumentList @('/autoclean', '/silent', '/taskbarhide', '/autoclose') -TimeoutMinutes $CleanTimeoutMinutes -StepName 'Spybot: Bereinigung' -LogPath $LogPath
+
+            if ($cleanResult.Killed -or $cleanResult.TimedOut) {
+                $cleaningText = 'Bereinigung abgebrochen (Zeitlimit)'
+                Write-Warning 'Spybot: Bereinigung durch den Watchdog abgebrochen.'
+                Write-MaintenanceEvent -Message "Spybot: Bereinigung nach $CleanTimeoutMinutes Minuten abgebrochen." -EventID 9651 -Type Warning
+            }
+            elseif ($null -eq $cleanResult.ExitCode -or $cleanResult.ExitCode -eq 0) {
+                $cleaningText = 'Bereinigung ausgefuehrt'
+            }
+            else {
+                $cleaningText = "Bereinigung fehlgeschlagen (Exit-Code $($cleanResult.ExitCode))"
+                Write-MaintenanceEvent -Message "Spybot: Bereinigung meldet Exit-Code $($cleanResult.ExitCode)." -EventID 9651 -Type Warning
+            }
+        }
+
+        # Funde einzeln ins Log: Spybot schreibt nach Scan und Bereinigung
+        # eine Bereinigungsdatei bzw. einen Textbericht in sein Datenverzeichnis.
+        $report = $null
+        try {
+            $report = Get-SpybotScanReport -Since $scanStarted -LogPath $LogPath
+        }
+        catch {
+            "Spybot-Report nicht auswertbar: $($_.Exception.Message)" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if ($null -ne $report) {
+            Write-SpybotScanReport -Report $report -LogPath $LogPath
+        }
+        else {
+            'Kein Spybot-Report gefunden - Anzahl der Funde nicht ermittelbar.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if ($null -ne $report) {
+            $scanText = '{0} Funde, {1} bereinigt' -f $report.Found, $report.Cleaned
+            if ($report.Errors -gt 0) { $scanText += ", $($report.Errors) Loesefehler" }
+        }
+        else {
+            $scanText = 'Funde nicht ermittelbar'
+        }
+
+        $summary = "Spybot: $updateText, Scan: $scanText ($cleaningText, Dauer $('{0:hh\:mm\:ss}' -f $scanDuration))."
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        if ($scanExitCode -ne 0) {
-            Write-MaintenanceEvent -Message "Spybot-Scan: $scanText (Exit-Code $scanExitCode)." -EventID 9652 -Type Information
+        if ($null -ne $report -and $report.Found -gt 0) {
+            Write-MaintenanceEvent -Message "Spybot-Scan: $($report.Found) Funde, $($report.Cleaned) bereinigt." -EventID 9652 -Type Information
         }
 
         Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
