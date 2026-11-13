@@ -136,7 +136,7 @@ function Build-TuiScreen {
     else {
         # Ueberschriftenzeile (Tab in Legendenfarbe)
         $hdrSegs = @(
-            (New-Seg (" {0,2} | {1,-4} | {2,-30} | {3,5}       Unteroptionen (" -f '#', 'aktiv', 'Wartungsschritt', 'Timeout') 'Yellow'),
+            (New-Seg (" {0,2} | {1,-5} | {2,-30} | {3,5}       Unteroptionen (" -f '#', 'aktiv', 'Wartungsschritt', 'Timeout') 'Yellow'),
             (New-Seg 'Tab' 'DarkCyan'),
             (New-Seg ')' 'Yellow')
         )
@@ -144,9 +144,9 @@ function Build-TuiScreen {
         $rows += New-Row (" {0}" -f ('-' * 78)) 'DarkGray'
         $i = 0
         foreach ($s in $State.steps) {
-            $mark = if ($s.enabled) { '[x]' } else { '[ ]' }
+            $mark = if ($s.enabled) { ' [x]' } else { ' [ ]' }
             $to = if ($s.timeout -eq 0) { 'kein' } else { "$($s.timeout)m" }
-            $leftLine = (" {0,2} | {1,-4} | {2,-30} | {3,5}" -f ($i + 1), $mark, $s.name, $to)
+            $leftLine = (" {0,2} | {1,-5} | {2,-30} | {3,5}" -f ($i + 1), $mark, $s.name, $to)
             $rightText = ''
             $isOptRow = $false
             $optOn = $false
