@@ -176,8 +176,18 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $rows = Build-TuiScreen -State $state -Width 120 -Height 40
         $text = Get-RowText $rows[$rows.Count - 2]
 
-        $text.Contains('Enter=Speichern+Start') | Should Be $true
-        $text.Contains('Esc=Abbrechen') | Should Be $true
+        $text.Contains('Enter=Start') | Should Be $true
+        $text.Contains('Esc=Abbruch') | Should Be $true
+    }
+
+    It 'haelt die Legende kurz genug fuer ein 100-Spalten-Fenster' {
+        $state = New-TuiState
+        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $legend = Get-RowText $rows[$rows.Count - 2]
+
+        # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
+        $legend.Length | Should BeLessThan 100
+        $legend.Contains('Timeout') | Should Be $false
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
@@ -242,6 +252,23 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
 
         $inhalt.Contains("TUI.State.ps1") | Should Be $true
         $inhalt.Contains("TUI.Render.ps1") | Should Be $true
+    }
+
+    It 'loescht den Bildschirm vor dem ersten Bild' {
+        # Sonst bleiben Zeilen des vorherigen Konsoleninhalts zwischen den
+        # TUI-Zeilen stehen (Reste der Engine- und Passwortmeldungen).
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('[Console]::Clear()') | Should Be $true
+    }
+
+    It 'startet den Countdown unabhaengig von der Schrittauswahl' {
+        # Frueher brach ein aktives Ubuntu-Update den 10-Sekunden-Countdown ab.
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('$countdownActive = $true') | Should Be $true
+        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should Be 1
+        ([regex]::Matches($inhalt, '\$countdownActive = \$false')).Count | Should Be 1
     }
 
     It 'ruft keine Funktion auf, die nirgends definiert ist' {

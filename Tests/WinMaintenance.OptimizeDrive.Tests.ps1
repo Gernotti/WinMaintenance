@@ -179,6 +179,25 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             }
         }
 
+        It 'Invoke-ExternalCommandWithTimeout startet ohne Ausgabeumleitung in eigenem Fenster' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'cmd.exe' `
+                    -ArgumentList @('/c', 'exit 3') -TimeoutMinutes 1 -StepName 'Test' -NoOutputRedirect
+
+                $result.Completed | Should Be $true
+                $result.TimedOut | Should Be $false
+                $result.ExitCode | Should Be 3
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'bricht ein Laufwerk bei Watchdog-Abbruch ab und faehrt mit dem naechsten fort' {
             Mock Write-EventLog { }
             Mock Get-Volume {

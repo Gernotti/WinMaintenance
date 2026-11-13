@@ -34,6 +34,13 @@
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei des Moduls.
 
+    .PARAMETER NoOutputRedirect
+        Startet die Anwendung ohne umgeleitete Standardausgabe in einem
+        eigenen, versteckten Fenster. Noetig fuer Werkzeuge, die bei
+        umgeleiteter Ausgabe haengen (gemessen bei Spybots SDScanCmd.exe:
+        ohne Umleitung beendet es sich, mit Umleitung lief es ohne Ergebnis
+        ueber 30 Minuten).
+
     .OUTPUTS
         PSCustomObject mit Completed, TimedOut, Killed, ExitCode und
         ElapsedSeconds.
@@ -55,7 +62,9 @@
 
         [string]$StepName = '',
 
-        [string]$LogPath = $script:MaintenanceLogFile
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$NoOutputRedirect
     )
 
     $result = [pscustomobject]@{
@@ -100,6 +109,21 @@
     $startInfo.CreateNoWindow = $true
     $startInfo.WorkingDirectory = $env:USERPROFILE
 
+    if ($NoOutputRedirect) {
+        # Eigenes (verstecktes) Konsolenfenster statt umgeleiteter Ausgabe.
+        $startInfo.UseShellExecute = $true
+        $startInfo.RedirectStandardOutput = $false
+        $startInfo.RedirectStandardError = $false
+        $startInfo.RedirectStandardInput = $false
+        $startInfo.CreateNoWindow = $false
+        $startInfo.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $applicationDirectory = Split-Path -Parent $resolved.Source
+        if (-not [string]::IsNullOrWhiteSpace($applicationDirectory)) {
+            # Relative Pfade (INI, Reports) gehoeren zum Programmverzeichnis.
+            $startInfo.WorkingDirectory = $applicationDirectory
+        }
+    }
+
     $process = $null
     $outTask = $null
     $errTask = $null
@@ -107,10 +131,12 @@
         $process = New-Object System.Diagnostics.Process
         $process.StartInfo = $startInfo
         $null = $process.Start()
-        try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
+        if (-not $NoOutputRedirect) {
+            try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
 
-        $outTask = $process.StandardOutput.ReadToEndAsync()
-        $errTask = $process.StandardError.ReadToEndAsync()
+            $outTask = $process.StandardOutput.ReadToEndAsync()
+            $errTask = $process.StandardError.ReadToEndAsync()
+        }
 
         $timeoutMs = [int]([TimeSpan]::FromMinutes($TimeoutMinutes).TotalMilliseconds)
         $completed = $false

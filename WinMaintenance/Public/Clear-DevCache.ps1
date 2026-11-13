@@ -143,7 +143,13 @@ Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
             $global:LASTEXITCODE = 0
 
             try {
+                # Fehlerausgaben externer Werkzeuge kommen als ErrorRecord an.
+                # Ohne Umwandlung in Text landen PowerShell-Stacktraces im Log
+                # (z. B. bei "pip cache purge" mit leerem Cache).
                 & $definition.Command @commandArguments *>&1 |
+                    ForEach-Object {
+                        if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+                    } |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             catch {

@@ -163,13 +163,13 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
 | 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
 | 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
-| 10   | 10   | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 11   | 11   | Conda Update                     | `Update-CondaPackage`          |
-| 12   | 12   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 13   | 13   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 14   | 14   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
-| 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 16   | 16   | VirtualBox + Extension Pack      | `Update-VirtualBox`            |
+| 10   | 10   | VirtualBox + Extension Pack      | `Update-VirtualBox`            |
+| 11   | 11   | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 12   | 12   | Conda Update                     | `Update-CondaPackage`          |
+| 13   | 13   | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 14   | 14   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 15   | 15   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
+| 16   | 16   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
 | 18   | 18   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
 | 19   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
@@ -200,13 +200,13 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (`miktex --admin`, erhöht) |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
+| `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
-| `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
@@ -601,27 +601,32 @@ Mit `-Scan` (bzw. aktivierter Unteroption) laufen drei Phasen:
 | Phase | Aufruf |
 |-------|--------|
 | Scan | `SDScan.exe /scan /silent /taskbarhide /autoclose` |
-| Bereinigungsauftrag | `SDScanCmd.exe /fixnone /createtxtreport` |
+| Bereinigungsauftrag | `SDScanCmd.exe /scan /fixnone /createtxtreport /silent /taskbarhide` |
 | Bereinigung | `SDCleaner.exe "<cleaningInstructions.xml>" /autoclean /silent /taskbarhide /autoclose` |
 
-Der Scan läuft über das Scanmodul (`SDScan.exe`), weil nur dieses den
-vollständigen System-Scan durchführt. `SDScanCmd.exe` erstellt danach den
-Bereinigungsauftrag; der Reiniger bekommt die Datei als Argument, sonst hat er
-nichts zu tun. Messungen auf dem Referenzsystem:
+Der System-Scan läuft über `SDScan.exe`, weil dieses Modul den vollständigen
+Scan durchführt. `SDScanCmd.exe` erstellt danach den Bereinigungsauftrag und
+scannt dafür selbst noch einmal; der Reiniger bekommt die Datei als Argument,
+sonst hat er nichts zu tun. Messungen auf dem Referenzsystem:
 
 | Aufruf | Ergebnis |
 |--------|----------|
 | `SDUpdateCmd.exe /silent /taskbarhide` | 23 s, Signaturupdate erfolgreich |
 | `SDScanCmd.exe /silent /taskbarhide /fixall` | nach 78 Minuten abgebrochen: kein Ergebnis, kein Report, keine Datei-E/A trotz voller CPU-Last |
-| `SDScanCmd.exe /silent /taskbarhide /fixnone /createtxtreport` | rund 12 s, 7 Funde; schreibt `SDScanCmd-results.*` und `cleaningInstructions.xml` |
+| `SDScanCmd.exe /fixnone /createtxtreport` (Standardausgabe umgeleitet) | nach 30 Minuten abgebrochen: keine Datei, rund 96 % CPU, keine Datei-E/A |
+| `SDScanCmd.exe /scan /fixnone /createtxtreport /silent /taskbarhide` (eigenes Fenster, ohne Erhöhung) | 11 s, Exit-Code 0, keine Datei (ohne Administratorrechte tut der Aufruf nichts) |
 | `SDScan.exe /scan /silent /taskbarhide /autoclose` | 12:40–15:21 min, 7 Funde, Textbericht `Logs\Checks.*.txt` |
 | `SDCleaner.exe /autoclean` (ohne Auftragsdatei) | 2 s, 0 gelöste Funde, keine Bereinigungsdatei |
 | `SDCleaner.exe "<Auftrag>" /autoclean` | Reinigt die Funde des Auftrags und schreibt `Cleaning\<Zeitstempel>.xml` |
 
-`SDScan.exe` bereinigt nicht selbst und legt auch keinen Auftrag ab. Fehlt der
-Reiniger, bleibt der Schritt erfolgreich und meldet die Funde als nicht
-bereinigt (Warnung 9651). Ohne gültigen Auftrag überspringt der Schritt die
-Bereinigung mit Warnung (9651) und weist das in der Abschlusszeile aus.
+`SDScanCmd.exe` hängt, sobald seine Standardausgabe umgeleitet ist; deshalb
+startet `Invoke-ExternalCommandWithTimeout` ihn mit `-NoOutputRedirect` in einem
+eigenen, versteckten Fenster. Der Auftrag entsteht nur mit Administratorrechten;
+ohne Erhöhung endet der Aufruf nach wenigen Sekunden ohne Datei. `SDScan.exe`
+bereinigt nicht selbst und legt auch keinen Auftrag ab. Fehlt der Reiniger,
+bleibt der Schritt erfolgreich und meldet die Funde als nicht bereinigt
+(Warnung 9651). Ohne gültigen Auftrag überspringt der Schritt die Bereinigung
+mit Warnung (9651) und weist das in der Abschlusszeile aus.
 
 Funde stehen einzeln im Log: Spybot legt nach Scan und Bereinigung eine
 Bereinigungsdatei unter `ProgramData\Spybot - Search & Destroy\Cleaning` ab;
@@ -643,11 +648,12 @@ als „nicht bereinigt“.
 
 Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
 den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
-als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code ungleich 0 oder ein
-Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**). Fehlt Spybot,
+als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von
+0/2/4/6 (Spybot-Codes für Funde) oder ein Watchdog-Abbruch lässt den Schritt
+scheitern (EventID **9650**). Fehlt Spybot,
 wird der Schritt mit 9651 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
 Update; `-ScanTimeoutMinutes` (Standard 30), `-PrepareTimeoutMinutes`
-(Standard 10) und `-CleanTimeoutMinutes` (Standard 5) begrenzen Scan,
+(Standard 20) und `-CleanTimeoutMinutes` (Standard 5) begrenzen Scan,
 Auftragserstellung und Bereinigung.
 
 ### Ubuntu-Update über WSL

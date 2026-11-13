@@ -41,13 +41,13 @@ function Get-TuiStepDefinition {
         @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; timeout = 0 },
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'Java'; name = 'Java-Updates (Oracle JRE 8)'; group = 'Updates'; enabled = $true; timeout = 7 },
+        @{ id = 'VirtualBox'; name = 'VirtualBox + Extension Pack'; group = 'Updates'; enabled = $true; timeout = 8 },
         @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
         @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 3 },
         @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Cleanup'; enabled = $true; timeout = 2 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
         @{ id = 'Defender'; name = 'Defender Update + Scan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
-        @{ id = 'VirtualBox'; name = 'VirtualBox + Extension Pack'; group = 'Updates'; enabled = $true; timeout = 8 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 50 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )

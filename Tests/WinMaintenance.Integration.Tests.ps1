@@ -267,6 +267,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Bloatware deinstallieren',
                 'MiKTeX/LaTeX Update',
                 'Java-Updates',
+                'VirtualBox-Update',
                 'CLI-Tools aktualisieren',
                 'Conda Update',
                 'Entwickler-Caches leeren',
@@ -275,7 +276,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defender Update + Schnellscan',
                 'Defender Signaturupdate',
                 'Defender Schnellscan',
-                'VirtualBox-Update',
                 'Spybot-Update',
                 'Microsoft Store Updates'
             )
@@ -297,6 +297,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Bloatware deinstallieren',
                     'MiKTeX/LaTeX Update',
                     'Java-Updates',
+                    'VirtualBox-Update',
                     'CLI-Tools aktualisieren',
                     'Conda Update',
                     'Conda Environment: TestEnv',
@@ -305,7 +306,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Defender Signaturupdate',
                     'Defender Schnellscan',
                     'Windows Update',
-                    'VirtualBox-Update',
                     'Spybot-Update',
                     'Microsoft Store Updates',
                     'Zusammenfassung',

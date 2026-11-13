@@ -44,15 +44,14 @@ if ($WslPasswordRequired) {
     }
 }
 
-# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen und Countdown abbrechen
+# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen. Der Countdown laeuft
+# unabhaengig davon immer: Ohne Tastendruck startet die Wartung nach 10 Sekunden.
 $wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
 if ($wslIndex -ge 0 -and $state.steps[$wslIndex].enabled) {
     $state.cursor = $wslIndex
     $state.pane = 0
-    $countdownActive = $false
-} else {
-    $countdownActive = $true
 }
+$countdownActive = $true
 $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
@@ -63,6 +62,10 @@ $script:cancelled = $false
 $started = $false
 
 [Console]::CursorVisible = $false
+# Vor dem ersten Bild loeschen: Sonst bleiben Zeilen des vorherigen
+# Konsoleninhalts zwischen den TUI-Zeilen stehen (z. B. Reste der
+# Engine-/Passwortmeldungen des Wartungsskripts).
+try { [Console]::Clear() } catch { Clear-Host }
 $script:prevRows = @()
 
 while (-not $started -and -not $script:cancelled) {
@@ -95,7 +98,7 @@ while (-not $started -and -not $script:cancelled) {
 
     $rows = Build-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
-        -Title ("  WinMaintenance TUI v0.27.4   config: {0}" -f $ConfigPath) `
+        -Title ("  WinMaintenance TUI v0.27.5   config: {0}" -f $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -JsonLines $jsonLines -JsonProgress $jsonProgress
