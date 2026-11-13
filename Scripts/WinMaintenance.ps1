@@ -328,7 +328,10 @@ function Invoke-UserContextScript {
                 # Die Update-Anzahl wird genau einmal gelesen und verlaengert das
                 # Budget um drei Minuten je gefundenem Update (plus Grundbudget).
                 if (-not $watchdogExtended -and -not [string]::IsNullOrWhiteSpace($WatchdogStatusPath) -and (Test-Path -LiteralPath $WatchdogStatusPath)) {
-                    $dynamicSeconds = Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $WatchdogStatusPath -BaseTimeoutSeconds ($effectiveTimeoutMinutes * 60)
+                    $dynamicSeconds = & $maintenanceModule {
+                        param($statePath, $baseSeconds)
+                        Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $statePath -BaseTimeoutSeconds $baseSeconds
+                    } $WatchdogStatusPath ($effectiveTimeoutMinutes * 60)
                     $deadline = $startedAt.AddSeconds($dynamicSeconds)
                     $watchdogExtended = $true
                     Write-Verbose "Store-Watchdog auf $dynamicSeconds Sekunden erhoeht."
@@ -531,8 +534,12 @@ function Invoke-MaintenanceStep {
     foreach ($variable in (Get-Variable -Scope Script)) {
         $scriptValues[$variable.Name] = $variable.Value
     }
+    $preludeEntries = & $maintenanceModule {
+        param($block, $values)
+        Get-MaintenanceActionPrelude -ScriptBlock $block -Values $values
+    } $Action $scriptValues
     $preludeLines = @()
-    foreach ($entry in (Get-MaintenanceActionPrelude -ScriptBlock $Action -Values $scriptValues)) {
+    foreach ($entry in $preludeEntries) {
         if ([string]::IsNullOrEmpty([string]$entry.Literal)) {
             Write-Warning "Skriptvariable '$($entry.Name)' (Typ $($entry.TypeName)) kann nicht in den Kindprozess uebernommen werden und fehlt dort."
             continue

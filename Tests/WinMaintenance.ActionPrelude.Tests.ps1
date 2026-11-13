@@ -79,9 +79,59 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
     It 'erzeugt die Zuweisungen vor dem Aktionstext' {
         $skript = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $skript | Should Match 'Get-MaintenanceActionPrelude -ScriptBlock \$Action'
+        $skript | Should Match '& \$maintenanceModule \{'
+        $skript | Should Match 'Get-MaintenanceActionPrelude -ScriptBlock \$block -Values \$values'
         $skript | Should Match '\$preludeText'
         $skript | Should Match 'Import-Module ''\$escapedModulePath'' -Force'
+    }
+
+    It 'ruft private Modulfunktionen nur im Modulkontext auf' {
+        # Das Wartungsskript sieht nur exportierte Funktionen. Private Helfer
+        # (Private\*.ps1) sind ausschliesslich ueber '& $maintenanceModule { ... }'
+        # erreichbar; ein direkter Aufruf scheitert erst zur Laufzeit.
+        $moduleManifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+        Import-Module $moduleManifest -Force
+        $exportiert = @((Get-Command -Module 'WinMaintenance').Name)
+
+        $privateNamen = @()
+        foreach ($datei in (Get-ChildItem -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Private') -Filter '*.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($datei.FullName, [ref]$tokens, [ref]$errors)
+            $privateNamen += @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
+                    ForEach-Object { $_.Name })
+        }
+        $nurPrivat = @($privateNamen | Where-Object { $exportiert -notcontains $_ } | Select-Object -Unique)
+
+        $skriptPfad = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $tokens = $null
+        $errors = $null
+        $skriptAst = [System.Management.Automation.Language.Parser]::ParseFile($skriptPfad, [ref]$tokens, [ref]$errors)
+
+        $verstoesse = @()
+        foreach ($befehl in $skriptAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            $name = $befehl.GetCommandName()
+            if (-not $name -or $nurPrivat -notcontains $name) { continue }
+
+            $imModulkontext = $false
+            $knoten = $befehl.Parent
+            while ($null -ne $knoten) {
+                if ($knoten -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -and
+                    $knoten.Parent -is [System.Management.Automation.Language.CommandAst]) {
+                    $elemente = @($knoten.Parent.CommandElements)
+                    if ($elemente.Count -ge 1 -and @('$maintenanceModule', '$module') -contains $elemente[0].Extent.Text) {
+                        $imModulkontext = $true
+                        break
+                    }
+                }
+                $knoten = $knoten.Parent
+            }
+            if (-not $imModulkontext) {
+                $verstoesse += "$name (Zeile $($befehl.Extent.StartLineNumber))"
+            }
+        }
+
+        ($verstoesse -join ', ') | Should BeNullOrEmpty
     }
 
     It 'verwendet im Kindprozess keine unuebernommenen Aktionen' {
