@@ -19,6 +19,8 @@
     - Ubuntu-Update (WSL, apt-get ueber sudo)
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
+    - VirtualBox-Update inklusive Extension Pack
+    - Spybot-Scan inklusive Signaturupdate und Bereinigung
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -35,8 +37,8 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 11.11.2026
-    Version:  0.24.4
+    Modified: 12.11.2026
+    Version:  0.25.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -197,13 +199,15 @@ $script:stepEnabled = @{
     'DiskCleanup' = $true; 'Sfc1' = $true; 'Dism' = $true; 'Sfc2' = $true;
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
     'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
-    'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true
+    'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
+    'VirtualBox' = $true; 'Spybot' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 7; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
-    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4
+    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
+    'VirtualBox' = 8; 'Spybot' = 40
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -404,6 +408,8 @@ $stepExpectedMinutes = @{
     'Ubuntu-Update (WSL)' = 0.18
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
+    'VirtualBox-Update' = 2.0
+    'Spybot-Scan' = 8.0
     'Microsoft Store Updates' = 0.22
 }
 
@@ -899,10 +905,37 @@ if ($script:stepEnabled['Defender']) {
 }
 
 # ============================================================
-# 16. Microsoft Store Updates (Benutzerkontext, Exit-Code 16)
-# 17. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 16. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 16).
+#    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
+#    Version; laufende virtuelle Maschinen fuehren zum Skip.
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 16 (Store-Updates) und wird
+if ($script:stepEnabled['VirtualBox']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
+        Update-VirtualBox
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "VirtualBox-Update uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 17. Spybot - Signaturupdate, Scan und Bereinigung (Exit-Code 17).
+#    Der Scan laeuft mit /fixall; der Watchdog deckt auch lange Scans ab.
+# ============================================================
+if ($script:stepEnabled['Spybot']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Scan' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
+        Invoke-SpybotScan
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Spybot-Scan uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 18. Microsoft Store Updates (Benutzerkontext, Exit-Code 18)
+# 19. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# ============================================================
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 18 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -950,7 +983,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 16
+    `$storeExit = 18
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 $storeExternalChildLine
@@ -966,7 +999,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 16: Microsoft Store Updates im Benutzerkontext.
+# Schritt 18: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
 
@@ -978,7 +1011,7 @@ $module = Get-Module -Name 'WinMaintenance'
 } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
 
 $summary = $null
-$storeExitCode = 16
+$storeExitCode = 18
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -993,7 +1026,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 16
+        $ExitCode = 18
     }
 
     # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -1049,7 +1082,7 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $ExitCode = 16
+    $ExitCode = 18
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die

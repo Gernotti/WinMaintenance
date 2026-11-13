@@ -1,0 +1,159 @@
+﻿function Install-VirtualBoxExtensionPack {
+    <#
+    .SYNOPSIS
+        Laedt und installiert das VirtualBox-Extension-Pack.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Laedt das zur Version passende
+        Extension Pack von der Oracle-Distribution, prueft die SHA256-
+        Pruefsumme gegen die dortige SHA256SUMS und installiert es ueber
+        'VBoxManage extpack install --replace'.
+
+        Die Lizenz wird in zwei Schritten akzeptiert: Der erste Aufruf ohne
+        --accept-license gibt den SHA256-Digest der Lizenz aus; dieser wird
+        aus der Ausgabe gelesen und im zweiten Aufruf uebergeben. Damit ist
+        keine Lizenzpruefsumme im Code hinterlegt.
+
+        Ein fehlgeschlagener Download oder eine fehlende Freigabe fuehrt zu
+        Status 'uebersprungen', eine abweichende Pruefsumme oder ein Fehler
+        von VBoxManage zu Status 'fehlgeschlagen'. Der Aufrufer entscheidet,
+        ob das den Schritt scheitern laesst.
+
+    .PARAMETER VBoxManagePath
+        Vollstaendiger Pfad zu VBoxManage.exe.
+
+    .PARAMETER Version
+        Zielversion des Extension Packs (entspricht der VirtualBox-Version).
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe.
+
+    .PARAMETER DownloadBaseUrl
+        Basisadresse der VirtualBox-Distribution.
+
+    .OUTPUTS
+        PSCustomObject mit Status ('installiert', 'uebersprungen',
+        'fehlgeschlagen'), Reason, Version und ExitCode.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$VBoxManagePath,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Version,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [string]$DownloadBaseUrl = 'https://download.virtualbox.org/virtualbox',
+
+        [int]$DownloadTimeoutSeconds = 600
+    )
+
+    $result = [pscustomobject]@{
+        Status = 'uebersprungen'
+        Reason = ''
+        Version = $null
+        ExitCode = $null
+    }
+
+    $fileName = "Oracle_VM_VirtualBox_Extension_Pack-$Version.vbox-extpack"
+    $packageUrl = '{0}/{1}/{2}' -f $DownloadBaseUrl, $Version, $fileName
+    $sumsUrl = '{0}/{1}/SHA256SUMS' -f $DownloadBaseUrl, $Version
+
+    $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VBoxExtPack_' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $packagePath = Join-Path $tempDirectory $fileName
+
+        "Lade Extension Pack: $packageUrl" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        try {
+            Invoke-WebRequest -Uri $packageUrl -OutFile $packagePath -UseBasicParsing -TimeoutSec $DownloadTimeoutSeconds -ErrorAction Stop
+        }
+        catch {
+            $result.Reason = "Download fehlgeschlagen: $($_.Exception.Message)"
+            "Download fehlgeschlagen: $($result.Reason)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            return $result
+        }
+
+        # Pruefsumme aus SHA256SUMS der gleichen Version.
+        $expectedHash = $null
+        try {
+            $sumsText = [string](Invoke-WebRequest -Uri $sumsUrl -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop).Content
+            foreach ($line in ($sumsText -split "`r?`n")) {
+                if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$' -and $Matches[2] -eq $fileName) {
+                    $expectedHash = $Matches[1].ToLowerInvariant()
+                    break
+                }
+            }
+        }
+        catch {
+            "SHA256SUMS nicht abrufbar: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if ($null -ne $expectedHash) {
+            $actualHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualHash -ne $expectedHash) {
+                $result.Status = 'fehlgeschlagen'
+                $result.Reason = "Pruefsumme weicht ab (erwartet $expectedHash, erhalten $actualHash)."
+                $result.Reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                return $result
+            }
+            "Pruefsumme stimmt: $actualHash" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            'Keine Pruefsumme verfuegbar - Installation ohne Verifikation.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        # Erster Aufruf: Lizenz-digest aus der Ausgabe lesen.
+        $probeOutput = (& $VBoxManagePath extpack install --replace $packagePath 2>&1 | Out-String)
+        $probeExitCode = 0
+        if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+            $probeExitCode = $LASTEXITCODE
+        }
+
+        if ($probeExitCode -eq 0) {
+            $result.Status = 'installiert'
+            $result.Version = $Version
+            $result.ExitCode = 0
+            'Extension Pack ohne Lizenzabfrage installiert.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            return $result
+        }
+
+        $licenseHash = $null
+        $licenseMatch = [regex]::Match($probeOutput, '(?i)\b([0-9a-f]{64})\b')
+        if ($licenseMatch.Success) {
+            $licenseHash = $licenseMatch.Groups[1].Value.ToLowerInvariant()
+        }
+
+        if ($null -eq $licenseHash) {
+            $result.Reason = 'Lizenz-digest nicht ermittelbar.'
+            $probeOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            return $result
+        }
+
+        "Lizenz-digest: $licenseHash" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        $installOutput = (& $VBoxManagePath extpack install --replace "--accept-license=$licenseHash" $packagePath 2>&1 | Out-String)
+        $installExitCode = 0
+        if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+            $installExitCode = $LASTEXITCODE
+        }
+        $installOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        $result.ExitCode = $installExitCode
+        if ($installExitCode -eq 0) {
+            $result.Status = 'installiert'
+            $result.Version = $Version
+        }
+        else {
+            $result.Status = 'fehlgeschlagen'
+            $result.Reason = "VBoxManage extpack install meldet Exit-Code $installExitCode."
+        }
+
+        return $result
+    }
+    finally {
+        Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
