@@ -1,0 +1,307 @@
+﻿function Update-VirtualBox {
+    <#
+    .SYNOPSIS
+        Aktualisiert Oracle VirtualBox und das zugehoerige Extension Pack.
+
+    .DESCRIPTION
+        Prueft die installierte VirtualBox-Version (Registrierung), vergleicht
+        sie mit der aktuellen Version von der Oracle-Distribution
+        (LATEST.TXT) und aktualisiert die Basisinstallation bei Bedarf ueber
+        'winget upgrade --id Oracle.VirtualBox'.
+
+        Anschliessend wird das Extension Pack auf dieselbe Version gebracht:
+        Download von der Oracle-Distribution, Pruefung der SHA256-Pruefsumme
+        gegen die dortige SHA256SUMS und Installation ueber
+        'VBoxManage extpack install --replace'. Die Lizenz wird automatisch
+        akzeptiert, indem der von VBoxManage ausgegebene SHA256-Digest
+        uebergeben wird.
+
+        Laeuft eine virtuelle Maschine, wird der Schritt mit einer Warnung
+        uebersprungen: Ein Update der Basisinstallation waehrend des Betriebs
+        ist nicht moeglich.
+
+        Kann VBoxManage nicht arbeiten (z. B. wenn der Dienst VBoxSDS
+        deaktiviert ist), wird nur die Basisinstallation aktualisiert und das
+        Extension Pack mit einer Warnung uebersprungen.
+
+        Die Installation erfolgt im Maschinenkontext und benoetigt
+        Administratorrechte. Laeuft der Aufrufer nicht erhoeht, wird der
+        gesamte Ablauf ueber 'Invoke-ElevatedCommand' in einem erhoehten
+        Prozess ausgefuehrt (eine UAC-Abfrage).
+
+        Das Log enthaelt eine Abschlusszeile, zum Beispiel
+        'VirtualBox 7.2.22 -> 7.2.24 (winget), Extension Pack 7.2.24
+        installiert.' oder
+        'VirtualBox bereits aktuell (7.2.22), Extension Pack 7.2.22 ist
+        aktuell.'
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
+    .PARAMETER SkipExtensionPack
+        Aktualisiert nur die Basisinstallation und laesst das Extension Pack
+        unveraendert.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute Erhoehung im Kindprozess.
+
+    .EXAMPLE
+        Update-VirtualBox
+
+    .EXAMPLE
+        Update-VirtualBox -SkipExtensionPack
+
+    .EXAMPLE
+        Update-VirtualBox -WhatIf
+
+    .NOTES
+        Fehler werden mit EventID 9640 protokolliert; uebersprungene Anteile
+        (kein VirtualBox, kein winget, laufende VM, Extension Pack nicht
+        ermittelbar) mit 9641.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipExtensionPack,
+
+        [switch]$SkipElevation
+    )
+
+    $stepName = 'VirtualBox-Update'
+
+    $installation = Get-VirtualBoxInstallation
+    if ($null -eq $installation) {
+        $message = 'VirtualBox ist nicht installiert - Schritt uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'VirtualBox: nicht installiert.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9641 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    $wingetCommand = Get-WingetCommand
+    if (-not $wingetCommand) {
+        $message = 'winget nicht gefunden - VirtualBox-Update uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'VirtualBox: 0 aktualisiert (winget fehlt).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9641 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Oracle VirtualBox', 'aktualisieren (inklusive Extension Pack)')) {
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Gesamten Ablauf erhoeht ausfuehren (eine UAC-Abfrage fuer winget und
+        # die Extension-Pack-Installation).
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VirtualBox_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'update-virtualbox.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+        $extensionArgument = ''
+        if ($SkipExtensionPack) {
+            $extensionArgument = ' -SkipExtensionPack'
+        }
+
+        $childText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $preferredPowerShell = Get-PreferredPowerShellExecutable
+            if ($null -ne $preferredPowerShell) {
+                $powerShellPath = $preferredPowerShell.Path
+            }
+            else {
+                $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            }
+
+            $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "VirtualBox-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name $stepName
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+        $installedVersion = $installation.Version
+        "Installiert: VirtualBox $installedVersion in $($installation.InstallDir)" |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        $latestVersion = Get-VirtualBoxLatestVersion
+        if ($null -ne $latestVersion) {
+            "Verfuegbar: VirtualBox $latestVersion (Oracle-Distribution)" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            'Aktuelle Version nicht ermittelbar - winget entscheidet ueber das Update.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        $runningMachines = Get-VirtualBoxRunningMachine -VBoxManagePath $installation.VBoxManagePath
+        if ($null -eq $runningMachines) {
+            'Laufende Maschinen nicht ermittelbar (VBoxManage antwortet nicht) - Update wird versucht.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        elseif (@($runningMachines).Count -gt 0) {
+            $reason = "Laufende virtuelle Maschinen: $($runningMachines -join ', '). Update wird nicht erzwungen."
+            $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID 9641 -Type Warning
+            Write-Warning "$stepName uebersprungen: $reason"
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
+            return
+        }
+
+        $updated = $false
+        $rebootRequired = $false
+
+        if ($null -ne $latestVersion -and $installedVersion -eq $latestVersion) {
+            "VirtualBox ist bereits aktuell ($installedVersion) - winget wird nicht aufgerufen." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            '--- winget upgrade --id Oracle.VirtualBox ---' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $global:LASTEXITCODE = 0
+
+            try {
+                & $wingetCommand upgrade --id 'Oracle.VirtualBox' --silent --disable-interactivity --accept-package-agreements --accept-source-agreements *>&1 |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                throw "winget-Aufruf fehlgeschlagen: $($_.Exception.Message)"
+            }
+
+            $wingetExitCode = 0
+            if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                $wingetExitCode = $LASTEXITCODE
+            }
+
+            if ($wingetExitCode -eq 0) {
+                $updated = $true
+            }
+            elseif ($wingetExitCode -eq 3010 -or $wingetExitCode -eq 1641) {
+                $updated = $true
+                $rebootRequired = $true
+            }
+            elseif ($wingetExitCode -eq -1978335189) {
+                # 0x8A15002B: kein anwendbares Update (kein Fehler).
+                'winget meldet kein anwendbares Update.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            else {
+                throw "winget upgrade meldet Exit-Code $wingetExitCode."
+            }
+        }
+
+        $afterInstallation = Get-VirtualBoxInstallation
+        $targetVersion = $null
+        if ($null -ne $afterInstallation -and -not [string]::IsNullOrWhiteSpace($afterInstallation.Version)) {
+            $targetVersion = $afterInstallation.Version
+        }
+        elseif ($null -ne $latestVersion) {
+            $targetVersion = $latestVersion
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($installedVersion)) {
+            $targetVersion = $installedVersion
+        }
+
+        if ($rebootRequired) {
+            'VirtualBox-Installation meldet: Neustart erforderlich.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        # Extension Pack auf die Zielversion bringen.
+        $extensionPackText = 'Extension Pack: uebersprungen'
+        if ($SkipExtensionPack) {
+            $extensionPackText = 'Extension Pack: per Schalter uebersprungen'
+        }
+        elseif ([string]::IsNullOrWhiteSpace($targetVersion)) {
+            $extensionPackText = 'Extension Pack: Zielversion unbekannt - uebersprungen'
+            Write-MaintenanceEvent -Message "${stepName}: Extension Pack ohne Zielversion uebersprungen." -EventID 9641 -Type Warning
+        }
+        else {
+            $vboxManagePath = $null
+            if ($null -ne $afterInstallation) {
+                $vboxManagePath = $afterInstallation.VBoxManagePath
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$vboxManagePath)) {
+                $vboxManagePath = $installation.VBoxManagePath
+            }
+
+            $extensionPack = Get-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath
+            if ($null -eq $extensionPack) {
+                $extensionPackText = 'Extension Pack: Status nicht ermittelbar - uebersprungen'
+                Write-MaintenanceEvent -Message "${stepName}: Extension-Pack-Status nicht ermittelbar (VBoxManage antwortet nicht)." -EventID 9641 -Type Warning
+            }
+            elseif ($extensionPack.Installed -and $extensionPack.Version -eq $targetVersion) {
+                $extensionPackText = "Extension Pack $targetVersion ist aktuell."
+            }
+            elseif ([string]::IsNullOrWhiteSpace([string]$vboxManagePath)) {
+                $extensionPackText = 'Extension Pack: VBoxManage nicht gefunden - uebersprungen'
+                Write-MaintenanceEvent -Message "${stepName}: VBoxManage nicht gefunden, Extension Pack uebersprungen." -EventID 9641 -Type Warning
+            }
+            else {
+                $installResult = Install-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath -Version $targetVersion -LogPath $LogPath
+                if ($installResult.Status -eq 'installiert') {
+                    $extensionPackText = "Extension Pack $targetVersion installiert."
+                }
+                elseif ($installResult.Status -eq 'uebersprungen') {
+                    $extensionPackText = "Extension Pack uebersprungen: $($installResult.Reason)"
+                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack uebersprungen - $($installResult.Reason)" -EventID 9641 -Type Warning
+                }
+                else {
+                    $extensionPackText = "Extension Pack fehlgeschlagen: $($installResult.Reason)"
+                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack fehlgeschlagen - $($installResult.Reason)" -EventID 9641 -Type Warning
+                }
+            }
+        }
+
+        if ($updated) {
+            $baseText = "VirtualBox $installedVersion -> $targetVersion (winget)"
+        }
+        elseif ($null -ne $latestVersion -and $installedVersion -eq $latestVersion) {
+            $baseText = "VirtualBox bereits aktuell ($installedVersion)"
+        }
+        else {
+            $baseText = "VirtualBox unveraendert ($installedVersion)"
+        }
+
+        $summary = "$baseText, $extensionPackText"
+        $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+    }
+    catch {
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+        Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9640 -Type Error
+        throw
+    }
+}

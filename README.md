@@ -1,4 +1,4 @@
-﻿# WinMaintenance
+# WinMaintenance
 
 PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 (SFC/DISM), Datenträgerbereinigung, Defragmentierung, Paket-Updates
@@ -139,7 +139,7 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 16 = 16. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt 18 = 18. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezählt – Übersichtlichkeit hat Vorrang vor der historischen Bedeutung
 einzelner Codes.
@@ -169,8 +169,10 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 13   | 13   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
 | 14   | 14   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 15   | 15   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 16   | 16   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
-| 17   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 16   | 16   | VirtualBox + Extension Pack      | `Update-VirtualBox`            |
+| 17   | 17   | Spybot-Scan                      | `Invoke-SpybotScan`            |
+| 18   | 18   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
+| 19   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
@@ -204,9 +206,11 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
+| `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
+| `Invoke-SpybotScan`           | Spybot-Signaturen aktualisieren, Scan mit `/fixall`, Funde bewerten (erhöht) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 16: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 18: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -527,6 +531,62 @@ Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
 alleinigen Auslöser. Andere Benutzerkonten werden nicht geprüft; auch die
 Store-CLI garantiert keine lückenlose Abdeckung jeder App-Art.
 
+### VirtualBox und Extension Pack
+
+`Update-VirtualBox` liest die installierte Version aus der Registrierung
+(`HKLM:\SOFTWARE\Oracle\VirtualBox`), vergleicht sie mit der aktuellen Version
+von der Oracle-Distribution (`https://download.virtualbox.org/virtualbox/LATEST.TXT`)
+und aktualisiert die Basisinstallation bei Bedarf über
+`winget upgrade --id Oracle.VirtualBox`.
+
+Danach wird das Extension Pack auf dieselbe Version gebracht: Download der
+passenden `.vbox-extpack`, Prüfung der SHA256-Summe gegen die `SHA256SUMS`
+derselben Version und Installation über `VBoxManage extpack install --replace`.
+Die PUEL-Lizenz wird automatisch akzeptiert, indem der von VBoxManage
+ausgegebene SHA256-Digest im zweiten Aufruf übergeben wird; eine
+Lizenzprüfsumme ist damit nicht im Code hinterlegt.
+
+Sonderfälle:
+
+- **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (EventID 9641)
+  übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
+  möglich.
+- **VBoxManage antwortet nicht** (z. B. wenn der Dienst `VBoxSDS` deaktiviert
+  ist): Nur die Basisinstallation wird aktualisiert, das Extension Pack mit
+  Warnung (9641) übersprungen.
+- **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
+  sondern Warnung (9641) mit Klartextgrund im Log.
+- **Neustartbedarf** (MSI-Exit-Code 3010/1641) wird im Log vermerkt.
+
+Mit `-SkipExtensionPack` lässt sich nur die Basisinstallation aktualisieren.
+Fehler protokolliert der Schritt mit EventID **9640**.
+
+### Spybot-Scan
+
+`Invoke-SpybotScan` aktualisiert zuerst die Signaturen
+(`SDUpdateCmd.exe /silent /taskbarhide`) und startet dann den Scan mit
+`SDScanCmd.exe /silent /taskbarhide /fixall`; mit `-DeepScan` zusätzlich
+`/deepscan`. Die Installation wird über die Deinstallationseinträge
+(`Spybot - Search & Destroy`) bzw. die Standardverzeichnisse erkannt.
+
+Die Abschlusszeile bewertet den Scan-Exit-Code:
+
+| Exit-Code | Bedeutung                                  |
+|----------:|--------------------------------------------|
+| 0         | keine Funde                                |
+| 2         | Spyware bereinigt                          |
+| 4         | Usage Tracks bereinigt                     |
+| 6         | Spyware und Usage Tracks bereinigt         |
+| 1         | Fehler                                     |
+
+Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
+den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
+als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von
+0/2/4/6 oder ein Watchdog-Abbruch lässt den Schritt scheitern (EventID **9650**).
+Fehlt Spybot, wird der Schritt mit 9651 übersprungen. Mit
+`-SkipSignatureUpdate` entfällt das Signaturupdate, `-ScanTimeoutMinutes`
+(Standard 25) begrenzt die Scan-Dauer.
+
 ### Ubuntu-Update über WSL
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
@@ -565,7 +625,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 16 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 18 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 
 ### Interne Hilfsfunktionen (`Private/`)
@@ -591,8 +651,12 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
 (`New-ContextCommandWrapper`, `Invoke-ElevatedCommand`,
-`Invoke-UnelevatedCommand`). Alle EventIDs sind mit den
-bestehenden Integrationstests abgestimmt.
+`Invoke-UnelevatedCommand`). Für die Schritte 16 und 17 kommen
+`Get-VirtualBoxInstallation`, `Get-VirtualBoxLatestVersion`,
+`Get-VirtualBoxExtensionPack`, `Get-VirtualBoxRunningMachine` und
+`Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`
+(Spybot) hinzu. Alle EventIDs sind mit den bestehenden Integrationstests
+abgestimmt.
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 

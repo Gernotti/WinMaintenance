@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     TUI-Mockup J - verfeinerte Variante I (Countdown, Hold-JSON, Enter=Start).
 .DESCRIPTION
@@ -33,6 +33,8 @@ $defaultSteps = @(
     @{ id='Wsl'; name='Ubuntu-Update (WSL)'; group='Updates'; enabled=$true; timeout=5 },
     @{ id='WinUpdate'; name='Windows Update'; group='Updates'; enabled=$true; timeout=12 },
     @{ id='Defender'; name='Defender Update + Scan'; group='Sicherheit'; enabled=$true; timeout=6 },
+    @{ id='VirtualBox'; name='VirtualBox + Extension Pack'; group='Updates'; enabled=$true; timeout=8 },
+    @{ id='Spybot'; name='Spybot-Scan'; group='Sicherheit'; enabled=$true; timeout=40 },
     @{ id='Store'; name='Microsoft Store Updates'; group='Updates'; enabled=$true; timeout=4 }
 )
 $state = @{ steps=$defaultSteps; javaStop=$false; bloatAutostart=$true; storeExt=$false; winUpdateCache=$false; cursor=0; pane=0; prevCursor=0 }
@@ -104,7 +106,7 @@ function Render-Screen($rows) {
 
 function Get-NearestOptionRow {
     param([int]$Cursor)
-    $optRows = @(6, 8, 13, 15)
+    $optRows = @(6, 8, 13, 17)
     foreach ($row in $optRows) {
         if ($row -ge $Cursor) { return $row }
     }
@@ -120,7 +122,7 @@ function Apply-Dependencies {
         $state.javaStop = $false
     }
     # Unteroption 'Store-fremde Apps aktualisieren' haengt am Store-Hauptpunkt (Index 15).
-    if (-not $state.steps[15].enabled) {
+    if (-not $state.steps[17].enabled) {
         $state.storeExt = $false
     }
     # Unteroption 'Windows-Update-Cache leeren' haengt am Windows-Update-Hauptpunkt (Index 13).
@@ -188,7 +190,7 @@ while (-not $started -and -not $script:cancelled) {
     $w = [Console]::WindowWidth
     $bar = '=' * ([Math]::Max(10, $w-1))
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ("  WinMaintenance TUI  v0.24.2   config: {0}" -f $ConfigPath) 'Cyan'
+    $rows += New-Row ("  WinMaintenance TUI  v0.25.0   config: {0}" -f $ConfigPath) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
 
@@ -229,7 +231,7 @@ while (-not $started -and -not $script:cancelled) {
                 $rightText = "       $om Bloatware-Autostarts deaktivieren"
                 $isOptRow = $true
                 $optOn = $state.bloatAutostart
-            } elseif ($i -eq 15) { # Store
+            } elseif ($i -eq 17) { # Store
                 $om = if ($state.storeExt) { '[x]' } else { '[ ]' }
                 $rightText = "       $om Store-fremde Apps (z.B. KeePassXC) mit aktualisieren"
                 $isOptRow = $true
@@ -312,7 +314,7 @@ while (-not $started -and -not $script:cancelled) {
     switch ($key.Key) {
         'J' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'UpArrow' {
-            $optRows = @(6,8,13,15)
+            $optRows = @(6,8,13,17)
             if ($state.pane -eq 0) {
                 if ($state.cursor -gt 0) { $state.cursor-- } else { $state.cursor = $state.steps.Count - 1 }
             } else {
@@ -323,7 +325,7 @@ while (-not $started -and -not $script:cancelled) {
             $showCancelled = $false
         }
         'DownArrow' {
-            $optRows = @(6,8,13,15)
+            $optRows = @(6,8,13,17)
             if ($state.pane -eq 0) {
                 if ($state.cursor -lt ($state.steps.Count-1)) { $state.cursor++ } else { $state.cursor = 0 }
             } else {
@@ -364,7 +366,7 @@ while (-not $started -and -not $script:cancelled) {
                     if ($state.steps[13].enabled) { $state.winUpdateCache = -not $state.winUpdateCache }
                 }
                 elseif ($state.cursor -eq 15) {
-                    if ($state.steps[15].enabled) { $state.storeExt = -not $state.storeExt }
+                    if ($state.steps[17].enabled) { $state.storeExt = -not $state.storeExt }
                 }
             }
             $showCancelled = $false
