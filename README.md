@@ -720,6 +720,11 @@ schon.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
   Benutzerkontext. Das Skript führt Schritt 18 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
+- Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
+  Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt
+  nicht, wenn Windows Terminal das Standardterminal ist: Windows zeigt dann ein
+  leeres Terminalfenster im Vordergrund, solange der Kindprozess läuft
+  (gemessen am 14.11.2026: 44 s während des Store-Schritts).
 
 ### Interne Hilfsfunktionen (`Private/`)
 

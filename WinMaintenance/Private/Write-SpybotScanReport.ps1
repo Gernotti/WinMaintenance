@@ -13,6 +13,12 @@
 
           '- 7-Zip: Folder history (Registrierungswert, bereinigt)'
 
+        Aufgelistet werden alle Punkte der Bereinigungsdatei, auch solche mit
+        found=0. Spybot setzt found auf 0, wenn der Punkt beim Loesen nicht
+        mehr vorhanden war; geloest wurde er trotzdem. Solche Zeilen tragen den
+        Zusatz 'beim Loesen nicht mehr vorhanden', damit die Liste zur
+        Kopfzeile passt.
+
         Die Liste wird auf MaxItems Zeilen begrenzt; der Rest wird als
         '... und N weitere Funde' zusammengefasst, damit das Log bei vielen
         Usage Tracks lesbar bleibt.
@@ -62,7 +68,7 @@
     $headline = 'Funde: {0} (bereinigt {1}, Fehler {2}) - Quelle: {3}' -f $Report.Found, $Report.Cleaned, $Report.Errors, $sourceName
     $headline | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-    $relevant = @($Report.Items | Where-Object { $_.Found })
+    $relevant = @($Report.Items)
     $shown = 0
     foreach ($item in $relevant) {
         if ($shown -ge $MaxItems) { break }
@@ -75,8 +81,13 @@
         if ($item.Error) {
             $statusText = 'Fehler beim Loesen'
         }
-        elseif ($item.Cleaned) {
+        elseif ($item.Cleaned -and $item.Found) {
             $statusText = 'bereinigt'
+        }
+        elseif ($item.Cleaned) {
+            # found=0: Der Punkt war beim Loesen nicht mehr vorhanden. Die
+            # Bereinigungsdatei nennt ihn trotzdem, deshalb steht er auch hier.
+            $statusText = 'bereinigt, beim Loesen nicht mehr vorhanden'
         }
         else {
             $statusText = 'nicht bereinigt'

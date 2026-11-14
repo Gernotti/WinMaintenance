@@ -12,6 +12,11 @@
         erhoeht gestartetes Wartungsskript einen Befehl gezielt ohne
         Administratorrechte ausfuehren (z. B. Conda).
 
+        Der Kindprozess laeuft ohne Fenster: 'powershell -WindowStyle Hidden'
+        genuegt nicht, wenn Windows Terminal das Standardterminal ist - Windows
+        zeigt dann ein leeres Terminalfenster im Vordergrund. Gestartet wird
+        deshalb ueber 'conhost.exe --headless' (siehe Get-ContextTaskAction).
+
     .PARAMETER FilePath
         Vollstaendiger Pfad der auszufuehrenden Datei.
 
@@ -86,8 +91,11 @@
         $definition.Settings.StopIfGoingOnBatteries = $false
 
         $action = $definition.Actions.Create(0)  # TASK_ACTION_EXEC
-        $action.Path = $powerShellPath
-        $action.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($context.WrapperPath)`""
+        # Fensterlos starten: '-WindowStyle Hidden' allein zeigt auf Systemen
+        # mit Windows Terminal als Standardterminal ein leeres Terminalfenster.
+        $taskAction = Get-ContextTaskAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
+        $action.Path = $taskAction.Path
+        $action.Arguments = $taskAction.Arguments
         $action.WorkingDirectory = $WorkingDirectory
 
         # 6 = TASK_CREATE_OR_UPDATE, 3 = TASK_LOGON_INTERACTIVE_TOKEN
