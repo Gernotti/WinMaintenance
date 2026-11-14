@@ -5,12 +5,13 @@
 # - Erkennung ueber die Deinstallationseintraege bzw. Standardverzeichnisse
 # - Skip ohne Installation (EventID 9651)
 # - Standardlauf: nur Signatur-/Programmupdate, kein Scan
-# - -Scan: System-Scan ueber SDScan.exe, Bereinigungsauftrag ueber SDScanCmd.exe,
-#   Bereinigung ueber SDCleaner.exe mit der Auftragsdatei
+# - -Scan: System-Scan und Bereinigung in einem Aufruf
+#   (SDScan.exe /scan /autoclean ...); kein SDScanCmd.exe, kein SDCleaner.exe
 # - Zusammenfassung mit Fundzahl, Bereinigungsstatus und Dauer
+# - Wirkungskontrolle: ohne neue Bereinigungsdatei gilt die Bereinigung als
+#   wirkungslos (Warnung 9651), auch wenn der Scan Exit-Code 0 meldet
 # - Fehler des Scans (Exit-Code) und Zeitlimit fuehren zum Abbruch (9650);
 #   die Spybot-Codes 2, 4 und 6 bedeuten Funde und sind Erfolg
-# - Fehlende SDCleaner.exe ist eine Warnung, kein Schrittabbruch
 # - -SkipSignatureUpdate und -DeepScan wirken auf die Argumente
 # - -WhatIf fuehrt keine Aktionen aus
 
@@ -26,7 +27,7 @@ Describe 'Spybot-Installationserkennung' {
         It 'erkennt Spybot ueber den Deinstallationseintrag' {
             Mock Test-Path {
                 param($LiteralPath)
-                return $LiteralPath -like '*SpybotSD2\SD*Cmd.exe' -or $LiteralPath -like '*SpybotSD2\SDScan.exe' -or $LiteralPath -like '*SpybotSD2\SDCleaner.exe'
+                return $LiteralPath -like '*SpybotSD2\SDUpdateCmd.exe' -or $LiteralPath -like '*SpybotSD2\SDScan.exe'
             }
             Mock Get-ItemProperty {
                 [pscustomobject]@{
@@ -42,9 +43,23 @@ Describe 'Spybot-Installationserkennung' {
             $installation.UpdateCommand | Should Match 'SDUpdateCmd\.exe$'
             $installation.ScanCommand | Should Match 'SDScan\.exe$'
             $installation.ScanCommand | Should Not Match 'SDScanCmd'
-            $installation.ScanCmdCommand | Should Match 'SDScanCmd\.exe$'
-            $installation.CleanerCommand | Should Match 'SDCleaner\.exe$'
-            $installation.CleaningInstructionsFile | Should Match 'cleaningInstructions\.xml$'
+        }
+
+        It 'liefert nur die Werkzeuge fuer Update und Scan' {
+            Mock Test-Path {
+                param($LiteralPath)
+                return $LiteralPath -like '*SpybotSD2\SDUpdateCmd.exe' -or $LiteralPath -like '*SpybotSD2\SDScan.exe'
+            }
+            Mock Get-ItemProperty {
+                [pscustomobject]@{
+                    DisplayName = 'Spybot - Search & Destroy'
+                    DisplayVersion = '2.9.85.5'
+                    InstallLocation = 'C:\Program Files (x86)\SpybotSD2'
+                }
+            }
+
+            $installation = Get-SpybotInstallation
+            @($installation.PSObject.Properties.Name) | Should Be @('Version', 'InstallDir', 'UpdateCommand', 'ScanCommand')
         }
 
         It 'liefert nichts, wenn keine Spybot-Dateien vorhanden sind' {
@@ -61,11 +76,12 @@ Describe 'Update-Spybot' {
 
     InModuleScope WinMaintenance {
 
-        # Verfuegbarkeitspruefung von Scan und Reiniger neutral beantworten,
-        # damit die Tests unabhaengig von der installierten Spybot-Version sind.
+        # Verfuegbarkeitspruefung des Scanners neutral beantworten, damit die
+        # Tests unabhaengig von der installierten Spybot-Version sind.
         Mock Get-Command {
             [pscustomobject]@{ Name = 'stub'; CommandType = 'Application'; Source = 'stub'; Path = 'stub' }
-        } -ParameterFilter { $Name -like '*SDScan.exe' -or $Name -like '*SDScanCmd.exe' -or $Name -like '*SDCleaner.exe' }
+        } -ParameterFilter { $Name -like '*SDScan.exe' }
+
         function New-TestSpybotInstallation {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
                 Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
@@ -75,9 +91,6 @@ Describe 'Update-Spybot' {
                 InstallDir = 'C:\Program Files (x86)\SpybotSD2'
                 UpdateCommand = 'C:\Program Files (x86)\SpybotSD2\SDUpdateCmd.exe'
                 ScanCommand = 'C:\Program Files (x86)\SpybotSD2\SDScan.exe'
-                ScanCmdCommand = 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe'
-                CleanerCommand = 'C:\Program Files (x86)\SpybotSD2\SDCleaner.exe'
-                CleaningInstructionsFile = $script:spybotCleaningFile
             }
         }
 
@@ -105,7 +118,8 @@ Describe 'Update-Spybot' {
             param(
                 [int]$Found = 0,
                 [int]$Cleaned = 0,
-                [int]$Errors = 0
+                [int]$Errors = 0,
+                [string]$Kind = 'cleaning'
             )
             $items = @()
             for ($i = 1; $i -le $Found; $i++) {
@@ -121,7 +135,7 @@ Describe 'Update-Spybot' {
             }
             [pscustomobject]@{
                 Source = 'C:\ProgramData\Spybot - Search & Destroy\Cleaning\261113-1010.xml'
-                Kind = 'cleaning'
+                Kind = $Kind
                 Items = $items
                 Found = $Found
                 Cleaned = $Cleaned
@@ -131,9 +145,6 @@ Describe 'Update-Spybot' {
 
         $updateCommand = 'C:\Program Files (x86)\SpybotSD2\SDUpdateCmd.exe'
         $scanCommand = 'C:\Program Files (x86)\SpybotSD2\SDScan.exe'
-        $prepareCommand = 'C:\Program Files (x86)\SpybotSD2\SDScanCmd.exe'
-        $cleanerCommand = 'C:\Program Files (x86)\SpybotSD2\SDCleaner.exe'
-        $script:spybotCleaningFile = Join-Path ([IO.Path]::GetTempPath()) 'wmint_spybot_cleaning.xml'
 
         It 'ueberspringt den Schritt ohne Spybot-Installation' {
             Mock Write-EventLog { }
@@ -170,7 +181,6 @@ Describe 'Update-Spybot' {
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter { $FilePath -eq $updateCommand }
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $scanCommand }
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $cleanerCommand }
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Spybot: Signaturen aktualisiert, kein System-Scan \(Unteroption aus\)\.'
@@ -180,17 +190,12 @@ Describe 'Update-Spybot' {
             }
         }
 
-        It 'scannt ueber SDScan.exe und bereinigt ueber SDCleaner.exe' {
+        It 'scannt und bereinigt in einem Aufruf ueber SDScan.exe' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
-            Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
             Mock Invoke-ExternalCommandWithTimeout {
                 param($FilePath)
                 if ($FilePath -eq $scanCommand) { return (New-TestExternalResult -ExitCode 0 -ElapsedSeconds 921) }
-                if ($FilePath -eq $prepareCommand) {
-                    Set-Content -LiteralPath $script:spybotCleaningFile -Value '<cleaningInstructions />' -Encoding UTF8
-                    return (New-TestExternalResult -ExitCode 0)
-                }
                 return (New-TestExternalResult -ExitCode 0)
             }
             Mock Get-SpybotScanReport { New-TestScanReport -Found 7 -Cleaned 7 }
@@ -203,36 +208,34 @@ Describe 'Update-Spybot' {
                 { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -eq $scanCommand -and ($ArgumentList -contains '/scan') -and ($ArgumentList -contains '/autoclose')
+                    $FilePath -eq $scanCommand -and
+                    ($ArgumentList -contains '/scan') -and
+                    ($ArgumentList -contains '/autoclean') -and
+                    ($ArgumentList -contains '/autoclose') -and
+                    $NoOutputRedirect
                 }
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -eq $prepareCommand -and ($ArgumentList -contains '/scan') -and ($ArgumentList -contains '/fixnone') -and ($ArgumentList -contains '/createtxtreport') -and $NoOutputRedirect
-                }
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -eq $cleanerCommand -and ($ArgumentList -contains '/autoclean') -and ($ArgumentList -contains $script:spybotCleaningFile)
-                }
+                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 2 -Exactly -Scope It
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match '--- SDScan\.exe /scan /silent /taskbarhide /autoclose ---'
-                $log | Should Match '--- SDScanCmd\.exe /scan /fixnone /createtxtreport /silent /taskbarhide ---'
-                $log | Should Match 'Bereinigungsauftrag: '
-                $log | Should Match '--- SDCleaner\.exe <Bereinigungsauftrag> /autoclean /silent /taskbarhide /autoclose ---'
-                $log | Should Match 'Bereinigung aktiv: Spybot loest die Funde des Bereinigungsauftrags \(/autoclean\)\.'
+                $log | Should Match '--- SDScan\.exe /scan /autoclean /silent /taskbarhide /autoclose ---'
+                $log | Should Not Match 'SDScanCmd'
+                $log | Should Not Match 'SDCleaner'
                 $log | Should Match 'System-Scan abgeschlossen \(Dauer 00:15:21\)\.'
                 $log | Should Match 'Spybot: Signaturen aktualisiert, Scan: 7 Funde, 7 bereinigt \(Bereinigung ausgefuehrt, Dauer 00:15:21\)\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'ueberspringt die Bereinigung ohne Bereinigungsauftrag' {
+        It 'meldet eine wirkungslose Bereinigung trotz Exit-Code 0' {
+            # SDScan.exe meldet auch dann 0, wenn es nichts geloest hat. Ohne
+            # neue Bereinigungsdatei bleibt es beim Textbericht - das ist eine
+            # Warnung, kein Erfolg.
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
-            Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
             Mock Invoke-ExternalCommandWithTimeout { New-TestExternalResult -ExitCode 0 }
-            Mock Get-SpybotScanReport { New-TestScanReport -Found 3 -Cleaned 0 }
+            Mock Get-SpybotScanReport { New-TestScanReport -Found 3 -Cleaned 0 -Kind 'checks' }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -241,45 +244,35 @@ Describe 'Update-Spybot' {
             try {
                 { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
 
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $cleanerCommand }
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Kein Bereinigungsauftrag erstellt \(Datei fehlt\)'
-                $log | Should Match 'Bereinigung uebersprungen \(kein Bereinigungsauftrag\)'
+                $log | Should Match 'Bereinigung ohne Wirkung: keine neue Bereinigungsdatei unter Cleaning\.'
+                $log | Should Match 'Scan: 3 Funde, 0 bereinigt \(Bereinigung ohne Wirkung, Dauer'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9651 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'meldet einen abgebrochenen Bereinigungsauftrag in der Zusammenfassung' {
+        It 'meldet ohne Funde keine Warnung' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
-            Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
-            Mock Invoke-ExternalCommandWithTimeout {
-                param($FilePath)
-                if ($FilePath -eq $prepareCommand) {
-                    return (New-TestExternalResult -ExitCode $null -Killed $true -TimedOut $true)
-                }
-                return (New-TestExternalResult -ExitCode 0)
-            }
-            Mock Get-SpybotScanReport { New-TestScanReport -Found 3 -Cleaned 0 }
+            Mock Invoke-ExternalCommandWithTimeout { New-TestExternalResult -ExitCode 0 }
+            Mock Get-SpybotScanReport { New-TestScanReport -Found 0 -Cleaned 0 -Kind 'checks' }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-Spybot -SkipElevation -LogPath $logFile -Scan -PrepareTimeoutMinutes 1 } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
 
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 0 -Exactly -Scope It -ParameterFilter { $FilePath -eq $cleanerCommand }
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Bereinigungsauftrag nach 1 Minuten abgebrochen \(Zeitlimit\)'
-                $log | Should Match 'Bereinigung uebersprungen \(Auftrag abgebrochen\)'
+                $log | Should Match 'keine Funde zu loesen'
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 9651 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -336,7 +329,6 @@ Describe 'Update-Spybot' {
                 return (New-TestExternalResult -ExitCode 0)
             }
             Mock Get-SpybotScanReport { New-TestScanReport -Found 3 -Cleaned 0 }
-            Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -351,7 +343,36 @@ Describe 'Update-Spybot' {
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wertet den Absturz nach belegter Bereinigung nicht als Fehler' {
+            # Auf dem Referenzsystem stuerzt SDScan.exe nach dem Loesen in
+            # BrowsAlyzer3Lib.dll ab (0xc0000005). Die Bereinigung ist dann
+            # bereits geschrieben - der Exit-Code darf sie nicht entwerten.
+            Mock Write-EventLog { }
+            Mock Get-SpybotInstallation { New-TestSpybotInstallation }
+            Mock Invoke-ExternalCommandWithTimeout {
+                param($FilePath)
+                if ($FilePath -eq $scanCommand) { return (New-TestExternalResult -ExitCode -1073741819) }
+                return (New-TestExternalResult -ExitCode 0)
+            }
+            Mock Get-SpybotScanReport { New-TestScanReport -Found 7 -Cleaned 7 }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'meldet Exit-Code -1073741819, die Bereinigung ist aber belegt'
+                $log | Should Match 'Scan: 7 Funde, 7 bereinigt \(Bereinigung ausgefuehrt'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9651 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -413,40 +434,6 @@ Describe 'Update-Spybot' {
             }
         }
 
-        It 'wertet eine abgebrochene Bereinigung als Warnung' {
-            Mock Write-EventLog { }
-            Mock Get-SpybotInstallation { New-TestSpybotInstallation }
-            Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
-            Mock Invoke-ExternalCommandWithTimeout {
-                param($FilePath)
-                if ($FilePath -eq $prepareCommand) {
-                    Set-Content -LiteralPath $script:spybotCleaningFile -Value '<cleaningInstructions />' -Encoding UTF8
-                    return (New-TestExternalResult -ExitCode 0)
-                }
-                if ($FilePath -eq $cleanerCommand) {
-                    return (New-TestExternalResult -ExitCode $null -Killed $true -TimedOut $true)
-                }
-                return (New-TestExternalResult -ExitCode 0)
-            }
-            Mock Get-SpybotScanReport { New-TestScanReport -Found 3 -Cleaned 1 }
-
-            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
-            $script:MaintenanceLogFile = $logFile
-            $script:MaintenanceForceCurrentContext = $true
-
-            try {
-                { Update-Spybot -SkipElevation -LogPath $logFile -Scan -CleanTimeoutMinutes 1 } | Should Not Throw
-
-                $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Bereinigung abgebrochen \(Zeitlimit\)'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9651 }
-            }
-            finally {
-                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
-                Remove-Item -LiteralPath $script:spybotCleaningFile -Force -ErrorAction SilentlyContinue
-            }
-        }
-
         It 'ueberspringt das Signaturupdate mit -SkipSignatureUpdate' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
@@ -483,7 +470,7 @@ Describe 'Update-Spybot' {
                 Update-Spybot -SkipElevation -LogPath $logFile -Scan -DeepScan
 
                 Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -eq $scanCommand -and ($ArgumentList -contains '/deepscan')
+                    $FilePath -eq $scanCommand -and ($ArgumentList -contains '/deepscan') -and ($ArgumentList -contains '/autoclean')
                 }
             }
             finally {

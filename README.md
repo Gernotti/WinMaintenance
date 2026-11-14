@@ -602,49 +602,61 @@ Unteroption lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
-Mit `-Scan` (bzw. aktivierter Unteroption) laufen drei Phasen:
+Mit `-Scan` (bzw. aktivierter Unteroption) laufen Scan und Bereinigung in
+einem Aufruf:
 
 | Phase | Aufruf |
 |-------|--------|
-| Scan | `SDScan.exe /scan /silent /taskbarhide /autoclose` |
-| Bereinigungsauftrag | `SDScanCmd.exe /scan /fixnone /createtxtreport /silent /taskbarhide` |
-| Bereinigung | `SDCleaner.exe "<cleaningInstructions.xml>" /autoclean /silent /taskbarhide /autoclose` |
+| Scan und Bereinigung | `SDScan.exe /scan /autoclean /silent /taskbarhide /autoclose` |
 
-Der System-Scan läuft über `SDScan.exe`, weil dieses Modul den vollständigen
-Scan durchführt. `SDScanCmd.exe` erstellt danach den Bereinigungsauftrag und
-scannt dafür selbst noch einmal; der Reiniger bekommt die Datei als Argument,
-sonst hat er nichts zu tun. Messungen auf dem Referenzsystem:
+`/autoclean` bedeutet in der Schalterliste von `SDScan.exe` „initiates
+automatic removal of results after scan“: Der Scanner löst die Funde selbst und
+legt danach die Bereinigungsdatei `Cleaning\<Zeitstempel>.xml` ab.
+
+`SDCleaner.exe` kennt **keinen Dateiparameter**. Seine Schalterliste nennt nur
+`autoclean` („cleans problems from last scan“), `autoclose`, `SDFiles` und
+`forcereclean`. Messungen auf dem Referenzsystem:
 
 | Aufruf | Ergebnis |
 |--------|----------|
 | `SDUpdateCmd.exe /silent /taskbarhide` | 23 s, Signaturupdate erfolgreich |
+| `SDScan.exe /scan /autoclean /silent /taskbarhide /autoclose` (**eigene Konsole**) | 15:03 min Scan, „7 items found“; **7 bereinigt**, 7 Quarantäne-ZIPs, neue `Cleaning\261114-114941.xml` + `*.cleaning.log` |
+| derselbe Aufruf mit **umgeleiteter Standardausgabe** | blieb über 30 Minuten ohne Datei hängen |
+| `SDScan.exe /scan /silent /taskbarhide /autoclose` (ohne `/autoclean`) | 12:40–15:21 min, 7 Funde, nur Textbericht, keine Bereinigung |
+| `SDCleaner.exe "<cleaningInstructions.xml>" /autoclean /silent /taskbarhide /autoclose` | 2 s, Exit-Code 0, keine neue Bereinigungsdatei, keine Quarantäne (zweimal geprüft) |
+| `SDCleaner.exe /autoclean` (ohne Datei) | 0,7 s, Exit-Code 0, keine neue Bereinigungsdatei |
 | `SDScanCmd.exe /silent /taskbarhide /fixall` | nach 78 Minuten abgebrochen: kein Ergebnis, kein Report, keine Datei-E/A trotz voller CPU-Last |
-| `SDScanCmd.exe /fixnone /createtxtreport` (Standardausgabe umgeleitet) | nach 30 Minuten abgebrochen: keine Datei, rund 96 % CPU, keine Datei-E/A |
-| `SDScanCmd.exe /scan /fixnone /createtxtreport /silent /taskbarhide` (eigenes Fenster, ohne Erhöhung) | 11 s, Exit-Code 0, keine Datei (ohne Administratorrechte tut der Aufruf nichts) |
-| `SDScan.exe /scan /silent /taskbarhide /autoclose` | 12:40–15:21 min, 7 Funde, Textbericht `Logs\Checks.*.txt` |
-| `SDCleaner.exe /autoclean` (ohne Auftragsdatei) | 2 s, 0 gelöste Funde, keine Bereinigungsdatei |
-| `SDCleaner.exe "<Auftrag>" /autoclean` | Reinigt die Funde des Auftrags und schreibt `Cleaning\<Zeitstempel>.xml` |
+
+Der Scan läuft daher mit `-NoOutputRedirect` (eigenes, verstecktes Fenster).
+Auf der Referenzversion 2.9.85.200 stürzt `SDScan.exe` **nach** dem Bereinigen in
+`BrowsAlyzer3Lib.dll` ab (Zugriffsverletzung `0xc0000005`, Delphi-Dialog
+„Runtime error 203“). Die Bereinigung ist zu diesem Zeitpunkt bereits
+geschrieben, der Exit-Code lautet trotzdem 0. Das ist ein Fehler von Spybot; der
+Schritt wertet ihn nicht als Fehlschlag, solange die neue Bereinigungsdatei
+vorliegt (Warnung 9651 nur bei abweichendem Exit-Code).
+
+`SDScanCmd.exe` und die Auftragsdatei `cleaningInstructions.xml` werden deshalb
+nicht mehr verwendet; `Get-SpybotInstallation` verlangt nur noch
+`SDUpdateCmd.exe` und `SDScan.exe`.
 
 `Invoke-ExternalCommandWithTimeout` setzt Argumente vor dem Start einzeln in
-Anführungszeichen (`ConvertTo-ProcessArgumentString`). Ohne dieses Quoting
-zerlegte Windows den Pfad `C:\Program Files (x86)\...` in mehrere Argumente;
-`SDCleaner.exe` endete dann nach rund zwei Sekunden mit Exit-Code 0, ohne etwas
-zu bereinigen (im Log sah es trotzdem nach Erfolg aus).
+Anführungszeichen (`ConvertTo-ProcessArgumentString`); damit kommen Pfade mit
+Leerzeichen als ein Argument an.
 
-`SDScanCmd.exe` hängt, sobald seine Standardausgabe umgeleitet ist; deshalb
-startet `Invoke-ExternalCommandWithTimeout` ihn mit `-NoOutputRedirect` in einem
-eigenen, versteckten Fenster. Der Auftrag entsteht nur mit Administratorrechten;
-ohne Erhöhung endet der Aufruf nach wenigen Sekunden ohne Datei. `SDScan.exe`
-bereinigt nicht selbst und legt auch keinen Auftrag ab. Fehlt der Reiniger,
-bleibt der Schritt erfolgreich und meldet die Funde als nicht bereinigt
-(Warnung 9651). Ohne gültigen Auftrag überspringt der Schritt die Bereinigung
-mit Warnung (9651) und weist das in der Abschlusszeile aus.
+Die Bereinigung wird **nicht** am Exit-Code festgemacht: `SDScan.exe` meldet
+auch dann 0, wenn nichts gelöst wurde. Beleg ist allein eine neue
+Bereinigungsdatei aus diesem Lauf. Fehlt sie bei vorhandenen Funden, schreibt
+der Schritt „Bereinigung ohne Wirkung“ ins Log und eine Warnung (EventID 9651);
+in der Abschlusszeile steht dann `Bereinigung ohne Wirkung` statt
+`Bereinigung ausgeführt`. Ohne Funde lautet der Zusatz `keine Funde zu lösen`.
 
 Funde stehen einzeln im Log: Spybot legt nach Scan und Bereinigung eine
 Bereinigungsdatei unter `ProgramData\Spybot - Search & Destroy\Cleaning` ab;
 `Get-SpybotScanReport` liest sie, `Write-SpybotScanReport` schreibt die Funde
-ins Log. Spybots Prüfvermerk `ftStatus` („Fehler bei Überprüfung!“) ist kein
-Fund und wird nicht mitgezählt:
+ins Log. Gezählt werden alle Punkte der Datei; Spybot setzt `found` auch dann auf
+0, wenn ein Punkt beim Lösen schon weg war (etwa eine bereits gelöschte
+Protokolldatei) – gelöst wurde er trotzdem. Spybots Prüfvermerk `ftStatus`
+(„Fehler bei Überprüfung!“) ist kein Fund und wird nicht mitgezählt:
 
 ```
 Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml
@@ -657,7 +669,7 @@ Die Zusammenfassung nennt Fundzahl, Bereinigungsstatus und Scandauer, zum
 Beispiel `Spybot: Signaturen aktualisiert, Scan: 7 Funde, 7 bereinigt
 (Bereinigung ausgeführt, Dauer 00:12:40).` Fehlt die Bereinigungsdatei, weicht
 der Schritt auf den Textbericht `Logs\Checks.*.txt` aus; dort stehen die Funde
-als „nicht bereinigt“.
+als „nicht bereinigt“ und die Abschlusszeile meldet „Bereinigung ohne Wirkung“.
 
 Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
 den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
@@ -665,9 +677,8 @@ als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von
 0/2/4/6 (Spybot-Codes für Funde) oder ein Watchdog-Abbruch lässt den Schritt
 scheitern (EventID **9650**). Fehlt Spybot,
 wird der Schritt mit 9651 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
-Update; `-ScanTimeoutMinutes` (Standard 30), `-PrepareTimeoutMinutes`
-(Standard 20) und `-CleanTimeoutMinutes` (Standard 5) begrenzen Scan,
-Auftragserstellung und Bereinigung.
+Update; `-ScanTimeoutMinutes` (Standard 30) begrenzt den Scan samt
+Bereinigung.
 
 ### Ubuntu-Update über WSL
 
