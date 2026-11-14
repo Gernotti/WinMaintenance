@@ -300,6 +300,52 @@ Describe 'Write-SpybotScanReport' {
             }
         }
 
+        It 'listet auch Punkte, die beim Loesen nicht mehr vorhanden waren' {
+            # Live-Fall 14.11.2026: Spybot meldet vier Punkte, zwei davon mit
+            # found=0 (MS DirectInput). Ohne sie fehlten der Kopfzeile Zeilen.
+            $report = [pscustomobject]@{
+                Source = 'C:\ProgramData\Spybot - Search & Destroy\Cleaning\261114-140731.xml'
+                Kind = 'cleaning'
+                Items = @(
+                    [pscustomobject]@{
+                        Product = 'MS DirectInput'
+                        Kind = 'registryvalue'
+                        Item = 'Name'
+                        Path = 'HKEY_USERS\S-1-5-21\Software\Microsoft\DirectInput\'
+                        Found = $false
+                        Cleaned = $true
+                        Error = $false
+                    }
+                    [pscustomobject]@{
+                        Product = 'Windows'
+                        Kind = 'registryvalue'
+                        Item = 'Installation Sources'
+                        Path = 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\'
+                        Found = $true
+                        Cleaned = $true
+                        Error = $false
+                    }
+                )
+                Found = 2
+                Cleaned = 2
+                Errors = 0
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Write-SpybotScanReport -Report $report -LogPath $logFile
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                ([regex]::Matches($log, '(?m)^  - ')).Count | Should Be 2
+                $log | Should Match 'MS DirectInput: Name \(Registrierungswert, bereinigt, beim Loesen nicht mehr vorhanden\)'
+                $log | Should Match 'Windows: Installation Sources \(Registrierungswert, bereinigt\)'
+                $log | Should Match 'Funde: 2 \(bereinigt 2, Fehler 0\)'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'tut nichts ohne Report' {
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
