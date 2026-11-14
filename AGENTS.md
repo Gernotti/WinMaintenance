@@ -55,6 +55,21 @@ ohne echtes WSL als übersprungen gilt. `WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT=
 verhindert im Kindprozess des Store-Schritts den Start des echten Scan-Tasks und
 die 15-sekündige Cache-Wartezeit.
 
+**Erhöhte Tests bündeln:** UAC-Dialoge haben ein Zeitlimit von rund zwei Minuten
+und brechen dann ab. Wenn mehrere Tests Erhöhung brauchen, nicht pro Test einen
+Dialog erzeugen, sondern **eine** Bestätigung für die ganze Reihe:
+
+- entweder ein erhöhter Host, der eine Job-Warteschlange abarbeitet (Dateien
+  unter `%TEMP%\opencode`, Ergebnis-JSON je Job) und nach dem letzten Auftrag
+  sauber beendet wird,
+- oder – robuster bei Werkzeugen, die ihre Konsole schließen (z. B.
+  `SDScan.exe /autoclose`) – eine geplante Aufgabe mit höchsten Rechten, die die
+  erhöhte Aktion in einer eigenen Sitzung startet und am Ende wieder entfernt
+  wird.
+
+Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
+über eine Ergebnisdatei auswerten.
+
 ## Regeln
 
 1. **Wartungs-/Reparaturwerkzeuge sind Kern des Projekts**: `sfc`, `DISM`,

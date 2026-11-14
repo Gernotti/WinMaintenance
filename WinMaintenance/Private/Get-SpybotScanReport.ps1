@@ -19,6 +19,12 @@
         Spybots Vermerk '<ftStatus>' im Bereinigungsauftrag ("Fehler bei
         Ueberpruefung!") ist kein Fund und bleibt bei der Zaehlung aussen vor.
 
+        Gezaehlt werden alle Punkte der Bereinigungsdatei: Spybot setzt
+        'found' auch dann auf 0, wenn ein Punkt beim Loesen nicht mehr
+        vorhanden war (etwa eine bereits geloeschte Protokolldatei) - geloest
+        wurde er trotzdem. 'cleaned' nennt die tatsaechlich geloesten Punkte,
+        'error' die fehlgeschlagenen.
+
         Dateien werden nur beruecksichtigt, wenn sie nach dem uebergebenen
         Startzeitpunkt geschrieben wurden; damit zaehlen nur die Funde des
         gerade gelaufenen Scans und nicht die eines frueheren Laufs.
@@ -102,8 +108,12 @@
                 Source = $cleaningFile.FullName
                 Kind = 'cleaning'
                 Items = $items
-                Found = @($items | Where-Object { $_.Found }).Count
-                Cleaned = @($items | Where-Object { $_.Found -and $_.Cleaned -and -not $_.Error }).Count
+                # 'found' bleibt in Spybots Datei 0, wenn ein Punkt beim
+                # Loesen nicht mehr vorhanden war (z. B. bereits geloeschte
+                # Protokolldatei) - geloest wurde er trotzdem. Gezaehlt werden
+                # daher alle Punkte der Datei; 'cleaned' nennt die geloesten.
+                Found = @($items).Count
+                Cleaned = @($items | Where-Object { $_.Cleaned -and -not $_.Error }).Count
                 Errors = @($items | Where-Object { $_.Error }).Count
             }
         }

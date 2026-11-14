@@ -6,13 +6,14 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Sucht den Eintrag 'Spybot - Search
         & Destroy' in den Deinstallationseintraegen (64 und 32 Bit) und
-        prueft, ob 'SDUpdateCmd.exe', 'SDScan.exe' und 'SDCleaner.exe' im
-        Installations- verzeichnis liegen. Fehlt der Registrierungseintrag,
-        werden die Standardverzeichnisse geprueft.
+        prueft, ob 'SDUpdateCmd.exe' und 'SDScan.exe' im Installations-
+        verzeichnis liegen. Fehlt der Registrierungseintrag, werden die
+        Standardverzeichnisse geprueft.
 
-        Zusaetzlich werden 'SDScanCmd.exe' (erstellt den Bereinigungsauftrag)
-        und der Pfad des Bereinigungsauftrags ermittelt; letzterer laesst sich
-        in 'SDScanCmd.ini' unter [Results] CleanerFileLocation aendern.
+        Nur diese beiden Werkzeuge werden benoetigt: Das Signaturupdate laeuft
+        ueber SDUpdateCmd.exe, Scan und Bereinigung ueber
+        'SDScan.exe /scan /autoclean'. SDCleaner.exe, SDScanCmd.exe und die
+        Auftragsdatei 'cleaningInstructions.xml' werden nicht mehr verwendet.
 
         Liefert $null, wenn Spybot nicht installiert ist.
 
@@ -20,8 +21,8 @@
         Get-SpybotInstallation
 
     .OUTPUTS
-        PSCustomObject mit Version, InstallDir, UpdateCommand, ScanCommand,
-        ScanCmdCommand, CleanerCommand und CleaningInstructionsFile oder $null.
+        PSCustomObject mit Version, InstallDir, UpdateCommand und ScanCommand
+        oder $null.
     #>
     [CmdletBinding()]
     param()
@@ -34,9 +35,6 @@
             InstallDir = 'C:\WinMaintenanceTest\SpybotSD2'
             UpdateCommand = 'SDUpdateCmd.exe'
             ScanCommand = 'SDScan.exe'
-            ScanCmdCommand = 'SDScanCmd.exe'
-            CleanerCommand = 'SDCleaner.exe'
-            CleaningInstructionsFile = (Join-Path ([IO.Path]::GetTempPath()) 'WinMaintenanceTest_cleaningInstructions.xml')
         }
     }
 
@@ -93,8 +91,6 @@
     foreach ($candidate in $candidateDirectories) {
         $updateCommand = Join-Path $candidate.Path 'SDUpdateCmd.exe'
         $scanCommand = Join-Path $candidate.Path 'SDScan.exe'
-        $scanCmdCommand = Join-Path $candidate.Path 'SDScanCmd.exe'
-        $cleanerCommand = Join-Path $candidate.Path 'SDCleaner.exe'
         if (-not (Test-Path -LiteralPath $updateCommand)) {
             continue
         }
@@ -102,27 +98,11 @@
             continue
         }
 
-        # SDScanCmd.exe legt den Bereinigungsauftrag ab; der Pfad laesst sich
-        # in 'SDScanCmd.ini' unter [Results] CleanerFileLocation aendern.
-        $cleaningInstructionsFile = Join-Path $candidate.Path 'cleaningInstructions.xml'
-        $iniPath = Join-Path $candidate.Path 'SDScanCmd.ini'
-        if (Test-Path -LiteralPath $iniPath) {
-            $treffer = Select-String -LiteralPath $iniPath -Pattern '^\s*CleanerFileLocation\s*=\s*(.+?)\s*$' -ErrorAction SilentlyContinue |
-                Select-Object -First 1
-            if ($null -ne $treffer -and $treffer.Matches.Count -gt 0) {
-                $wert = $treffer.Matches[0].Groups[1].Value.Trim()
-                if (-not [string]::IsNullOrWhiteSpace($wert)) { $cleaningInstructionsFile = $wert }
-            }
-        }
-
         return [pscustomobject]@{
             Version = $candidate.Version
             InstallDir = $candidate.Path
             UpdateCommand = $updateCommand
             ScanCommand = $scanCommand
-            ScanCmdCommand = $scanCmdCommand
-            CleanerCommand = $cleanerCommand
-            CleaningInstructionsFile = $cleaningInstructionsFile
         }
     }
 
