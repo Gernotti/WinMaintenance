@@ -566,6 +566,53 @@ Describe 'Test-StoreUpdateOfferStale' {
             Test-StoreUpdateOfferStale -Name 'Windows Sandbox' -Version '0.8.107.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $true
         }
 
+        # Live-Fall 14.11.2026: Die Store-CLI nennt den deutschen
+        # Anzeigenamen, das Appx-Paket heisst englisch. Der vollstaendige
+        # Name passt auf keiner Seite, die Wortfolge 'AVC Encoder' schon.
+        It 'ordnet einen lokalisierten Anzeigenamen ueber eine Wortfolge zu' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'Microsoft.AVCEncoderVideoExtension'; Version = '1.1.57.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'AVC Encoder-Videoerweiterung' -Version '1.1.47.0' -InstalledPackage $installed | Should Be $true
+        }
+
+        It 'meldet ein lokalisiertes Angebot mit neuerer Version als echt' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'Microsoft.AVCEncoderVideoExtension'; Version = '1.1.57.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'AVC Encoder-Videoerweiterung' -Version '1.1.58.0' -InstalledPackage $installed | Should Be $false
+        }
+
+        It 'meldet ein lokalisiertes Angebot mit aelterer Installation als echt' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'Microsoft.AVCEncoderVideoExtension'; Version = '1.1.46.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'AVC Encoder-Videoerweiterung' -Version '1.1.47.0' -InstalledPackage $installed | Should Be $false
+        }
+
+        It 'ordnet auch eine Wortfolge aus dem hinteren Teil des Namens zu' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'MicrosoftWindows.Client.WebExperience'; Version = '526.28801.60.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'Windows Web Experience' -Version '526.28801.50.0' -InstalledPackage $installed | Should Be $true
+        }
+
+        It 'lehnt eine mehrdeutige Wortfolge ab' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'Microsoft.AVCEncoderVideoExtension'; Version = '1.2.0.0' }
+                [pscustomobject]@{ Name = 'Contoso.AVCEncoderExtra'; Version = '1.2.0.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'AVC Encoder-Videoerweiterung' -Version '1.1.0.0' -InstalledPackage $installed | Should Be $false
+        }
+
+        It 'prueft beim vollstaendigen Namen alle Varianten gemeinsam' {
+            $installed = @(
+                [pscustomobject]@{ Name = 'Microsoft.WindowsTerminal'; Version = '1.22.0.0' }
+                [pscustomobject]@{ Name = 'Microsoft.WindowsTerminal.Preview'; Version = '1.23.0.0' }
+            )
+            Test-StoreUpdateOfferStale -Name 'Windows Terminal' -Version '1.22.0.0' -InstalledPackage $installed | Should Be $true
+        }
+
         It 'lehnt nicht zuordenbare Angebote ab' {
             Test-StoreUpdateOfferStale -Name 'Unbekannte App' -Version '1.0.0.0' -InstalledPackage (Get-StaleTestInstalled) | Should Be $false
         }
