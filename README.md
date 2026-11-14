@@ -516,7 +516,16 @@ Fehlerereignis **9910** und in der Vollwartung Schritt-/Gesamtcode **16**.
 Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
 gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
 Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
-als Fehler, sondern wird mit Warnung **9911** protokolliert.
+als Fehler, sondern wird mit Warnung **9911** protokolliert. Da die Store-CLI
+nur den lokalisierten Anzeigenamen nennt (`AVC Encoder-Videoerweiterung`) und
+`Get-AppxPackage` den Paketnamen (`Microsoft.AVCEncoderVideoExtension`), ordnet
+`Test-StoreUpdateOfferStale` zusätzlich über zusammenhängende Wortfolgen ab zwei
+Wörtern zu (längste zuerst). Eine Wortfolge zählt nur bei genau einem Treffer;
+beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
+`Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
+mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
+passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
+1.1.57.0, also Warnung statt Exit-Code 18.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
