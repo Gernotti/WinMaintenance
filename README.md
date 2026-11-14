@@ -689,6 +689,19 @@ wird der Schritt mit 9651 übersprungen. Mit `-SkipSignatureUpdate` entfällt da
 Update; `-ScanTimeoutMinutes` (Standard 30) begrenzt den Scan samt
 Bereinigung.
 
+#### Immunisierung (bewusst nicht automatisiert)
+
+Spybot kann Browser und Systemkomponenten immunisieren. `Update-Spybot` führt
+das nicht aus: Die Kommandozeilen-Immunisierung ist in der freien Edition
+lizenzgesperrt. Getestet am 14.11.2026 mit `SDImmunizeCmd.exe /immunize
+/silent /taskbarhide` und `SDImmunize.exe /immunize /silent /autoclose` (dem
+Aufruf aus Spybots eigener Aufgabe „Refresh immunization“); beide öffnen einen
+modalen Dialog „Lizenz benötigt“ (Professional, Corporate, Technician, OEM
+Anti-Spyware). Ein unbeaufsichtigter Lauf bliebe daran hängen, deshalb bleibt
+der Schritt bei Update, Scan und Bereinigung. In der freien Edition ist die
+Immunisierung manuell über die Spybot-Oberfläche möglich; mit einer Lizenz
+ließe sich der Aufruf später ergänzen.
+
 ### Ubuntu-Update über WSL
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
