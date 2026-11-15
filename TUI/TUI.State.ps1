@@ -45,7 +45,7 @@ function Get-TuiStepDefinition {
         @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 40 },
         @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; timeout = 8 },
         @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
-        @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 3 },
+        @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 7 },
         @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'; enabled = $true; timeout = 2 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
@@ -141,7 +141,7 @@ function Set-TuiSpybotScan {
         Die Unteroption 'Vollstaendigen System-Scan durchfuehren' erhoeht den
         Vorgabewert des Spybot-Timeouts um 35 Minuten (5 -> 40). Wird sie
         wieder abgewaehlt, sinkt das Zeitlimit um 35 Minuten, aber nie unter
-        den Standardwert von 5 Minuten. Ein mit Cursor links/rechts manuell
+        den Standardwert von 5 Minuten. Ein mit Cursor ←/→ manuell
         gesetzter Wert bleibt sonst erhalten.
 
     .EXAMPLE

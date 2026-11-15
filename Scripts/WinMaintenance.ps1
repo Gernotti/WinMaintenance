@@ -207,7 +207,7 @@ $script:stepEnabled = @{
 $script:stepTimeout = @{
     'DiskCleanup' = 7; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
-    'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
+    'Java' = 7; 'CliTools' = 3; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
@@ -1160,6 +1160,11 @@ try {
     $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
     $elapsed = $session.Stopwatch.Elapsed
 
+    # Auch die Uhr des Store-Schritts endet hier. Frueher lief sie bis nach
+    # der Zusammenfassung weiter und rechnete den Kindprozess der
+    # Abschlussmeldung der Store-Laufzeit zu.
+    $storeStopwatch.Stop()
+
     # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
     # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
     $summaryChildText = @"
@@ -1209,12 +1214,14 @@ finally {
     if ($session.Stopwatch.IsRunning) {
         $session.Stopwatch.Stop()
     }
+    if ($storeStopwatch.IsRunning) {
+        $storeStopwatch.Stop()
+    }
     $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
     $elapsed = $session.Stopwatch.Elapsed
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$storeStopwatch.Stop()
 $storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
 if ($storeEnabled) {
     & $module { Write-MaintenanceProgress -CompleteStep }

@@ -189,8 +189,8 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
         # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
         $legend.Length | Should BeLessThan 100
-        $legend.Contains('Timeout') | Should Be $false
-        $legend.Contains('Cursor links/rechts') | Should Be $true
+        $legend.Contains('↑/↓ Cursor') | Should Be $true
+        $legend.Contains('←/→ Timeout') | Should Be $true
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {

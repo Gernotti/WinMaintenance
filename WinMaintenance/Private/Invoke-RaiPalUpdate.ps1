@@ -4,20 +4,28 @@
         Aktualisiert Rai Pal und stoesst den Spielescan an.
 
     .DESCRIPTION
-        Interne Hilfsfunktion des Moduls. Vergleicht die installierte Version
-        mit der neuesten GitHub-Veroeffentlichung. Bei Bedarf wird der
-        Windows-Updater ('updater-windows.zip') geladen und das enthaltene
-        NSIS-Setup still installiert. Danach startet Rai Pal, damit der
-        automatische Spielescan die zuvor aktualisierten Staende sieht; die
-        Anwendung wird nach der ruhigen Phase wieder beendet.
+        Interne Hilfsfunktion des Moduls. Das Programmupdate uebernimmt
+        Update-RaiPalInstallation: Es vergleicht die installierte Version mit
+        der neuesten GitHub-Veroeffentlichung und installiert bei Bedarf das
+        stille NSIS-Setup aus 'updater-windows.zip'. Danach startet Rai Pal,
+        damit der automatische Spielescan die zuvor aktualisierten Staende
+        sieht; die Anwendung wird nach der ruhigen Phase wieder beendet.
 
         Liegt die Installation unter 'Program Files' und laeuft der Aufrufer
-        nicht erhoeht, wird nur das Setup ueber eine UAC-Abfrage gestartet.
+        nicht erhoeht, wird nur das Setup ueber eine UAC-Abfrage gestartet -
+        ausser 'NoElevationPrompt' ist gesetzt. Im Wartungslauf installiert
+        der erhoehte Elternprozess das Update vorab, sodass im
+        Benutzerkontext keine Rueckfrage mehr anfaellt.
+
         Ist keine Netzwerkverbindung verfuegbar, gilt der Anbieter als
         uebersprungen, nicht als fehlgeschlagen.
 
     .PARAMETER TimeoutMinutes
         Hoechste Wartezeit fuer Update und Scan in Minuten.
+
+    .PARAMETER NoElevationPrompt
+        Keine UAC-Abfrage. Ein noetiges Update, das Administratorrechte
+        verlangt, gilt dann als fehlgeschlagen statt still zu warten.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe.
@@ -28,6 +36,8 @@
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [int]$TimeoutMinutes = 5,
+
+        [switch]$NoElevationPrompt,
 
         [string]$LogPath = $script:MaintenanceLogFile
     )
@@ -66,97 +76,25 @@
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $started = Get-Date
-    $workDirectory = Join-Path $env:TEMP ('WinMaintenance_RaiPal_' + [guid]::NewGuid().ToString('N'))
 
     try {
-        "Rai Pal: $($installation.ExePath)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        "Installierte Version: $($installation.Version)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        $install = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt:$NoElevationPrompt -LogPath $LogPath
 
-        try {
-            $release = Get-RaiPalRelease
-        }
-        catch {
-            $message = "Rai-Pal-Release-Abfrage fehlgeschlagen (offline?) - Anbieter uebersprungen: $($_.Exception.Message)"
-            'Rai Pal: Release-Abfrage fehlgeschlagen, Anbieter uebersprungen.' |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $message -EventID 9685 -Type Warning
-            Write-Warning $message
+        if ($install.Status -eq 'offline' -or $install.Status -eq 'abgebrochen') {
+            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $install.Message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $install.Message -EventID 9685 -Type Warning
+            Write-Warning $install.Message
             return
         }
 
-        "Verfuegbar: $($release.Version)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-
-        $installedVersion = $null
-        try { $installedVersion = [version]$installation.Version } catch { $installedVersion = $null }
-        $latestVersion = $null
-        try { $latestVersion = [version]$release.Version } catch { $latestVersion = $null }
-
-        if ($null -eq $latestVersion) {
-            throw "Version '$($release.Version)' der Rai-Pal-Veroeffentlichung ist nicht lesbar."
+        if ($install.Status -eq 'erhoeht-erforderlich') {
+            # Ohne Erhoehung laesst sich die Installation unter Program Files
+            # nicht beschreiben; das ist ein Fehler des Schritts, keine
+            # stille Auslassung.
+            throw $install.Message
         }
 
-        $updated = $false
-        if ($null -eq $installedVersion -or $installedVersion -lt $latestVersion) {
-            New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
-            $zipPath = Join-Path $workDirectory 'updater-windows.zip'
-            $sizeMb = [math]::Round($release.SizeBytes / 1MB, 1)
-            "Rai Pal: Update auf $($release.Version) ($sizeMb MB) wird geladen..." |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Invoke-WebRequest -Uri $release.DownloadUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
-
-            $extractPath = Join-Path $workDirectory 'setup'
-            Expand-Archive -LiteralPath $zipPath -DestinationPath $extractPath -Force -ErrorAction Stop
-            $setup = Get-ChildItem -LiteralPath $extractPath -Filter 'RaiPal-Setup.exe' -Recurse -File |
-                Select-Object -First 1
-            if ($null -eq $setup) {
-                throw 'Im Rai-Pal-Updatepaket fehlt RaiPal-Setup.exe.'
-            }
-
-            $signature = Get-AuthenticodeSignature -LiteralPath $setup.FullName -ErrorAction SilentlyContinue
-            $signatureStatus = if ($null -ne $signature) { [string]$signature.Status } else { 'unbekannt' }
-            "Rai Pal: Setup-Signatur: $signatureStatus" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-
-            $arguments = "/S /NS /D=$($installation.InstallPath)"
-            $isProtected = Test-IsUnderProgramFilesRoot -Path $installation.InstallPath
-            try {
-                if ($isProtected -and -not (Test-IsElevated)) {
-                    'Rai Pal: Installation unter Program Files, Setup wird erhoeht gestartet (eine UAC-Abfrage).' |
-                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Verb RunAs `
-                        -Wait -PassThru -WindowStyle Hidden
-                }
-                else {
-                    $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments `
-                        -Wait -PassThru -WindowStyle Hidden
-                }
-            }
-            catch {
-                if ($_.Exception.Message -match 'canceled|cancelled|abgebrochen') {
-                    $message = 'Rai-Pal-Setup wurde nicht bestaetigt (UAC) - Anbieter uebersprungen.'
-                    'Rai Pal: UAC-Abfrage abgebrochen, Anbieter uebersprungen.' |
-                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-                    Write-MaintenanceEvent -Message $message -EventID 9685 -Type Warning
-                    Write-Warning $message
-                    return
-                }
-                throw
-            }
-
-            if ($process.ExitCode -notin @(0, 1641, 3010)) {
-                throw "Rai-Pal-Setup meldete Exit-Code $($process.ExitCode)."
-            }
-
-            $afterVersion = (Get-Item -LiteralPath $installation.ExePath).VersionInfo.ProductVersion
-            if (-not [string]::IsNullOrWhiteSpace($afterVersion)) {
-                "Rai Pal: installierte Version jetzt $afterVersion." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            }
-            $updated = $true
-        }
-        else {
-            'Rai Pal: bereits aktuell.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
+        $updated = $install.Status -eq 'aktualisiert'
 
         # Scan anstossen: Rai Pal scannt beim Start automatisch.
         Start-Process -FilePath $installation.ExePath -WindowStyle Hidden | Out-Null
@@ -175,7 +113,7 @@
         }
 
         if ($updated) {
-            "Rai Pal: aktualisiert auf $($release.Version)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            "Rai Pal: aktualisiert auf $($install.Version)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         else {
             "Rai Pal: bereits aktuell ($($installation.Version))." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -192,9 +130,6 @@
         $stopped = Stop-GameLauncherProcess -ProcessName @('Rai-Pal', 'RaiPal') -StartedAfter $started
         if (($stopped.Closed + $stopped.Forced) -gt 0) {
             'Rai Pal beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-        if (Test-Path -LiteralPath $workDirectory) {
-            Remove-Item -LiteralPath $workDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }
