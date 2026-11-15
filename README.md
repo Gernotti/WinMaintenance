@@ -238,7 +238,12 @@ exFAT-Volume, steht die Meldung in der Tageslogdatei, der Schritt läuft weiter.
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
 Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schritt
-schlägt am Ende fehl.
+schlägt am Ende fehl. Der Watchdog beträgt **7 Minuten**: Das Auflösen und
+Entpacken großer Environments (im Referenzsystem `radioconda` mit rund 300
+Paketen) braucht über vier Minuten. Beim Vollauf am 15.11.2026 brach der
+Watchdog nach 4:28 Minuten ab, während conda im Hintergrund weiterlief und die
+Transaktion eine Minute später abschloss; der Schritt galt dadurch fälschlich
+als fehlgeschlagen.
 
 `Clear-DevCache` führt die in `Private/Get-DevCacheDefinition.ps1` hinterlegten
 Cache-Bereinigungen aus (derzeit `python -m pip cache purge` und
@@ -384,8 +389,10 @@ ein Anbieter einen Fehler gemeldet hat.
 
 Im erhöhten Wartungslauf wechselt der gesamte Schritt in den Benutzerkontext,
 damit die Launcher keine Dateien als Administrator anlegen und Spiele später
-nicht erhöht starten. Nur das Rai-Pal-Setup fordert bei Bedarf eine eigene
-UAC-Abfrage an, wenn die Installation unter `Program Files` liegt.
+nicht erhöht starten. Rai Pal liegt im Referenzsystem unter `Program Files`;
+ein verfügbares Rai-Pal-Update installiert deshalb der erhöhte Elternprozess,
+bevor der Benutzerkontext-Lauf beginnt. Das Setup erbt den erhöhten
+Rechtekontext und zeigt **keine UAC-Abfrage** mehr.
 
 **Steam:** Der Schritt liest die Bibliotheken aus
 `steamapps\libraryfolders.vdf` und beobachtet die `appmanifest_*.acf`-Dateien:
@@ -407,7 +414,11 @@ W fehlgeschlagen; Client: aktualisiert/bereits aktuell.` im Log.
 **Ubisoft Connect:** Erkannt wird der Launcher über den Deinstallationseintrag
 oder den Standardpfad `Program Files (x86)\Ubisoft\Ubisoft Game Launcher`. Läuft
 `UbisoftConnect.exe` oder `upc.exe` bereits, wird der Anbieter übersprungen.
-Andernfalls startet er still mit `UbisoftConnect.exe -uplay_silent`. Weil die
+Andernfalls startet er still mit `UbisoftConnect.exe -uplay_silent`. Der
+Launcher zeigt trotz dieses Schalters kurz ein Fenster; während der Wartezeit
+blendet `Wait-GameLauncherIdle -HideWindows` die Fenster der Launcher-Prozesse
+im Sekundentakt aus (`ShowWindow`, `SW_HIDE`), sodass auf dem Bildschirm nichts
+erscheint. Weil die
 Benutzereinstellung `autoPatching.enabled` im Referenzsystem **aus** ist, wird
 sie für die Dauer des Laufs in `%LOCALAPPDATA%\Ubisoft Game Launcher\settings.yaml`
 aktiviert und danach wieder auf den ursprünglichen Wert gesetzt; alle übrigen
@@ -428,14 +439,19 @@ protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
 **Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
 die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
 `C:\Program Files\Hardware\VR\RaiPal`). Ist eine neuere GitHub-Version
-verfügbar, lädt der Schritt `updater-windows.zip`, entpackt das enthaltene
-`RaiPal-Setup.exe` und installiert es still mit `/S /NS /D=<Installationsordner>`.
-Liegt die Installation unter `Program Files` und läuft der Aufrufer nicht
-erhöht, wird nur das Setup über eine UAC-Abfrage gestartet. Danach startet
+verfügbar, lädt `Update-RaiPalInstallation` `updater-windows.zip`, entpackt das
+enthaltene `RaiPal-Setup.exe` und installiert es still mit
+`/S /NS /D=<Installationsordner>`. Liegt die Installation unter `Program Files`,
+erledigt das im Wartungslauf der erhöhte Elternprozess (Abschnitt
+„Rai Pal (Update vorab)“ im Log); der de-elevierte Kindprozess erhält dafür
+`-NoElevationPrompt` und stellt nie eine UAC-Abfrage. Nur ein manuell ohne
+Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach startet
 Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und das
 Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Ist die
 Release-Abfrage nicht möglich (offline), gilt der Anbieter als übersprungen,
-nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst.
+nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst. Das
+Setup ist laut Protokoll `NotSigned`; die Prüfung beschränkt sich deshalb auf
+Herkunft (GitHub-Release des Projekts) und Exit-Code.
 
 | Anbieter | Fehler-EventID | Skip-EventID |
 |---|---:|---:|
@@ -745,7 +761,7 @@ Unteroption lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
-Das Zeitlimit des Schritts steht in der TUI und bleibt mit Cursor links/rechts
+Das Zeitlimit des Schritts steht in der TUI und bleibt mit Cursor ←/→
 frei editierbar. Vorgabe sind **5 Minuten**; die Unteroption „Vollständigen
 System-Scan durchführen“ erhöht es automatisch um **35 Minuten** auf 40 und nimmt
 den Aufschlag beim Abwählen wieder zurück (Untergrenze: der Standardwert von

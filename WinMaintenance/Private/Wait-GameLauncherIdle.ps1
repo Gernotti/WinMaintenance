@@ -30,6 +30,11 @@
     .PARAMETER LogPath
         Optionale Protokolldateien, deren Wachstum als Aktivitaet zaehlt.
 
+    .PARAMETER HideWindows
+        Blendet die Fenster der beobachteten Prozesse waehrend der Wartezeit
+        aus (siehe Hide-GameLauncherWindow). Ein Launcher, der trotz stillem
+        Start kurz ein Fenster zeigt, bleibt damit unsichtbar.
+
     .EXAMPLE
         Wait-GameLauncherIdle -ProcessName 'UbisoftConnect' -TimeoutMinutes 5
 
@@ -48,7 +53,9 @@
 
         [int]$IdleSeconds = 20,
 
-        [string[]]$LogPath
+        [string[]]$LogPath,
+
+        [switch]$HideWindows
     )
 
     $start = Get-Date
@@ -60,8 +67,20 @@
     $timedOut = $false
     $lastLogLength = @{}
 
+    if ($HideWindows) {
+        Hide-GameLauncherWindow -ProcessName $ProcessName | Out-Null
+    }
+
     while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 10
+        # In Sekundenschritten warten: bei -HideWindows verschwindet ein
+        # neu geoeffnetes Fenster sofort wieder, statt bis zum naechsten
+        # Abtastpunkt sichtbar zu bleiben.
+        for ($second = 0; $second -lt 10; $second++) {
+            if ($HideWindows) {
+                Hide-GameLauncherWindow -ProcessName $ProcessName | Out-Null
+            }
+            Start-Sleep -Seconds 1
+        }
 
         $processes = @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)
         if ($processes.Count -gt 0) {

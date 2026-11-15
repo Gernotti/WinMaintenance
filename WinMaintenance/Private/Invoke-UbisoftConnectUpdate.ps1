@@ -11,6 +11,11 @@
         ein Ergebnis je Spiel meldet er nicht zurueck. Das Protokoll nennt
         deshalb Laufzeit und Erkenntnisstand.
 
+        Ubisoft Connect zeigt trotz stillem Start kurz ein Fenster. Waehrend
+        der Wartezeit blendet Wait-GameLauncherIdle die Fenster des Launchers
+        im Sekundentakt aus (-HideWindows), sodass nichts auf dem Bildschirm
+        erscheint.
+
         Laeuft der Launcher bereits, wird der Schritt uebersprungen, damit
         keine Benutzersitzung beendet wird. Der Aufrufer muss erhoeht sein,
         wenn der Launcher unter 'Program Files' liegt; im Vollwartungslauf ist
@@ -95,7 +100,7 @@
 
         Start-Process -FilePath $installation.LauncherPath -ArgumentList '-uplay_silent' -WindowStyle Hidden | Out-Null
         $wait = Wait-GameLauncherIdle -ProcessName @('UbisoftConnect', 'upc', 'UplayWebCore') `
-            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 60 -IdleSeconds 20
+            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 60 -IdleSeconds 20 -HideWindows
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
         if ($wait.TimedOut) {

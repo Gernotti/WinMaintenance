@@ -332,6 +332,7 @@ Describe 'Update-GameLauncher' {
 
         It 'wechselt im erhoehten Lauf in den Benutzerkontext' {
             Mock Test-IsElevated { $true }
+            Mock Get-RaiPalInstallation { $null }
             Mock Invoke-UnelevatedScript { 0 }
             Mock Write-MaintenanceLogSection { }
             Mock Write-MaintenanceEvent { }
@@ -348,6 +349,216 @@ Describe 'Update-GameLauncher' {
                 $script:MaintenanceForceCurrentContext = $previousForce
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
             }
+        }
+
+        It 'installiert ein Rai-Pal-Update im erhoehten Lauf vorab' {
+            Mock Test-IsElevated { $true }
+            Mock Get-RaiPalInstallation {
+                [pscustomobject]@{
+                    InstallPath = 'C:\Program Files\Hardware\VR\RaiPal'
+                    ExePath = 'C:\Program Files\Hardware\VR\RaiPal\Rai-Pal.exe'
+                    Version = '0.24.1'
+                }
+            }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Get-Process { @() }
+            Mock Update-RaiPalInstallation { [pscustomobject]@{ Status = 'aktualisiert'; Version = '1.0.1'; Message = 'ok' } }
+            Mock Invoke-UnelevatedScript { $script:childText = Get-Content -LiteralPath $ScriptPath -Raw; 0 }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+            $script:childText = ''
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
+
+                Assert-MockCalled Update-RaiPalInstallation -Times 1 -Exactly
+                $script:childText.Contains('-NoElevationPrompt') | Should Be $true
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'reicht die Vorgabe ohne UAC-Abfrage an Rai Pal weiter' {
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { }
+            Mock Invoke-UbisoftConnectUpdate { }
+            Mock Invoke-EpicGamesLauncherUpdate { }
+            Mock Invoke-RaiPalUpdate { }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Update-GameLauncher -TimeoutMinutes 40 -NoElevationPrompt -LogPath ([IO.Path]::GetTempPath())
+
+            Assert-MockCalled Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $NoElevationPrompt -eq $true }
+        }
+    }
+}
+
+Describe 'Update-RaiPalInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'meldet bereits aktuelle Installationen ohne Download' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $installation = [pscustomobject]@{
+                InstallPath = $root
+                ExePath = (Join-Path $root 'Rai-Pal.exe')
+                Version = '1.0.1'
+            }
+            Set-Content -LiteralPath $installation.ExePath -Value 'dummy' -Encoding Ascii
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 1 }
+            }
+            Mock Invoke-WebRequest { }
+            Mock Start-Process { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $result = Update-RaiPalInstallation -Installation $installation -LogPath $log
+
+                $result.Status | Should Be 'aktuell'
+                Assert-MockCalled Invoke-WebRequest -Times 0 -Exactly
+                Assert-MockCalled Start-Process -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet ohne Erhoehung fehlende Administratorrechte statt einer UAC-Abfrage' {
+            $installation = [pscustomobject]@{
+                InstallPath = 'C:\Program Files\Hardware\VR\RaiPal'
+                ExePath = 'C:\Program Files\Hardware\VR\RaiPal\Rai-Pal.exe'
+                Version = '0.24.1'
+            }
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '2.0.0'; Tag = 'v2.0.0'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2 }
+            }
+            Mock Test-IsElevated { $false }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Start-Process { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $result = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt -LogPath $log
+
+                $result.Status | Should Be 'erhoeht-erforderlich'
+                Assert-MockCalled Start-Process -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'installiert im erhoehten Kontext ohne RunAs' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $installation = [pscustomobject]@{
+                InstallPath = $root
+                ExePath = (Join-Path $root 'Rai-Pal.exe')
+                Version = '0.24.1'
+            }
+            Set-Content -LiteralPath $installation.ExePath -Value 'dummy' -Encoding Ascii
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2 }
+            }
+            Mock Test-IsElevated { $true }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Invoke-WebRequest { }
+            Mock Expand-Archive {
+                New-Item -ItemType Directory -Path $DestinationPath -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $DestinationPath 'RaiPal-Setup.exe') -Value 'dummy' -Encoding Ascii
+            }
+            Mock Get-AuthenticodeSignature { [pscustomobject]@{ Status = 'NotSigned' } }
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $result = Update-RaiPalInstallation -Installation $installation -LogPath $log
+
+                $result.Status | Should Be 'aktualisiert'
+                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $null -eq $Verb }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Invoke-UbisoftConnectUpdate' {
+
+    InModuleScope WinMaintenance {
+
+        It 'blendet die Launcher-Fenster waehrend der Wartezeit aus' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $launcher = Join-Path $root 'UbisoftConnect.exe'
+            Set-Content -LiteralPath $launcher -Value 'dummy' -Encoding Ascii
+            $log = Join-Path $root 'step.log'
+
+            Mock Get-UbisoftConnectInstallation {
+                [pscustomobject]@{
+                    InstallPath = $root
+                    LauncherPath = $launcher
+                    Version = '170.2.13140'
+                    SettingsPath = (Join-Path $root 'settings.yaml')
+                    AutoPatchingEnabled = $true
+                    GameDirectories = @()
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 60; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-UbisoftConnectUpdate -TimeoutMinutes 5 -LogPath $log
+
+                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -ParameterFilter { $HideWindows -eq $true }
+                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-uplay_silent' }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Hide-GameLauncherWindow' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liefert 0 ohne laufenden Launcher' {
+            (Hide-GameLauncherWindow -ProcessName 'WinMaintenanceNichtGestartet') | Should Be 0
+        }
+
+        It 'laeuft fuer den eigenen Prozess ohne Fenster durch' {
+            $name = (Get-Process -Id $PID).ProcessName
+            (Hide-GameLauncherWindow -ProcessName $name) | Should Be 0
         }
     }
 }

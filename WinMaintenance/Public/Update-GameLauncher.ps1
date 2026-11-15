@@ -21,6 +21,11 @@
         Laufende Launcher oder Spiele werden nicht beendet; der jeweilige
         Anbieter gilt dann als uebersprungen.
 
+        Im erhoehten Wartungslauf wechselt der Schritt in den Benutzerkontext.
+        Ein verfuegbares Rai-Pal-Update installiert vorher der erhoehte
+        Elternprozess, damit das Setup unter 'Program Files' ohne
+        UAC-Abfrage auskommt.
+
     .PARAMETER TimeoutMinutes
         Gesamtzeit des Schritts in Minuten (Standard 40). Daraus werden die
         Zeitanteile der Anbieter abgeleitet. Der Wert 0 bedeutet: keine
@@ -32,6 +37,12 @@
 
     .PARAMETER SkipContextSwitch
         Intern: verhindert einen erneuten Wechsel in den Benutzerkontext.
+
+    .PARAMETER NoElevationPrompt
+        Intern: reicht an Rai Pal weiter, dass keine UAC-Abfrage erscheinen
+        darf. Der erhoehte Elternprozess installiert das Rai-Pal-Update
+        vorab; im Benutzerkontext noetige Erhoehungen gelten dann als
+        Fehler statt als Rueckfrage.
 
     .EXAMPLE
         Update-GameLauncher
@@ -45,7 +56,9 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$SkipContextSwitch
+        [switch]$SkipContextSwitch,
+
+        [switch]$NoElevationPrompt
     )
 
     $stepName = 'Spiele aktualisieren'
@@ -63,6 +76,51 @@
         # Spiel-Launcher gehoeren in den Benutzerkontext. Ein erhoeht
         # gestarteter Epic- oder Ubisoft-Client wuerde Dateien als
         # Administrator anlegen und Spiele spaeter erhoeht starten.
+        #
+        # Rai Pal liegt im Referenzsystem unter 'Program Files'. Damit im
+        # Benutzerkontext keine UAC-Abfrage erscheint, installiert der
+        # erhoehte Elternprozess ein verfuegbares Update hier vorab.
+        $raiPalInstallation = Get-RaiPalInstallation
+        $raiPalUnderProgramFiles = $false
+        if ($null -ne $raiPalInstallation) {
+            $raiPalUnderProgramFiles = Test-IsUnderProgramFilesRoot -Path $raiPalInstallation.InstallPath
+        }
+        if ($raiPalUnderProgramFiles) {
+            Write-MaintenanceLogSection -Name 'Rai Pal (Update vorab)' -LogPath $LogPath | Out-Null
+            $raiPalRunning = @(Get-Process -Name 'Rai-Pal', 'RaiPal' -ErrorAction SilentlyContinue)
+            if ($raiPalRunning.Count -gt 0) {
+                'Rai Pal: laeuft bereits, Update vorab entfaellt.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            else {
+                try {
+                    $preinstall = Update-RaiPalInstallation -Installation $raiPalInstallation -LogPath $LogPath
+                    switch ($preinstall.Status) {
+                        'aktuell' {
+                            'Rai Pal: bereits aktuell, keine Installation noetig.' |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        'aktualisiert' {
+                            "Rai Pal: auf $($preinstall.Version) aktualisiert (erhoeht, ohne UAC-Abfrage)." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        'offline' {
+                            'Rai Pal: Release-Abfrage nicht moeglich (offline), Update vorab entfaellt.' |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        default {
+                            "Rai Pal: Update vorab: $($preinstall.Status) - $($preinstall.Message)" |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                    }
+                }
+                catch {
+                    Write-MaintenanceEvent -Message "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)" -EventID 9684 -Type Error
+                    Write-Warning "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)"
+                }
+            }
+        }
+
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Games_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-games.ps1'
@@ -75,7 +133,7 @@
         $childText = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
-Update-GameLauncher -SkipContextSwitch -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'
+Update-GameLauncher -SkipContextSwitch -NoElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'
 "@
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
@@ -138,7 +196,7 @@ Update-GameLauncher -SkipContextSwitch -TimeoutMinutes $effectiveTimeout -LogPat
         }
 
         try {
-            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -NoElevationPrompt:$NoElevationPrompt -LogPath $LogPath
             'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         catch {

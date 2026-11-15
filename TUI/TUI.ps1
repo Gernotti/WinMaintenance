@@ -2,7 +2,7 @@
 .SYNOPSIS
     TUI-Mockup J - verfeinerte Variante I (Countdown, Hold-JSON, Enter=Start).
 .DESCRIPTION
-    - Normalansicht: Auswahlmenue. Cursor hoch/runter, Leertaste toggle, Links/Rechts Timeout +/-.
+    - Normalansicht: Auswahlmenue. Cursor ↑/↓, Leertaste toggle, ←/→ Timeout +/-.
     - Enter: Konfiguration speichern + Wartung starten.
     - Esc: abbrechen (kein Speichern, kein Start).
     - F2: nur speichern.
