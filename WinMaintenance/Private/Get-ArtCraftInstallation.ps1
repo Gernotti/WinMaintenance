@@ -16,7 +16,7 @@
         Get-ArtCraftInstallation
 
     .OUTPUTS
-        PSCustomObject[] mit Name, Id, Repo, ProcessName, Kind, Version,
+        PSCustomObject[] mit Name, Id, Repo, ProcessName, Kind, Installer, Version,
         ProductCode, Scope und InstallSource.
     #>
     [CmdletBinding()]
@@ -74,6 +74,7 @@
                 Repo = $definition.Repo
                 ProcessName = $definition.ProcessName
                 Kind = $definition.Kind
+                Installer = if ($definition.PSObject.Properties['Installer'] -and -not [string]::IsNullOrWhiteSpace([string]$definition.Installer)) { [string]$definition.Installer } else { 'Msi' }
                 Version = $version
                 ProductCode = $productCode
                 Scope = $root.Scope

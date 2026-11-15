@@ -8,19 +8,24 @@
         Herausgeber wie der ArtCraft-Launcher signiert ist, laufen gesammelt
         ueber 'artcraft-launcher.exe --install-msis <manifest>': Der Launcher
         prueft Pruefsumme und Signatur, startet Windows Installer je Paket und
-        schreibt die Exit-Codes in eine Ergebnisdatei. Alle uebrigen Pakete
+        schreibt die Exit-Codes in eine Ergebnisdatei. Alle uebrigen MSI-Pakete
         (z. B. das unsignierte SolidCraft-MSI) installiert die Funktion direkt
         mit 'msiexec /qn'.
+
+        Pakete mit Installer = 'Nsis' (ArtCraft selbst) laufen als stilles
+        NSIS-Setup mit '/S /NS'; das NSIS-Setup aktualisiert die vorhandene
+        Benutzerinstallation an Ort und Stelle.
 
         Der Aufrufer muss bereits erhoeht sein; die Funktion selbst stellt
         keine UAC-Abfrage.
 
     .PARAMETER Package
-        Pakete mit Name, Id, MsiPath, Sha256, Scope und UseLauncher.
+        Pakete mit Name, Id, FilePath, Sha256, Scope, Installer und
+        UseLauncher.
 
     .PARAMETER LauncherPath
-        Pfad zu 'artcraft-launcher.exe'. Fehlt er, werden alle Pakete direkt
-        installiert.
+        Pfad zu 'artcraft-launcher.exe'. Fehlt er, werden alle MSI-Pakete
+        direkt installiert.
 
     .PARAMETER WorkDirectory
         Ordner fuer Manifest, Ergebnisdateien und MSI-Protokolle.
@@ -44,8 +49,38 @@
     )
 
     $results = New-Object System.Collections.Generic.List[object]
-    $useLauncher = $Package | Where-Object { $_.UseLauncher }
-    $direct = @($Package | Where-Object { -not $_.UseLauncher })
+    $nsis = @($Package | Where-Object { $_.PSObject.Properties['Installer'] -and $_.Installer -eq 'Nsis' })
+    $useLauncher = @($Package | Where-Object {
+            -not ($_.PSObject.Properties['Installer'] -and $_.Installer -eq 'Nsis') -and $_.UseLauncher
+        })
+    $direct = @($Package | Where-Object {
+            -not ($_.PSObject.Properties['Installer'] -and $_.Installer -eq 'Nsis') -and -not $_.UseLauncher
+        })
+
+    foreach ($item in $nsis) {
+        $exitCode = -1
+        $detail = ''
+        try {
+            $process = Start-Process -FilePath $item.FilePath `
+                -ArgumentList @('/S', '/NS') `
+                -Wait -PassThru -WindowStyle Hidden
+            $exitCode = $process.ExitCode
+            if ($exitCode -ne 0) {
+                $detail = "NSIS-Setup meldete Exit-Code $exitCode"
+            }
+        }
+        catch {
+            $detail = $_.Exception.Message
+        }
+
+        $results.Add([pscustomobject]@{
+                Name = $item.Name
+                Id = $item.Id
+                Method = 'NSIS'
+                ExitCode = $exitCode
+                Detail = $detail
+            })
+    }
 
     if (@($useLauncher).Count -gt 0) {
         $batch = @($useLauncher)
@@ -66,7 +101,7 @@
             $entries = @($batch | ForEach-Object {
                     [ordered]@{
                         app = $_.Id
-                        msi = $_.MsiPath
+                        msi = $_.FilePath
                         sha256 = $_.Sha256
                         destination = $null
                         scope = $_.Scope
@@ -131,7 +166,7 @@
         else {
             $scopeArguments = ' ALLUSERS=1'
         }
-        $argumentLine = "/i `"$($item.MsiPath)`" /qn /norestart /l*v `"$installLog`"$scopeArguments"
+        $argumentLine = "/i `"$($item.FilePath)`" /qn /norestart /l*v `"$installLog`"$scopeArguments"
         $exitCode = -1
         $detail = ''
         try {

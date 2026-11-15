@@ -50,22 +50,29 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($groups -join ',') | Should Be 'Reparatur,Updates,Bereinigung,Sicherheit'
     }
 
-    It 'fuehrt VirtualBox zwischen Java und CLI-Tools, Spybot vor dem Store-Schritt' {
+    It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor dem Store-Schritt' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
         [Array]::IndexOf($ids, 'Java') | Should Be 8
-        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 9
-        [Array]::IndexOf($ids, 'CliTools') | Should Be 10
-        [Array]::IndexOf($ids, 'Spybot') | Should Be 16
-        [Array]::IndexOf($ids, 'ArtCraft') | Should Be 17
-        [Array]::IndexOf($ids, 'Steam') | Should Be 18
+        [Array]::IndexOf($ids, 'ArtCraft') | Should Be 9
+        [Array]::IndexOf($ids, 'Steam') | Should Be 10
+        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 11
+        [Array]::IndexOf($ids, 'CliTools') | Should Be 12
+        [Array]::IndexOf($ids, 'Spybot') | Should Be 18
         [Array]::IndexOf($ids, 'Store') | Should Be 19
+    }
+
+    It 'setzt die Standard-Timeouts fuer ArtCraft und Spiele' {
+        $state = New-TuiState
+
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should Be 25
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Steam')].timeout | Should Be 30
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should Be '6,8,14,16,19'
+        ($rows -join ',') | Should Be '6,8,16,18,19'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -97,19 +104,19 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'springt auf die naechste Zeile mit Unteroption' {
-        $rows = @(6, 8, 14, 16, 19)
+        $rows = @(6, 8, 16, 18, 19)
         Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 7 -OptionRows $rows | Should Be 8
-        Get-NearestOptionRow -Cursor 13 -OptionRows $rows | Should Be 14
+        Get-NearestOptionRow -Cursor 13 -OptionRows $rows | Should Be 16
     }
 
     It 'faellt hinter der letzten Zeile auf die letzte zurueck' {
-        Get-NearestOptionRow -Cursor 19 -OptionRows @(6, 8, 14, 16, 19) | Should Be 19
+        Get-NearestOptionRow -Cursor 19 -OptionRows @(6, 8, 16, 18, 19) | Should Be 19
     }
 
-    It 'wechselt mit Tab aus der Defender-Zeile auf Spybot' {
+    It 'wechselt mit Tab auf die naechste Zeile mit Unteroption' {
         $state = New-TuiState
         $state.cursor = 15
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should Be 'weiter'
@@ -121,7 +128,7 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
     It 'springt in der rechten Spalte zyklisch weiter' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 16
+        $state.cursor = 18
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should Be 19
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null

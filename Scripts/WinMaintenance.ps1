@@ -13,6 +13,8 @@
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
     - MiKTeX-/LaTeX-Paketupdates (laeuft im erhoehten Kontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
+    - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
+    - Spiele aktualisieren (Steam-Client und ausstehende Spiel-Downloads)
     - VirtualBox-Update inklusive Extension Pack
     - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
@@ -21,8 +23,6 @@
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
-    - ArtCraft-Apps aktualisieren (Launcher und MSI-Programme, headless)
-    - Steam aktualisieren (Client und ausstehende Spiel-Downloads)
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -39,8 +39,8 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 13.11.2026
-    Version:  0.27.5
+    Modified: 15.11.2026
+    Version:  0.30.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -409,6 +409,8 @@ $stepExpectedMinutes = @{
     'Bloatware deinstallieren' = 1.0
     'MiKTeX/LaTeX Update' = 2.0
     'Java-Updates' = 3.0
+    'ArtCraft-Apps aktualisieren' = 10.0
+    'Spiele aktualisieren' = 5.0
     'VirtualBox-Update' = 2.0
     'CLI-Tools aktualisieren' = 1.11
     'Conda Update' = 0.51
@@ -417,8 +419,6 @@ $stepExpectedMinutes = @{
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
-    'ArtCraft-Apps aktualisieren' = 10.0
-    'Steam aktualisieren' = 5.0
     'Microsoft Store Updates' = 0.22
 }
 
@@ -435,6 +435,8 @@ $stepDisplayNames = @{
     'Bloatware' = 'Bloatware deinstallieren'
     'MikTex' = 'MiKTeX/LaTeX Update'
     'Java' = 'Java-Updates'
+    'ArtCraft' = 'ArtCraft-Apps aktualisieren'
+    'Steam' = 'Spiele aktualisieren'
     'VirtualBox' = 'VirtualBox-Update'
     'CliTools' = 'CLI-Tools aktualisieren'
     'Conda' = 'Conda Update'
@@ -443,8 +445,6 @@ $stepDisplayNames = @{
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
-    'ArtCraft' = 'ArtCraft-Apps aktualisieren'
-    'Steam' = 'Steam aktualisieren'
     'Store' = 'Microsoft Store Updates'
 }
 
@@ -898,12 +898,39 @@ if ($script:stepEnabled['Java']) {
 }
 
 # ============================================================
-# 10. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 10).
+# 10. ArtCraft-Apps aktualisieren - ArtCraft-Suite inklusive ArtCraft
+#     selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 10)
+# ============================================================
+if ($script:stepEnabled['ArtCraft']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
+        Update-ArtCraftApplication
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "ArtCraft-Apps aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 11. Spiele aktualisieren - Steam-Client und ausstehende Downloads
+#     im Benutzerkontext (Exit-Code 11)
+# ============================================================
+$script:steamTimeoutMinutes = [Math]::Max(5, [int]$script:stepTimeout['Steam'] - 12)
+if ($script:stepEnabled['Steam']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['Steam'] -Action {
+        Update-SteamClient -TimeoutMinutes $script:steamTimeoutMinutes
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "Spiele aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 12. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 12).
 #    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
 #    Version; laufende virtuelle Maschinen fuehren zum Skip.
 # ============================================================
 if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
         Update-VirtualBox
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -912,10 +939,10 @@ if ($script:stepEnabled['VirtualBox']) {
 }
 
 # ============================================================
-# 11. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 11)
+# 13. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 13)
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
         Update-CliTool
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -924,10 +951,10 @@ if ($script:stepEnabled['CliTools']) {
 }
 
 # ============================================================
-# 12. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 12)
+# 14. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 14)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
         Update-CondaPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -936,10 +963,10 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 13. Entwickler-Caches leeren - pip, NuGet (Exit-Code 13)
+# 15. Entwickler-Caches leeren - pip, NuGet (Exit-Code 15)
 # ============================================================
 if ($script:stepEnabled['DevCache']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -948,10 +975,10 @@ if ($script:stepEnabled['DevCache']) {
 }
 
 # ============================================================
-# 14. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 14)
+# 16. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 16)
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
         Update-WslDistribution
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -960,10 +987,10 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 15. Windows Update - OS-Updates installieren (Exit-Code 15)
+# 17. Windows Update - OS-Updates installieren (Exit-Code 17)
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
         if ($script:windowsUpdateCacheClear) {
             Clear-WindowsUpdateCache
         }
@@ -975,10 +1002,10 @@ if ($script:stepEnabled['WinUpdate']) {
 }
 
 # ============================================================
-# 16. Defender - Signaturen + Schnellscan (Exit-Code 16)
+# 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
         Invoke-DefenderMaintenance
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -987,45 +1014,18 @@ if ($script:stepEnabled['Defender']) {
 }
 
 # ============================================================
-# 17. Spybot - Signaturen und Programm aktualisieren (Exit-Code 17).
+# 19. Spybot - Signaturen und Programm aktualisieren (Exit-Code 19).
 #    Der System-Scan mit Bereinigung ist die TUI-Unteroption
 #    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
 #    der Watchdog deckt auch lange Scans ab.
 # ============================================================
 if ($script:stepEnabled['Spybot']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
         if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
     Write-Host "Spybot-Update uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 18. ArtCraft-Apps aktualisieren - Launcher und installierte
-#     Anwendungen, headless ueber MSI (Exit-Code 18)
-# ============================================================
-if ($script:stepEnabled['ArtCraft']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
-        Update-ArtCraftApplication
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "ArtCraft-Apps aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 19. Steam aktualisieren - Client und ausstehende Downloads
-#     im Benutzerkontext (Exit-Code 19)
-# ============================================================
-$script:steamTimeoutMinutes = [Math]::Max(5, [int]$script:stepTimeout['Steam'] - 12)
-if ($script:stepEnabled['Steam']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Steam aktualisieren' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Steam'] -Action {
-        Update-SteamClient -TimeoutMinutes $script:steamTimeoutMinutes
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "Steam aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
@@ -1224,7 +1224,7 @@ if ($storeEnabled) {
     Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 }
 
-# Schritt 17: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

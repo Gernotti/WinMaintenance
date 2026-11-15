@@ -12,14 +12,17 @@
 
         Erweiterung: Fuer eine weitere Launcher-Anwendung genuegt ein
         zusaetzlicher Eintrag in der Liste unten. Die Namen entsprechen den
-        Anzeigenamen der Deinstallationseintraege (DisplayName).
+        Anzeigenamen der Deinstallationseintraege (DisplayName). Ohne Angabe
+        von 'Installer' wird ein Windows-Installer-Paket (MSI) erwartet;
+        'Installer = Nsis' kennzeichnet das NSIS-Setup einer
+        Benutzerinstallation (ArtCraft selbst).
 
     .EXAMPLE
         Get-ArtCraftDefinition
 
     .OUTPUTS
-        PSCustomObject[] mit den Eigenschaften Name, Id, Repo, ProcessName und
-        Kind.
+        PSCustomObject[] mit den Eigenschaften Name, Id, Repo, ProcessName,
+        Kind und Installer (optional; ohne Angabe MSI).
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -45,6 +48,7 @@
         [pscustomobject]@{ Name = 'MaterialCraft'; Id = 'materialcraft'; Repo = 'storytold/materialcraft'; ProcessName = 'materialcraft'; Kind = 'App' },
         [pscustomobject]@{ Name = 'PhotoCraft'; Id = 'photocraft'; Repo = 'storytold/photocraft'; ProcessName = 'photocraft'; Kind = 'App' },
         [pscustomobject]@{ Name = 'MailCraft'; Id = 'mailcraft'; Repo = 'UCS-Care-Group/mailcraft'; ProcessName = 'mailcraft'; Kind = 'App' },
+        [pscustomobject]@{ Name = 'ArtCraft'; Id = 'artcraft'; Repo = 'storytold/artcraft'; ProcessName = 'artcraft'; Kind = 'App'; Installer = 'Nsis' },
         [pscustomobject]@{ Name = 'ArtCraft Launcher'; Id = 'artcraft-launcher'; Repo = 'storytold/craft-launcher'; ProcessName = 'artcraft-launcher'; Kind = 'Launcher' }
     )
 }
