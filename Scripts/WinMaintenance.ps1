@@ -14,7 +14,7 @@
     - MiKTeX-/LaTeX-Paketupdates (laeuft im erhoehten Kontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
     - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
-    - Spiele aktualisieren (Steam-Client und ausstehende Spiel-Downloads)
+    - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal)
     - VirtualBox-Update inklusive Extension Pack
     - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
@@ -40,7 +40,7 @@
     Author:   Michael Erfurth
     Created:  19.06.2026
     Modified: 15.11.2026
-    Version:  0.31.0
+    Version:  0.32.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -202,14 +202,14 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
     'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
     'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
-    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Steam' = $true
+    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 7; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 50; 'ArtCraft' = 30; 'Steam' = 60
+    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -242,9 +242,12 @@ if (Test-Path -LiteralPath $configPath) {
         $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($cfg.steps) {
             foreach ($s in $cfg.steps) {
-                if ($script:stepEnabled.ContainsKey($s.id)) {
-                    $script:stepEnabled[$s.id] = [bool]$s.enabled
-                    $script:stepTimeout[$s.id] = [int]$s.timeout
+                # Aeltere Konfigurationen fuehrten den Schritt unter 'Steam'.
+                $stepId = [string]$s.id
+                if ($stepId -eq 'Steam') { $stepId = 'Games' }
+                if ($script:stepEnabled.ContainsKey($stepId)) {
+                    $script:stepEnabled[$stepId] = [bool]$s.enabled
+                    $script:stepTimeout[$stepId] = [int]$s.timeout
                 }
             }
         }
@@ -436,7 +439,7 @@ $stepDisplayNames = @{
     'MikTex' = 'MiKTeX/LaTeX Update'
     'Java' = 'Java-Updates'
     'ArtCraft' = 'ArtCraft-Apps aktualisieren'
-    'Steam' = 'Spiele aktualisieren'
+    'Games' = 'Spiele aktualisieren'
     'VirtualBox' = 'VirtualBox-Update'
     'CliTools' = 'CLI-Tools aktualisieren'
     'Conda' = 'Conda Update'
@@ -911,13 +914,13 @@ if ($script:stepEnabled['ArtCraft']) {
 }
 
 # ============================================================
-# 11. Spiele aktualisieren - Steam-Client und ausstehende Downloads
-#     im Benutzerkontext (Exit-Code 11)
+# 11. Spiele aktualisieren - Steam, Ubisoft Connect, Epic und Rai Pal
+#     in dieser Reihenfolge (Exit-Code 11)
 # ============================================================
-$script:steamTimeoutMinutes = [Math]::Max(5, [int]$script:stepTimeout['Steam'] - 12)
-if ($script:stepEnabled['Steam']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['Steam'] -Action {
-        Update-SteamClient -TimeoutMinutes $script:steamTimeoutMinutes
+$script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
+if ($script:stepEnabled['Games']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:gamesTimeoutMinutes -Action {
+        Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

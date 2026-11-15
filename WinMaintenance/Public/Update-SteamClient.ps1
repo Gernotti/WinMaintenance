@@ -20,7 +20,7 @@
         nicht mit Administratorrechten laufen.
 
     .PARAMETER TimeoutMinutes
-        Maximale Wartezeit auf Login und Downloads (Standard 55 Minuten).
+        Maximale Wartezeit auf Login und Downloads (Standard 30 Minuten).
         Der Schritt-Watchdog sollte etwas darueber liegen.
 
     .PARAMETER LogPath
@@ -38,14 +38,14 @@
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [int]$TimeoutMinutes = 55,
+        [int]$TimeoutMinutes = 30,
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
         [switch]$SkipContextSwitch
     )
 
-    $stepName = 'Spiele aktualisieren'
+    $stepName = 'Steam'
     $installation = Get-SteamInstallation
 
     if ($null -eq $installation) {

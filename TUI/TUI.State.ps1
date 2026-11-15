@@ -42,7 +42,7 @@ function Get-TuiStepDefinition {
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; timeout = 7 },
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 25 },
-        @{ id = 'Steam'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 30 },
+        @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 40 },
         @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; timeout = 8 },
         @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
         @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 3 },
@@ -448,6 +448,10 @@ function Import-TuiConfig {
     if ($null -ne $config.steps) {
         $byId = @{}
         foreach ($entry in $config.steps) { $byId[$entry.id] = $entry }
+        # Aeltere Konfigurationen fuehrten den Schritt unter der Id 'Steam'.
+        if (-not $byId.ContainsKey('Games') -and $byId.ContainsKey('Steam')) {
+            $byId['Games'] = $byId['Steam']
+        }
         foreach ($step in $State.steps) {
             if ($byId.ContainsKey($step.id)) {
                 $step.enabled = [bool]$byId[$step.id].enabled
