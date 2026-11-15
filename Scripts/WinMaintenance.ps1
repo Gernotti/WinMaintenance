@@ -21,6 +21,7 @@
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
+    - ArtCraft-Apps aktualisieren (Launcher und MSI-Programme, headless)
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -44,7 +45,7 @@
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 18). Die Codes 90 bis 99 sind skripteigene
+    Schritts (aktuell 1 bis 19). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen,
     98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
@@ -200,14 +201,14 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
     'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
     'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
-    'VirtualBox' = $true; 'Spybot' = $true
+    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 7; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 3; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 50
+    'VirtualBox' = 8; 'Spybot' = 50; 'ArtCraft' = 30
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -415,6 +416,7 @@ $stepExpectedMinutes = @{
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
+    'ArtCraft-Apps aktualisieren' = 10.0
     'Microsoft Store Updates' = 0.22
 }
 
@@ -439,6 +441,7 @@ $stepDisplayNames = @{
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
+    'ArtCraft' = 'ArtCraft-Apps aktualisieren'
     'Store' = 'Microsoft Store Updates'
 }
 
@@ -996,10 +999,23 @@ if ($script:stepEnabled['Spybot']) {
 }
 
 # ============================================================
-# 18. Microsoft Store Updates (Benutzerkontext, Exit-Code 18)
-# 19. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 18. ArtCraft-Apps aktualisieren - Launcher und installierte
+#     Anwendungen, headless ueber MSI (Exit-Code 18)
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 18 (Store-Updates) und wird
+if ($script:stepEnabled['ArtCraft']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
+        Update-ArtCraftApplication
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "ArtCraft-Apps aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 19. Microsoft Store Updates (Benutzerkontext, Exit-Code 19)
+# 20. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# ============================================================
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 19 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -1049,7 +1065,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 18
+    `$storeExit = 19
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 "@
@@ -1075,7 +1091,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 18: Microsoft Store Updates im Benutzerkontext.
+# Schritt 19: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -1094,7 +1110,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 18
+$storeExitCode = 19
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -1109,7 +1125,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 18
+        $ExitCode = 19
     }
 
     # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -1165,7 +1181,7 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $ExitCode = 18
+    $ExitCode = 19
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die

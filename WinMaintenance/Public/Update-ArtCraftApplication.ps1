@@ -1,0 +1,355 @@
+﻿function Update-ArtCraftApplication {
+    <#
+    .SYNOPSIS
+        Aktualisiert die ueber den ArtCraft-Launcher installierten Programme.
+
+    .DESCRIPTION
+        Ermittelt die installierten ArtCraft-Anwendungen aus der
+        Deinstallationsliste, fragt je Anwendung die neueste Veroeffentlichung
+        auf GitHub ab und installiert neuere Windows-x64-MSI-Pakete.
+
+        Die Installation laeuft ohne GUI und ohne UAC-Abfrage je Programm:
+        Signierte Pakete werden gesammelt ueber den headless-Modus des
+        Launchers ('artcraft-launcher.exe --install-msis <manifest>')
+        installiert; unsignierte Pakete (z. B. SolidCraft) direkt mit
+        'msiexec /qn'. Jedes Paket wird vorher gegen seine SHA-256-Pruefsumme
+        geprueft.
+
+        Laeuft der Aufrufer nicht erhoeht, wird der gesamte Ablauf ueber
+        'Invoke-ElevatedCommand' in einem erhoehten Prozess ausgefuehrt - eine
+        UAC-Abfrage fuer alle Programme. Im Vollwartungslauf ist der Prozess
+        bereits erhoeht.
+
+        Laufende Programme werden uebersprungen, damit ihre Dateien nicht
+        gesperrt sind. Fehler werden gesammelt; der Schritt schlaegt am Ende
+        fehl.
+
+    .PARAMETER Name
+        Optional: nur die genannten Anwendungen (Anzeigename oder Id)
+        aktualisieren, z. B. -Name 'CADCraft'.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
+    .PARAMETER SkipElevation
+        Intern: verhindert eine erneute Erhoehung im Kindprozess.
+
+    .EXAMPLE
+        Update-ArtCraftApplication
+
+    .EXAMPLE
+        Update-ArtCraftApplication -Name 'SolidCraft' -Verbose
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [string[]]$Name,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipElevation
+    )
+
+    $stepName = 'ArtCraft-Apps aktualisieren'
+    $definitions = @(Get-ArtCraftDefinition)
+
+    if ($Name) {
+        $unknownNames = @($Name | Where-Object {
+                $definitions.Name -notcontains $_ -and $definitions.Id -notcontains $_
+            })
+        if ($unknownNames.Count -gt 0) {
+            $validNames = ($definitions.Name) -join ', '
+            throw "Unbekannte ArtCraft-Anwendungen: $($unknownNames -join ', '). Gueltig sind: $validNames."
+        }
+    }
+
+    $installations = @(Get-ArtCraftInstallation)
+    if ($Name) {
+        $installations = @($installations | Where-Object { $Name -contains $_.Name -or $Name -contains $_.Id })
+    }
+
+    if ($installations.Count -eq 0) {
+        $message = 'Keine ArtCraft-Anwendung installiert - Schritt uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen.' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9661 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('ArtCraft-Anwendungen', 'auf Updates pruefen und installieren')) {
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        # Gesamten Ablauf erhoeht ausfuehren (alle MSIs in einem Kindprozess,
+        # nur eine UAC-Abfrage).
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'update-artcraft.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+        $nameArgument = ''
+        if ($Name) {
+            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
+            $nameArgument = "-Name @($quotedNames)"
+        }
+
+        $childText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $preferredPowerShell = Get-PreferredPowerShellExecutable
+            if ($null -ne $preferredPowerShell) {
+                $powerShellPath = $preferredPowerShell.Path
+            }
+            else {
+                $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            }
+
+            $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "ArtCraft-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    $launcherPath = Join-Path $env:LOCALAPPDATA 'Programs\ArtCraft Launcher\artcraft-launcher.exe'
+    if (-not (Test-Path -LiteralPath $launcherPath)) {
+        $launcherCommand = Get-Command 'artcraft-launcher.exe' -ErrorAction SilentlyContinue
+        if ($null -ne $launcherCommand) {
+            $launcherPath = $launcherCommand.Source
+        }
+        else {
+            $launcherPath = $null
+        }
+    }
+
+    $launcherSignature = $null
+    if (-not [string]::IsNullOrWhiteSpace($launcherPath) -and (Test-Path -LiteralPath $launcherPath)) {
+        $launcherSignature = Get-AuthenticodeSignature -LiteralPath $launcherPath
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name $stepName
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+        $targets = @()
+        $currentCount = 0
+        $skippedCount = 0
+        $failed = @()
+
+        foreach ($installation in $installations) {
+            "Installiert: $($installation.Name) $($installation.Version) ($($installation.Scope))" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $running = @(Get-Process -Name $installation.ProcessName -ErrorAction SilentlyContinue)
+            if ($running.Count -gt 0) {
+                $skippedCount++
+                "$($installation.Name): uebersprungen - das Programm laeuft." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            try {
+                $release = Get-ArtCraftRelease -Repo $installation.Repo
+            }
+            catch {
+                $failed += $installation.Name
+                "$($installation.Name) fehlgeschlagen: Release-Abfrage: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            if ($null -eq $release) {
+                $failed += $installation.Name
+                "$($installation.Name) fehlgeschlagen: kein Windows-x64-MSI in der neuesten Veroeffentlichung." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            "Verfuegbar: $($installation.Name) $($release.Version)" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            $installedVersion = $null
+            $latestVersion = $null
+            try { $installedVersion = [version]$installation.Version } catch { $installedVersion = $null }
+            try { $latestVersion = [version]$release.Version } catch { $latestVersion = $null }
+
+            if ($null -eq $latestVersion) {
+                $failed += $installation.Name
+                "$($installation.Name) fehlgeschlagen: Version '$($release.Version)' ist nicht lesbar." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            if ($null -ne $installedVersion -and $installedVersion -ge $latestVersion) {
+                $currentCount++
+                "$($installation.Name): bereits aktuell." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            if ([string]::IsNullOrWhiteSpace($release.Sha256)) {
+                $failed += $installation.Name
+                "$($installation.Name) fehlgeschlagen: keine SHA-256-Pruefsumme verfuegbar." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $targets += [pscustomobject]@{
+                Name = $installation.Name
+                Id = $installation.Id
+                Repo = $installation.Repo
+                Version = $release.Version
+                InstalledVersion = $installation.Version
+                Scope = $installation.Scope
+                MsiName = $release.MsiName
+                MsiUrl = $release.MsiUrl
+                Sha256 = $release.Sha256
+                SizeBytes = $release.SizeBytes
+            }
+        }
+
+        $updatedCount = 0
+        if ($targets.Count -gt 0) {
+            $workDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
+            try {
+                $prepared = @()
+                foreach ($target in $targets) {
+                    $msiPath = Join-Path $workDirectory $target.MsiName
+                    $sizeMb = [math]::Round($target.SizeBytes / 1MB, 1)
+                    "$($target.Name): Update auf $($target.Version) ($sizeMb MB) wird geladen..." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    try {
+                        Invoke-WebRequest -Uri $target.MsiUrl -OutFile $msiPath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+                        $actualHash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                        if ($actualHash -ne $target.Sha256.ToLowerInvariant()) {
+                            throw "SHA-256 weicht ab (erwartet $($target.Sha256), erhalten $actualHash)."
+                        }
+                    }
+                    catch {
+                        $failed += $target.Name
+                        "$($target.Name) fehlgeschlagen: Download/Pruefsumme: $($_.Exception.Message)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue
+                        continue
+                    }
+
+                    $useLauncher = $false
+                    $signature = Get-AuthenticodeSignature -LiteralPath $msiPath
+                    if ($signature.Status -eq 'Valid' -and $null -ne $signature.SignerCertificate -and
+                        $null -ne $launcherSignature -and $launcherSignature.Status -eq 'Valid' -and
+                        $null -ne $launcherSignature.SignerCertificate -and
+                        $signature.SignerCertificate.Thumbprint -eq $launcherSignature.SignerCertificate.Thumbprint) {
+                        $useLauncher = $true
+                        "$($target.Name): Signatur gueltig, Installation ueber den Launcher." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    else {
+                        "$($target.Name): keine gueltige Launcher-Signatur, direkte MSI-Installation." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+
+                    $prepared += [pscustomobject]@{
+                        Name = $target.Name
+                        Id = $target.Id
+                        MsiPath = $msiPath
+                        Sha256 = $target.Sha256
+                        Scope = $target.Scope
+                        UseLauncher = $useLauncher
+                        Version = $target.Version
+                    }
+                }
+
+                if ($prepared.Count -gt 0) {
+                    $installResults = @(Invoke-ArtCraftInstallation -Package $prepared -LauncherPath $launcherPath -WorkDirectory $workDirectory)
+                    $installedAfter = @(Get-ArtCraftInstallation)
+
+                    foreach ($result in $installResults) {
+                        $preparedTarget = $prepared | Where-Object { $_.Id -eq $result.Id } | Select-Object -First 1
+                        if ($result.ExitCode -eq 1618) {
+                            # Windows Installer: Ein anderer Installationsvorgang
+                            # laeuft bereits. Das ist kein Fehler des Pakets; der
+                            # naechste Lauf versucht es erneut.
+                            $skippedCount++
+                            "$($result.Name): uebersprungen - ein anderer Installationsvorgang laeuft (Exit-Code 1618)." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                            continue
+                        }
+                        if ($result.ExitCode -notin @(0, 1641, 3010)) {
+                            $failed += $result.Name
+                            "$($result.Name) fehlgeschlagen (Exit-Code $($result.ExitCode)). $($result.Detail)" |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                            continue
+                        }
+
+                        $after = $installedAfter | Where-Object { $_.Name -eq $result.Name } | Select-Object -First 1
+                        $verified = $false
+                        if ($null -ne $after -and $null -ne $preparedTarget) {
+                            try {
+                                $verified = ([version]$after.Version) -ge ([version]$preparedTarget.Version)
+                            }
+                            catch {
+                                $verified = $false
+                            }
+                        }
+
+                        if ($verified) {
+                            $updatedCount++
+                            $rebootHint = ''
+                            if ($result.ExitCode -ne 0) {
+                                $rebootHint = ' (Neustart erforderlich)'
+                            }
+                            "$($result.Name): aktualisiert auf $($after.Version)$rebootHint." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        else {
+                            $failed += $result.Name
+                            "$($result.Name) fehlgeschlagen: installierte Version nicht nachweisbar." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                    }
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $workDirectory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        "ArtCraft: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failed.Count) fehlgeschlagen." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($failed.Count -gt 0) {
+            throw "ArtCraft-Aktualisierung fuer folgende Anwendungen fehlgeschlagen: $($failed -join ', ')"
+        }
+
+        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+    }
+    catch {
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+        Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9660 -Type Error
+        throw
+    }
+}

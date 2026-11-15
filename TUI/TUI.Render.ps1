@@ -121,7 +121,6 @@ function Build-TuiScreen {
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row $Title 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ''
 
     if ($null -ne $JsonLines) {
         $visible = [Math]::Max(5, $Height - 11)

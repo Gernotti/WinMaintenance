@@ -29,10 +29,10 @@ function New-TestKey {
 
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
-    It 'enthaelt 18 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 19 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should Be 18
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 18
+        $steps.Count | Should Be 19
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 19
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -57,13 +57,14 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         [Array]::IndexOf($ids, 'VirtualBox') | Should Be 9
         [Array]::IndexOf($ids, 'CliTools') | Should Be 10
         [Array]::IndexOf($ids, 'Spybot') | Should Be 16
-        [Array]::IndexOf($ids, 'Store') | Should Be 17
+        [Array]::IndexOf($ids, 'ArtCraft') | Should Be 17
+        [Array]::IndexOf($ids, 'Store') | Should Be 18
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should Be '6,8,14,16,17'
+        ($rows -join ',') | Should Be '6,8,14,16,18'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -95,7 +96,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'springt auf die naechste Zeile mit Unteroption' {
-        $rows = @(6, 8, 14, 16, 17)
+        $rows = @(6, 8, 14, 16, 18)
         Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should Be 6
         Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should Be 6
@@ -104,7 +105,7 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
     }
 
     It 'faellt hinter der letzten Zeile auf die letzte zurueck' {
-        Get-NearestOptionRow -Cursor 18 -OptionRows @(6, 8, 14, 16, 17) | Should Be 17
+        Get-NearestOptionRow -Cursor 18 -OptionRows @(6, 8, 14, 16, 18) | Should Be 18
     }
 
     It 'wechselt mit Tab aus der Defender-Zeile auf Spybot' {
@@ -121,11 +122,11 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.pane = 1
         $state.cursor = 16
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
-        $state.cursor | Should Be 17
+        $state.cursor | Should Be 18
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should Be 6
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should Be 17
+        $state.cursor | Should Be 18
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -160,7 +161,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.spybotScan | Should Be $false
     }
 
-    It 'schaltet die Store-Unteroption um (Rueckfall auf Zeile 17)' {
+    It 'schaltet die Store-Unteroption um (Rueckfall auf Zeile 18)' {
         $state = New-TuiState
         $state.pane = 1
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Store'
@@ -345,7 +346,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps.Count | Should Be 18
+            $state.steps.Count | Should Be 19
             ($state.steps | Where-Object { -not $_.enabled }).Count | Should Be 0
         }
         finally {
@@ -360,7 +361,7 @@ Describe 'TUI: Konfigurationsdatei' {
 
             $state = New-TuiState
             { Import-TuiConfig -State $state -Path $path } | Should Not Throw
-            $state.steps.Count | Should Be 18
+            $state.steps.Count | Should Be 19
             $state.steps[0].enabled | Should Be $true
         }
         finally {
@@ -371,7 +372,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
         { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should Not Throw
-        $state.steps.Count | Should Be 18
+        $state.steps.Count | Should Be 19
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
@@ -379,7 +380,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.spybotScan = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should Be 18
+        $objekt.steps.Count | Should Be 19
         $objekt.spybotScan | Should Be $true
         $objekt.bloatwareAutostartDisable | Should Be $true
         $objekt.storeExternalUpdates | Should Be $false

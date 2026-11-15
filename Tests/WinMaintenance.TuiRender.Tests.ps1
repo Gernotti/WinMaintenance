@@ -54,17 +54,18 @@ Describe 'TUI-Rendering: Bausteine' {
 
 Describe 'TUI-Rendering: Bildaufbau' {
 
-    It 'zeichnet alle 18 Schritte mit Nummer, Haken und Timeout' {
+    It 'zeichnet alle 19 Schritte mit Nummer, Haken und Timeout' {
         $state = New-TuiState
         $rows = Build-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \|  \[[x ]\]' })
 
-        $state.steps.Count | Should Be 18
-        $stepRows.Count | Should Be 18
+        $state.steps.Count | Should Be 19
+        $stepRows.Count | Should Be 19
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | Datentraegerbereinigung') | Should Be $true
         (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Spybot-Update') | Should Be $true
         (Get-RowText $stepRows[16]).Contains('50m') | Should Be $true
-        (Get-RowText $stepRows[17]).Contains('Microsoft Store Updates') | Should Be $true
+        (Get-RowText $stepRows[17]).Contains('ArtCraft-Apps aktualisieren') | Should Be $true
+        (Get-RowText $stepRows[18]).Contains('Microsoft Store Updates') | Should Be $true
     }
 
     It 'zeigt "kein" bei deaktiviertem Timeout' {
