@@ -1,0 +1,291 @@
+﻿# Pester-Tests fuer die Steam-Aktualisierung.
+# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+#
+# Steam wird nicht gestartet: Installation, Manifeste, Logs und Prozesse sind
+# gemockt; die App-Manifest-Parser laufen gegen temporaere Dateien.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Get-SteamInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Pfad, Auto-Login und laufende App aus der Registrierung' {
+            Mock Get-ItemProperty {
+                [pscustomobject]@{
+                    SteamPath = 'c:/program files (x86)/steam'
+                    SteamExe = 'c:/program files (x86)/steam/steam.exe'
+                    AutoLoginUser = 'tester'
+                    RunningAppID = 0
+                }
+            }
+
+            $installation = Get-SteamInstallation
+            $installation.SteamPath | Should Be 'c:\program files (x86)\steam'
+            $installation.SteamExe | Should Be 'c:\program files (x86)\steam\steam.exe'
+            $installation.AutoLoginUser | Should Be 'tester'
+            $installation.RunningAppID | Should Be 0
+        }
+
+        It 'liefert im Integrationstest nichts' {
+            $previous = $env:WINMAINTENANCE_TEST_STEAM
+            try {
+                $env:WINMAINTENANCE_TEST_STEAM = '1'
+                ($null -eq (Get-SteamInstallation)) | Should Be $true
+            }
+            finally {
+                $env:WINMAINTENANCE_TEST_STEAM = $previous
+            }
+        }
+    }
+}
+
+Describe 'Test-SteamAppSettled' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt vollstaendig installierte Apps' {
+            (Test-SteamAppSettled -StateFlags 4) | Should Be $true
+        }
+
+        It 'erkennt ausstehende und laufende Updates' {
+            (Test-SteamAppSettled -StateFlags 2) | Should Be $false
+            (Test-SteamAppSettled -StateFlags 6) | Should Be $false
+            (Test-SteamAppSettled -StateFlags 1026) | Should Be $false
+            (Test-SteamAppSettled -StateFlags 0) | Should Be $false
+        }
+    }
+}
+
+Describe 'Get-SteamAppState' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Apps aus mehreren Bibliotheken' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N'))
+            $second = Join-Path $root 'SecondLibrary'
+            $appsA = Join-Path $root 'Steam\steamapps'
+            $appsB = Join-Path $second 'steamapps'
+            New-Item -ItemType Directory -Path $appsA, $appsB -Force | Out-Null
+
+            Set-Content -LiteralPath (Join-Path $appsA 'appmanifest_1.acf') -Encoding Ascii -Value @'
+"AppState"
+{
+    "appid" "1"
+    "name" "Test Spiel"
+    "StateFlags" "4"
+    "BytesDownloaded" "100"
+    "BytesToDownload" "100"
+    "LastUpdated" "1000"
+}
+'@
+            Set-Content -LiteralPath (Join-Path $appsB 'appmanifest_2.acf') -Encoding Ascii -Value @'
+"AppState"
+{
+    "appid" "2"
+    "name" "Zweites Spiel"
+    "StateFlags" "2"
+    "BytesDownloaded" "50"
+    "BytesToDownload" "100"
+    "LastUpdated" "2000"
+}
+'@
+            $escaped = $second.Replace('\', '\\')
+            Set-Content -LiteralPath (Join-Path $appsA 'libraryfolders.vdf') -Encoding Ascii -Value @"
+"libraryfolders"
+{
+    "1"
+    {
+        "path" "$escaped"
+    }
+}
+"@
+
+            try {
+                $rows = @(Get-SteamAppState -SteamPath (Join-Path $root 'Steam'))
+                $rows.Count | Should Be 2
+                ($rows | Where-Object { $_.AppId -eq '1' }).Name | Should Be 'Test Spiel'
+                ($rows | Where-Object { $_.AppId -eq '1' }).StateFlags | Should Be 4
+                ($rows | Where-Object { $_.AppId -eq '2' }).StateFlags | Should Be 2
+                ($rows | Where-Object { $_.AppId -eq '2' }).BytesToDownload | Should Be 100
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-SteamClientVersion' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest die Version aus dem Client-Manifest' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N'))
+            $package = Join-Path $root 'package'
+            New-Item -ItemType Directory -Path $package -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $package 'steam_client_win64.manifest') -Encoding Ascii -Value @'
+"win64"
+{
+    "version" "1794536281"
+}
+'@
+
+            try {
+                Get-SteamClientVersion -SteamPath $root | Should Be '1794536281'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Update-SteamClient' {
+
+    InModuleScope WinMaintenance {
+
+        It 'ueberspringt den Schritt ohne Steam-Installation' {
+            Mock Get-SteamInstallation { $null }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'Steam nicht installiert'
+                $content | Should Match 'Steam: 0 Spiele aktualisiert'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt den Schritt bei laufendem Spiel' {
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 123 }
+            }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'Ein Steam-Spiel laeuft'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt den Schritt, wenn Steam bereits laeuft' {
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            Mock Get-Process { @([pscustomobject]@{ Name = 'steam' }) } -ParameterFilter { $Name -eq 'steam' }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
+                (Get-Content -LiteralPath $log -Raw) | Should Match 'Steam laeuft bereits'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'aktualisiert ein ausstehendes Spiel und beendet Steam wieder' {
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_marker_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            Mock Get-SteamAppState {
+                if (Test-Path -LiteralPath $marker) {
+                    @([pscustomobject]@{ Library = 'C:\Steam\steamapps'; AppId = '1'; Name = 'Test Spiel'; StateFlags = 4; BytesDownloaded = 100; BytesToDownload = 100; LastUpdated = 2000 })
+                }
+                else {
+                    Set-Content -LiteralPath $marker -Value 'seen' -Encoding Ascii
+                    @([pscustomobject]@{ Library = 'C:\Steam\steamapps'; AppId = '1'; Name = 'Test Spiel'; StateFlags = 2; BytesDownloaded = 50; BytesToDownload = 100; LastUpdated = 1000 })
+                }
+            }
+            Mock Get-SteamClientVersion { '1794536281' }
+            Mock Read-SteamLogDelta { [pscustomobject]@{ Text = '[Logged On, 4, 7]' + "`n" + 'Nothing to do'; Offset = 0 } }
+            Mock Start-Process { }
+            Mock Stop-SteamClient { $true }
+            Mock Start-Sleep { }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Get-Process { @() } -ParameterFilter { $Name -eq 'steam' }
+            Mock Get-Process { @() }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'Steam angemeldet als tester'
+                $content | Should Match 'Test Spiel: aktualisiert'
+                $content | Should Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $content | Should Match 'erledigt nach'
+                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-silent' }
+                Assert-MockCalled Stop-SteamClient -Times 1 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet eine nicht bestaetigte Anmeldung als uebersprungen' {
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            Mock Get-SteamAppState { @() }
+            Mock Get-SteamClientVersion { '1794536281' }
+            Mock Read-SteamLogDelta { [pscustomobject]@{ Text = ''; Offset = 0 } }
+            Mock Start-Process { }
+            Mock Stop-SteamClient { $true }
+            Mock Start-Sleep { }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Get-Process { @([pscustomobject]@{ Name = 'steamwebhelper'; MainWindowTitle = 'Bei Steam anmelden' }) }
+            Mock Get-Process { @() } -ParameterFilter { $Name -eq 'steam' }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log -WarningAction SilentlyContinue
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'Steam-Anmeldung nicht bestaetigt'
+                $content | Should Match '1 uebersprungen'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wechselt im erhoehten Lauf in den Benutzerkontext' {
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript { 0 }
+            Mock Write-EventLog { }
+            Mock Get-Process { @() }
+            Mock Get-Process { @() } -ParameterFilter { $Name -eq 'steam' }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -LogPath $log
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

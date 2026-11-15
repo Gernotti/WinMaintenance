@@ -1,0 +1,298 @@
+﻿function Update-SteamClient {
+    <#
+    .SYNOPSIS
+        Aktualisiert den Steam-Client und ausstehende Spiel-Downloads.
+
+    .DESCRIPTION
+        Startet den Steam-Client im Benutzerkontext mit '-silent -login
+        <AutoLoginUser>', wartet auf die Anmeldung und beobachtet die
+        'appmanifest_*.acf'-Dateien aller Bibliotheken, bis keine
+        ausstehenden Updates mehr offen sind oder das Zeitlimit greift.
+        Danach wird Steam ueber '-shutdown' beendet.
+
+        Der Steam-Client aktualisiert sich beim Start selbst; die Funktion
+        vergleicht die Client-Version vorher/nachher und meldet sie im Log.
+        Laeuft Steam bereits oder ist ein Spiel aktiv, wird der Schritt
+        uebersprungen, damit keine laufende Sitzung beendet wird.
+
+        Im erhoehten Wartungslauf wird der gesamte Ablauf ueber
+        'Invoke-UnelevatedScript' im Benutzerkontext ausgefuehrt; Steam soll
+        nicht mit Administratorrechten laufen.
+
+    .PARAMETER TimeoutMinutes
+        Maximale Wartezeit auf Login und Downloads (Standard 55 Minuten).
+        Der Schritt-Watchdog sollte etwas darueber liegen.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        verwendet.
+
+    .PARAMETER SkipContextSwitch
+        Intern: verhindert einen erneuten Wechsel in den Benutzerkontext.
+
+    .EXAMPLE
+        Update-SteamClient
+
+    .EXAMPLE
+        Update-SteamClient -TimeoutMinutes 20 -Verbose
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [int]$TimeoutMinutes = 55,
+
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$SkipContextSwitch
+    )
+
+    $stepName = 'Steam aktualisieren'
+    $installation = Get-SteamInstallation
+
+    if ($null -eq $installation) {
+        $message = 'Steam nicht installiert - Schritt uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9671 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if ($installation.RunningAppID -ne 0) {
+        $message = "Ein Steam-Spiel laeuft (AppID $($installation.RunningAppID)) - Schritt uebersprungen."
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9671 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    $runningSteam = @(Get-Process -Name 'steam' -ErrorAction SilentlyContinue)
+    if ($runningSteam.Count -gt 0) {
+        $message = 'Steam laeuft bereits - Schritt uebersprungen, um die Sitzung nicht zu beenden.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9671 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if ([string]::IsNullOrWhiteSpace($installation.AutoLoginUser)) {
+        $message = 'Kein Steam-Auto-Login hinterlegt - Schritt uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9671 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Steam', 'Client und ausstehende Spiel-Downloads aktualisieren')) {
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    if (-not $SkipContextSwitch -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Steam_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+        $childScript = Join-Path $tempDirectory 'update-steam.ps1'
+        $childLog = Join-Path $tempDirectory 'child.log'
+
+        $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+        $escapedManifest = $moduleManifest.Replace("'", "''")
+        $escapedLogPath = $LogPath.Replace("'", "''")
+
+        $childText = @"
+`$ErrorActionPreference = 'Stop'
+Import-Module '$escapedManifest' -Force
+Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'
+"@
+        [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        try {
+            $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes ([Math]::Max(5, $TimeoutMinutes + 10))
+            if ($exitCode -ne 0) {
+                $details = ''
+                if (Test-Path -LiteralPath $childLog) {
+                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
+                }
+                throw "Steam-Aktualisierung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        return
+    }
+
+    try {
+        $stopwatch = Start-MaintenanceStep -Name $stepName
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+        $connectionLog = Join-Path $installation.SteamPath 'logs\connection_log.txt'
+        $bootstrapLog = Join-Path $installation.SteamPath 'logs\bootstrap_log.txt'
+        $connectionLength = (Read-SteamLogDelta -Path $connectionLog -Offset 0).Offset
+        $bootstrapLength = (Read-SteamLogDelta -Path $bootstrapLog -Offset 0).Offset
+
+        $before = @(Get-SteamAppState -SteamPath $installation.SteamPath)
+        $pending = @($before | Where-Object { -not (Test-SteamAppSettled -StateFlags $_.StateFlags) })
+        $clientBefore = Get-SteamClientVersion -SteamPath $installation.SteamPath
+
+        "Steam-Client: $($installation.SteamExe)" |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        "Installierte Apps: $($before.Count); ausstehende Updates: $($pending.Count)" |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        "Client-Version vorher: $clientBefore" |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        foreach ($app in $pending) {
+            "Update ausstehend: $($app.Name) (AppID $($app.AppId), StateFlags $($app.StateFlags))" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        $steamStarted = $false
+        $skipReason = $null
+        $clientUpdated = $false
+        $clientSettled = $false
+        $after = $before
+
+        try {
+            Start-Process -FilePath $installation.SteamExe `
+                -ArgumentList @('-silent', '-login', $installation.AutoLoginUser) `
+                -WindowStyle Hidden | Out-Null
+            $steamStarted = $true
+
+            $loginDeadline = (Get-Date).AddSeconds(120)
+            $loggedOn = $false
+            while ((Get-Date) -lt $loginDeadline) {
+                Start-Sleep -Seconds 5
+                $delta = Read-SteamLogDelta -Path $connectionLog -Offset $connectionLength
+                $connectionLength = $delta.Offset
+                if ($delta.Text -match '\[Logged On,') {
+                    $loggedOn = $true
+                    break
+                }
+
+                $loginWindow = @(Get-Process -Name 'steamwebhelper' -ErrorAction SilentlyContinue |
+                        Where-Object { $_.MainWindowTitle -match 'anmelden|sign in' })
+                if ($loginWindow.Count -gt 0) {
+                    break
+                }
+            }
+
+            if (-not $loggedOn) {
+                $skipReason = 'Steam-Anmeldung nicht bestaetigt (Login-Fenster oder Zeitlimit) - Schritt uebersprungen.'
+            }
+            else {
+                "Steam angemeldet als $($installation.AutoLoginUser)." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+                $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+                $clientDeadline = (Get-Date).AddMinutes(15)
+                while ((Get-Date) -lt $deadline) {
+                    Start-Sleep -Seconds 10
+
+                    $bootDelta = Read-SteamLogDelta -Path $bootstrapLog -Offset $bootstrapLength
+                    $bootstrapLength = $bootDelta.Offset
+                    if ($bootDelta.Text -match 'Nothing to do|Download skipped') {
+                        $clientSettled = $true
+                    }
+
+                    $clientNow = Get-SteamClientVersion -SteamPath $installation.SteamPath
+                    if (-not [string]::IsNullOrWhiteSpace($clientNow) -and
+                        -not [string]::IsNullOrWhiteSpace($clientBefore) -and
+                        $clientNow -ne $clientBefore) {
+                        $clientUpdated = $true
+                        $clientSettled = $true
+                        "Steam-Client aktualisiert: $clientBefore -> $clientNow" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+
+                    $after = @(Get-SteamAppState -SteamPath $installation.SteamPath)
+                    $open = @($after | Where-Object { -not (Test-SteamAppSettled -StateFlags $_.StateFlags) })
+                    if ($open.Count -eq 0 -and ($clientSettled -or (Get-Date) -gt $clientDeadline)) {
+                        break
+                    }
+                }
+
+                $after = @(Get-SteamAppState -SteamPath $installation.SteamPath)
+            }
+        }
+        finally {
+            if ($steamStarted) {
+                $stopped = Stop-SteamClient -SteamExe $installation.SteamExe
+                if ($stopped) {
+                    'Steam beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                else {
+                    'Steam konnte nicht innerhalb von 10 Sekunden beendet werden - bitte manuell schliessen.' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($skipReason)) {
+            'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
+            Write-MaintenanceEvent -Message $skipReason -EventID 9671 -Type Warning
+            Write-Warning $skipReason
+            return
+        }
+
+        $afterById = @{}
+        foreach ($app in $after) {
+            $afterById[$app.AppId] = $app
+        }
+
+        $updatedApps = @()
+        foreach ($app in $before) {
+            if ($afterById.ContainsKey($app.AppId)) {
+                $current = $afterById[$app.AppId]
+                if ($current.LastUpdated -ne $app.LastUpdated) {
+                    $updatedApps += $app
+                    "$($app.Name): aktualisiert (LastUpdated $($app.LastUpdated) -> $($current.LastUpdated))." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
+        }
+
+        $failedApps = @($after | Where-Object { -not (Test-SteamAppSettled -StateFlags $_.StateFlags) })
+        foreach ($app in $failedApps) {
+            "$($app.Name): Update nicht abgeschlossen (StateFlags $($app.StateFlags))." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        $currentCount = [Math]::Max(0, $before.Count - $updatedApps.Count - $failedApps.Count)
+        if ($clientUpdated) {
+            $clientText = 'aktualisiert'
+        }
+        elseif ($clientSettled) {
+            $clientText = 'bereits aktuell'
+        }
+        else {
+            $clientText = 'nicht ermittelt'
+        }
+
+        "Steam: $($updatedApps.Count) Spiele aktualisiert, $currentCount bereits aktuell, 0 uebersprungen, $($failedApps.Count) fehlgeschlagen; Client: $clientText." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        if ($failedApps.Count -gt 0) {
+            throw "Steam-Aktualisierung fuer $($failedApps.Count) Apps nicht abgeschlossen: $(($failedApps | ForEach-Object { $_.Name }) -join ', ')"
+        }
+
+        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+    }
+    catch {
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+        Write-MaintenanceEvent -Message "Steam-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9670 -Type Error
+        throw
+    }
+}
