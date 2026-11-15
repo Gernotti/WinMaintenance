@@ -73,6 +73,7 @@ $started = $false
 # Konsoleninhalts zwischen den TUI-Zeilen stehen (z. B. Reste der
 # Engine-/Passwortmeldungen des Wartungsskripts).
 try { [Console]::Clear() } catch { Clear-Host }
+Set-TuiWindowActive
 $script:prevRows = @()
 
 while (-not $started -and -not $script:cancelled) {

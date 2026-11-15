@@ -687,6 +687,13 @@ Unteroption lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
+Das Zeitlimit des Schritts steht in der TUI und bleibt mit Cursor links/rechts
+frei editierbar. Vorgabe sind **5 Minuten**; die Unteroption „Vollständigen
+System-Scan durchführen“ erhöht es automatisch um **35 Minuten** auf 40 und nimmt
+den Aufschlag beim Abwählen wieder zurück (Untergrenze: der Standardwert von
+5 Minuten). Wird der Hauptpunkt Spybot abgewählt, entfällt der Aufschlag
+ebenfalls automatisch.
+
 Mit `-Scan` (bzw. aktivierter Unteroption) laufen Scan und Bereinigung in
 einem Aufruf:
 

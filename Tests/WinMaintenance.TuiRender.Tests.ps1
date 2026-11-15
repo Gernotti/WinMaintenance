@@ -63,7 +63,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $stepRows.Count | Should Be 20
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | Datentraegerbereinigung') | Should Be $true
         (Get-RowText $stepRows[18]).Contains('19 |  [x]  | Spybot-Update') | Should Be $true
-        (Get-RowText $stepRows[18]).Contains('50m') | Should Be $true
+        (Get-RowText $stepRows[18]).Contains('5m') | Should Be $true
         (Get-RowText $stepRows[9]).Contains('ArtCraft-Apps aktualisieren') | Should Be $true
         (Get-RowText $stepRows[10]).Contains('Spiele aktualisieren') | Should Be $true
         (Get-RowText $stepRows[19]).Contains('Microsoft Store Updates') | Should Be $true
@@ -190,6 +190,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
         $legend.Length | Should BeLessThan 100
         $legend.Contains('Timeout') | Should Be $false
+        $legend.Contains('Cursor links/rechts') | Should Be $true
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
@@ -305,6 +306,16 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         }
 
         ($fehlend -join ', ') | Should BeNullOrEmpty
+    }
+
+    It 'holt das Fenster beim Erscheinen einmalig in den Vordergrund' {
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        ([regex]::Matches($inhalt, 'Set-TuiWindowActive')).Count | Should Be 1
+    }
+
+    It 'definiert die Fensteraktivierung in TUI.Render.ps1' {
+        (Get-Command -Name 'Set-TuiWindowActive' -CommandType Function -ErrorAction SilentlyContinue) | Should Not BeNullOrEmpty
     }
 
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
