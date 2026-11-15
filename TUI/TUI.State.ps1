@@ -50,6 +50,7 @@ function Get-TuiStepDefinition {
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 50 },
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 30 },
+        @{ id = 'Steam'; name = 'Steam aktualisieren'; group = 'Updates'; enabled = $true; timeout = 60 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )
 }

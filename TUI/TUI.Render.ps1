@@ -140,7 +140,6 @@ function Build-TuiScreen {
             (New-Seg ')' 'Yellow')
         )
         $rows += New-SegmentRow $hdrSegs
-        $rows += New-Row (" {0}" -f ('-' * 78)) 'DarkGray'
         $i = 0
         foreach ($s in $State.steps) {
             $mark = if ($s.enabled) { ' [x]' } else { ' [ ]' }

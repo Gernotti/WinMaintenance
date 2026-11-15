@@ -162,9 +162,10 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
                         $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
                         $node.VariablePath.UserPath -like 'script:*'
                     }, $true))
-            # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update, Spybot.
+            # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
+            # Spybot und Steam.
             foreach ($referenz in $referenzen) {
-                $referenz.VariablePath.UserPath | Should Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|spybotScan)$'
+                $referenz.VariablePath.UserPath | Should Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|spybotScan|steamTimeoutMinutes)$'
             }
         }
     }

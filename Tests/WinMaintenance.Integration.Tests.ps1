@@ -94,6 +94,7 @@ $env:WINMAINTENANCE_TEST_JAVA = '1'
 $env:WINMAINTENANCE_TEST_VIRTUALBOX = '1'
 $env:WINMAINTENANCE_TEST_SPYBOT = '1'
 $env:WINMAINTENANCE_TEST_ARTCRAFT = '1'
+$env:WINMAINTENANCE_TEST_STEAM = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -226,7 +227,7 @@ exit $LASTEXITCODE
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 19 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 20 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -309,6 +310,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Windows Update',
                     'Spybot-Update',
                     'ArtCraft-Apps aktualisieren',
+                    'Steam aktualisieren',
                     'Microsoft Store Updates',
                     'Zusammenfassung',
                     'Vollwartung ohne Fehler abgeschlossen')) {
@@ -401,7 +403,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 19' {
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 20' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -412,13 +414,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
-            $LASTEXITCODE | Should Be 19
+            $LASTEXITCODE | Should Be 20
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 19 abgeschlossen'
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 20 abgeschlossen'
 
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw

@@ -141,7 +141,7 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 19 = 19. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt 20 = 20. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezählt – Übersichtlichkeit hat Vorrang vor der historischen Bedeutung
 einzelner Codes.
@@ -174,8 +174,9 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 16   | 16   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
 | 18   | 18   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
-| 19   | 19   | Microsoft Store Updates          | `Update-StoreApplication`      |
-| 20   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 19   | 19   | Steam aktualisieren              | `Update-SteamClient`           |
+| 20   | 20   | Microsoft Store Updates          | `Update-StoreApplication`      |
+| 21   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
@@ -212,9 +213,10 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
+| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 19: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -353,6 +355,32 @@ Geprüft am 15.11.2026: `--install-msis` mit dem SoundCraft-MSI lief ohne
 Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
+
+### Steam
+
+`Update-SteamClient` aktualisiert den Steam-Client und lädt ausstehende Updates
+bereits installierter Spiele. Es liest die Bibliotheken aus
+`steamapps\libraryfolders.vdf` und beobachtet die `appmanifest_*.acf`-Dateien:
+`StateFlags` 4 bedeutet vollständig installiert, Bit 2 und die laufenden
+Update-/Validierungs-Bits bedeuten offen.
+
+Läuft Steam bereits oder ist ein Spiel aktiv (`RunningAppID` ungleich 0), wird
+der Schritt übersprungen, damit keine Sitzung beendet wird. Sonst startet er
+`steam.exe -silent -login <AutoLoginUser>`, wartet auf `[Logged On` in
+`logs\connection_log.txt` und lässt Steam die Downloads ausführen. Nach dem
+Abschluss oder dem Zeitlimit beendet `steam.exe -shutdown` den Client wieder.
+
+Die Client-Version steht in `package\steam_client_win64.manifest`; ändert sie
+sich während des Laufs, meldet das Log `Steam-Client aktualisiert`.
+Fehlgeschlagene oder nicht bestätigte Anmeldungen führen zum Skip, nicht zum
+Abbrechen des Wartungslaufs. Der Abschluss steht als
+`Steam: X Spiele aktualisiert, Y bereits aktuell, Z übersprungen,
+W fehlgeschlagen; Client: aktualisiert/bereits aktuell.` im Log.
+
+Geprüft am 15.11.2026: `-silent` allein blieb im Anmeldefenster; mit
+`-silent -login rschwilden` meldete sich Steam über das gespeicherte Token an.
+`-shutdown` beendete alle Steam-Prozesse. Alle 56 App-Manifeste standen auf
+`StateFlags 4`.
 
 `Remove-Bloatware` entfernt unerwünschte Programme, die bei Updates
 unabsichtlich mitinstalliert werden. Die Liste steht in
@@ -564,7 +592,7 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 19.
+1.1.57.0, also Warnung statt Exit-Code 20.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
@@ -789,7 +817,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 19 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 20 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt
