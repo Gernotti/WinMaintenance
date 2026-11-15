@@ -1,0 +1,353 @@
+﻿# Pester-Tests fuer den Schritt 'Spiele aktualisieren'.
+# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+#
+# Es werden keine Launcher gestartet und keine Downloads ausgefuehrt.
+# Registry, Prozesse, HTTP und Start-Process sind gemockt; Dateien liegen in
+# temporaeren Ordnern.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Get-GameLauncherTimeoutPlan' {
+
+    InModuleScope WinMaintenance {
+
+        It 'teilt 40 Minuten in 20 plus dreimal 5 mit Reserve' {
+            $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
+
+            $plan.Steam | Should Be 20
+            $plan.Auxiliary | Should Be 5
+            $plan.Reserved | Should Be 5
+            ($plan.Steam + 3 * $plan.Auxiliary + $plan.Reserved) | Should Be 40
+        }
+
+        It 'verkleinert die Anteile bei kurzen Gesamtzeiten' {
+            $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 20
+
+            $plan.Steam | Should Be 5
+            $plan.Auxiliary | Should Be 4
+            ($plan.Steam + 3 * $plan.Auxiliary) | Should BeLessThan 21
+        }
+    }
+}
+
+Describe 'Update-UbisoftAutoPatchingSetting' {
+
+    InModuleScope WinMaintenance {
+
+        It 'schaltet autoPatching um und laesst andere Einstellungen unveraendert' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N') + '.yaml')
+            $original = @"
+autoPatching:
+  enabled: false
+branded_installer:
+  pending_protocol: ""
+downloads:
+  limitEnabled: true
+"@
+            [IO.File]::WriteAllText($path, $original, (New-Object Text.UTF8Encoding($false)))
+            try {
+                $before = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $true
+                $null -ne $before | Should Be $true
+                $content = [IO.File]::ReadAllText($path)
+                $content | Should Match '(?m)^autoPatching:\s*\r?\n\s+enabled: true'
+                $content | Should Match 'limitEnabled: true'
+                $content | Should Match 'pending_protocol: ""'
+
+                $again = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $true
+                $null -eq $again | Should Be $true
+
+                $restore = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $false
+                $null -ne $restore | Should Be $true
+                ([IO.File]::ReadAllText($path)) | Should Match '(?m)^autoPatching:\s*\r?\n\s+enabled: false'
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-UbisoftConnectInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Launcher, Version und Auto-Patching aus der Installation' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N'))
+            $install = Join-Path $root 'Ubisoft Game Launcher'
+            $local = Join-Path $root 'Local'
+            $settingsDir = Join-Path $local 'Ubisoft Game Launcher'
+            New-Item -ItemType Directory -Path $install, $settingsDir -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $install 'UbisoftConnect.exe') -Value 'dummy' -Encoding Ascii
+            Set-Content -LiteralPath (Join-Path $settingsDir 'settings.yaml') -Encoding Ascii -Value @'
+autoPatching:
+  enabled: false
+downloads:
+  limitEnabled: true
+'@
+
+            $previousLocal = $env:LOCALAPPDATA
+            try {
+                $env:LOCALAPPDATA = $local
+                Mock Get-ItemProperty {
+                    [pscustomobject]@{
+                        DisplayName = 'Ubisoft Connect'
+                        DisplayVersion = '170.2.13140'
+                        InstallLocation = $install
+                    }
+                }
+                Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*Ubisoft\Launcher\Installs*' }
+
+                $result = Get-UbisoftConnectInstallation
+
+                $result.LauncherPath | Should Be (Join-Path $install 'UbisoftConnect.exe')
+                $result.Version | Should Be '170.2.13140'
+                $result.SettingsPath | Should Be (Join-Path $settingsDir 'settings.yaml')
+                $result.AutoPatchingEnabled | Should Be $false
+            }
+            finally {
+                $env:LOCALAPPDATA = $previousLocal
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-EpicInstalledApplication' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Apps und Engines aus LauncherInstalled.dat' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N') + '.dat')
+            $json = @'
+{
+  "InstallationList": [
+    { "InstallLocation": "D:\\Games\\UE_5.8", "AppVersion": "5.8.4-1", "AppName": "UE_5.8" },
+    { "InstallLocation": "D:\\Games\\Demo", "AppVersion": "1.2.3", "AppName": "Demo" }
+  ]
+}
+'@
+            [IO.File]::WriteAllText($path, $json, (New-Object Text.UTF8Encoding($false)))
+            try {
+                $apps = @(Get-EpicInstalledApplication -ManifestPath $path -ItemPath '')
+                $apps.Count | Should Be 2
+                ($apps | Where-Object { $_.AppName -eq 'UE_5.8' }).Version | Should Be '5.8.4-1'
+                ($apps | Where-Object { $_.AppName -eq 'Demo' }).InstallLocation | Should Be 'D:\Games\Demo'
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert ohne Manifest eine leere Liste' {
+            @(Get-EpicInstalledApplication -ManifestPath (Join-Path ([IO.Path]::GetTempPath()) 'fehlt.dat') -ItemPath '').Count | Should Be 0
+        }
+    }
+}
+
+Describe 'Get-EpicGamesLauncherInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'findet den Launcher unter einem frei gewaehlten Installationsordner' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            $launcherDir = Join-Path $root 'Launcher\Portal\Binaries\Win64'
+            New-Item -ItemType Directory -Path $launcherDir -Force | Out-Null
+            $launcher = Join-Path $launcherDir 'EpicGamesLauncher.exe'
+            Set-Content -LiteralPath $launcher -Value 'dummy' -Encoding Ascii
+
+            try {
+                Mock Get-ItemProperty {
+                    [pscustomobject]@{
+                        DisplayName = 'Epic Games Launcher'
+                        DisplayVersion = '1.3.135.0'
+                        InstallLocation = $root
+                    }
+                }
+
+                $result = Get-EpicGamesLauncherInstallation
+
+                $result.LauncherPath | Should Be $launcher
+                $result.Version | Should Be '1.3.135.0'
+                $result.InstallPath | Should Be $root
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-RaiPalInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'bereinigt Anfuehrungszeichen im Installationspfad' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $root 'Rai-Pal.exe') -Value 'dummy' -Encoding Ascii
+
+            try {
+                Mock Get-ItemProperty {
+                    [pscustomobject]@{
+                        DisplayName = 'Rai Pal'
+                        DisplayVersion = '0.24.1'
+                        InstallLocation = "`"$root`""
+                    }
+                }
+
+                $result = Get-RaiPalInstallation
+
+                $result.InstallPath | Should Be $root
+                $result.ExePath | Should Be (Join-Path $root 'Rai-Pal.exe')
+                $result.Version | Should Be '0.24.1'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-RaiPalRelease' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Version und Windows-Updater aus der GitHub-Antwort' {
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'v1.0.1'
+                    published_at = '2026-11-15T11:02:57Z'
+                    assets = @(
+                        [pscustomobject]@{ name = 'RaiPal.exe'; size = 7677153; browser_download_url = 'https://example.invalid/RaiPal.exe' },
+                        [pscustomobject]@{ name = 'updater-windows.zip'; size = 7677283; browser_download_url = 'https://example.invalid/updater-windows.zip' }
+                    )
+                }
+            }
+
+            $release = Get-RaiPalRelease
+
+            $release.Version | Should Be '1.0.1'
+            $release.DownloadUrl | Should Be 'https://example.invalid/updater-windows.zip'
+            $release.SizeBytes | Should Be 7677283
+        }
+
+        It 'meldet ein fehlendes Updatepaket' {
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'v1.0.1'
+                    assets = @([pscustomobject]@{ name = 'RaiPal.exe'; size = 1; browser_download_url = 'https://example.invalid/RaiPal.exe' })
+                }
+            }
+
+            $message = ''
+            try {
+                Get-RaiPalRelease | Out-Null
+            }
+            catch {
+                $message = $_.Exception.Message
+            }
+            $message | Should Match 'updater-windows.zip'
+        }
+    }
+}
+
+Describe 'Update-GameLauncher' {
+
+    InModuleScope WinMaintenance {
+
+        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Rai Pal aus' {
+            $script:order = @()
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { $script:order += 'Steam' }
+            Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft' }
+            Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
+            Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
+                ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
+                Assert-MockCalled Complete-MaintenanceStep -Times 1 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'setzt die abgeleiteten Zeitanteile an die Anbieter' {
+            $script:timeouts = @()
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { param($TimeoutMinutes) $script:timeouts += "Steam=$TimeoutMinutes" }
+            Mock Invoke-UbisoftConnectUpdate { param($TimeoutMinutes) $script:timeouts += "Ubisoft=$TimeoutMinutes" }
+            Mock Invoke-EpicGamesLauncherUpdate { param($TimeoutMinutes) $script:timeouts += "Epic=$TimeoutMinutes" }
+            Mock Invoke-RaiPalUpdate { param($TimeoutMinutes) $script:timeouts += "RaiPal=$TimeoutMinutes" }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
+
+            ($script:timeouts -join ',') | Should Be 'Steam=20,Ubisoft=5,Epic=5,RaiPal=5'
+        }
+
+        It 'fuehrt nach einem Anbieterfehler die uebrigen Anbieter weiter aus' {
+            $script:order = @()
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { $script:order += 'Steam' }
+            Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft'; throw 'Ubisoft kaputt' }
+            Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
+            Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            $message = ''
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
+            }
+            catch {
+                $message = $_.Exception.Message
+            }
+
+            ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
+            $message | Should Match 'Ubisoft Connect'
+            Assert-MockCalled Write-MaintenanceEvent -ParameterFilter { $EventID -eq 9686 } -Times 1 -Exactly
+        }
+
+        It 'wechselt im erhoehten Lauf in den Benutzerkontext' {
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript { 0 }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}

@@ -95,6 +95,7 @@ $env:WINMAINTENANCE_TEST_VIRTUALBOX = '1'
 $env:WINMAINTENANCE_TEST_SPYBOT = '1'
 $env:WINMAINTENANCE_TEST_ARTCRAFT = '1'
 $env:WINMAINTENANCE_TEST_STEAM = '1'
+$env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -245,8 +246,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 22
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 22
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -269,6 +270,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Bloatware deinstallieren',
                 'MiKTeX/LaTeX Update',
                 'Java-Updates',
+                'Spiele aktualisieren',
                 'VirtualBox-Update',
                 'CLI-Tools aktualisieren',
                 'Conda Update',
@@ -375,14 +377,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 22 Schrittpaare starten (18 startende Hauptschritte + Temp +
-            # Retrim + zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2
-            # und 4) schlagen fehl: deren Complete-Step entfaellt, stattdessen
-            # werden die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
-            # (letzter Fehler gewinnt).
+            # Alle 23 Schrittpaare starten (18 startende Hauptschritte + Temp +
+            # Retrim + zwei Defender-Abschnitte + Spiele). Beide SFC-Runden
+            # (Schritt 2 und 4) schlagen fehl: deren Complete-Step entfaellt,
+            # stattdessen werden die Fehler-EventIDs 9100 und 9300 geloggt.
+            # End-Exit-Code = 4 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 22
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 20
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 21
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -490,8 +492,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 22
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 22
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

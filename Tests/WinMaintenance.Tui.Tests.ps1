@@ -55,7 +55,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $ids = @($steps | ForEach-Object { $_.id })
         [Array]::IndexOf($ids, 'Java') | Should Be 8
         [Array]::IndexOf($ids, 'ArtCraft') | Should Be 9
-        [Array]::IndexOf($ids, 'Steam') | Should Be 10
+        [Array]::IndexOf($ids, 'Games') | Should Be 10
         [Array]::IndexOf($ids, 'VirtualBox') | Should Be 11
         [Array]::IndexOf($ids, 'CliTools') | Should Be 12
         [Array]::IndexOf($ids, 'Spybot') | Should Be 18
@@ -66,7 +66,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
 
         $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should Be 25
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Steam')].timeout | Should Be 30
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should Be 40
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 5
     }
 
@@ -404,6 +404,23 @@ Describe 'TUI: Konfigurationsdatei' {
             $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 12
             $state.steps[0].enabled | Should Be $true
             $state.bloatAutostart | Should Be $true
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'uebernimmt die alte Schritt-Id Steam auf Games' {
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            '{"steps":[{"id":"Steam","name":"Spiele aktualisieren","group":"Updates","enabled":false,"timeout":17}]}' |
+                Set-Content -LiteralPath $path -Encoding UTF8
+
+            $state = New-TuiState
+            Import-TuiConfig -State $state -Path $path
+
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].enabled | Should Be $false
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should Be 17
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue

@@ -166,7 +166,7 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
 | 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
 | 10   | 10   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
-| 11   | 11   | Spiele aktualisieren             | `Update-SteamClient`           |
+| 11   | 11   | Spiele aktualisieren             | `Update-GameLauncher` (Steam, Ubisoft, Epic, Rai Pal) |
 | 12   | 12   | VirtualBox-Update                | `Update-VirtualBox`            |
 | 13   | 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
 | 14   | 14   | Conda Update                     | `Update-CondaPackage`          |
@@ -213,7 +213,8 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-SteamClient`          | Schritt „Spiele aktualisieren“: Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
+| `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
+| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -364,21 +365,38 @@ Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
-### Spiele aktualisieren (Steam)
+### Spiele aktualisieren (Steam, Ubisoft, Epic, Rai Pal)
 
-Der Schritt „Spiele aktualisieren“ (`Update-SteamClient`) aktualisiert den
-Steam-Client und lädt ausstehende Updates bereits installierter Spiele. Es liest
-die Bibliotheken aus
+Der Schritt „Spiele aktualisieren“ (`Update-GameLauncher`) fasst vier Anbieter
+in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
+
+1. **Steam** – Client und ausstehende Spiel-Downloads.
+2. **Ubisoft Connect** – Launcher und die darüber verwalteten Spiele.
+3. **Epic Games Launcher** – Launcher, Engines und installierte Apps.
+4. **Rai Pal** – Programmaktualisierung und anschließender Spielescan.
+
+Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft und Epic
+aktualisierten Stände sieht. Der Standard-Watchdog beträgt **40 Minuten**; daraus
+werden Steam 20 Minuten und Ubisoft, Epic sowie Rai Pal je 5 Minuten zugeteilt,
+5 Minuten bleiben als Reserve. Läuft ein Anbieter in einen Fehler, werden die
+übrigen weiterhin versucht; der Schritt schlägt am Ende fehl, wenn mindestens
+ein Anbieter einen Fehler gemeldet hat.
+
+Im erhöhten Wartungslauf wechselt der gesamte Schritt in den Benutzerkontext,
+damit die Launcher keine Dateien als Administrator anlegen und Spiele später
+nicht erhöht starten. Nur das Rai-Pal-Setup fordert bei Bedarf eine eigene
+UAC-Abfrage an, wenn die Installation unter `Program Files` liegt.
+
+**Steam:** Der Schritt liest die Bibliotheken aus
 `steamapps\libraryfolders.vdf` und beobachtet die `appmanifest_*.acf`-Dateien:
 `StateFlags` 4 bedeutet vollständig installiert, Bit 2 und die laufenden
 Update-/Validierungs-Bits bedeuten offen.
 
 Läuft Steam bereits oder ist ein Spiel aktiv (`RunningAppID` ungleich 0), wird
-der Schritt übersprungen, damit keine Sitzung beendet wird. Sonst startet er
+der Anbieter übersprungen, damit keine Sitzung beendet wird. Sonst startet er
 `steam.exe -silent -login <AutoLoginUser>`, wartet auf `[Logged On` in
 `logs\connection_log.txt` und lässt Steam die Downloads ausführen. Nach dem
 Abschluss oder dem Zeitlimit beendet `steam.exe -shutdown` den Client wieder.
-
 Die Client-Version steht in `package\steam_client_win64.manifest`; ändert sie
 sich während des Laufs, meldet das Log `Steam-Client aktualisiert`.
 Fehlgeschlagene oder nicht bestätigte Anmeldungen führen zum Skip, nicht zum
@@ -386,7 +404,47 @@ Abbrechen des Wartungslaufs. Der Abschluss steht als
 `Steam: X Spiele aktualisiert, Y bereits aktuell, Z übersprungen,
 W fehlgeschlagen; Client: aktualisiert/bereits aktuell.` im Log.
 
-Geprüft am 15.11.2026: `-silent` allein blieb im Anmeldefenster; mit
+**Ubisoft Connect:** Erkannt wird der Launcher über den Deinstallationseintrag
+oder den Standardpfad `Program Files (x86)\Ubisoft\Ubisoft Game Launcher`. Läuft
+`UbisoftConnect.exe` oder `upc.exe` bereits, wird der Anbieter übersprungen.
+Andernfalls startet er still mit `UbisoftConnect.exe -uplay_silent`. Weil die
+Benutzereinstellung `autoPatching.enabled` im Referenzsystem **aus** ist, wird
+sie für die Dauer des Laufs in `%LOCALAPPDATA%\Ubisoft Game Launcher\settings.yaml`
+aktiviert und danach wieder auf den ursprünglichen Wert gesetzt; alle übrigen
+Zeilen der Datei bleiben unverändert. Ubisoft Connect meldet kein Ergebnis je
+Spiel zurück, deshalb nennt das Log Laufzeit und Erkenntnisstand
+(`Ergebnis je Spiel nicht ermittelbar`). Nur die von diesem Lauf gestarteten
+Prozesse werden wieder beendet.
+
+**Epic Games Launcher:** Der Launcher wird über den Deinstallationseintrag
+gefunden, auch wenn er außerhalb von `Program Files` liegt (im Referenzsystem
+`D:\SteamLibrary\Epic Games`). Läuft er bereits, wird der Anbieter
+übersprungen. Sonst startet er mit `EpicGamesLauncher.exe -silent`; die Funktion
+wartet auf eine ruhige Phase und vergleicht anschließend die App-Versionen aus
+`C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat` (Rückfall:
+die `.item`-Manifeste). Geänderte Einträge werden mit alter und neuer Version
+protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
+
+**Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
+die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
+`C:\Program Files\Hardware\VR\RaiPal`). Ist eine neuere GitHub-Version
+verfügbar, lädt der Schritt `updater-windows.zip`, entpackt das enthaltene
+`RaiPal-Setup.exe` und installiert es still mit `/S /NS /D=<Installationsordner>`.
+Liegt die Installation unter `Program Files` und läuft der Aufrufer nicht
+erhöht, wird nur das Setup über eine UAC-Abfrage gestartet. Danach startet
+Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und das
+Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Ist die
+Release-Abfrage nicht möglich (offline), gilt der Anbieter als übersprungen,
+nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst.
+
+| Anbieter | Fehler-EventID | Skip-EventID |
+|---|---:|---:|
+| Ubisoft Connect | 9680 | 9681 |
+| Epic Games Launcher | 9682 | 9683 |
+| Rai Pal | 9684 | 9685 |
+| Schritt gesamt | 9686 | 9687 |
+
+Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
 `-silent -login rschwilden` meldete sich Steam über das gespeicherte Token an.
 `-shutdown` beendete alle Steam-Prozesse. Alle 56 App-Manifeste standen auf
 `StateFlags 4`.

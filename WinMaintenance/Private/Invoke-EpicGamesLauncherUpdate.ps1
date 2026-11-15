@@ -1,0 +1,127 @@
+﻿function Invoke-EpicGamesLauncherUpdate {
+    <#
+    .SYNOPSIS
+        Aktualisiert den Epic Games Launcher und dessen installierte Apps.
+
+    .DESCRIPTION
+        Interne Hilfsfunktion des Moduls. Startet den Launcher still
+        ('-silent'), wartet auf eine ruhige Phase und vergleicht anschliessend
+        die App-Versionen aus 'LauncherInstalled.dat'. Der Launcher aktualisiert
+        sich selbst und die installierten Apps; die Funktion beendet nur die
+        Prozesse, die sie selbst gestartet hat.
+
+        Laeuft der Launcher bereits, wird der Anbieter uebersprungen.
+
+    .PARAMETER TimeoutMinutes
+        Hoechste Wartezeit in Minuten.
+
+    .PARAMETER LogPath
+        Zieldatei fuer die Ausgabe.
+
+    .EXAMPLE
+        Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [int]$TimeoutMinutes = 5,
+
+        [string]$LogPath = $script:MaintenanceLogFile
+    )
+
+    $stepName = 'Epic Games Launcher'
+    $installation = Get-EpicGamesLauncherInstallation
+
+    if ($null -eq $installation) {
+        $message = 'Epic Games Launcher nicht installiert - Anbieter uebersprungen.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Epic Games Launcher: nicht installiert, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9683 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    $running = @(Get-Process -Name 'EpicGamesLauncher' -ErrorAction SilentlyContinue)
+    if ($running.Count -gt 0) {
+        $message = 'Epic Games Launcher laeuft bereits - Anbieter uebersprungen, um die Sitzung nicht zu beenden.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        'Epic Games Launcher: laeuft bereits, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID 9683 -Type Warning
+        Write-Warning $message
+        return
+    }
+
+    if (-not $PSCmdlet.ShouldProcess('Epic Games Launcher', 'stillen Start ausfuehren und Apps aktualisieren')) {
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    $stopwatch = Start-MaintenanceStep -Name $stepName
+    Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+
+    $started = Get-Date
+    $before = @(Get-EpicInstalledApplication -ManifestPath $installation.ManifestPath)
+    $waitTimedOut = $false
+
+    try {
+        "Epic Games Launcher: $($installation.LauncherPath)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        "Installierte Version: $($installation.Version) (Launcher $($installation.LauncherVersion))" |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        "Bekannte Apps und Engines: $($before.Count)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+        Start-Process -FilePath $installation.LauncherPath -ArgumentList '-silent' -WindowStyle Hidden | Out-Null
+        $wait = Wait-GameLauncherIdle -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
+            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 30
+        $waitTimedOut = [bool]$wait.TimedOut
+
+        $after = @(Get-EpicInstalledApplication -ManifestPath $installation.ManifestPath)
+        $beforeByName = @{}
+        foreach ($app in $before) { $beforeByName[$app.AppName] = $app.Version }
+
+        $updated = @()
+        foreach ($app in $after) {
+            if ($beforeByName.ContainsKey($app.AppName) -and $beforeByName[$app.AppName] -ne $app.Version) {
+                $updated += $app
+                "$($app.AppName): $($beforeByName[$app.AppName]) -> $($app.Version)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
+        $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
+        if ($updated.Count -gt 0) {
+            "Epic Games Launcher: $($updated.Count) Apps aktualisiert (Laufzeit $runtime)." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        elseif ($wait.TimedOut) {
+            "Epic Games Launcher: Zeitlimit nach $runtime erreicht; Ergebnis nicht ermittelbar." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            "Epic Games Launcher: keine Aktualisierung erkannt (Laufzeit $runtime)." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+    }
+    catch {
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+        Write-MaintenanceEvent -Message "Epic-Games-Launcher-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9682 -Type Error
+        throw
+    }
+    finally {
+        $stopped = Stop-GameLauncherProcess -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
+            -StartedAfter $started -NoForce:$waitTimedOut
+        if ($waitTimedOut) {
+            $stillRunning = @(Get-Process -Name 'EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater' -ErrorAction SilentlyContinue)
+            if ($stillRunning.Count -gt 0) {
+                'Epic Games Launcher laeuft nach dem Zeitlimit weiter; der naechste Lauf prueft erneut.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+        elseif (($stopped.Closed + $stopped.Forced) -gt 0) {
+            'Epic Games Launcher beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+    }
+}
