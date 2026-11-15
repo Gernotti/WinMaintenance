@@ -41,6 +41,8 @@ function Get-TuiStepDefinition {
         @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; timeout = 0 },
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; timeout = 7 },
+        @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 25 },
+        @{ id = 'Steam'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 30 },
         @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; timeout = 8 },
         @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
         @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 3 },
@@ -49,8 +51,6 @@ function Get-TuiStepDefinition {
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 50 },
-        @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 30 },
-        @{ id = 'Steam'; name = 'Steam aktualisieren'; group = 'Updates'; enabled = $true; timeout = 60 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )
 }

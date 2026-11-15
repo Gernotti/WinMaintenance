@@ -310,7 +310,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Windows Update',
                     'Spybot-Update',
                     'ArtCraft-Apps aktualisieren',
-                    'Steam aktualisieren',
+                    'Spiele aktualisieren',
                     'Microsoft Store Updates',
                     'Zusammenfassung',
                     'Vollwartung ohne Fehler abgeschlossen')) {

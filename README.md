@@ -165,16 +165,16 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
 | 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
 | 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
-| 10   | 10   | VirtualBox-Update                | `Update-VirtualBox`            |
-| 11   | 11   | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 12   | 12   | Conda Update                     | `Update-CondaPackage`          |
-| 13   | 13   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 14   | 14   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 15   | 15   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
-| 16   | 16   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
-| 18   | 18   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
-| 19   | 19   | Steam aktualisieren              | `Update-SteamClient`           |
+| 10   | 10   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
+| 11   | 11   | Spiele aktualisieren             | `Update-SteamClient`           |
+| 12   | 12   | VirtualBox-Update                | `Update-VirtualBox`            |
+| 13   | 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
+| 14   | 14   | Conda Update                     | `Update-CondaPackage`          |
+| 15   | 15   | Entwickler-Caches leeren         | `Clear-DevCache`               |
+| 16   | 16   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
+| 17   | 17   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
+| 18   | 18   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
+| 19   | 19   | Spybot-Update                    | `Update-Spybot`                |
 | 20   | 20   | Microsoft Store Updates          | `Update-StoreApplication`      |
 | 21   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
@@ -212,8 +212,8 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
-| `Update-ArtCraftApplication`  | ArtCraft-Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
+| `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
+| `Update-SteamClient`          | Schritt „Spiele aktualisieren“: Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -326,9 +326,10 @@ Das globale npm-Prefix liegt hier unter `%APPDATA%\npm`, daher genügt der
 Benutzerkontext; bei einem Systemprefix (z. B. `C:\Program Files\nodejs`)
 würde die Installation ohne Erhöhung scheitern.
 
-### ArtCraft Launcher und Apps
+### ArtCraft Launcher und Suite
 
-`Update-ArtCraftApplication` aktualisiert den ArtCraft-Launcher und die darüber
+`Update-ArtCraftApplication` aktualisiert die ArtCraft-Suite: ArtCraft selbst
+(Programm unter `%LOCALAPPDATA%\ArtCraft`), den ArtCraft-Launcher und die darüber
 installierten Programme (CADCraft, EffectCraft, FigCraft, FilmCraft, PdfCraft,
 SolidCraft, SoundCraft, Craft Anything und weitere Einträge aus
 `Private/Get-ArtCraftDefinition.ps1`).
@@ -339,12 +340,19 @@ prüft SHA-256-Summe und Authenticode-Signatur jedes Pakets und installiert alle
 MSIs hinter einer einzigen Berechtigungsabfrage. Der Schritt nutzt diesen Modus
 für Pakete, die vom selben Herausgeber wie der Launcher signiert sind.
 Unsignierte Pakete (SolidCraft) installiert er direkt mit `msiexec /qn`,
-nachdem die SHA-256-Summe geprüft wurde. Dadurch entsteht keine UAC-Abfrage pro
-Programm: Im Vollauf ist der Prozess bereits erhöht, ein direkter Aufruf erhöht
-einmalig über `Invoke-ElevatedCommand`.
+nachdem die SHA-256-Summe geprüft wurde. ArtCraft selbst stammt aus einer
+Tauri-NSIS-Installation im Benutzerprofil und wird mit dem Setup derselben
+Veröffentlichung still aktualisiert (`ArtCraft_…_x64-setup.exe /S /NS`); ein MSI
+würde neben der vorhandenen Benutzerinstallation ein zweites, maschinenweites
+Produkt anlegen. Dadurch entsteht keine UAC-Abfrage pro Programm: Im Vollauf ist
+der Prozess bereits erhöht, ein direkter Aufruf erhöht einmalig über
+`Invoke-ElevatedCommand`.
 
 Die Versionen kommen aus der GitHub-API (`/releases/latest`), die Prüfsumme aus
-dem Asset-Feld `digest` (Rückfall: `SHA256SUMS.txt`). Laufende Programme werden
+dem Asset-Feld `digest` (Rückfall: `SHA256SUMS.txt`). Erkannt werden die
+MSI-Namen `…-windows-x64.msi`, `…_x64_<Sprache>.msi` und für ArtCraft das
+Setup `…_x64-setup.exe`; Tags wie `artcraft-v0.41.1` werden auf die reine
+Version reduziert. Laufende Programme werden
 übersprungen, damit Windows Installer die Dateien ersetzen kann. Antwortet
 Windows Installer mit **1618** („ein anderer Installationsvorgang läuft“), gilt
 das Paket ebenfalls als übersprungen, nicht als fehlgeschlagen; der nächste Lauf
@@ -356,10 +364,11 @@ Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
-### Steam
+### Spiele aktualisieren (Steam)
 
-`Update-SteamClient` aktualisiert den Steam-Client und lädt ausstehende Updates
-bereits installierter Spiele. Es liest die Bibliotheken aus
+Der Schritt „Spiele aktualisieren“ (`Update-SteamClient`) aktualisiert den
+Steam-Client und lädt ausstehende Updates bereits installierter Spiele. Es liest
+die Bibliotheken aus
 `steamapps\libraryfolders.vdf` und beobachtet die `appmanifest_*.acf`-Dateien:
 `StateFlags` 4 bedeutet vollständig installiert, Bit 2 und die laufenden
 Update-/Validierungs-Bits bedeuten offen.

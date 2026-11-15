@@ -14,13 +14,16 @@ Describe 'Get-ArtCraftDefinition' {
 
     InModuleScope WinMaintenance {
 
-        It 'enthaelt die installierten Apps und den Launcher' {
+        It 'enthaelt die installierten Apps, ArtCraft selbst und den Launcher' {
             $definitions = @(Get-ArtCraftDefinition)
 
-            $definitions.Count | Should Be 20
+            $definitions.Count | Should Be 21
             ($definitions | Where-Object { $_.Name -eq 'SoundCraft' }).Repo | Should Be 'storytold/soundcraft'
             ($definitions | Where-Object { $_.Name -eq 'SolidCraft' }).Repo | Should Be 'tangency-labs/solidcraft'
             ($definitions | Where-Object { $_.Name -eq 'Craft Anything' }).Id | Should Be 'craft-anything'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Repo | Should Be 'storytold/artcraft'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).ProcessName | Should Be 'artcraft'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Installer | Should Be 'Nsis'
             ($definitions | Where-Object { $_.Name -eq 'ArtCraft Launcher' }).Kind | Should Be 'Launcher'
         }
 
@@ -95,9 +98,60 @@ Describe 'Get-ArtCraftRelease' {
 
             $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
             $release.Version | Should Be '0.21.0'
-            $release.MsiName | Should Be 'soundcraft-0.21.0-windows-x64.msi'
+            $release.AssetName | Should Be 'soundcraft-0.21.0-windows-x64.msi'
             $release.Sha256 | Should Be ('a' * 64)
-            $release.MsiUrl | Should Be 'https://example.invalid/soundcraft.msi'
+            $release.AssetUrl | Should Be 'https://example.invalid/soundcraft.msi'
+        }
+
+        It 'erkennt ArtCraft an Programmnamen im Tag und en-US-MSI' {
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'artcraft-v0.41.1'
+                    assets = @(
+                        [pscustomobject]@{ name = 'artcraft-0.41.1-linux-x86_64.AppImage' },
+                        [pscustomobject]@{
+                            name = 'ArtCraft_0.41.1_x64_en-US.msi'
+                            size = 47058944
+                            digest = 'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+                            browser_download_url = 'https://example.invalid/ArtCraft_0.41.1_x64_en-US.msi'
+                        }
+                    )
+                }
+            }
+
+            $release = Get-ArtCraftRelease -Repo 'storytold/artcraft'
+            $release.Version | Should Be '0.41.1'
+            $release.Tag | Should Be 'artcraft-v0.41.1'
+            $release.AssetName | Should Be 'ArtCraft_0.41.1_x64_en-US.msi'
+            $release.Sha256 | Should Be ('c' * 64)
+        }
+
+        It 'waehlt mit AssetPattern das NSIS-Setup von ArtCraft' {
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'artcraft-v0.41.1'
+                    assets = @(
+                        [pscustomobject]@{
+                            name = 'ArtCraft_0.41.1_x64_en-US.msi'
+                            size = 47058944
+                            digest = 'sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
+                            browser_download_url = 'https://example.invalid/ArtCraft_0.41.1_x64_en-US.msi'
+                        },
+                        [pscustomobject]@{
+                            name = 'ArtCraft_0.41.1_x64-setup.exe'
+                            size = 41991072
+                            digest = 'sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+                            browser_download_url = 'https://example.invalid/ArtCraft_0.41.1_x64-setup.exe'
+                        }
+                    )
+                }
+            }
+
+            $release = Get-ArtCraftRelease -Repo 'storytold/artcraft' -AssetPattern '_x64-setup\.exe$'
+            $release.Version | Should Be '0.41.1'
+            $release.AssetName | Should Be 'ArtCraft_0.41.1_x64-setup.exe'
+            $release.AssetUrl | Should Be 'https://example.invalid/ArtCraft_0.41.1_x64-setup.exe'
+            $release.Sha256 | Should Be ('e' * 64)
         }
 
         It 'faellt ohne digest auf SHA256SUMS.txt zurueck' {
@@ -159,7 +213,7 @@ Describe 'Invoke-ArtCraftInstallation' {
                         [pscustomobject]@{
                             Name = 'SolidCraft'
                             Id = 'solidcraft'
-                            MsiPath = $msi
+                            FilePath = $msi
                             Sha256 = ('c' * 64)
                             Scope = 'PerMachine'
                             UseLauncher = $false
@@ -199,7 +253,7 @@ Describe 'Invoke-ArtCraftInstallation' {
                         [pscustomobject]@{
                             Name = 'SoundCraft'
                             Id = 'soundcraft'
-                            MsiPath = $msi
+                            FilePath = $msi
                             Sha256 = ('d' * 64)
                             Scope = 'PerMachine'
                             UseLauncher = $true
@@ -226,7 +280,7 @@ Describe 'Invoke-ArtCraftInstallation' {
                         [pscustomobject]@{
                             Name = 'SoundCraft'
                             Id = 'soundcraft'
-                            MsiPath = (Join-Path $work 'x.msi')
+                            FilePath = (Join-Path $work 'x.msi')
                             Sha256 = ('e' * 64)
                             Scope = 'PerMachine'
                             UseLauncher = $true
@@ -235,6 +289,38 @@ Describe 'Invoke-ArtCraftInstallation' {
 
                 $result[0].ExitCode | Should Be -1
                 $result[0].Detail | Should Match 'Launcher nicht gefunden'
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'installiert NSIS-Pakete still mit /S /NS' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            try {
+                $setup = Join-Path $work 'ArtCraft_0.41.1_x64-setup.exe'
+                Set-Content -LiteralPath $setup -Value 'dummy' -Encoding Ascii
+                $result = @(Invoke-ArtCraftInstallation -Package @(
+                        [pscustomobject]@{
+                            Name = 'ArtCraft'
+                            Id = 'artcraft'
+                            FilePath = $setup
+                            Sha256 = ('f' * 64)
+                            Scope = 'PerUser'
+                            Installer = 'Nsis'
+                            UseLauncher = $false
+                        }
+                    ) -WorkDirectory $work)
+
+                $result.Count | Should Be 1
+                $result[0].Method | Should Be 'NSIS'
+                $result[0].ExitCode | Should Be 0
+                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter {
+                    $FilePath -eq $setup -and ($ArgumentList -contains '/S') -and ($ArgumentList -contains '/NS')
+                }
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -282,7 +368,7 @@ Describe 'Update-ArtCraftApplication' {
                     })
             }
             Mock Get-ArtCraftRelease {
-                [pscustomobject]@{ Version = '0.20.1'; MsiName = 'soundcraft.msi'; MsiUrl = 'https://example.invalid/x'; Sha256 = ('f' * 64); SizeBytes = 1 }
+                [pscustomobject]@{ Version = '0.20.1'; AssetName = 'soundcraft.msi'; AssetUrl = 'https://example.invalid/x'; Sha256 = ('f' * 64); SizeBytes = 1 }
             }
             Mock Invoke-WebRequest { throw 'Download darf nicht stattfinden' }
             Mock Write-EventLog { }
@@ -331,8 +417,8 @@ Describe 'Update-ArtCraftApplication' {
             Mock Get-ArtCraftRelease {
                 [pscustomobject]@{
                     Version = '0.21.0'
-                    MsiName = 'soundcraft-0.21.0-windows-x64.msi'
-                    MsiUrl = 'https://example.invalid/soundcraft.msi'
+                    AssetName = 'soundcraft-0.21.0-windows-x64.msi'
+                    AssetUrl = 'https://example.invalid/soundcraft.msi'
                     Sha256 = ('1' * 64)
                     SizeBytes = 16000000
                 }
@@ -365,6 +451,147 @@ Describe 'Update-ArtCraftApplication' {
             }
         }
 
+        It 'installiert Benutzer-MSI-Pakete direkt im Benutzerprofil' {
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_user_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-ArtCraftInstallation {
+                if (Test-Path -LiteralPath $marker) {
+                    @([pscustomobject]@{
+                            Name = 'BeispielCraft'
+                            Id = 'beispielcraft'
+                            Repo = 'storytold/beispielcraft'
+                            ProcessName = 'beispielcraft'
+                            Kind = 'App'
+                            Version = '1.0.1'
+                            Scope = 'PerUser'
+                        })
+                }
+                else {
+                    Set-Content -LiteralPath $marker -Value 'seen' -Encoding Ascii
+                    @([pscustomobject]@{
+                            Name = 'BeispielCraft'
+                            Id = 'beispielcraft'
+                            Repo = 'storytold/beispielcraft'
+                            ProcessName = 'beispielcraft'
+                            Kind = 'App'
+                            Version = '1.0.0'
+                            Scope = 'PerUser'
+                        })
+                }
+            }
+            Mock Get-ArtCraftRelease {
+                [pscustomobject]@{
+                    Version = '1.0.1'
+                    AssetName = 'beispielcraft_1.0.1_x64_en-US.msi'
+                    AssetUrl = 'https://example.invalid/beispielcraft_1.0.1_x64_en-US.msi'
+                    Sha256 = ('3' * 64)
+                    SizeBytes = 47058944
+                }
+            }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                $null = $Uri
+                Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii
+            }
+            Mock Get-FileHash { [pscustomobject]@{ Hash = ('3' * 64) } }
+            Mock Get-AuthenticodeSignature {
+                [pscustomobject]@{
+                    Status = 'Valid'
+                    SignerCertificate = [pscustomobject]@{ Thumbprint = 'ABC123' }
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Invoke-ArtCraftInstallation {
+                @([pscustomobject]@{ Name = 'BeispielCraft'; Id = 'beispielcraft'; Method = 'MSI'; ExitCode = 0; Detail = '' })
+            }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-ArtCraftApplication -SkipElevation -LogPath $log
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'BeispielCraft: Benutzerinstallation, direkte MSI-Installation im Benutzerprofil\.'
+                $content | Should Match 'BeispielCraft: aktualisiert auf 1\.0\.1'
+                Assert-MockCalled Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $Package[0].UseLauncher -eq $false
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'aktualisiert ArtCraft selbst ueber das stille NSIS-Setup' {
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_nsis_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-ArtCraftInstallation {
+                if (Test-Path -LiteralPath $marker) {
+                    @([pscustomobject]@{
+                            Name = 'ArtCraft'
+                            Id = 'artcraft'
+                            Repo = 'storytold/artcraft'
+                            ProcessName = 'artcraft'
+                            Kind = 'App'
+                            Installer = 'Nsis'
+                            Version = '0.41.1'
+                            Scope = 'PerUser'
+                        })
+                }
+                else {
+                    Set-Content -LiteralPath $marker -Value 'seen' -Encoding Ascii
+                    @([pscustomobject]@{
+                            Name = 'ArtCraft'
+                            Id = 'artcraft'
+                            Repo = 'storytold/artcraft'
+                            ProcessName = 'artcraft'
+                            Kind = 'App'
+                            Installer = 'Nsis'
+                            Version = '0.41.0'
+                            Scope = 'PerUser'
+                        })
+                }
+            }
+            Mock Get-ArtCraftRelease {
+                [pscustomobject]@{
+                    Version = '0.41.1'
+                    AssetName = 'ArtCraft_0.41.1_x64-setup.exe'
+                    AssetUrl = 'https://example.invalid/ArtCraft_0.41.1_x64-setup.exe'
+                    Sha256 = ('4' * 64)
+                    SizeBytes = 41991072
+                }
+            }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                $null = $Uri
+                Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii
+            }
+            Mock Get-FileHash { [pscustomobject]@{ Hash = ('4' * 64) } }
+            Mock Get-Process { @() }
+            Mock Invoke-ArtCraftInstallation {
+                @([pscustomobject]@{ Name = 'ArtCraft'; Id = 'artcraft'; Method = 'NSIS'; ExitCode = 0; Detail = '' })
+            }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-ArtCraftApplication -SkipElevation -LogPath $log
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'ArtCraft: NSIS-Setup, stille Installation mit /S /NS\.'
+                $content | Should Match 'ArtCraft: aktualisiert auf 0\.41\.1'
+                Assert-MockCalled Get-ArtCraftRelease -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $AssetPattern -match 'setup'
+                }
+                Assert-MockCalled Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $Package[0].Installer -eq 'Nsis'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'zaehlt Exit-Code 1618 als uebersprungen statt fehlgeschlagen' {
             Mock Get-ArtCraftInstallation {
                 @([pscustomobject]@{
@@ -380,8 +607,8 @@ Describe 'Update-ArtCraftApplication' {
             Mock Get-ArtCraftRelease {
                 [pscustomobject]@{
                     Version = '0.21.0'
-                    MsiName = 'soundcraft-0.21.0-windows-x64.msi'
-                    MsiUrl = 'https://example.invalid/soundcraft.msi'
+                    AssetName = 'soundcraft-0.21.0-windows-x64.msi'
+                    AssetUrl = 'https://example.invalid/soundcraft.msi'
                     Sha256 = ('2' * 64)
                     SizeBytes = 16000000
                 }

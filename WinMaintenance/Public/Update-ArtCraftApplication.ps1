@@ -1,18 +1,24 @@
 ﻿function Update-ArtCraftApplication {
     <#
     .SYNOPSIS
-        Aktualisiert die ueber den ArtCraft-Launcher installierten Programme.
+        Aktualisiert die ArtCraft-Suite und den ArtCraft-Launcher.
 
     .DESCRIPTION
         Ermittelt die installierten ArtCraft-Anwendungen aus der
         Deinstallationsliste, fragt je Anwendung die neueste Veroeffentlichung
-        auf GitHub ab und installiert neuere Windows-x64-MSI-Pakete.
+        auf GitHub ab und installiert neuere Windows-x64-MSI-Pakete. Das
+        umfasst die ueber den Launcher installierten Programme, ArtCraft selbst
+        (Benutzerinstallation unter '%LOCALAPPDATA%\\ArtCraft') und den
+        Launcher.
 
         Die Installation laeuft ohne GUI und ohne UAC-Abfrage je Programm:
         Signierte Pakete werden gesammelt ueber den headless-Modus des
         Launchers ('artcraft-launcher.exe --install-msis <manifest>')
-        installiert; unsignierte Pakete (z. B. SolidCraft) direkt mit
-        'msiexec /qn'. Jedes Paket wird vorher gegen seine SHA-256-Pruefsumme
+        installiert; unsignierte Pakete (z. B. SolidCraft) und Benutzer-MSI-
+        Pakete direkt mit 'msiexec /qn' (bei Benutzerpaketen mit
+        MSIINSTALLPERUSER). ArtCraft selbst ist eine Tauri-NSIS-Installation im
+        Benutzerprofil und wird mit seinem stillen Setup ('/S /NS')
+        aktualisiert. Jedes Paket wird vorher gegen seine SHA-256-Pruefsumme
         geprueft.
 
         Laeuft der Aufrufer nicht erhoeht, wird der gesamte Ablauf ueber
@@ -171,8 +177,18 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
                 continue
             }
 
+            $installer = 'Msi'
+            if ($installation.PSObject.Properties['Installer'] -and -not [string]::IsNullOrWhiteSpace([string]$installation.Installer)) {
+                $installer = [string]$installation.Installer
+            }
+
             try {
-                $release = Get-ArtCraftRelease -Repo $installation.Repo
+                if ($installer -eq 'Nsis') {
+                    $release = Get-ArtCraftRelease -Repo $installation.Repo -AssetPattern '_x64-setup\.exe$'
+                }
+                else {
+                    $release = Get-ArtCraftRelease -Repo $installation.Repo
+                }
             }
             catch {
                 $failed += $installation.Name
@@ -183,7 +199,7 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
 
             if ($null -eq $release) {
                 $failed += $installation.Name
-                "$($installation.Name) fehlgeschlagen: kein Windows-x64-MSI in der neuesten Veroeffentlichung." |
+                "$($installation.Name) fehlgeschlagen: kein passendes Windows-x64-Paket in der neuesten Veroeffentlichung." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 continue
             }
@@ -224,8 +240,9 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
                 Version = $release.Version
                 InstalledVersion = $installation.Version
                 Scope = $installation.Scope
-                MsiName = $release.MsiName
-                MsiUrl = $release.MsiUrl
+                Installer = $installer
+                AssetName = $release.AssetName
+                AssetUrl = $release.AssetUrl
                 Sha256 = $release.Sha256
                 SizeBytes = $release.SizeBytes
             }
@@ -238,13 +255,13 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
             try {
                 $prepared = @()
                 foreach ($target in $targets) {
-                    $msiPath = Join-Path $workDirectory $target.MsiName
+                    $filePath = Join-Path $workDirectory $target.AssetName
                     $sizeMb = [math]::Round($target.SizeBytes / 1MB, 1)
                     "$($target.Name): Update auf $($target.Version) ($sizeMb MB) wird geladen..." |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     try {
-                        Invoke-WebRequest -Uri $target.MsiUrl -OutFile $msiPath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
-                        $actualHash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                        Invoke-WebRequest -Uri $target.AssetUrl -OutFile $filePath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+                        $actualHash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
                         if ($actualHash -ne $target.Sha256.ToLowerInvariant()) {
                             throw "SHA-256 weicht ab (erwartet $($target.Sha256), erhalten $actualHash)."
                         }
@@ -253,31 +270,50 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
                         $failed += $target.Name
                         "$($target.Name) fehlgeschlagen: Download/Pruefsumme: $($_.Exception.Message)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                        Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $filePath -Force -ErrorAction SilentlyContinue
                         continue
                     }
 
                     $useLauncher = $false
-                    $signature = Get-AuthenticodeSignature -LiteralPath $msiPath
-                    if ($signature.Status -eq 'Valid' -and $null -ne $signature.SignerCertificate -and
-                        $null -ne $launcherSignature -and $launcherSignature.Status -eq 'Valid' -and
-                        $null -ne $launcherSignature.SignerCertificate -and
-                        $signature.SignerCertificate.Thumbprint -eq $launcherSignature.SignerCertificate.Thumbprint) {
-                        $useLauncher = $true
-                        "$($target.Name): Signatur gueltig, Installation ueber den Launcher." |
+                    if ($target.Installer -eq 'Nsis') {
+                        # ArtCraft selbst wird als NSIS-Setup im Benutzerprofil
+                        # installiert (Tauri-Standard). Das MSI waere ein
+                        # zweites, maschinenweites Produkt neben der
+                        # vorhandenen Installation.
+                        "$($target.Name): NSIS-Setup, stille Installation mit /S /NS." |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     }
                     else {
-                        "$($target.Name): keine gueltige Launcher-Signatur, direkte MSI-Installation." |
-                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        $signature = Get-AuthenticodeSignature -LiteralPath $filePath
+                        if ($target.Scope -eq 'PerUser') {
+                            # Benutzer-MSI: direkt ueber msiexec mit
+                            # MSIINSTALLPERUSER, damit die Installation im
+                            # Benutzerprofil bleibt und nicht nach Program Files
+                            # wandert.
+                            "$($target.Name): Benutzerinstallation, direkte MSI-Installation im Benutzerprofil." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        elseif ($signature.Status -eq 'Valid' -and $null -ne $signature.SignerCertificate -and
+                            $null -ne $launcherSignature -and $launcherSignature.Status -eq 'Valid' -and
+                            $null -ne $launcherSignature.SignerCertificate -and
+                            $signature.SignerCertificate.Thumbprint -eq $launcherSignature.SignerCertificate.Thumbprint) {
+                            $useLauncher = $true
+                            "$($target.Name): Signatur gueltig, Installation ueber den Launcher." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                        else {
+                            "$($target.Name): keine gueltige Launcher-Signatur, direkte MSI-Installation." |
+                                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
                     }
 
                     $prepared += [pscustomobject]@{
                         Name = $target.Name
                         Id = $target.Id
-                        MsiPath = $msiPath
+                        FilePath = $filePath
                         Sha256 = $target.Sha256
                         Scope = $target.Scope
+                        Installer = $target.Installer
                         UseLauncher = $useLauncher
                         Version = $target.Version
                     }

@@ -45,7 +45,7 @@
         [switch]$SkipContextSwitch
     )
 
-    $stepName = 'Steam aktualisieren'
+    $stepName = 'Spiele aktualisieren'
     $installation = Get-SteamInstallation
 
     if ($null -eq $installation) {

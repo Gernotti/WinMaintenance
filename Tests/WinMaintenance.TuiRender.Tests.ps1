@@ -62,10 +62,10 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state.steps.Count | Should Be 20
         $stepRows.Count | Should Be 20
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | Datentraegerbereinigung') | Should Be $true
-        (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Spybot-Update') | Should Be $true
-        (Get-RowText $stepRows[16]).Contains('50m') | Should Be $true
-        (Get-RowText $stepRows[17]).Contains('ArtCraft-Apps aktualisieren') | Should Be $true
-        (Get-RowText $stepRows[18]).Contains('Steam aktualisieren') | Should Be $true
+        (Get-RowText $stepRows[18]).Contains('19 |  [x]  | Spybot-Update') | Should Be $true
+        (Get-RowText $stepRows[18]).Contains('50m') | Should Be $true
+        (Get-RowText $stepRows[9]).Contains('ArtCraft-Apps aktualisieren') | Should Be $true
+        (Get-RowText $stepRows[10]).Contains('Spiele aktualisieren') | Should Be $true
         (Get-RowText $stepRows[19]).Contains('Microsoft Store Updates') | Should Be $true
     }
 
@@ -101,7 +101,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[ ] Vollstaendigen System-Scan durchfuehren') | Should Be $true
 
-        $spybot | Should Be 16
+        $spybot | Should Be 18
     }
 
     It 'hebt die Cursorzeile in der linken Spalte hervor' {
@@ -122,9 +122,9 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $rows = Build-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[16].segments.Count | Should Be 2
-        $stepRows[16].segments[0].bg | Should BeNullOrEmpty
-        $stepRows[16].segments[1].bg | Should Be 'Cyan'
+        $stepRows[18].segments.Count | Should Be 2
+        $stepRows[18].segments[0].bg | Should BeNullOrEmpty
+        $stepRows[18].segments[1].bg | Should Be 'Cyan'
     }
 
     It 'blendet die Zeile ohne Unteroption in der rechten Spalte nicht hervor' {
