@@ -141,7 +141,7 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 ### Exit-Codes von `WinMaintenance.ps1`
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 18 = 18. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt 19 = 19. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezählt – Übersichtlichkeit hat Vorrang vor der historischen Bedeutung
 einzelner Codes.
@@ -173,8 +173,9 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 15   | 15   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 16   | 16   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
-| 18   | 18   | Microsoft Store Updates          | `Update-StoreApplication`      |
-| 19   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 18   | 18   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
+| 19   | 19   | Microsoft Store Updates          | `Update-StoreApplication`      |
+| 20   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
 `StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
@@ -210,9 +211,10 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
+| `Update-ArtCraftApplication`  | ArtCraft-Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 18: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 19: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -321,6 +323,36 @@ Für `npm` wird bewusst `npm.cmd` verwendet: `npm` wird in PowerShell zu
 Das globale npm-Prefix liegt hier unter `%APPDATA%\npm`, daher genügt der
 Benutzerkontext; bei einem Systemprefix (z. B. `C:\Program Files\nodejs`)
 würde die Installation ohne Erhöhung scheitern.
+
+### ArtCraft Launcher und Apps
+
+`Update-ArtCraftApplication` aktualisiert den ArtCraft-Launcher und die darüber
+installierten Programme (CADCraft, EffectCraft, FigCraft, FilmCraft, PdfCraft,
+SolidCraft, SoundCraft, Craft Anything und weitere Einträge aus
+`Private/Get-ArtCraftDefinition.ps1`).
+
+Der Launcher besitzt einen headless-Modus für Sammelinstallationen:
+`artcraft-launcher.exe --install-msis <manifest>`. Er läuft ohne Fenster,
+prüft SHA-256-Summe und Authenticode-Signatur jedes Pakets und installiert alle
+MSIs hinter einer einzigen Berechtigungsabfrage. Der Schritt nutzt diesen Modus
+für Pakete, die vom selben Herausgeber wie der Launcher signiert sind.
+Unsignierte Pakete (SolidCraft) installiert er direkt mit `msiexec /qn`,
+nachdem die SHA-256-Summe geprüft wurde. Dadurch entsteht keine UAC-Abfrage pro
+Programm: Im Vollauf ist der Prozess bereits erhöht, ein direkter Aufruf erhöht
+einmalig über `Invoke-ElevatedCommand`.
+
+Die Versionen kommen aus der GitHub-API (`/releases/latest`), die Prüfsumme aus
+dem Asset-Feld `digest` (Rückfall: `SHA256SUMS.txt`). Laufende Programme werden
+übersprungen, damit Windows Installer die Dateien ersetzen kann. Antwortet
+Windows Installer mit **1618** („ein anderer Installationsvorgang läuft“), gilt
+das Paket ebenfalls als übersprungen, nicht als fehlgeschlagen; der nächste Lauf
+versucht es erneut. Der Abschluss steht als `ArtCraft: X aktualisiert, Y bereits
+aktuell, Z übersprungen, W fehlgeschlagen.` im Log.
+
+Geprüft am 15.11.2026: `--install-msis` mit dem SoundCraft-MSI lief ohne
+Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
+dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
+Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
 `Remove-Bloatware` entfernt unerwünschte Programme, die bei Updates
 unabsichtlich mitinstalliert werden. Die Liste steht in
@@ -532,7 +564,7 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 18.
+1.1.57.0, also Warnung statt Exit-Code 19.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
@@ -757,7 +789,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 18 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 19 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

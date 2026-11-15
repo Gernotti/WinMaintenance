@@ -93,6 +93,7 @@ $env:WINMAINTENANCE_TEST_JAVA = '1'
 # VirtualBox und Spybot: feste Testdaten statt echter Registry-Abfrage.
 $env:WINMAINTENANCE_TEST_VIRTUALBOX = '1'
 $env:WINMAINTENANCE_TEST_SPYBOT = '1'
+$env:WINMAINTENANCE_TEST_ARTCRAFT = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -225,7 +226,7 @@ exit $LASTEXITCODE
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 18 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 19 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -307,6 +308,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Defender Schnellscan',
                     'Windows Update',
                     'Spybot-Update',
+                    'ArtCraft-Apps aktualisieren',
                     'Microsoft Store Updates',
                     'Zusammenfassung',
                     'Vollwartung ohne Fehler abgeschlossen')) {
@@ -371,10 +373,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 22 Schrittpaare starten (18 Hauptschritte + Temp + Retrim +
-            # zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2 und 4)
-            # schlagen fehl: deren Complete-Step entfaellt, stattdessen werden
-            # die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
+            # Alle 22 Schrittpaare starten (18 startende Hauptschritte + Temp +
+            # Retrim + zwei Defender-Abschnitte). Beide SFC-Runden (Schritt 2
+            # und 4) schlagen fehl: deren Complete-Step entfaellt, stattdessen
+            # werden die Fehler-EventIDs 9100 und 9300 geloggt. End-Exit-Code = 4
             # (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 22
@@ -399,7 +401,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 18' {
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 19' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -410,13 +412,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
-            $LASTEXITCODE | Should Be 18
+            $LASTEXITCODE | Should Be 19
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 18 abgeschlossen'
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 19 abgeschlossen'
 
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw
