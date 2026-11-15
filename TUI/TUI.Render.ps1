@@ -205,7 +205,7 @@ function Build-TuiScreen {
         $rows += New-Row ''
     }
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ' Enter=Start  Esc=Abbruch  F2=Speichern  F5=Standard  |  Up/Down  Space  J=JSON' 'DarkCyan'
+    $rows += New-Row ' Enter=Start  Esc=Abbruch  F2=Speichern  F5=Standard  |  Cursor links/rechts  Space  J=JSON' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'
 
     # Keine Zeile darf breiter als das Fenster werden (kein Umbruch).
@@ -350,4 +350,74 @@ function Write-TuiScreen {
         }
     }
     $script:prevRows = $Rows
+}
+
+function Set-TuiWindowActive {
+    <#
+    .SYNOPSIS
+        Holt das Fenster der TUI beim Erscheinen einmalig in den Vordergrund.
+
+    .DESCRIPTION
+        Ein per UAC oder aus einem Skript gestartetes Konsolenfenster erhaelt
+        nicht immer den Tastaturfokus. Die Funktion aktiviert das
+        Konsolenfenster einmalig (SetForegroundWindow mit AttachThreadInput),
+        damit Cursor-, Leertaste und Enter sofort ankommen. Ein minimiertes
+        Fenster wird vorher wiederhergestellt. Ist das Fenster nicht sichtbar
+        (z. B. eine versteckte Pseudokonsole), bleibt es unveraendert.
+
+    .EXAMPLE
+        Set-TuiWindowActive
+    #>
+    # Setzt nur den Fensterfokus, keine Systemaenderung.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Setzt nur den Fensterfokus, keine Systemaenderung.')]
+    [CmdletBinding()]
+    param()
+
+    try {
+        if (-not ('WinMaintenance.TuiWindow' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+namespace WinMaintenance {
+    public static class TuiWindow {
+        [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
+        [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    }
+}
+"@
+        }
+
+        $windowHandle = [WinMaintenance.TuiWindow]::GetConsoleWindow()
+        if ($windowHandle -eq [IntPtr]::Zero) { return }
+        if (-not [WinMaintenance.TuiWindow]::IsWindowVisible($windowHandle)) { return }
+
+        # Minimiertes Fenster wiederherstellen, danach den Fokus erzwingen.
+        [void][WinMaintenance.TuiWindow]::ShowWindow($windowHandle, 9)
+
+        $foregroundWindow = [WinMaintenance.TuiWindow]::GetForegroundWindow()
+        $foregroundThread = [WinMaintenance.TuiWindow]::GetWindowThreadProcessId($foregroundWindow, [IntPtr]::Zero)
+        $currentThread = [WinMaintenance.TuiWindow]::GetCurrentThreadId()
+
+        $attached = $false
+        if ($foregroundThread -ne 0 -and $foregroundThread -ne $currentThread) {
+            $attached = [WinMaintenance.TuiWindow]::AttachThreadInput($currentThread, $foregroundThread, $true)
+        }
+
+        [void][WinMaintenance.TuiWindow]::SetForegroundWindow($windowHandle)
+
+        if ($attached) {
+            [void][WinMaintenance.TuiWindow]::AttachThreadInput($currentThread, $foregroundThread, $false)
+        }
+    }
+    catch {
+        Write-Verbose "Fenster konnte nicht in den Vordergrund geholt werden: $($_.Exception.Message)"
+    }
 }

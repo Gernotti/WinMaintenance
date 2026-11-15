@@ -62,11 +62,12 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         [Array]::IndexOf($ids, 'Store') | Should Be 19
     }
 
-    It 'setzt die Standard-Timeouts fuer ArtCraft und Spiele' {
+    It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
         $state = New-TuiState
 
         $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should Be 25
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Steam')].timeout | Should Be 30
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 5
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
@@ -245,6 +246,70 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
         $state.steps[$state.cursor].timeout | Should Be 0
+    }
+}
+
+Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
+
+    It 'erhoeht den Spybot-Timeout beim Einschalten des System-Scans um 35 Minuten' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.steps[$spybot].timeout | Should Be 5
+
+        $state.pane = 1
+        $state.cursor = $spybot
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.spybotScan | Should Be $true
+        $state.steps[$spybot].timeout | Should Be 40
+    }
+
+    It 'nimmt den Zeitaufschlag beim Abwaehlen wieder zurueck' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.pane = 1
+        $state.cursor = $spybot
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.spybotScan | Should Be $false
+        $state.steps[$spybot].timeout | Should Be 5
+    }
+
+    It 'laesst einen manuell gesetzten Timeout beim Umschalten unveraendert' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.steps[$spybot].timeout = 12
+
+        Set-TuiSpybotScan -State $state -Enabled $true
+        $state.steps[$spybot].timeout | Should Be 47
+        Set-TuiSpybotScan -State $state -Enabled $false
+        $state.steps[$spybot].timeout | Should Be 12
+    }
+
+    It 'senkt den Spybot-Timeout nicht unter den Standardwert' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.steps[$spybot].timeout = 3
+
+        Set-TuiSpybotScan -State $state -Enabled $true
+        $state.steps[$spybot].timeout | Should Be 38
+        Set-TuiSpybotScan -State $state -Enabled $false
+        $state.steps[$spybot].timeout | Should Be 5
+    }
+
+    It 'entfernt den Zeitaufschlag, wenn Spybot abgewaehlt wird' {
+        $state = New-TuiState
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.spybotScan = $true
+        $state.steps[$spybot].timeout = 40
+
+        $state.steps[$spybot].enabled = $false
+        Update-TuiDependency -State $state
+
+        $state.spybotScan | Should Be $false
+        $state.steps[$spybot].timeout | Should Be 5
     }
 }
 

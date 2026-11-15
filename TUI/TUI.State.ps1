@@ -50,7 +50,7 @@ function Get-TuiStepDefinition {
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
-        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 50 },
+        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )
 }
@@ -130,6 +130,53 @@ function Find-TuiStepIndex {
         if ($State.steps[$i].id -eq $Id) { return $i }
     }
     return -1
+}
+
+function Set-TuiSpybotScan {
+    <#
+    .SYNOPSIS
+        Schaltet den vollstaendigen Spybot-System-Scan um und passt das Zeitlimit an.
+
+    .DESCRIPTION
+        Die Unteroption 'Vollstaendigen System-Scan durchfuehren' erhoeht den
+        Vorgabewert des Spybot-Timeouts um 35 Minuten (5 -> 40). Wird sie
+        wieder abgewaehlt, sinkt das Zeitlimit um 35 Minuten, aber nie unter
+        den Standardwert von 5 Minuten. Ein mit Cursor links/rechts manuell
+        gesetzter Wert bleibt sonst erhalten.
+
+    .EXAMPLE
+        Set-TuiSpybotScan -State $state -Enabled $true
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [bool]$Enabled
+    )
+
+    if ([bool]$State.spybotScan -eq $Enabled) { return }
+
+    $index = Find-TuiStepIndex -State $State -Id 'Spybot'
+    if ($index -ge 0) {
+        $step = $State.steps[$index]
+        $bonus = 35
+        if ($step.ContainsKey('scanBonus')) { $bonus = [int]$step.scanBonus }
+        $defaultTimeout = 5
+        if ($step.ContainsKey('defaultTimeout')) { $defaultTimeout = [int]$step.defaultTimeout }
+
+        if ($Enabled) {
+            $step.timeout = [int]$step.timeout + $bonus
+        }
+        else {
+            $step.timeout = [Math]::Max($defaultTimeout, [int]$step.timeout - $bonus)
+        }
+    }
+
+    $State.spybotScan = $Enabled
 }
 
 function Test-TuiCountdownActive {
@@ -301,6 +348,11 @@ function Update-TuiDependency {
         $index = Find-TuiStepIndex -State $State -Id $definition.StepId
         if ($index -lt 0) { continue }
         if (-not $State.steps[$index].enabled) {
+            # Wird der System-Scan durch das Abwaehlen des Hauptpunkts
+            # automatisch beendet, faellt auch sein Zeitaufschlag weg.
+            if ($definition.Flag -eq 'spybotScan' -and [bool]$State.spybotScan) {
+                Set-TuiSpybotScan -State $State -Enabled $false
+            }
             $State[$definition.Flag] = $false
         }
     }
@@ -520,7 +572,12 @@ function Invoke-TuiKey {
                 # Unteroptionen nur umschalten, wenn der Hauptpunkt aktiviert ist.
                 $descriptor = Get-TuiOptionDescriptor -State $State -Index $State.cursor
                 if ($null -ne $descriptor -and $descriptor.Usable) {
-                    $State[$descriptor.Flag] = -not $State[$descriptor.Flag]
+                    if ($descriptor.Flag -eq 'spybotScan') {
+                        Set-TuiSpybotScan -State $State -Enabled (-not [bool]$State.spybotScan)
+                    }
+                    else {
+                        $State[$descriptor.Flag] = -not $State[$descriptor.Flag]
+                    }
                 }
             }
             return 'weiter'
