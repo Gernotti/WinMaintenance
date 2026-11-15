@@ -55,7 +55,7 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
                 StepCount = 3
             }
 
-            Write-MaintenanceProgress -StepName 'SFC (erste Runde)' -ExpectedSeconds 300 -StepIndex 1
+            Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
             Write-MaintenanceProgress -StepPercent 42
 
             Assert-MockCalled Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 1 -and $PercentComplete -eq 21 }
@@ -77,7 +77,7 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
                 StepCount = 3
             }
 
-            Write-MaintenanceProgress -StepName 'SFC (erste Runde)' -ExpectedSeconds 300 -StepIndex 1
+            Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
             Write-MaintenanceProgress -StepPercent 40
             Write-MaintenanceProgress -StepPercent 20
 
@@ -99,7 +99,7 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
                 StepCount = 3
             }
 
-            Write-MaintenanceProgress -StepName 'SFC (erste Runde)' -ExpectedSeconds 300 -StepIndex 1
+            Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
             Write-MaintenanceProgress -CompleteStep
 
             $script:ProgressState.CompletedSeconds | Should Be 300

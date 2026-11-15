@@ -45,12 +45,12 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
         It 'Start-MaintenanceStep liefert eine laufende Stopwatch und loggt EventID 2000' {
             Mock Write-EventLog { }
 
-            $sw = Start-MaintenanceStep -Name 'SFC (erste Runde)'
+            $sw = Start-MaintenanceStep -Name 'SFC'
 
             ($sw -is [System.Diagnostics.Stopwatch]) | Should Be $true
             $sw.IsRunning | Should Be $true
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                $EventId -eq 2000 -and $Message -eq 'SFC (erste Runde) gestartet.'
+                $EventId -eq 2000 -and $Message -eq 'SFC gestartet.'
             }
         }
 

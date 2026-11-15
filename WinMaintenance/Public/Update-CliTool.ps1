@@ -18,6 +18,12 @@
         (EventID 9993). Faellt eine Aktualisierung fehl, werden die uebrigen
         weiterhin versucht; der Schritt schlaegt am Ende fehl (EventID 9992).
 
+        Ein erfolgreicher Aufruf gilt zunaechst als 'aktualisiert'. Meldet das
+        Werkzeug in seiner Ausgabe selbst, dass nichts zu tun war, steht
+        stattdessen 'bereits aktuell' im Log. Die Muster dafuer stehen je
+        Eintrag in 'UpToDatePattern'; ohne Muster oder ohne Treffer bleibt es
+        bei 'aktualisiert'.
+
         Weitere Werkzeuge werden ausschliesslich in 'Get-CliToolDefinition'
         ergaenzt (ein Eintrag pro Befehl).
 
@@ -126,6 +132,7 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         $env:TERM = 'xterm-256color'
 
         $updatedCount = 0
+        $currentCount = 0
         $skippedCount = 0
         $failedTools = @()
 
@@ -148,10 +155,14 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
 
             $commandArguments = @($definition.Arguments)
             $global:LASTEXITCODE = 0
+            $toolOutput = @()
 
             try {
-                & $definition.Command @commandArguments *>&1 |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                # Ausgabe einsammeln, damit sie sowohl ins Log geht als auch
+                # fuer die Unterscheidung "aktualisiert"/"bereits aktuell"
+                # ausgewertet werden kann.
+                $toolOutput = @(& $definition.Command @commandArguments *>&1)
+                $toolOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             catch {
                 $failedTools += $definition.Name
@@ -171,12 +182,32 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             else {
-                $updatedCount++
-                "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $toolText = ($toolOutput | ForEach-Object { [string]$_ }) -join "`n"
+                $patterns = @()
+                if ($definition.PSObject.Properties.Name -contains 'UpToDatePattern') {
+                    $patterns = @($definition.UpToDatePattern)
+                }
+
+                $isUpToDate = $false
+                foreach ($pattern in $patterns) {
+                    if (-not [string]::IsNullOrWhiteSpace($pattern) -and $toolText -match $pattern) {
+                        $isUpToDate = $true
+                        break
+                    }
+                }
+
+                if ($isUpToDate) {
+                    $currentCount++
+                    "$($definition.Name): bereits aktuell." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                else {
+                    $updatedCount++
+                    "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
             }
         }
 
-        "CLI-Tools: $updatedCount aktualisiert, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
+        "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         $stepStatus = 'erledigt'

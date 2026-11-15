@@ -35,6 +35,21 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 18
     }
 
+    It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
+        $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+        $displayNames = [regex]::Matches($scriptText, "-DisplayName '([^']+)'") |
+            ForEach-Object { $_.Groups[1].Value }
+        $expected = @($displayNames) + 'Microsoft Store Updates'
+        $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
+        ($names -join '|') | Should Be ($expected -join '|')
+    }
+
+    It 'verwendet die erwarteten Gruppennamen' {
+        $groups = @(Get-TuiStepDefinition | ForEach-Object { $_.group } | Select-Object -Unique)
+        ($groups -join ',') | Should Be 'Reparatur,Updates,Bereinigung,Sicherheit'
+    }
+
     It 'fuehrt VirtualBox zwischen Java und CLI-Tools, Spybot vor dem Store-Schritt' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
