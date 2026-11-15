@@ -16,10 +16,10 @@
         EventID fuer die Fehlerprotokollierung (Standard 9100).
 
     .EXAMPLE
-        Invoke-SfcScan -StepName 'SFC (erste Runde)'
+        Invoke-SfcScan -StepName 'SFC'
 
     .EXAMPLE
-        Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -ErrorEventId 9300
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(

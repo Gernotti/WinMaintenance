@@ -10,13 +10,13 @@
         'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil.
 
     .PARAMETER Name
-        Anzeigename des Abschnitts (z. B. 'SFC (erste Runde)').
+        Anzeigename des Abschnitts (z. B. 'SFC').
 
     .PARAMETER LogPath
         Zieldatei. Ohne Angabe wird die Tageslogdatei des Moduls verwendet.
 
     .EXAMPLE
-        Write-MaintenanceLogSection -Name 'SFC (erste Runde)'
+        Write-MaintenanceLogSection -Name 'SFC'
     #>
     [CmdletBinding()]
     param(

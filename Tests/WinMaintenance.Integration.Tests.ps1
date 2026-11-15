@@ -258,9 +258,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $expectedOrder = @(
                 'Temporaere Verzeichnisse leeren',
                 'Datentraegerbereinigung',
-                'SFC (erste Runde)',
+                'SFC',
                 'DISM RestoreHealth',
-                'SFC (zweite Runde)',
+                'SFC (zweiter Durchlauf)',
                 'Defragmentierung',
                 'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
@@ -287,9 +287,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             ($logBytes[0] -eq 0xEF -and $logBytes[1] -eq 0xBB -and $logBytes[2] -eq 0xBF) | Should Be $true
             $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
             foreach ($section in @(
-                    'SFC (erste Runde)',
+                    'SFC',
                     'DISM RestoreHealth',
-                    'SFC (zweite Runde)',
+                    'SFC (zweiter Durchlauf)',
                     'Datentraegerbereinigung',
                     'Temporaere Verzeichnisse leeren',
                     'Retrim: C: (SSD)',
@@ -319,7 +319,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?, 0 fehlgeschlagen\.'
             $logContent | Should Match '=== Bloatware deinstallieren uebersprungen \|'
             $logContent | Should Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
-            $logContent | Should Match '=== SFC \(erste Runde\) erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should Match '=== SFC erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should Match '=== Ubuntu-Update \(WSL\) uebersprungen \|'
             $logContent | Should Match 'Grund: WSL nicht verfuegbar'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should Be $false
@@ -329,7 +329,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should Be $false
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should Match 'SFC in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
 
@@ -389,8 +389,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryMsg | Should Match '^Vollwartung mit Fehlercode 4 abgeschlossen in '
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should Match 'SFC \(erste Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 2'
-            $stdout | Should Match 'SFC \(zweite Runde\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
+            $stdout | Should Match 'SFC in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 2'
+            $stdout | Should Match 'SFC \(zweiter Durchlauf\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
             $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
         }

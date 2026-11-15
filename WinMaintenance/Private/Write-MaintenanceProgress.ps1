@@ -40,7 +40,7 @@
         erwartete Dauer als erledigt gezaehlt.
 
     .EXAMPLE
-        Write-MaintenanceProgress -StepName 'SFC (erste Runde)' -ExpectedSeconds 300 -StepIndex 2
+        Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 2
 
     .EXAMPLE
         Write-MaintenanceProgress -StepPercent 42

@@ -399,9 +399,9 @@ Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 # Schaetzung fuer den Zeitfortschritt des aktuellen Schritts.
 $stepExpectedMinutes = @{
     'Datentraegerbereinigung' = 6.52
-    'SFC (erste Runde)' = 4.99
+    'SFC' = 4.99
     'DISM RestoreHealth' = 14.34
-    'SFC (zweite Runde)' = 1.01
+    'SFC (zweiter Durchlauf)' = 1.01
     'Defragmentierung' = 0.86
     'Chocolatey Upgrade' = 1.74
     'Bloatware deinstallieren' = 1.0
@@ -423,9 +423,9 @@ $stepExpectedMinutes = @{
 # zaehlen Gesamtbalken und Statuszeile nur die in der TUI aktiven Schritte.
 $stepDisplayNames = @{
     'DiskCleanup' = 'Datentraegerbereinigung'
-    'Sfc1' = 'SFC (erste Runde)'
+    'Sfc1' = 'SFC'
     'Dism' = 'DISM RestoreHealth'
-    'Sfc2' = 'SFC (zweite Runde)'
+    'Sfc2' = 'SFC (zweiter Durchlauf)'
     'Defrag' = 'Defragmentierung'
     'Choco' = 'Chocolatey Upgrade'
     'Bloatware' = 'Bloatware deinstallieren'
@@ -784,15 +784,15 @@ if ($script:stepEnabled['DiskCleanup']) {
 }
 
 # ============================================================
-# 2. SFC (erste Runde) - prueft und repariert Systemdateien (Exit-Code 2)
+# 2. SFC - prueft und repariert Systemdateien (Exit-Code 2)
 # ============================================================
 if ($script:stepEnabled['Sfc1']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (erste Runde)' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
-        Invoke-SfcScan -StepName 'SFC (erste Runde)' -ErrorEventId 9100
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
+        Invoke-SfcScan -StepName 'SFC' -ErrorEventId 9100
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "SFC (erste Runde) uebersprungen (TUI)." -ForegroundColor Gray
+    Write-Host "SFC uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
@@ -808,15 +808,15 @@ if ($script:stepEnabled['Dism']) {
 }
 
 # ============================================================
-# 4. SFC (zweite Runde) - nutzt reparierten Komponentenstore (Exit-Code 4)
+# 4. SFC (zweiter Durchlauf) - nutzt reparierten Komponentenstore (Exit-Code 4)
 # ============================================================
 if ($script:stepEnabled['Sfc2']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweite Runde)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
-        Invoke-SfcScan -StepName 'SFC (zweite Runde)' -ErrorEventId 9300
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -ErrorEventId 9300
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "SFC (zweite Runde) uebersprungen (TUI)." -ForegroundColor Gray
+    Write-Host "SFC (zweiter Durchlauf) uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
@@ -1079,7 +1079,7 @@ $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
-    Write-Host "`n>>> Starte: Microsoft Store Updates (Benutzerkontext)" -ForegroundColor Yellow
+    Write-Host "`n>>> Starte: Microsoft Store Updates" -ForegroundColor Yellow
 
     $script:stepCounter = $script:stepCounter + 1
     & $module {

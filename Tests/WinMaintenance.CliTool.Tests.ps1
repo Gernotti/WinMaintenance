@@ -45,6 +45,12 @@ Describe 'Get-CliToolDefinition' {
             ($null -ne $piExtensions) | Should Be $true
             $piExtensions.Command | Should Be 'pi'
             ($piExtensions.Arguments -join ' ') | Should Be 'update --extensions'
+
+            $opencode = $definitions | Where-Object { $_.Name -eq 'opencode' }
+            ($opencode.UpToDatePattern -join ' ') | Should Match 'already installed'
+            ($llmfit.UpToDatePattern -join ' ') | Should Match 'No new models found'
+            ($pi.UpToDatePattern -join ' ') | Should Match 'already up to date'
+            ($piExtensions.UpToDatePattern -join ' ') | Should Match 'already up to date'
         }
     }
 }
@@ -74,11 +80,50 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log | Should Match 'CLI-Tools aktualisieren'
                 $log | Should Match 'Mock-llama-update'
                 $log | Should Match 'Mock-opencode-update'
-                $log | Should Match 'CLI-Tools: 2 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should Match 'CLI-Tools: 2 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
                 Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -or
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'unterscheidet bereits aktuelle Werkzeuge von aktualisierten' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{
+                        Name = 'opencode'
+                        Command = 'cmd.exe'
+                        Arguments = @('/c', 'echo OpenCode upgrade skipped: 2.3.0 is already installed')
+                        Description = 'Test'
+                        UpToDatePattern = @('already installed')
+                    },
+                    [pscustomobject]@{
+                        Name = 'llama'
+                        Command = 'cmd.exe'
+                        Arguments = @('/c', 'echo Mock-llama-update')
+                        Description = 'Test'
+                        UpToDatePattern = @('already installed')
+                    }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'opencode: bereits aktuell\.'
+                $log | Should Match 'llama: aktualisiert\.'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -107,7 +152,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
                 $log | Should Match 'Mock-llama-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 uebersprungen, 1 fehlgeschlagen'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9992 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen*'
@@ -164,7 +209,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match "openspec: uebersprungen \(Befehl 'wmint-kein-npm' nicht gefunden\)"
                 $log | Should Match 'Mock-llama-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 1 uebersprungen, 0 fehlgeschlagen'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -191,7 +236,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Mock-llama-update'
                 $log | Should Not Match 'Mock-opencode-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

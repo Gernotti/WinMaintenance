@@ -66,7 +66,7 @@ Import-Module .\WinMaintenance\WinMaintenance.psd1
 .\Scripts\WinMaintenance.ps1
 
 # Einzelschritte (als Administrator) direkt aufrufen
-Invoke-SfcScan -StepName 'SFC (erste Runde)'
+Invoke-SfcScan -StepName 'SFC'
 Repair-ComponentStore
 Invoke-DiskCleanup
 Clear-TempDirectory
@@ -126,7 +126,7 @@ mit 4 Minuten. Ein hängendes Laufwerk wird abgebrochen, die übrigen werden
 weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
 
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
-Exit-Code, z. B. `SFC (erste Runde) in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
+Exit-Code, z. B. `SFC in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und
@@ -157,15 +157,15 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | Pos | Code | Schritt                          | Modulfunktion                  |
 |----:|-----:|----------------------------------|--------------------------------|
 | 1    | 1    | Datenträgerbereinigung           | `Clear-TempDirectory`, `Invoke-DiskCleanup` |
-| 2    | 2    | SFC (erste Runde)                | `Invoke-SfcScan`               |
+| 2    | 2    | SFC                              | `Invoke-SfcScan`               |
 | 3    | 3    | DISM RestoreHealth               | `Repair-ComponentStore`        |
-| 4    | 4    | SFC (zweite Runde)               | `Invoke-SfcScan`               |
+| 4    | 4    | SFC (zweiter Durchlauf)          | `Invoke-SfcScan`               |
 | 5    | 5    | Defragmentierung                 | `Optimize-Drive`               |
 | 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
 | 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
 | 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
 | 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
-| 10   | 10   | VirtualBox + Extension Pack      | `Update-VirtualBox`            |
+| 10   | 10   | VirtualBox-Update                | `Update-VirtualBox`            |
 | 11   | 11   | CLI-Tools aktualisieren          | `Update-CliTool`               |
 | 12   | 12   | Conda Update                     | `Update-CondaPackage`          |
 | 13   | 13   | Entwickler-Caches leeren         | `Clear-DevCache`               |
@@ -173,7 +173,7 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 15   | 15   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 16   | 16   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 17   | 17   | Spybot-Update                    | `Update-Spybot`                |
-| 18   | 18   | Microsoft Store Updates (Store-CLI) | `Update-StoreApplication`    |
+| 18   | 18   | Microsoft Store Updates          | `Update-StoreApplication`      |
 | 19   | –    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
@@ -299,10 +299,17 @@ Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
 `pi update --extensions`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
-`Command`, `Arguments`, `Description`). Fehlt ein Werkzeug, wird es
+`Command`, `Arguments`, `Description`, `UpToDatePattern`). Fehlt ein Werkzeug, wird es
 übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.
 Der Abschluss steht als Zeile
-`CLI-Tools: X aktualisiert, Y übersprungen, Z fehlgeschlagen` im Log.
+`CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log.
+
+Ob ein Werkzeug wirklich etwas geändert hat, entscheidet seine Ausgabe: Meldet es
+selbst, dass nichts zu tun war (z. B. `opencode`: „already installed“, `llmfit`:
+„No new models found“, `pi`: „already up to date“), zählt es als *bereits
+aktuell*. Die Muster stehen je Eintrag in `UpToDatePattern`. Ohne Muster oder
+ohne Treffer bleibt es bei *aktualisiert*; das ist der vorsichtige Standard,
+weil nicht jedes Werkzeug eine eindeutige Meldung liefert.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
 Schritt 6 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
@@ -673,6 +680,16 @@ Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml
   - Log: setupact.log (Datei, bereinigt)
   ... und 5 weitere Funde
 ```
+
+Ein wiederkehrender Befund sind die beiden Einträge `Windows: Installation
+Sources` unter `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup`
+(32- und 64-Bit-View). Spybot leert dort den Inhalt, statt den Wert zu löschen;
+die leeren Zeichenketten bleiben bestehen und werden deshalb in jedem Lauf
+erneut gefunden und als „bereinigt“ gemeldet (Messungen am 14. und 15.11.2026).
+Das ist kein Fehler und erfordert keine Aktion. Die Zahl „bereinigt“ kann
+dadurch außerdem Punkte enthalten, die beim Lösen bereits weg waren
+(`found="0"`); die Einzelzeilen nennen diesen Fall mit „beim Lösen nicht mehr
+vorhanden“.
 
 Die Zusammenfassung nennt Fundzahl, Bereinigungsstatus und Scandauer, zum
 Beispiel `Spybot: Signaturen aktualisiert, Scan: 7 Funde, 7 bereinigt
