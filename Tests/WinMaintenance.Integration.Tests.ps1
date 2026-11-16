@@ -233,7 +233,7 @@ exit $LASTEXITCODE
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 22 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 20 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -278,7 +278,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Spiele aktualisieren',
                 'VirtualBox-Update',
                 'CLI-Tools aktualisieren',
-                'Conda Update',
+                'JDownloader',
+                'BleachBit winapp2.ini',
+                'Conda Update (Python)',
                 'Entwickler-Caches leeren',
                 'Ubuntu-Update (WSL)',
                 'Windows Update',
@@ -286,8 +288,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defender Signaturupdate',
                 'Defender Schnellscan',
                 'Spybot-Update',
-                'JDownloader',
-                'BleachBit winapp2.ini',
                 'Microsoft Store Updates'
             )
             ($startedSteps -join '|') | Should Be ($expectedOrder -join '|')
@@ -310,7 +310,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Java-Updates',
                     'VirtualBox-Update',
                     'CLI-Tools aktualisieren',
-                    'Conda Update',
+                    'Conda Update (Python)',
                     'Conda Environment: TestEnv',
                     'Entwickler-Caches leeren',
                     'Ubuntu-Update (WSL)',
@@ -412,7 +412,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 22' {
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 20' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -423,13 +423,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
-            $LASTEXITCODE | Should Be 22
+            $LASTEXITCODE | Should Be 20
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 22 abgeschlossen'
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 20 abgeschlossen'
 
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw
