@@ -124,7 +124,8 @@
             if ($driveAborted) {
                 $reason = "Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen ($($abortedDrives -join ', '))."
                 Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
-                throw $reason
+                $partNames = @($drives | ForEach-Object { "$($_.DriveLetter):" })
+                throw (New-MaintenanceFailureException -Message $reason -Part $partNames -FailedPart $abortedDrives)
             }
             Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch
         }

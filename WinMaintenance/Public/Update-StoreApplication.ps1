@@ -54,6 +54,7 @@
     )
 
     try {
+        $currentPart = 'Store-Suche'
         $stopwatch = Start-MaintenanceStep -Name 'Microsoft Store Updates'
         Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $LogPath | Out-Null
 
@@ -146,6 +147,7 @@
             }
         }
 
+        $currentPart = 'Store-Installation'
         '--- store updates --apply (Installation) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $install = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates', '--apply') -Apply -TimeoutSeconds $installationTimeoutSeconds
         $install.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -154,6 +156,7 @@
             throw "Store-Update-Installation fehlgeschlagen (Exit-Code $($install.ExitCode))."
         }
 
+        $currentPart = 'Store-Nachkontrolle'
         '--- store updates (Nachkontrolle) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $verify = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 30
         (Remove-StoreCliInteractivePrompt -Output $verify.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -262,8 +265,17 @@
         Complete-MaintenanceStep -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $($_.Exception.Message)" -EventID 9910 -Type Error
+        $failureMessage = $_.Exception.Message
+        $failure = $null
+        if (-not [string]::IsNullOrWhiteSpace($currentPart)) {
+            $failure = New-MaintenanceFailureException -Message $failureMessage -Part @('Store-Suche', 'Store-Installation', 'Store-Nachkontrolle') -FailedPart @($currentPart)
+            $failureMessage = $failure.Message
+        }
+        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
+        Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $failureMessage" -EventID 9910 -Type Error
+        if ($null -ne $failure) {
+            throw $failure
+        }
         throw
     }
 }

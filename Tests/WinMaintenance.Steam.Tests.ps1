@@ -405,5 +405,91 @@ Describe 'Update-SteamClient' {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'wertet ein von Steam geplantes Update als uebersprungen, nicht als Fehler' {
+            $future = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            # SpaceEngine-Fall vom 16.11.2026: Update erscheint erst nach der
+            # Anmeldung, Steam verschiebt es um Tage.
+            Mock Get-SteamAppState {
+                @([pscustomobject]@{
+                        Library = 'C:\Steam\steamapps'; AppId = '314650'; Name = 'SpaceEngine'; StateFlags = 6
+                        BytesDownloaded = 0; BytesToDownload = 8072441; LastUpdated = 1000
+                        ScheduledAutoUpdate = $future; AutoUpdateBehavior = 3
+                    })
+            }
+            Mock Get-SteamClientVersion { '1794536281' }
+            Mock Read-SteamLogDelta { [pscustomobject]@{ Text = '[Logged On, 4, 7]' + "`n" + 'Nothing to do'; Offset = 0 } }
+            Mock Start-Process { }
+            Mock Stop-SteamClient { $true }
+            Mock Start-Sleep { }
+            Mock Write-EventLog { }
+            Mock Get-Process { @() }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should Match 'SpaceEngine: Update von Steam zurueckgestellt bis'
+                $content | Should Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                $content | Should Match 'erledigt nach'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9672 }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Test-SteamAppDeferred' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt ein Update hinter dem Wartungsfenster ohne Fortschritt' {
+            $app = [pscustomobject]@{
+                StateFlags = 6; BytesDownloaded = 0
+                ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
+            }
+
+            $result = Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)
+
+            ($result -is [datetime]) | Should Be $true
+        }
+
+        It 'beobachtet ein Update innerhalb des Wartungsfensters weiter' {
+            $app = [pscustomobject]@{
+                StateFlags = 6; BytesDownloaded = 0
+                ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddMinutes(5).ToUnixTimeSeconds()
+            }
+
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+        }
+
+        It 'beobachtet ein bereits ladendes Update weiter' {
+            $app = [pscustomobject]@{
+                StateFlags = 6; BytesDownloaded = 1048576
+                ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
+            }
+
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+        }
+
+        It 'beobachtet ein Update mit laufender Update-Phase weiter' {
+            $app = [pscustomobject]@{
+                StateFlags = 258; BytesDownloaded = 0
+                ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
+            }
+
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+        }
+
+        It 'ignoriert Apps ohne geplanten Zeitpunkt' {
+            $app = [pscustomobject]@{ StateFlags = 6; BytesDownloaded = 0; ScheduledAutoUpdate = 0 }
+
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+        }
     }
 }

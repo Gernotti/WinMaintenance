@@ -71,7 +71,6 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $nameArgument = ''
@@ -80,20 +79,13 @@
             $nameArgument = "-Name @($quotedNames)"
         }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 30
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Cache-Bereinigung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'Cache-Bereinigung' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
@@ -189,7 +181,7 @@ Clear-DevCache -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         }
 
         if ($failedCaches.Count -gt 0) {
-            throw "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')"
+            throw (New-MaintenanceFailureException -Message "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')" -Part @($definitions.Name) -FailedPart $failedCaches)
         }
 
         Complete-MaintenanceStep -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath

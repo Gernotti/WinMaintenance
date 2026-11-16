@@ -22,7 +22,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Write-MaintenanceLogOutput { }
             Mock New-ItemProperty { }
             Mock cleanmgr.exe { }
-            Mock Get-RecycleBinSize { 0 }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
             $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
@@ -72,7 +72,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Write-MaintenanceLogOutput { }
             Mock New-ItemProperty { }
             Mock cleanmgr.exe { }
-            Mock Get-RecycleBinSize { 0 }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
             Mock Start-Process { throw 'Clear-RecycleBin darf bei leerem Korb nicht starten.' }
 
@@ -92,48 +92,59 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Write-MaintenanceLogOutput { }
             Mock New-ItemProperty { }
             Mock cleanmgr.exe { }
-            Mock Get-RecycleBinSize { 104857600 }
+            # Erster Aufruf: zwei Eintraege mit 100 MB, danach leer.
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_recycle_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-RecycleBinState {
+                if (Test-Path -LiteralPath $marker) {
+                    [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 }
+                }
+                else {
+                    New-Item -ItemType File -Path $marker -Force | Out-Null
+                    [pscustomobject]@{ ItemCount = 2; SizeBytes = 104857600 }
+                }
+            }
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
             $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
-            Invoke-DiskCleanup
+            try {
+                Invoke-DiskCleanup
 
-            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
-                $FilePath -like '*powershell.exe' -and $ArgumentList -like '*Clear-RecycleBin*'
+                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $FilePath -like '*powershell.exe' -and $ArgumentList -like '*Clear-RecycleBin*'
+                }
+                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $InputObject -like 'Papierkorb: 2 Eintraege, 100 MB freigegeben*Exit-Code 0*'
+                }
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                $InputObject -like 'Papierkorb:*MB freigegeben*Exit-Code 0*'
+            finally {
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
             }
         }
     }
 }
 
-Describe 'Get-RecycleBinSize' {
+Describe 'Get-RecycleBinState' {
 
     InModuleScope WinMaintenance {
 
-        It 'summiert die Dateien unter $Recycle.Bin' {
-            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bin_' + [guid]::NewGuid().ToString('N'))
-            $bin = Join-Path $root '$Recycle.Bin'
-            New-Item -ItemType Directory -Path (Join-Path $bin 'S-1-5-21') -Force | Out-Null
-            try {
-                [IO.File]::WriteAllBytes((Join-Path $bin 'S-1-5-21\a.bin'), (New-Object byte[] 1024))
-                [IO.File]::WriteAllBytes((Join-Path $bin 'S-1-5-21\b.bin'), (New-Object byte[] 512))
+        It 'liefert Anzahl und Groesse als Zahlen' {
+            $state = Get-RecycleBinState -DriveRoot @($env:SystemDrive + '\')
 
-                (Get-RecycleBinSize -DriveRoot @($root)) | Should Be 1536
-            }
-            finally {
-                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
-            }
+            ($state.ItemCount -is [long]) | Should Be $true
+            ($state.SizeBytes -is [long]) | Should Be $true
+            ($state.ItemCount -ge 0) | Should Be $true
+            ($state.SizeBytes -ge 0) | Should Be $true
         }
 
         It 'ignoriert Laufwerke ohne Papierkorb' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bin_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             try {
-                (Get-RecycleBinSize -DriveRoot @($root)) | Should Be 0
+                $state = Get-RecycleBinState -DriveRoot @($root)
+                $state.ItemCount | Should Be 0
+                $state.SizeBytes | Should Be 0
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

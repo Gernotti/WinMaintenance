@@ -58,6 +58,17 @@
         @('--admin', 'fndb', 'refresh')
     )
 
+    # Anzeigenamen fuer die Teilliste (Bitfolge = Reihenfolge hier).
+    $commandLabels = @{
+        '--admin packages update-package-database' = 'Paketdatenbank'
+        '--admin packages update' = 'Paket-Update'
+        '--admin fndb refresh' = 'FNDB'
+    }
+    $partNames = @($commands | ForEach-Object {
+            $key = ($_ -join ' ')
+            if ($commandLabels.ContainsKey($key)) { $commandLabels[$key] } else { $key }
+        })
+
     if (-not $PSCmdlet.ShouldProcess('MiKTeX/LaTeX-Pakete', 'Paketdatenbank und Pakete aktualisieren')) {
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'MiKTeX/LaTeX Update' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
@@ -73,30 +84,39 @@
             $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
             $childScript = Join-Path $tempDirectory 'update-miktex.ps1'
-            $childLog = Join-Path $tempDirectory 'child.log'
 
             $escapedCommand = $mikTexCommand.Replace("'", "''")
+            $marker = Get-MaintenanceFailureMarker
             $childText = @"
 `$ErrorActionPreference = 'Stop'
 `$commands = @(
-    @('--admin', 'packages', 'update-package-database'),
-    @('--admin', 'packages', 'update'),
-    @('--admin', 'fndb', 'refresh')
+    @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('--admin', 'packages', 'update-package-database') },
+    @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('--admin', 'packages', 'update') },
+    @{ Name = 'FNDB'; Bit = 4; Arguments = @('--admin', 'fndb', 'refresh') }
 )
+`$exitCode = 0
 `$failed = @()
-foreach (`$arguments in `$commands) {
-    & '$escapedCommand' @arguments 2>&1 | Out-String | Write-Output
-    if (`$LASTEXITCODE -ne 0) { `$failed += (`$arguments -join ' ') }
+foreach (`$command in `$commands) {
+    & '$escapedCommand' @(`$command.Arguments) 2>&1 | Out-String | Write-Output
+    if (`$LASTEXITCODE -ne 0) {
+        `$exitCode = `$exitCode -bor `$command.Bit
+        `$failed += `$command.Name
+    }
 }
-if (`$failed.Count -gt 0) {
-    Write-Error ("Fehlgeschlagene MiKTeX-Befehle: " + (`$failed -join ', '))
-    exit 1
+if (`$exitCode -ne 0) {
+    [Console]::Error.WriteLine('$marker' + ('MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: ' + (`$failed -join ', ')))
+    exit `$exitCode
 }
 exit 0
 "@
             [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
             try {
+                $logOffsetBefore = 0
+                if (Test-Path -LiteralPath $LogPath) {
+                    $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+                }
+
                 $preferredPowerShell = Get-PreferredPowerShellExecutable
                 if ($null -ne $preferredPowerShell) {
                     $powerShellPath = $preferredPowerShell.Path
@@ -107,11 +127,8 @@ exit 0
 
                 $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
                 if ($exitCode -ne 0) {
-                    $details = ''
-                    if (Test-Path -LiteralPath $childLog) {
-                        $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                    }
-                    throw "MiKTeX-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                    $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                    throw (New-MaintenanceContextFailureException -FunctionName 'MiKTeX-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
                 }
 
                 "MiKTeX/LaTeX: $($commands.Count) von $($commands.Count) Befehlen erfolgreich, 0 fehlgeschlagen." |
@@ -154,7 +171,10 @@ exit 0
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedCommands.Count -gt 0) {
-            throw "MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: $($failedCommands -join ', ')"
+            $failedNames = @($failedCommands | ForEach-Object {
+                    if ($commandLabels.ContainsKey($_)) { $commandLabels[$_] } else { $_ }
+                })
+            throw (New-MaintenanceFailureException -Message "MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
         }
 
         Complete-MaintenanceStep -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath

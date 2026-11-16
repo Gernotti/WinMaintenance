@@ -17,8 +17,9 @@
         fuer den Papierkorb gemessen mehrere Minuten (Bisect 12.11.2026: 390 s
         fuer 1,4 GB); 'Clear-RecycleBin -Force' leert denselben Inhalt in
         Sekunden. Der Papierkorb wird deshalb vor cleanmgr in einem eigenen,
-        versteckten PowerShell-Prozess geleert; das Log nennt Dauer und
-        freigegebene Datenmenge.
+        versteckten PowerShell-Prozess geleert; das Log nennt Anzahl, Dauer und
+        freigegebene Datenmenge. Ist der Papierkorb laut Shell bereits leer,
+        startet kein Prozess.
 
     .EXAMPLE
         Invoke-DiskCleanup
@@ -58,8 +59,11 @@
 
             # Papierkorb in eigenem Prozess leeren. Der Kindprozess laeuft im
             # selben Rechtekontext wie der Wartungslauf (im Vollauf erhoeht).
-            $recycleBefore = Get-RecycleBinSize
-            if ($recycleBefore -le 0) {
+            # Massgeblich ist die Shell-Sicht (SHQueryRecycleBin): Verwaiste
+            # Dateien unter '$Recycle.Bin' zaehlen nicht, sonst scheitert
+            # Clear-RecycleBin mit 'Datei nicht gefunden'.
+            $recycleBefore = Get-RecycleBinState
+            if ($recycleBefore.ItemCount -eq 0) {
                 'Papierkorb: bereits leer, kein Leeren noetig.' |
                     Write-MaintenanceLogOutput | Out-Null
             }
@@ -97,10 +101,10 @@
                 }
                 finally {
                     $recycleStopwatch.Stop()
-                    $recycleAfter = Get-RecycleBinSize
-                    $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore - $recycleAfter)) / 1MB, 1)
+                    $recycleAfter = Get-RecycleBinState
+                    $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore.SizeBytes - $recycleAfter.SizeBytes)) / 1MB, 1)
                     $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
-                    "Papierkorb: $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
+                    "Papierkorb: $($recycleBefore.ItemCount) Eintraege, $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
                         Write-MaintenanceLogOutput | Out-Null
 
                     if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {

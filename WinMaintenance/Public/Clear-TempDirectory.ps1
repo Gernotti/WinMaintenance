@@ -90,7 +90,6 @@
         $childScript = Join-Path $stagingDirectory 'clear-temp.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $nameArgument = ''
@@ -99,20 +98,23 @@
             $nameArgument = "-Name @($quotedNames)"
         }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath `
                 -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) `
                 -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
 
             if ($exitCode -ne 0) {
-                throw "Temp-Bereinigung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode)."
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'Temp-Bereinigung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -123,6 +125,7 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
     }
 
     try {
+        $currentPart = $null
         $stepName = 'Temporaere Verzeichnisse leeren'
         if (-not $SkipStepLog) {
             $stopwatch = Start-MaintenanceStep -Name $stepName
@@ -136,6 +139,7 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
         $missingCount = 0
 
         foreach ($definition in $definitions) {
+            $currentPart = $definition.Name
             $expandedPath = [Environment]::ExpandEnvironmentVariables($definition.Path)
             $targets = @(Get-Item -Path $expandedPath -Force -ErrorAction SilentlyContinue)
 
@@ -186,8 +190,17 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
         }
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9420 -Type Error
+        $failureMessage = $_.Exception.Message
+        $failure = $null
+        if (-not [string]::IsNullOrWhiteSpace($currentPart)) {
+            $failure = New-MaintenanceFailureException -Message $failureMessage -Part @($definitions.Name) -FailedPart @($currentPart)
+            $failureMessage = $failure.Message
+        }
+        Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
+        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $failureMessage" -EventID 9420 -Type Error
+        if ($null -ne $failure) {
+            throw $failure
+        }
         throw
     }
 }

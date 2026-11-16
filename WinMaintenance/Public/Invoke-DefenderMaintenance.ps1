@@ -16,11 +16,14 @@
     [CmdletBinding(SupportsShouldProcess = $true)]
     param()
 
+    $currentPart = $null
+
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Defender Update + Schnellscan'
 
         $proceed = $PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')
         if ($proceed) {
+            $currentPart = 'Signaturupdate'
             $signatureStopwatch = Start-MaintenanceStep -Name 'Defender Signaturupdate'
             Write-MaintenanceLogSection -Name 'Defender Signaturupdate' | Out-Null
             Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
@@ -35,6 +38,7 @@
             }
             Complete-MaintenanceStep -Name 'Defender Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
 
+            $currentPart = 'Schnellscan'
             $scanStopwatch = Start-MaintenanceStep -Name 'Defender Schnellscan'
             Write-MaintenanceLogSection -Name 'Defender Schnellscan' | Out-Null
             Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
@@ -64,8 +68,17 @@
         }
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'Defender Update + Schnellscan' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Defender Fehler: $($_.Exception.Message)" -EventID 9800 -Type Error
+        $failureMessage = $_.Exception.Message
+        $failure = $null
+        if (-not [string]::IsNullOrWhiteSpace($currentPart)) {
+            $failure = New-MaintenanceFailureException -Message $failureMessage -Part @('Signaturupdate', 'Schnellscan') -FailedPart @($currentPart)
+            $failureMessage = $failure.Message
+        }
+        Write-MaintenanceStepOutcome -Name 'Defender Update + Schnellscan' -Status 'gescheitert' -Reason $failureMessage
+        Write-MaintenanceEvent -Message "Defender Fehler: $failureMessage" -EventID 9800 -Type Error
+        if ($null -ne $failure) {
+            throw $failure
+        }
         throw
     }
 }

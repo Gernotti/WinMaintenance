@@ -142,10 +142,8 @@
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Spybot_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-spybot.ps1'
-        $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $extraArguments = ''
@@ -159,14 +157,15 @@
             $extraArguments += ' -SkipSignatureUpdate'
         }
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $preferredPowerShell = Get-PreferredPowerShellExecutable
             if ($null -ne $preferredPowerShell) {
                 $powerShellPath = $preferredPowerShell.Path
@@ -177,11 +176,8 @@ Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureT
 
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Spybot-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'Spybot-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -272,7 +268,7 @@ Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureT
         $scanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.ScanCommand -ArgumentList $scanArguments -TimeoutMinutes $ScanTimeoutMinutes -StepName 'Spybot: Scan' -LogPath $LogPath -NoOutputRedirect
 
         if ($scanResult.Killed -or $scanResult.TimedOut) {
-            throw "Spybot-Scan hat das Zeitlimit von $ScanTimeoutMinutes Minuten ueberschritten und wurde abgebrochen."
+            throw (New-MaintenanceFailureException -Message "Spybot-Scan hat das Zeitlimit von $ScanTimeoutMinutes Minuten ueberschritten und wurde abgebrochen." -Part @('Signaturupdate', 'Scan') -FailedPart @('Scan'))
         }
 
         $scanExitCode = 0
@@ -329,7 +325,7 @@ Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureT
                 Write-MaintenanceEvent -Message "Spybot: SDScan.exe meldet Exit-Code $scanExitCode nach belegter Bereinigung." -EventID 9651 -Type Warning
             }
             else {
-                throw "Spybot-Scan meldet Exit-Code $scanExitCode (Scan fehlgeschlagen)."
+                throw (New-MaintenanceFailureException -Message "Spybot-Scan meldet Exit-Code $scanExitCode (Scan fehlgeschlagen)." -Part @('Signaturupdate', 'Scan') -FailedPart @('Scan'))
             }
         }
 

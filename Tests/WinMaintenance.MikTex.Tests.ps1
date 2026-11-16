@@ -47,6 +47,39 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        It 'erzeugt fuer den erhoehten Lauf ein Kindskript mit Marker und Teil-Codes' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-IsElevated { $false }
+            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            $script:miktexChildText = ''
+            Mock Invoke-ElevatedCommand {
+                $script:miktexChildText = [IO.File]::ReadAllText($ArgumentList[-1])
+                0
+            }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-MikTexPackage -LogPath $logFile
+
+                $marker = Get-MaintenanceFailureMarker
+                $script:miktexChildText.Contains($marker) | Should Be $true
+                $script:miktexChildText | Should Match 'Bit = 1'
+                $script:miktexChildText | Should Match 'Bit = 2'
+                $script:miktexChildText | Should Match 'Bit = 4'
+                $script:miktexChildText.Contains('exit $exitCode') | Should Be $true
+                $script:miktexChildText | Should Match 'update-package-database'
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'aktualisiert Paketdatenbank, Pakete und fndb erfolgreich' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }

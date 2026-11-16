@@ -93,7 +93,6 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $pathArgument = ''
@@ -102,20 +101,13 @@
             $pathArgument = "-Path '$escapedPath'"
         }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Update-JDownloader -SkipElevation $pathArgument -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-JDownloader -SkipElevation $pathArgument -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes ([Math]::Max(5, $TimeoutMinutes + 5))
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "JDownloader-Update im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'JDownloader-Update' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
