@@ -6,7 +6,14 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Liest alle
         'appmanifest_*.acf'-Dateien der Steam-Bibliotheken und liefert je App
-        Name, StateFlags, BytesDownloaded, BytesToDownload und LastUpdated.
+        Name, StateFlags, BytesDownloaded, BytesToDownload, LastUpdated,
+        ScheduledAutoUpdate und AutoUpdateBehavior.
+
+        'ScheduledAutoUpdate' ist der Zeitpunkt (Unix-Sekunden), zu dem Steam
+        ein ausstehendes Update selbst einplant; liegt er in der Zukunft,
+        wartet der Client und laedt nichts. 'AutoUpdateBehavior' 1 bedeutet,
+        dass Steam das Spiel nur beim Start aktualisiert (kein
+        Hintergrund-Update).
 
         Die Bibliotheken kommen aus 'steamapps\libraryfolders.vdf'; der
         Steam-Ordner selbst wird immer mitgeliest.
@@ -19,7 +26,8 @@
 
     .OUTPUTS
         PSCustomObject[] mit Library, AppId, Name, StateFlags,
-        BytesDownloaded, BytesToDownload und LastUpdated.
+        BytesDownloaded, BytesToDownload, LastUpdated, ScheduledAutoUpdate
+        und AutoUpdateBehavior.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -69,6 +77,8 @@
             $downloaded = [regex]::Match($content, '"BytesDownloaded"\s+"(\d+)"').Groups[1].Value
             $toDownload = [regex]::Match($content, '"BytesToDownload"\s+"(\d+)"').Groups[1].Value
             $lastUpdated = [regex]::Match($content, '"LastUpdated"\s+"(\d+)"').Groups[1].Value
+            $scheduled = [regex]::Match($content, '"ScheduledAutoUpdate"\s+"(\d+)"').Groups[1].Value
+            $autoUpdate = [regex]::Match($content, '"AutoUpdateBehavior"\s+"(\d+)"').Groups[1].Value
 
             $rows += [pscustomobject]@{
                 Library = $steamApps
@@ -78,6 +88,8 @@
                 BytesDownloaded = if ($downloaded) { [long]$downloaded } else { [long]0 }
                 BytesToDownload = if ($toDownload) { [long]$toDownload } else { [long]0 }
                 LastUpdated = if ($lastUpdated) { [long]$lastUpdated } else { [long]0 }
+                ScheduledAutoUpdate = if ($scheduled) { [long]$scheduled } else { [long]0 }
+                AutoUpdateBehavior = if ($autoUpdate) { [int]$autoUpdate } else { [int]0 }
             }
         }
     }

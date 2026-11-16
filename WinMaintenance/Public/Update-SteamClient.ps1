@@ -15,6 +15,14 @@
         Laeuft Steam bereits oder ist ein Spiel aktiv, wird der Schritt
         uebersprungen, damit keine laufende Sitzung beendet wird.
 
+        Steam plant ausstehende Spiel-Updates selbst ein und laedt sie teils
+        erst Tage spaeter ('ScheduledAutoUpdate' in der Zukunft). Ein blosses
+        '-silent -login' loest solche Updates nicht aus. Fuer ausstehende Apps
+        stossen wir deshalb nach der Anmeldung 'steam://validate/<AppID>' an;
+        pausierte Downloads und Spiele, die Steam nur beim Start aktualisiert
+        (AutoUpdateBehavior 1), bleiben unangetastet und gelten als
+        uebersprungen.
+
         Im erhoehten Wartungslauf wird der gesamte Ablauf ueber
         'Invoke-UnelevatedScript' im Benutzerkontext ausgefuehrt; Steam soll
         nicht mit Administratorrechten laufen.
@@ -161,6 +169,8 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
         $skipReason = $null
         $clientUpdated = $false
         $clientSettled = $false
+        $skippedApps = @()
+        $skippedIds = @{}
         $after = $before
 
         try {
@@ -194,6 +204,77 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
                 "Steam angemeldet als $($installation.AutoLoginUser)." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
+                # Steam plant Updates selbst ein und laedt sie teils erst Tage
+                # spaeter ('ScheduledAutoUpdate' in der Zukunft, im Client-Log
+                # 'Update delayed'). '-silent -login' allein loest solche
+                # Updates nicht aus. 'steam://validate/<AppID>' stoesst die
+                # Pruefung samt ausstehendem Update im laufenden Client sofort
+                # an. Pausierte Downloads und Spiele mit 'nur beim Start
+                # aktualisieren' bleiben unangetastet.
+                $updatingMask = 256 -bor 1024 -bor 2048 -bor 8192 -bor 16384 -bor 32768 -bor 65536 -bor 131072 -bor 262144 -bor 524288 -bor 1048576
+                $nowUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+                foreach ($app in $pending) {
+                    $autoUpdateBehavior = 0
+                    if ($null -ne $app.PSObject.Properties['AutoUpdateBehavior']) {
+                        $autoUpdateBehavior = [int]$app.AutoUpdateBehavior
+                    }
+                    $scheduledAutoUpdate = [long]0
+                    if ($null -ne $app.PSObject.Properties['ScheduledAutoUpdate']) {
+                        $scheduledAutoUpdate = [long]$app.ScheduledAutoUpdate
+                    }
+
+                    if (($app.StateFlags -band 2) -eq 0) {
+                        $skippedApps += $app
+                        "$($app.Name): kein Update angefordert (StateFlags $($app.StateFlags)) - nicht erzwungen." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if (($app.StateFlags -band 512) -ne 0) {
+                        $skippedApps += $app
+                        "$($app.Name): Download ist in Steam pausiert - nicht erzwungen (StateFlags $($app.StateFlags))." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if ($autoUpdateBehavior -eq 1) {
+                        $skippedApps += $app
+                        "$($app.Name): Steam aktualisiert nur beim Spielstart (AutoUpdateBehavior 1) - nicht erzwungen." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if (($app.StateFlags -band $updatingMask) -ne 0) {
+                        "$($app.Name): Update laeuft bereits (StateFlags $($app.StateFlags))." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if ($scheduledAutoUpdate -gt $nowUnix) {
+                        $scheduledText = [DateTimeOffset]::FromUnixTimeSeconds($scheduledAutoUpdate).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss')
+                        $forceReason = "von Steam zurueckgestellt bis $scheduledText"
+                    }
+                    else {
+                        $forceReason = 'sofort ausstehend'
+                    }
+
+                    "$($app.Name): Update erzwungen (steam://validate/$($app.AppId); $forceReason)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    try {
+                        Start-Process -FilePath $installation.SteamExe -ArgumentList @("steam://validate/$($app.AppId)") | Out-Null
+                    }
+                    catch {
+                        "$($app.Name): Update-Anstoss fehlgeschlagen: $($_.Exception.Message)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    Start-Sleep -Seconds 2
+                }
+
+                foreach ($app in $skippedApps) {
+                    $skippedIds[$app.AppId] = $true
+                }
+
                 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
                 $clientDeadline = (Get-Date).AddMinutes(15)
                 while ((Get-Date) -lt $deadline) {
@@ -216,7 +297,9 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
                     }
 
                     $after = @(Get-SteamAppState -SteamPath $installation.SteamPath)
-                    $open = @($after | Where-Object { -not (Test-SteamAppSettled -StateFlags $_.StateFlags) })
+                    $open = @($after | Where-Object {
+                            (-not (Test-SteamAppSettled -StateFlags $_.StateFlags)) -and (-not $skippedIds.ContainsKey($_.AppId))
+                        })
                     if ($open.Count -eq 0 -and ($clientSettled -or (Get-Date) -gt $clientDeadline)) {
                         break
                     }
@@ -264,13 +347,17 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
             }
         }
 
-        $failedApps = @($after | Where-Object { -not (Test-SteamAppSettled -StateFlags $_.StateFlags) })
+        $skippedAfter = @($after | Where-Object { $skippedIds.ContainsKey($_.AppId) })
+
+        $failedApps = @($after | Where-Object {
+                (-not (Test-SteamAppSettled -StateFlags $_.StateFlags)) -and (-not $skippedIds.ContainsKey($_.AppId))
+            })
         foreach ($app in $failedApps) {
             "$($app.Name): Update nicht abgeschlossen (StateFlags $($app.StateFlags))." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        $currentCount = [Math]::Max(0, $before.Count - $updatedApps.Count - $failedApps.Count)
+        $currentCount = [Math]::Max(0, $before.Count - $updatedApps.Count - $failedApps.Count - $skippedAfter.Count)
         if ($clientUpdated) {
             $clientText = 'aktualisiert'
         }
@@ -281,7 +368,7 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
             $clientText = 'nicht ermittelt'
         }
 
-        "Steam: $($updatedApps.Count) Spiele aktualisiert, $currentCount bereits aktuell, 0 uebersprungen, $($failedApps.Count) fehlgeschlagen; Client: $clientText." |
+        "Steam: $($updatedApps.Count) Spiele aktualisiert, $currentCount bereits aktuell, $($skippedAfter.Count) uebersprungen, $($failedApps.Count) fehlgeschlagen; Client: $clientText." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedApps.Count -gt 0) {
