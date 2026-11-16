@@ -609,14 +609,24 @@ zählt ihn nicht mit.
 Ablauf ohne Namens- oder Herausgeberfilter:
 
 1. Appx-Versionen des angemeldeten Benutzers erfassen.
-2. `store updates` ausführen (maximal 60 Sekunden).
+2. `store updates` ausführen (maximal 60 Sekunden). Die CLI listet die
+   Angebote und fragt danach interaktiv, ob sie sofort installiert werden
+   sollen. Im nicht-interaktiven Betrieb (umgeleitete Standardeingabe) kann
+   sie diese Frage nicht lesen und schreibt
+   `Failed to read input in non-interactive mode.`; die Liste davor ist
+   vollständig, der Exit-Code bleibt 0. Beide Rückfragezeilen erscheinen
+   nicht im Log; stattdessen steht dort einmal der Hinweis, dass die CLI im
+   nicht-interaktiven Betrieb nicht nachfragen kann.
 3. Bei installierbaren Updates `store updates --apply` ausführen (maximal
    **120 Sekunden plus 180 Sekunden je installierbarem Update**). Die
-   Installationsbestätigung wird automatisch mit `y`
-   beantwortet; danach wird die Standardeingabe geschlossen.
+   Installation übernimmt `--apply`; zusätzlich wird eine `y`-Zeile
+   geschrieben, damit ältere CLI-Versionen, die noch nachfragen, ebenfalls
+   installieren. Danach wird die Standardeingabe geschlossen.
 4. `store updates` zur Nachkontrolle (maximal 30 Sekunden) und erneuter
    Appx-Versionsvergleich. Der äußere Watchdog beginnt mit vier Minuten und
    wird nach der Suche um drei Minuten je installierbarem Update erweitert.
+   Die Nachkontrolle ist ein dritter Aufruf derselben Liste; bleibt ein
+   veraltetes Angebot im Cache, wiederholt sich dessen Tabelle deshalb.
 
 Die Kopfzeile „Updates available (N found)" zählt auch externe Anwendungen
 mit (etwa winget-Apps wie KeePassXC); die Store-CLI installiert erkennbar

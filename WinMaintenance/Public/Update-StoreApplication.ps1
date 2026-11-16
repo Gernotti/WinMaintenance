@@ -9,8 +9,12 @@
         ScanForUpdatesAsUser best-effort gestartet, damit die CLI nicht auf
         einem veralteten Cache arbeitet. 'store updates' sucht ohne Namensfilter
         nach Updates, 'store updates --apply' installiert gefundene Updates.
-        Die Installationsbestaetigung wird mit 'y' beantwortet, anschliessend
-        wird stdin geschlossen. Das Installationslimit betraegt 120 Sekunden
+        Zusaetzlich wird fuer aeltere CLI-Versionen eine 'y'-Zeile geschrieben;
+        danach wird stdin geschlossen. Die aktuelle CLI fragt im
+        nicht-interaktiven Betrieb nicht nach, sondern meldet
+        'Failed to read input in non-interactive mode.'; diese Rueckfragezeilen
+        werden aus dem Log entfernt (siehe Remove-StoreCliInteractivePrompt).
+        Das Installationslimit betraegt 120 Sekunden
         plus 180 Sekunden je installierbarem Update (maximal 1000).
 
         Die Kopfzeile "Updates available (N found)" zaehlt auch externe
@@ -81,13 +85,23 @@
         # Antworten werden nie als Nachweis 'alle Apps aktuell' gewertet.
         $noUpdatesPattern = '(?im)^\s*(?:No updates (?:were )?found[.!]?|Keine (?:Updates|Aktualisierungen)(?: gefunden| verfuegbar| verfügbar)[.!]?)\s*$'
         $ansiPattern = "$([char]27)\[[0-?]*[ -/]*[@-~]"
+        # Die Store-CLI fragt nach dem Auflisten interaktiv nach einer
+        # Installation. Ohne Konsole kann sie das nicht und meldet das auf
+        # stdout; die Rueckfragezeilen werden aus dem Log entfernt und einmal
+        # durch einen Hinweis ersetzt.
+        $interactiveNoticeMessage = 'Hinweis: Die Store-CLI kann im nicht-interaktiven Betrieb nicht nach einer Installation fragen; die Liste ist vollstaendig (Exit-Code 0).'
+        $interactiveNoticeLogged = $false
         # Best-Effort: Store-Katalog vor der Abfrage aktualisieren (Scan-Task
         # starten und Cache-Wartezeit abwarten, siehe Invoke-StoreScanTask).
         Invoke-StoreScanTask -LogPath $LogPath
 
         '--- store updates (Suche ohne Filter) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
-        $scan.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        (Remove-StoreCliInteractivePrompt -Output $scan.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if ($scan.Output -match 'Failed to read input in non-interactive mode') {
+            $interactiveNoticeMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $interactiveNoticeLogged = $true
+        }
         "Store-Suche Exit-Code: $($scan.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         if ($scan.ExitCode -ne 0) {
             throw "Store-Update-Suche fehlgeschlagen (Exit-Code $($scan.ExitCode))."
@@ -142,7 +156,11 @@
 
         '--- store updates (Nachkontrolle) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $verify = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 30
-        $verify.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        (Remove-StoreCliInteractivePrompt -Output $verify.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if (-not $interactiveNoticeLogged -and $verify.Output -match 'Failed to read input in non-interactive mode') {
+            $interactiveNoticeMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $interactiveNoticeLogged = $true
+        }
         "Store-Nachkontrolle Exit-Code: $($verify.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         if ($verify.ExitCode -ne 0) {
             throw "Store-Update-Nachkontrolle fehlgeschlagen (Exit-Code $($verify.ExitCode))."
