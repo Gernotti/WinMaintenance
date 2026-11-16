@@ -223,7 +223,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
-| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, danach `-shutdown`) |
+| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -419,6 +419,27 @@ Fehlgeschlagene oder nicht bestätigte Anmeldungen führen zum Skip, nicht zum
 Abbrechen des Wartungslaufs. Der Abschluss steht als
 `Steam: X Spiele aktualisiert, Y bereits aktuell, Z übersprungen,
 W fehlgeschlagen; Client: aktualisiert/bereits aktuell.` im Log.
+
+Steam plant ausstehende Spiel-Updates selbst ein: `ScheduledAutoUpdate` im
+App-Manifest steht dann Tage in der Zukunft, der Client protokolliert
+`Update delayed`, und `-silent -login` allein lädt nichts. Für jede ausstehende
+App stößt der Schritt deshalb nach der Anmeldung `steam://validate/<AppID>` an;
+der laufende Client holt das Update dann sofort (im Test 16.11.2026: 6 MB in
+unter einer Minute, aus „Update delayed“ wurde ein abgeschlossenes Update).
+Das Log nennt je App `Update erzwungen (steam://validate/…; von Steam
+zurückgestellt bis …)`. Nicht erzwungen werden bewusst:
+
+- Downloads, die der Benutzer in Steam **pausiert** hat (`StateFlags` Bit 512),
+- Spiele, die Steam laut `AutoUpdateBehavior` 1 **nur beim Spielstart**
+  aktualisiert,
+- Apps, deren Update bereits läuft (die laufenden Update-Bits sind gesetzt),
+- Apps ohne `StateFlags` Bit 2 (kein Update angefordert, etwa beim
+  Deinstallieren).
+
+Diese Fälle gelten als **übersprungen** und zählen nicht als Fehler; der
+Schritt wartet nicht auf sie. Die Validierung prüft die Spieldateien und kann
+dadurch modifizierte Dateien ersetzen – für den Regelfall ist das gewünscht,
+weil ohnehin ein Update ansteht.
 
 **Ubisoft Connect:** Erkannt wird der Launcher über den Deinstallationseintrag
 oder den Standardpfad `Program Files (x86)\Ubisoft\Ubisoft Game Launcher`. Läuft
