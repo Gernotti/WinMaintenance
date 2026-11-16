@@ -40,11 +40,12 @@
             # Clear-RecycleBin-Prozess unten deutlich schneller.
             $excludedHandlers = @('DownloadsFolder', 'Recycle Bin')
 
-            Get-ChildItem $statePath |
-                Where-Object { $excludedHandlers -notcontains $_.PSChildName } |
-                ForEach-Object {
-                    New-ItemProperty -Path $_.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
-                }
+            $handlerEntries = @(Get-ChildItem $statePath)
+            $activeHandlers = @($handlerEntries | Where-Object { $excludedHandlers -notcontains $_.PSChildName })
+
+            foreach ($handler in $activeHandlers) {
+                New-ItemProperty -Path $handler.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
+            }
 
             # Ein von frueheren Laeufen gesetztes Flag der Ausnahmen zuruecksetzen,
             # damit auch ein manuelles cleanmgr /sagerun:1 den Ordner nicht leert.
@@ -56,6 +57,24 @@
             }
 
             Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
+
+            # Welche Handler cleanmgr tatsaechlich bearbeitet, steht sonst
+            # nirgends im Log. Bei langsamen Laeufen ist das die wichtigste
+            # Information; die Namen werden auf rund 100 Zeichen umbrochen.
+            $activeNames = @($activeHandlers | ForEach-Object { $_.PSChildName } | Sort-Object)
+            "VolumeCaches: $($activeNames.Count) Handler aktiv; abgewaehlt: $($excludedHandlers -join ', ')." |
+                Write-MaintenanceLogOutput | Out-Null
+            $nameLine = '  '
+            foreach ($handlerName in $activeNames) {
+                if ($nameLine.Trim().Length -gt 0 -and ($nameLine.Length + $handlerName.Length + 2) -gt 100) {
+                    $nameLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+                    $nameLine = '  '
+                }
+                $nameLine += "$handlerName, "
+            }
+            if ($nameLine.Trim().Length -gt 0) {
+                $nameLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+            }
 
             # Papierkorb in eigenem Prozess leeren. Der Kindprozess laeuft im
             # selben Rechtekontext wie der Wartungslauf (im Vollauf erhoeht).

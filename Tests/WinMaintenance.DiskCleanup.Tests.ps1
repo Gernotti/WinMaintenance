@@ -61,7 +61,46 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Assert-MockCalled New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*Recycle Bin'
             }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like 'VolumeCaches: 1 Handler aktiv; abgewaehlt: DownloadsFolder, Recycle Bin.*'
+            }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like '*Temporary Files*'
+            }
             Assert-MockCalled cleanmgr.exe -Times 1 -Exactly
+        }
+
+        It 'protokolliert die aktiven Handler sortiert und ohne die Ausnahmen' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem {
+                @(
+                    [pscustomobject]@{ PSChildName = 'Zeta'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Zeta' },
+                    [pscustomobject]@{ PSChildName = 'Alpha'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Alpha' },
+                    [pscustomobject]@{ PSChildName = 'Recycle Bin'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Recycle Bin' }
+                )
+            } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Test-Path { $true } -ParameterFilter {
+                $LiteralPath -like '*Recycle Bin' -or $LiteralPath -like '*DownloadsFolder'
+            }
+
+            Invoke-DiskCleanup
+
+            Assert-MockCalled New-ItemProperty -Times 2 -Exactly -Scope It -ParameterFilter {
+                $Name -eq 'StateFlags0001' -and $Value -eq -1
+            }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'VolumeCaches: 2 Handler aktiv*'
+            }
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like '*Alpha, Zeta*'
+            }
         }
 
         It 'startet bei bereits leerem Papierkorb keinen Prozess' {

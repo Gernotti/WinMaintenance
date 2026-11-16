@@ -203,6 +203,10 @@ zählen sonst mit; `Clear-RecycleBin` scheitert dann mit „Das System kann die
 angegebene Datei nicht finden“ (Warnung 9401). Ist der Papierkorb laut Shell
 leer, startet gar kein Prozess.
 
+Das Log nennt außerdem die aktiven VolumeCaches-Handler (sortiert, auf rund
+100 Zeichen umbrochen) und die abgewählten. Damit lässt sich ein langsamer
+`cleanmgr`-Lauf einem Handler zuordnen, ohne die Registry zu öffnen.
+
 Der Schritt **Spiele aktualisieren** (11) meldet im Kindprozess zusätzlich eine
 Anbieter-Bitmaske. Die Konsole zeigt den Exit-Code und darunter die
 Klartext-Meldung des Schritts, der Gesamt-Exit-Code bleibt die Schrittposition:
