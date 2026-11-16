@@ -23,6 +23,12 @@
         (AutoUpdateBehavior 1), bleiben unangetastet und gelten als
         uebersprungen.
 
+        Bleibt ein Update auch nach dem Anstoss zurueckgestellt (Zeitpunkt
+        hinter dem Ende des Wartungsfensters, noch kein Byte geladen), gilt
+        die App als uebersprungen: Steam holt sie spaeter selbst. Der Schritt
+        wartet nicht darauf und meldet sie als Warnung (EventID 9672), nicht
+        als Fehler.
+
         Im erhoehten Wartungslauf wird der gesamte Ablauf ueber
         'Invoke-UnelevatedScript' im Benutzerkontext ausgefuehrt; Steam soll
         nicht mit Administratorrechten laufen.
@@ -114,24 +120,15 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes ([Math]::Max(5, $TimeoutMinutes + 10))
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Steam-Aktualisierung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'Steam-Aktualisierung' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
@@ -172,6 +169,7 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
         $skippedApps = @()
         $skippedIds = @{}
         $after = $before
+        $deadline = $null
 
         try {
             Start-Process -FilePath $installation.SteamExe `
@@ -298,7 +296,9 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
 
                     $after = @(Get-SteamAppState -SteamPath $installation.SteamPath)
                     $open = @($after | Where-Object {
-                            (-not (Test-SteamAppSettled -StateFlags $_.StateFlags)) -and (-not $skippedIds.ContainsKey($_.AppId))
+                            (-not (Test-SteamAppSettled -StateFlags $_.StateFlags)) -and
+                            (-not $skippedIds.ContainsKey($_.AppId)) -and
+                            ($null -eq (Test-SteamAppDeferred -App $_ -Deadline $deadline))
                         })
                     if ($open.Count -eq 0 -and ($clientSettled -or (Get-Date) -gt $clientDeadline)) {
                         break
@@ -347,15 +347,39 @@ Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '
             }
         }
 
-        $skippedAfter = @($after | Where-Object { $skippedIds.ContainsKey($_.AppId) })
+        $skippedAfter = @()
+        $failedApps = @()
+        foreach ($app in $after) {
+            if (Test-SteamAppSettled -StateFlags $app.StateFlags) {
+                continue
+            }
+            if ($skippedIds.ContainsKey($app.AppId)) {
+                continue
+            }
 
-        $failedApps = @($after | Where-Object {
-                (-not (Test-SteamAppSettled -StateFlags $_.StateFlags)) -and (-not $skippedIds.ContainsKey($_.AppId))
-            })
-        foreach ($app in $failedApps) {
+            $deferredAt = $null
+            if ($null -ne $deadline) {
+                $deferredAt = Test-SteamAppDeferred -App $app -Deadline $deadline
+            }
+            if ($null -ne $deferredAt) {
+                # Steam hat das Update bewusst verschoben (Content-Log:
+                # 'Update delayed'). Es ist in diesem Lauf nicht erreichbar
+                # und wird spaeter vom Client selbst geholt - uebersprungen,
+                # nicht fehlgeschlagen.
+                $skippedIds[$app.AppId] = $true
+                $deferredText = ([datetime]$deferredAt).ToString('yyyy-MM-dd HH:mm:ss')
+                "$($app.Name): Update von Steam zurueckgestellt bis $deferredText - gilt als uebersprungen." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceEvent -Message "$($app.Name): Steam hat das Update auf $deferredText verschoben - fuer diesen Lauf uebersprungen." -EventID 9672 -Type Warning
+                continue
+            }
+
+            $failedApps += $app
             "$($app.Name): Update nicht abgeschlossen (StateFlags $($app.StateFlags))." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
+
+        $skippedAfter = @($after | Where-Object { $skippedIds.ContainsKey($_.AppId) })
 
         $currentCount = [Math]::Max(0, $before.Count - $updatedApps.Count - $failedApps.Count - $skippedAfter.Count)
         if ($clientUpdated) {

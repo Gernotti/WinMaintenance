@@ -106,7 +106,14 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     catch {
         # UAC-Abbruch (ERROR_CANCELLED 1223) und Startfehler geordnet mit
         # Exit-Code 99 beenden, statt die .NET-Meldung ungefiltert auszugeben.
-        if ($_.Exception -is [System.ComponentModel.Win32Exception] -and $_.Exception.NativeErrorCode -eq 1223) {
+        # Start-Process verpackt den Abbruch je nach Engine in eine innere
+        # Ausnahme; die Modulfunktion prueft die ganze Kette.
+        $userCancelled = & $maintenanceModule {
+            param($exception)
+            Test-IsUserCancellationException -Exception $exception
+        } $_.Exception
+
+        if ($userCancelled) {
             $reason = 'Die UAC-Abfrage wurde abgebrochen - die Wartung wurde nicht gestartet.'
         }
         else {
@@ -624,14 +631,30 @@ function Invoke-MaintenanceStep {
     }
     $preludeText = $preludeLines -join "`r`n"
 
+    $failureMarker = & $maintenanceModule { Get-MaintenanceFailureMarker }
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedModulePath' -Force
 & (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
 $preludeText
-& {
+try {
+    & {
 $($Action.ToString())
-} | Out-Null
+    } | Out-Null
+    exit 0
+}
+catch {
+    # Teil-Exit-Code aus der Ausnahme uebernehmen (Datenschluessel
+    # 'MaintenanceExitCode', z. B. die Anbieter-Bitmaske von
+    # 'Spiele aktualisieren'); ohne Schluessel bleibt es bei 1.
+    `$childExitCode = 1
+    if (`$null -ne `$_.Exception.Data -and `$_.Exception.Data.Contains('MaintenanceExitCode')) {
+        `$childExitCode = [int]`$_.Exception.Data['MaintenanceExitCode']
+    }
+    [Console]::Error.WriteLine('$failureMarker' + `$_.Exception.Message)
+    [Console]::Error.WriteLine((`$_ | Out-String).Trim())
+    exit `$childExitCode
+}
 "@
 
     [IO.File]::WriteAllText($tempScriptPath, $childScript, (New-Object Text.UTF8Encoding $true))
@@ -762,6 +785,19 @@ $($Action.ToString())
         try { if ($null -ne $outTask) { $capturedOut = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
         try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
 
+        # Die Markerzeile des Kindprozesses nennt den gescheiterten Teil in der
+        # Konsole; im Log steht sie ohne Marker.
+        $failureSummary = $null
+        if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
+            $failureSummary = & $maintenanceModule {
+                param($text)
+                Get-MaintenanceFailureSummary -Text $text
+            } $capturedErr
+
+            $capturedErr = (@($capturedErr -split "`r?`n" |
+                        ForEach-Object { $_ -replace [regex]::Escape($failureMarker), '' }) -join [Environment]::NewLine).TrimEnd("`r", "`n")
+        }
+
         # Standardausgabe und -fehlerausgabe gemeinsam protokollieren.
         # Aufeinanderfolgende inhaltsgleiche Zeilen (z. B. die zweimal
         # gemeldete BITS-Warnung von PSWindowsUpdate) erscheinen nur einmal;
@@ -797,12 +833,18 @@ $($Action.ToString())
 
         if ($null -eq $processExitCode) {
             Write-Host "$DisplayName fehlgeschlagen: Exit-Code nicht ermittelbar" -ForegroundColor Red
+            if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
+                Write-Host "  $failureSummary" -ForegroundColor Red
+            }
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
 
         if ($processExitCode -ne 0) {
             Write-Host "$DisplayName fehlgeschlagen: Exit-Code $processExitCode" -ForegroundColor Red
+            if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
+                Write-Host "  $failureSummary" -ForegroundColor Red
+            }
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
@@ -1058,10 +1100,21 @@ if ($script:stepEnabled['Wsl']) {
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
-        if ($script:windowsUpdateCacheClear) {
-            Clear-WindowsUpdateCache
+        # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
+        $windowsUpdatePart = 'Update-Cache'
+        try {
+            if ($script:windowsUpdateCacheClear) {
+                Clear-WindowsUpdateCache
+            }
+            $windowsUpdatePart = 'Windows-Updates'
+            Install-PendingWindowsUpdate
         }
-        Install-PendingWindowsUpdate
+        catch {
+            $code = if ($windowsUpdatePart -eq 'Update-Cache') { 1 } else { 2 }
+            $exception = [System.InvalidOperationException]::new("$($windowsUpdatePart): $($_.Exception.Message)")
+            $exception.Data['MaintenanceExitCode'] = $code
+            throw $exception
+        }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

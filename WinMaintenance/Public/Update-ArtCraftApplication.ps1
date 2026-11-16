@@ -97,10 +97,8 @@
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-artcraft.ps1'
-        $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
         $nameArgument = ''
         if ($Name) {
@@ -108,14 +106,15 @@
             $nameArgument = "-Name @($quotedNames)"
         }
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $preferredPowerShell = Get-PreferredPowerShellExecutable
             if ($null -ne $preferredPowerShell) {
                 $powerShellPath = $preferredPowerShell.Path
@@ -126,11 +125,8 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
 
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "ArtCraft-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'ArtCraft-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -378,7 +374,7 @@ Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPat
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failed.Count -gt 0) {
-            throw "ArtCraft-Aktualisierung fuer folgende Anwendungen fehlgeschlagen: $($failed -join ', ')"
+            throw (New-MaintenanceFailureException -Message "ArtCraft-Aktualisierung fuer folgende Anwendungen fehlgeschlagen: $($failed -join ', ')" -Part @($installations.Name) -FailedPart $failed)
         }
 
         Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath

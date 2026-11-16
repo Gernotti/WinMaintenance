@@ -68,7 +68,6 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $condaRootArgument = ''
@@ -77,20 +76,13 @@
             $condaRootArgument = "-CondaRoot '$escapedCondaRoot'"
         }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 240
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Conda-Update im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'Conda-Update' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
@@ -111,10 +103,12 @@ Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'
             $condaExitCode = $LASTEXITCODE
         }
         if ($condaExitCode -ne 0) {
-            throw "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen."
+            throw (New-MaintenanceFailureException -Message "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen." -Part @('Conda') -FailedPart @('Conda'))
         }
 
         $environmentPaths = @(Get-CondaEnvironmentPath -CondaPath $condaPath)
+        $environmentNames = @($environmentPaths | ForEach-Object { Split-Path -Path $_ -Leaf })
+        $partNames = @('Conda') + $environmentNames
         if ($environmentPaths.Count -eq 0) {
             'Keine weiteren Conda-Environments vorhanden.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
@@ -128,8 +122,8 @@ Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'
             }
 
             if ($failedEnvironments.Count -gt 0) {
-                $failedNames = ($failedEnvironments | ForEach-Object { $_.Name }) -join ', '
-                throw "Conda-Update fuer folgende Environments fehlgeschlagen: $failedNames"
+                $failedNames = @($failedEnvironments | ForEach-Object { $_.Name })
+                throw (New-MaintenanceFailureException -Message "Conda-Update fuer folgende Environments fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
             }
         }
 

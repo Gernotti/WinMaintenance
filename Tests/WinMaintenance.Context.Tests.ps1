@@ -334,8 +334,14 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
 
             try {
                 $thrown = $null
-                try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
+                $failureCode = -1
+                try { Update-CondaPackage } catch {
+                    $thrown = $_.Exception.Message
+                    $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
+                }
                 $thrown | Should Match 'fehlgeschlagen'
+                # Reihenfolge: Conda (Bit 1), EnvA (Bit 2), EnvB (Bit 4).
+                $failureCode | Should Be 2
 
                 $callLines = @(Get-Content -LiteralPath $callsFile)
                 (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
@@ -494,6 +500,33 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
+        }
+    }
+}
+
+Describe 'Test-IsUserCancellationException' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt ERROR_CANCELLED direkt in der Win32Exception' {
+            $exception = [System.ComponentModel.Win32Exception]::new(1223)
+
+            (Test-IsUserCancellationException -Exception $exception) | Should Be $true
+        }
+
+        It 'erkennt ERROR_CANCELLED in einer inneren Ausnahme' {
+            # Windows PowerShell 5.1 verpackt den UAC-Abbruch von Start-Process.
+            $inner = [System.ComponentModel.Win32Exception]::new(1223)
+            $exception = [System.InvalidOperationException]::new('CannotStartProcess', $inner)
+
+            (Test-IsUserCancellationException -Exception $exception) | Should Be $true
+        }
+
+        It 'erkennt einen anderen Startfehler nicht als Abbruch' {
+            $inner = [System.ComponentModel.Win32Exception]::new(2)
+            $exception = [System.InvalidOperationException]::new('CannotStartProcess', $inner)
+
+            (Test-IsUserCancellationException -Exception $exception) | Should Be $false
         }
     }
 }

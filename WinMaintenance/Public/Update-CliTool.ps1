@@ -78,7 +78,6 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $nameArgument = ''
@@ -87,20 +86,13 @@
             $nameArgument = "-Name @($quotedNames)"
         }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 60
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "CLI-Tool-Aktualisierung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'CLI-Tool-Aktualisierung' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
@@ -221,7 +213,7 @@ Update-CliTool -SkipElevation $nameArgument -LogPath '$escapedLogPath'
         }
 
         if ($failedTools.Count -gt 0) {
-            throw "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')"
+            throw (New-MaintenanceFailureException -Message "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')" -Part @($definitions.Name) -FailedPart $failedTools)
         }
 
         Complete-MaintenanceStep -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath

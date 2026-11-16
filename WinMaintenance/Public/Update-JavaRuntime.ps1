@@ -106,24 +106,23 @@
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Java_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-java.ps1'
-        $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
         $stopArgument = ''
         if ($StopJavaProcesses) {
             $stopArgument = ' -StopJavaProcesses'
         }
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-JavaRuntime -SkipElevation$stopArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-JavaRuntime -SkipElevation$stopArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $preferredPowerShell = Get-PreferredPowerShellExecutable
             if ($null -ne $preferredPowerShell) {
                 $powerShellPath = $preferredPowerShell.Path
@@ -134,11 +133,8 @@ Update-JavaRuntime -SkipElevation$stopArgument -LogPath '$escapedLogPath'
 
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Java-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'Java-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -305,7 +301,7 @@ Update-JavaRuntime -SkipElevation$stopArgument -LogPath '$escapedLogPath'
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedArchitectures.Count -gt 0) {
-            throw "Java-Aktualisierung fuer folgende Architekturen fehlgeschlagen: $($failedArchitectures -join ', ')"
+            throw (New-MaintenanceFailureException -Message "Java-Aktualisierung fuer folgende Architekturen fehlgeschlagen: $($failedArchitectures -join ', ')" -Part @('x64', 'x86') -FailedPart $failedArchitectures)
         }
 
         Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath

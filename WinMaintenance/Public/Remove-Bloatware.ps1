@@ -107,7 +107,6 @@
         $childScript = Join-Path $stagingDirectory 'remove-bloatware.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
         $nameArgument = ''
@@ -118,13 +117,15 @@
 
         $skipAutostartArgument = if ($SkipAutostart) { '-SkipAutostart' } else { '' }
 
-        $childText = @"
-Import-Module '$escapedManifest' -Force
-Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $preferredPowerShell = Get-PreferredPowerShellExecutable
             if ($null -ne $preferredPowerShell) {
                 $powerShellPath = $preferredPowerShell.Path
@@ -138,7 +139,8 @@ Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$
                 -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
 
             if ($exitCode -ne 0) {
-                throw "Bloatware-Entfernung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode)."
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'Bloatware-Entfernung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -250,7 +252,7 @@ Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$
         }
 
         if ($failedNames.Count -gt 0) {
-            throw "Bloatware-Entfernung fuer folgende Eintraege fehlgeschlagen: $($failedNames -join ', ')"
+            throw (New-MaintenanceFailureException -Message "Bloatware-Entfernung fuer folgende Eintraege fehlgeschlagen: $($failedNames -join ', ')" -Part @($definitions.Name) -FailedPart $failedNames)
         }
 
         Complete-MaintenanceStep -Name 'Bloatware deinstallieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath

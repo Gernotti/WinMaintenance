@@ -18,6 +18,11 @@
         verhindert die uebrigen nicht. Am Ende schlaegt der Schritt fehl, wenn
         mindestens ein Anbieter einen Fehler gemeldet hat.
 
+        Der Exit-Code des Kindprozesses ist eine Anbieter-Bitmaske:
+        1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher, 8 = Rai Pal.
+        Mehrere Fehler werden bitorientiert zusammengefasst (z. B. 5 = Steam
+        und Rai Pal). Das Gesamtskript zeigt die Meldung in der Konsole.
+
         Laufende Launcher oder Spiele werden nicht beendet; der jeweilige
         Anbieter gilt dann als uebersprungen.
 
@@ -127,24 +132,15 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-GameLauncher -SkipContextSwitch -NoElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-GameLauncher -SkipContextSwitch -NoElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes $effectiveTimeout
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "Spiele-Aktualisierung im Benutzerkontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                throw (New-MaintenanceContextFailureException -FunctionName 'Spiele-Aktualisierung' -ExitCode $exitCode -ChildLog $childLog)
             }
         }
         finally {
@@ -209,7 +205,8 @@ Update-GameLauncher -SkipContextSwitch -NoElevationPrompt -TimeoutMinutes $effec
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failures.Count -gt 0) {
-            throw "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')"
+            # Teil-Codes: 1 Steam, 2 Ubisoft Connect, 4 Epic, 8 Rai Pal.
+            throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Rai Pal') -FailedPart $failures)
         }
 
         Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath

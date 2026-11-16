@@ -110,24 +110,23 @@
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VirtualBox_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-virtualbox.ps1'
-        $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedManifest = $moduleManifest.Replace("'", "''")
         $escapedLogPath = $LogPath.Replace("'", "''")
         $extensionArgument = ''
         if ($SkipExtensionPack) {
             $extensionArgument = ' -SkipExtensionPack'
         }
 
-        $childText = @"
-`$ErrorActionPreference = 'Stop'
-Import-Module '$escapedManifest' -Force
-Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
-"@
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
+
             $preferredPowerShell = Get-PreferredPowerShellExecutable
             if ($null -ne $preferredPowerShell) {
                 $powerShellPath = $preferredPowerShell.Path
@@ -138,11 +137,8 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
 
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
             if ($exitCode -ne 0) {
-                $details = ''
-                if (Test-Path -LiteralPath $childLog) {
-                    $details = ((Get-Content -LiteralPath $childLog -Tail 20 -ErrorAction SilentlyContinue) -join [Environment]::NewLine)
-                }
-                throw "VirtualBox-Aktualisierung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode). $details"
+                $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                throw (New-MaintenanceContextFailureException -FunctionName 'VirtualBox-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
             }
         }
         finally {
@@ -154,6 +150,7 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
 
     $serviceState = $null
     try {
+        $currentPart = 'Basisinstallation'
         $stopwatch = Start-MaintenanceStep -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
@@ -259,6 +256,7 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
         }
 
         # Extension Pack auf die Zielversion bringen.
+        $currentPart = 'Extension Pack'
         $extensionPackText = 'Extension Pack: uebersprungen'
         if ($SkipExtensionPack) {
             $extensionPackText = 'Extension Pack: per Schalter uebersprungen'
@@ -320,8 +318,17 @@ Update-VirtualBox -SkipElevation$extensionArgument -LogPath '$escapedLogPath'
         Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
-        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9640 -Type Error
+        $failureMessage = $_.Exception.Message
+        $failure = $null
+        if (-not [string]::IsNullOrWhiteSpace($currentPart)) {
+            $failure = New-MaintenanceFailureException -Message $failureMessage -Part @('Basisinstallation', 'Extension Pack') -FailedPart @($currentPart)
+            $failureMessage = $failure.Message
+        }
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
+        Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $failureMessage" -EventID 9640 -Type Error
+        if ($null -ne $failure) {
+            throw $failure
+        }
         throw
     }
     finally {

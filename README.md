@@ -192,9 +192,59 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 Downloads-Ordner auch bei einem manuellen `cleanmgr /sagerun:1` nicht geleert
 wird und der Papierkorb nicht doppelt bearbeitet wird. Der Papierkorb wird
 vorher in einem eigenen, versteckten PowerShell-Prozess mit
-`Clear-RecycleBin -Force` geleert; das Log nennt Dauer und freigegebene
+`Clear-RecycleBin -Force` geleert; das Log nennt Anzahl, Dauer und freigegebene
 Megabyte. Der Bisect am 12.11.2026 maß für den cleanmgr-Handler 390 s bei
 1,4 GB, für `Clear-RecycleBin` 0,28 s bei derselben Menge.
+
+Ob der Papierkorb leer ist, ermittelt `Get-RecycleBinState` über die
+Shell-Schnittstelle `SHQueryRecycleBin`, nicht durch Summieren der Dateien unter
+`<Laufwerk>:\$Recycle.Bin`. Verwaiste `$R`-/`$I`-Dateien ohne Shell-Eintrag
+zählen sonst mit; `Clear-RecycleBin` scheitert dann mit „Das System kann die
+angegebene Datei nicht finden“ (Warnung 9401). Ist der Papierkorb laut Shell
+leer, startet gar kein Prozess.
+
+Der Schritt **Spiele aktualisieren** (11) meldet im Kindprozess zusätzlich eine
+Anbieter-Bitmaske. Die Konsole zeigt den Exit-Code und darunter die
+Klartext-Meldung des Schritts, der Gesamt-Exit-Code bleibt die Schrittposition:
+
+```
+Spiele aktualisieren fehlgeschlagen: Exit-Code 5
+  Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: Steam, Rai Pal
+```
+
+### Teil-Exit-Codes der Schritte
+
+Alle Schritte, die mehrere Einzelaktionen zusammenfassen, beenden ihren
+Kindprozess mit einer Bitmaske: der erste Teil belegt Bit 1 (Wert 1), der
+zweite Bit 2 (Wert 2), der dritte Bit 4 und so weiter. Mehrere Fehler werden
+bitorientiert zusammengefasst; ab dem 16. Teil sammelt Bit 32768 die übrigen
+Teile. Der Gesamt-Exit-Code des Skripts bleibt davon unberührt – er entspricht
+weiterhin der Schrittposition.
+
+Die Teilreihenfolge ist die Verarbeitungsreihenfolge des Schritts:
+
+| Schritt | Teile (Bit 1, 2, 4, …) |
+|---|---|
+| 1 Temporäre Verzeichnisse | Einträge aus `Get-TempDirectoryDefinition` |
+| 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
+| 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
+| 8 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
+| 9 Java | x64, x86 |
+| 10 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
+| 11 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
+| 12 VirtualBox | Basisinstallation, Extension Pack |
+| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition` |
+| 14 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
+| 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
+| 17 Windows Update | Update-Cache, Windows-Updates |
+| 18 Defender | Signaturupdate, Schnellscan |
+| 19 Spybot | Signaturupdate, Scan |
+| 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
+
+Papierkorb- und Extension-Pack-Fehler sind Warnungen und belegen keinen
+Teil-Code. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
+Konsole erhält die Meldung über die Markerzeile aus
+`Get-MaintenanceChildScriptText` und `Get-MaintenanceFailureSummary`.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
 Schritt-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Kann
@@ -456,6 +506,14 @@ Diese Fälle gelten als **übersprungen** und zählen nicht als Fehler; der
 Schritt wartet nicht auf sie. Die Validierung prüft die Spieldateien und kann
 dadurch modifizierte Dateien ersetzen – für den Regelfall ist das gewünscht,
 weil ohnehin ein Update ansteht.
+
+Bleibt ein Update trotz des Anstoßes zurückgestellt – geplanter Zeitpunkt
+hinter dem Ende des Wartungsfensters und noch kein Byte geladen –, gilt die App
+ebenfalls als übersprungen und wird als Warnung (EventID 9672) gemeldet; der
+Schritt wartet nicht darauf und schlägt nicht fehl. Beispiel 16.11.2026:
+SpaceEngine, `Update delayed for 810719 secs` (9,4 Tage),
+`BytesDownloaded` 0. Vorher lief der Schritt deshalb 20 Minuten ins Zeitlimit
+und meldete Exit-Code 11.
 
 **Ubisoft Connect:** Erkannt wird der Launcher über den Deinstallationseintrag
 oder den Standardpfad `Program Files (x86)\Ubisoft\Ubisoft Game Launcher`. Läuft
@@ -1043,6 +1101,16 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`
 (Spybot) hinzu. Alle EventIDs sind mit den bestehenden Integrationstests
 abgestimmt.
+
+Für die Teil-Exit-Codes und die Konsole kommen
+`New-MaintenanceFailureException` (Bitmaske aus der Teilliste),
+`New-MaintenanceContextFailureException` (Kindprozess-Fehler),
+`Get-MaintenanceChildScriptText` (Kindskript mit Marker und Exit-Code),
+`Get-MaintenanceFailureSummary` (Markerzeile auslesen) und
+`Get-MaintenanceFailureMarker` hinzu. Dazu kommen `Get-RecycleBinState`
+(Papierkorb über `SHQueryRecycleBin`), `Test-IsUserCancellationException`
+(UAC-Abbruch in der Ausnahmekette) und `Test-SteamAppDeferred` (von Steam
+zurückgestellte Updates).
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 

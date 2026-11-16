@@ -318,16 +318,55 @@ Describe 'Update-GameLauncher' {
             Mock Write-MaintenanceStepOutcome { }
 
             $message = ''
+            $failureCode = -1
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
             }
             catch {
                 $message = $_.Exception.Message
+                $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
             }
 
             ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
             $message | Should Match 'Ubisoft Connect'
+            $failureCode | Should Be 2
             Assert-MockCalled Write-MaintenanceEvent -ParameterFilter { $EventID -eq 9686 } -Times 1 -Exactly
+        }
+
+        It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {
+            Mock Test-IsElevated { $true }
+            Mock Get-RaiPalInstallation { $null }
+            Mock Invoke-UnelevatedScript {
+                $marker = Get-MaintenanceFailureMarker
+                Set-Content -LiteralPath $LogFile -Value ($marker + 'Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: Steam, Rai Pal') -Encoding UTF8
+                5
+            }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+            Mock Write-MaintenanceLogOutput { }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $message = ''
+                $failureCode = -1
+                try {
+                    Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
+                }
+                catch {
+                    $message = $_.Exception.Message
+                    $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
+                }
+
+                $message | Should Match 'Steam, Rai Pal'
+                $failureCode | Should Be 5
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
         }
 
         It 'wechselt im erhoehten Lauf in den Benutzerkontext' {
@@ -343,7 +382,7 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly
+                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -Scope It
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -378,6 +417,7 @@ Describe 'Update-GameLauncher' {
 
                 Assert-MockCalled Update-RaiPalInstallation -Times 1 -Exactly
                 $script:childText.Contains('-NoElevationPrompt') | Should Be $true
+                $script:childText.Contains('MaintenanceExitCode') | Should Be $true
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce

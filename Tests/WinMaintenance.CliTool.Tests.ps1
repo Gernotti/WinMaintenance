@@ -146,8 +146,17 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
             try {
                 $thrown = $null
-                try { Update-CliTool } catch { $thrown = $_.Exception.Message }
+                $failureCode = -1
+                $failureParts = @()
+                try { Update-CliTool } catch {
+                    $thrown = $_.Exception.Message
+                    $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
+                    $failureParts = @($_.Exception.Data['MaintenanceFailureParts'])
+                }
                 $thrown | Should Match 'fehlgeschlagen'
+                # Teil 1 der Liste ('kaputt') belegt Bit 1.
+                $failureCode | Should Be 1
+                ($failureParts -join ',') | Should Be 'kaputt'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
