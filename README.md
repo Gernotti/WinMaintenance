@@ -184,12 +184,19 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 17   | 17   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 18   | 18   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 19   | 19   | Spybot-Update                    | `Update-Spybot`                |
-| 20   | 20   | Microsoft Store Updates          | `Update-StoreApplication`      |
-| 21   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 20   | 20   | JDownloader aktualisieren        | `Update-JDownloader`           |
+| 21   | 21   | BleachBit winapp2.ini            | `Update-BleachBitWinapp2`      |
+| 22   | 22   | Microsoft Store Updates          | `Update-StoreApplication`      |
+| 23   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
-`Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder`. Dessen
-`StateFlags0001` wird auf 0 zurückgesetzt, damit der Downloads-Ordner auch bei
-einem manuellen `cleanmgr /sagerun:1` nicht geleert wird.
+`Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder` und
+`Recycle Bin`. Deren `StateFlags0001` wird auf 0 zurückgesetzt, damit der
+Downloads-Ordner auch bei einem manuellen `cleanmgr /sagerun:1` nicht geleert
+wird und der Papierkorb nicht doppelt bearbeitet wird. Der Papierkorb wird
+vorher in einem eigenen, versteckten PowerShell-Prozess mit
+`Clear-RecycleBin -Force` geleert; das Log nennt Dauer und freigegebene
+Megabyte. Der Bisect am 12.11.2026 maß für den cleanmgr-Handler 390 s bei
+1,4 GB, für `Clear-RecycleBin` 0,28 s bei derselben Menge.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
 Schritt-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Kann
@@ -205,7 +212,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
-| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, ohne DownloadsFolder) |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, ohne DownloadsFolder und Recycle Bin); Papierkorb in eigenem Prozess |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
@@ -224,9 +231,11 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Groesse und Stand der `winapp2.ini` im Log (Benutzerkontext) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 22: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -419,6 +428,15 @@ Fehlgeschlagene oder nicht bestätigte Anmeldungen führen zum Skip, nicht zum
 Abbrechen des Wartungslaufs. Der Abschluss steht als
 `Steam: X Spiele aktualisiert, Y bereits aktuell, Z übersprungen,
 W fehlgeschlagen; Client: aktualisiert/bereits aktuell.` im Log.
+
+Der **Steam-Client aktualisiert sich beim Start selbst**. Der Bootstrap prüft
+vor der Anmeldung den Client-Update-Server (`bootstrap_log.txt`:
+`Download skipped: … installed version X, existing pending version 0`); ist
+eine neue Version verfügbar, lädt und installiert er sie und startet den
+Client neu, bevor `[Logged On` erscheint. `-silent -login` verhindert das
+nicht. Der Schritt vergleicht die Client-Version vorher/nachher und meldet
+`Steam-Client aktualisiert: … -> …`; eine zusätzliche Update-Anforderung ist
+deshalb nicht nötig.
 
 Steam plant ausstehende Spiel-Updates selbst ein: `ScheduledAutoUpdate` im
 App-Manifest steht dann Tage in der Zukunft, der Client protokolliert
@@ -613,6 +631,38 @@ oder ein Neustart aussteht – werden übersprungen; der Schritt gilt dennoch al
 erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **14**
 (Windows-Update-Schritt).
 
+### JDownloader 2
+
+`Update-JDownloader` erkennt die Installation an `JDownloader.jar` und
+`build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
+`%LOCALAPPDATA%`, auch `…\HTML\JDownloader`). Läuft JDownloader bereits
+(Prozess mit `JDownloader.jar` oder `JDownloader.lock`), wird der Schritt
+übersprungen, damit keine Sitzung beendet wird.
+
+Für den Lauf wird `autostartdownloadoption` in
+`cfg\org.jdownloader.settings.GeneralSettings.json` auf `NEVER` gesetzt und
+`linkgrabberautostartenabled` deaktiviert; beide Dateien werden anschließend
+unverändert zurückgeschrieben. Dadurch verarbeitet der Updater keine Downloads
+und keinen Linkgrabber, obwohl JDownloader gestartet wird. Gestartet wird
+`java -Djava.awt.headless=true -jar JDownloader.jar -forceupdate`; das Log
+nennt Revision und Build-Datum vorher/nachher sowie die Dauer. Ein
+Revisionswechsel gilt als Update. Lehnt der JDownloader-Server die
+Update-Anfrage ab (im Test 16.11.2026 HTTP 400), bleibt die Revision
+unverändert und der Schritt meldet das als Warnung (EventID 9751), nicht als
+Fehler. Der Schritt läuft im Benutzerkontext; ein erhöhter Aufrufer wird
+de-eleviert.
+
+### BleachBit winapp2.ini
+
+`Update-BleachBitWinapp2` ruft `bleachbit_console.exe --update-winapp2` auf.
+BleachBit legt die Datei im Benutzerprofil unter
+`%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
+der Schritt muss deshalb im Benutzerkontext laufen und wird bei erhöhtem
+Aufrufer de-eleviert. Das Log nennt Exit-Code, Dauer sowie Größe und Stand der
+Datei vorher/nachher; ist sie unverändert, steht dort `winapp2.ini
+unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung 9761
+übersprungen.
+
 ### Microsoft-Store-Updates
 
 `Update-StoreApplication` nutzt die bereits mit aktuellen Store-Versionen
@@ -717,7 +767,7 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 20.
+1.1.57.0, also Warnung statt Exit-Code 22.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
@@ -949,7 +999,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 20 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 22 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

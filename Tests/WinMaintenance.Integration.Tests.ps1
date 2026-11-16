@@ -96,6 +96,9 @@ $env:WINMAINTENANCE_TEST_SPYBOT = '1'
 $env:WINMAINTENANCE_TEST_ARTCRAFT = '1'
 $env:WINMAINTENANCE_TEST_STEAM = '1'
 $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = '1'
+$env:WINMAINTENANCE_TEST_JDOWNLOADER = '1'
+$env:WINMAINTENANCE_TEST_BLEACHBIT = '1'
+$env:WINMAINTENANCE_TEST_RECYCLE_BIN = '1'
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -136,7 +139,9 @@ function global:Get-ChildItem {
         [string[]]$Path,
         [string[]]$LiteralPath,
         [string]$Filter,
-        [switch]$Force
+        [switch]$Force,
+        [switch]$Recurse,
+        [switch]$File
     )
     if ($Path -and (($Path -join ';') -like '*VolumeCaches*')) {
         return @(
@@ -228,7 +233,7 @@ exit $LASTEXITCODE
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 20 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt alle 22 Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -246,8 +251,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 25
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -281,6 +286,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defender Signaturupdate',
                 'Defender Schnellscan',
                 'Spybot-Update',
+                'JDownloader',
+                'BleachBit winapp2.ini',
                 'Microsoft Store Updates'
             )
             ($startedSteps -join '|') | Should Be ($expectedOrder -join '|')
@@ -383,8 +390,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             # stattdessen werden die Fehler-EventIDs 9100 und 9300 geloggt.
             # End-Exit-Code = 4 (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 21
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
             (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
@@ -405,7 +412,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 20' {
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 22' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -416,13 +423,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
-            $LASTEXITCODE | Should Be 20
+            $LASTEXITCODE | Should Be 22
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 20 abgeschlossen'
+            $summaryMsg | Should Match '^Vollwartung mit Fehlercode 22 abgeschlossen'
 
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw
@@ -492,8 +499,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 23
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 25
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

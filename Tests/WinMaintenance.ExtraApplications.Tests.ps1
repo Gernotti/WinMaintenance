@@ -1,0 +1,145 @@
+﻿# Pester-Tests fuer JDownloader und BleachBit (Schritte 20 und 21).
+# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines.
+# Die echten Programme werden nicht gestartet; Installationen liegen in
+# temporaeren Ordnern, Prozessabfragen sind gemockt.
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+Import-Module $manifest -Force
+
+Describe 'Get-JDownloaderInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest Pfad, Revision und Build-Datum' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_jd_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $root 'update\versioninfo\JD') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $root 'JDownloader.jar') -Value '' -Encoding Ascii
+            Set-Content -LiteralPath (Join-Path $root 'build.json') -Encoding Ascii -Value '{"JDownloaderRevision":50639,"buildDate":"Mon Nov 09 18:18:55 CET 2026"}'
+            Set-Content -LiteralPath (Join-Path $root 'update\versioninfo\JD\rev') -Value '19202' -Encoding Ascii
+            Mock Get-CimInstance { @() }
+
+            try {
+                $installation = Get-JDownloaderInstallation -Path $root
+
+                $installation.Path.TrimEnd('\') | Should Be ($root.TrimEnd('\'))
+                $installation.Revision | Should Be '19202'
+                $installation.BuildDate | Should Be 'Mon Nov 09 18:18:55 CET 2026'
+                $installation.Running | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert ohne JDownloader.jar nichts' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_jd_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            try {
+                (Get-JDownloaderInstallation -Path $root) | Should Be $null
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Update-JDownloader' {
+
+    InModuleScope WinMaintenance {
+
+        It 'ueberspringt den Schritt ohne Installation' {
+            Mock Get-JDownloaderInstallation { $null }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_jd_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
+
+                (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader nicht gefunden'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9751 }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt den Schritt bei laufender Sitzung' {
+            Mock Get-JDownloaderInstallation {
+                [pscustomobject]@{
+                    Path = 'C:\JD'; JarPath = 'C:\JD\JDownloader.jar'; JavaPath = 'java.exe'
+                    Revision = '1'; BuildDate = ''; Running = $true
+                }
+            }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_jd_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
+
+                (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader laeuft bereits'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9751 }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-BleachBitInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt bleachbit_console.exe und die winapp2.ini im Benutzerprofil' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bb_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $root 'bleachbit_console.exe') -Value '' -Encoding Ascii
+
+            try {
+                $installation = Get-BleachBitInstallation -Path $root
+
+                $installation.ConsolePath | Should Be (Join-Path $root 'bleachbit_console.exe')
+                $installation.Winapp2Path | Should Match 'BleachBit\\cleaners\\winapp2.ini$'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert ohne bleachbit_console.exe nichts' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bb_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            try {
+                (Get-BleachBitInstallation -Path $root) | Should Be $null
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Update-BleachBitWinapp2' {
+
+    InModuleScope WinMaintenance {
+
+        It 'ueberspringt den Schritt ohne BleachBit' {
+            Mock Get-BleachBitInstallation { $null }
+            Mock Write-EventLog { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bb_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-BleachBitWinapp2 -LogPath $log -WarningAction SilentlyContinue
+
+                (Get-Content -LiteralPath $log -Raw) | Should Match 'BleachBit nicht gefunden'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9761 }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
