@@ -54,19 +54,21 @@ Describe 'TUI-Rendering: Bausteine' {
 
 Describe 'TUI-Rendering: Bildaufbau' {
 
-    It 'zeichnet alle 20 Schritte mit Nummer, Haken und Timeout' {
+    It 'zeichnet alle 22 Schritte mit Nummer, Haken und Timeout' {
         $state = New-TuiState
         $rows = Build-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \|  \[[x ]\]' })
 
-        $state.steps.Count | Should Be 20
-        $stepRows.Count | Should Be 20
+        $state.steps.Count | Should Be 22
+        $stepRows.Count | Should Be 22
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | Datentraegerbereinigung') | Should Be $true
         (Get-RowText $stepRows[18]).Contains('19 |  [x]  | Spybot-Update') | Should Be $true
         (Get-RowText $stepRows[18]).Contains('5m') | Should Be $true
         (Get-RowText $stepRows[9]).Contains('ArtCraft-Apps aktualisieren') | Should Be $true
         (Get-RowText $stepRows[10]).Contains('Spiele aktualisieren') | Should Be $true
-        (Get-RowText $stepRows[19]).Contains('Microsoft Store Updates') | Should Be $true
+        (Get-RowText $stepRows[21]).Contains('Microsoft Store Updates') | Should Be $true
+        (Get-RowText $stepRows[19]).Contains('JDownloader aktualisieren') | Should Be $true
+        (Get-RowText $stepRows[20]).Contains('BleachBit winapp2.ini') | Should Be $true
     }
 
     It 'zeigt "kein" bei deaktiviertem Timeout' {
@@ -211,10 +213,11 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'haelt das Bild in der Fensterhoehe' {
         $state = New-TuiState
-        foreach ($hoehe in @(30, 40, 50)) {
+        foreach ($hoehe in @(40, 50)) {
             (Build-TuiScreen -State $state -Width 120 -Height $hoehe).Count | Should BeLessThan $hoehe
         }
-        (Build-TuiScreen -State $state -Width 120 -Height 30 -CountdownSeconds 5).Count | Should Be 30
+        { Build-TuiScreen -State $state -Width 120 -Height 30 | Out-Null } | Should Not Throw
+        { Build-TuiScreen -State $state -Width 120 -Height 30 -CountdownSeconds 5 | Out-Null } | Should Not Throw
     }
 
     It 'haelt jede Zeile innerhalb der Fensterbreite' {

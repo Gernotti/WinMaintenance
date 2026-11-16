@@ -23,6 +23,8 @@
     - Windows Update
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
+    - JDownloader aktualisieren (Updater headless, ohne Downloads; Benutzerkontext)
+    - BleachBit winapp2.ini aktualisieren (Benutzerkontext)
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -39,8 +41,8 @@
 .NOTES
     Author:   Michael Erfurth
     Created:  19.06.2026
-    Modified: 15.11.2026
-    Version:  0.32.0
+    Modified: 16.11.2026
+    Version:  0.34.0
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
@@ -203,14 +205,16 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
     'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
     'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
-    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
+    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true;
+    'JDownloader' = $true; 'BleachBit' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 9; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
+    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40;
+    'JDownloader' = 5; 'BleachBit' = 3
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -424,6 +428,8 @@ $stepExpectedMinutes = @{
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
+    'JDownloader aktualisieren' = 1.0
+    'BleachBit winapp2.ini' = 0.1
     'Microsoft Store Updates' = 0.22
 }
 
@@ -450,6 +456,8 @@ $stepDisplayNames = @{
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
+    'JDownloader' = 'JDownloader aktualisieren'
+    'BleachBit' = 'BleachBit winapp2.ini'
     'Store' = 'Microsoft Store Updates'
 }
 
@@ -1063,10 +1071,34 @@ if ($script:stepEnabled['Spybot']) {
 }
 
 # ============================================================
-# 20. Microsoft Store Updates (Benutzerkontext, Exit-Code 20)
-# 21. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 20. JDownloader 2 - Updater headless, ohne Downloads (Exit-Code 20)
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 20 (Store-Updates) und wird
+if ($script:stepEnabled['JDownloader']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'JDownloader aktualisieren' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['JDownloader'] -Action {
+        Update-JDownloader
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "JDownloader aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 21. BleachBit winapp2.ini aktualisieren (Exit-Code 21)
+# ============================================================
+if ($script:stepEnabled['BleachBit']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'BleachBit winapp2.ini' -StepExitCode 21 -WatchdogMinutes $script:stepTimeout['BleachBit'] -Action {
+        Update-BleachBitWinapp2
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "BleachBit winapp2.ini uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 22. Microsoft Store Updates (Benutzerkontext, Exit-Code 22)
+# 23. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# ============================================================
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 22 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -1116,7 +1148,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 20
+    `$storeExit = 22
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 "@
@@ -1142,7 +1174,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 20: Microsoft Store Updates im Benutzerkontext.
+# Schritt 22: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -1161,7 +1193,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 20
+$storeExitCode = 22
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -1176,7 +1208,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 20
+        $ExitCode = 22
     }
 
     # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -1237,7 +1269,7 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $ExitCode = 20
+    $ExitCode = 22
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die
@@ -1265,7 +1297,7 @@ if ($storeEnabled) {
     Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 }
 
-# Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 23: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

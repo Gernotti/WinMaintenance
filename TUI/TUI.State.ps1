@@ -51,6 +51,8 @@ function Get-TuiStepDefinition {
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
+        @{ id = 'JDownloader'; name = 'JDownloader aktualisieren'; group = 'Updates'; enabled = $true; timeout = 5 },
+        @{ id = 'BleachBit'; name = 'BleachBit winapp2.ini'; group = 'Bereinigung'; enabled = $true; timeout = 3 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )
 }

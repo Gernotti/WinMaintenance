@@ -11,8 +11,14 @@
 
         Der Handler 'DownloadsFolder' wird nie aktiviert: cleanmgr wuerde sonst
         den Inhalt des Downloads-Ordners loeschen. Ein von frueheren Laeufen
-        gesetztes Flag wird auf 0 zurueckgesetzt. Weitere Ausnahmen lassen
-        sich in 'excludedHandlers' ergaenzen.
+        gesetztes Flag wird auf 0 zurueckgesetzt.
+
+        Der Handler 'Recycle Bin' wird ebenfalls abgewaehlt. cleanmgr braucht
+        fuer den Papierkorb gemessen mehrere Minuten (Bisect 12.11.2026: 390 s
+        fuer 1,4 GB); 'Clear-RecycleBin -Force' leert denselben Inhalt in
+        Sekunden. Der Papierkorb wird deshalb vor cleanmgr in einem eigenen,
+        versteckten PowerShell-Prozess geleert; das Log nennt Dauer und
+        freigegebene Datenmenge.
 
     .EXAMPLE
         Invoke-DiskCleanup
@@ -23,14 +29,15 @@
     try {
         $stopwatch = Start-MaintenanceStep -Name 'Datentraegerbereinigung'
 
-        $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder) und cleanmgr /sagerun:1 ausfuehren')
+        $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder/Recycle Bin) und cleanmgr /sagerun:1 ausfuehren')
         if ($proceed) {
             $cleanFlags = 0xFFFFFFFF
             $disabledFlags = 0
             $statePath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
             # Niemals leeren: cleanmgr wuerde den Downloads-Ordner sonst
-            # vollstaendig ausraeumen. Weitere Ausnahmen hier ergaenzen.
-            $excludedHandlers = @('DownloadsFolder')
+            # vollstaendig ausraeumen. 'Recycle Bin' leert der eigene
+            # Clear-RecycleBin-Prozess unten deutlich schneller.
+            $excludedHandlers = @('DownloadsFolder', 'Recycle Bin')
 
             Get-ChildItem $statePath |
                 Where-Object { $excludedHandlers -notcontains $_.PSChildName } |
@@ -48,6 +55,65 @@
             }
 
             Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
+
+            # Papierkorb in eigenem Prozess leeren. Der Kindprozess laeuft im
+            # selben Rechtekontext wie der Wartungslauf (im Vollauf erhoeht).
+            $recycleBefore = Get-RecycleBinSize
+            $recycleStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+            $recycleOutput = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.out')
+            $recycleError = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.err')
+            $recycleExitCode = $null
+
+            try {
+                if ($env:WINMAINTENANCE_TEST_RECYCLE_BIN -eq '1') {
+                    # Integrationstest: keinen echten Clear-RecycleBin-Prozess starten.
+                    $recycleExitCode = 0
+                }
+                else {
+                    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                    $recycleProcess = Start-Process -FilePath $powerShellPath `
+                        -ArgumentList '-NoProfile -NonInteractive -Command "Clear-RecycleBin -Force -ErrorAction Stop"' `
+                        -WindowStyle Hidden -PassThru `
+                        -RedirectStandardOutput $recycleOutput -RedirectStandardError $recycleError
+
+                    if ($recycleProcess.WaitForExit(120000)) {
+                        $recycleExitCode = $recycleProcess.ExitCode
+                    }
+                    else {
+                        & taskkill.exe /PID $recycleProcess.Id /T /F *> $null
+                        $recycleExitCode = -1
+                    }
+                }
+            }
+            catch {
+                $recycleExitCode = -1
+                "Papierkorb: Prozess konnte nicht gestartet werden: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+            finally {
+                $recycleStopwatch.Stop()
+                $recycleAfter = Get-RecycleBinSize
+                $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore - $recycleAfter)) / 1MB, 1)
+                $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
+                "Papierkorb: $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
+                    Write-MaintenanceLogOutput | Out-Null
+
+                if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {
+                    $errorText = ''
+                    if (Test-Path -LiteralPath $recycleError) {
+                        $errorText = ([IO.File]::ReadAllText($recycleError)).Trim()
+                    }
+                    $message = "Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code $recycleExitCode)."
+                    if (-not [string]::IsNullOrWhiteSpace($errorText)) {
+                        $message = "$message $errorText"
+                    }
+                    $message | Write-MaintenanceLogOutput | Out-Null
+                    Write-MaintenanceEvent -Message $message -EventID 9401 -Type Warning
+                }
+
+                Remove-Item -LiteralPath $recycleOutput, $recycleError -Force -ErrorAction SilentlyContinue
+            }
+
             cleanmgr.exe /sagerun:1 *>&1 | Write-MaintenanceLogOutput
         }
 
