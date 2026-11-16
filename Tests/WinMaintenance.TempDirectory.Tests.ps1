@@ -193,7 +193,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             Mock Write-EventLog { }
             Mock Get-TempDirectoryDefinition { @() }
             Mock Test-IsElevated { $false }
-            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+            Mock Invoke-ElevatedCommand { 0 }
             $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -202,7 +202,9 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try {
                 Clear-TempDirectory
 
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $Verb -eq 'RunAs' }
+                Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $FilePath -like '*powershell.exe' -and ($ArgumentList -contains '-File')
+                }
                 (Test-Path -LiteralPath $logFile) | Should Be $false
             }
             finally {

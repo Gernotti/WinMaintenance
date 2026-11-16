@@ -955,7 +955,11 @@ schon.
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt
   nicht, wenn Windows Terminal das Standardterminal ist: Windows zeigt dann ein
   leeres Terminalfenster im Vordergrund, solange der Kindprozess läuft
-  (gemessen am 14.11.2026: 44 s während des Store-Schritts).
+  (gemessen am 14.11.2026: 44 s während des Store-Schritts). Dieselbe Logik
+  (`Get-HeadlessConsoleAction`) nutzt auch der erhöhte Kindprozess von
+  `Invoke-ElevatedCommand`, `Clear-TempDirectory` und `Remove-Bloatware`
+  (`Start-Process -Verb RunAs`); `conhost` gibt dessen Exit-Code nicht weiter,
+  deshalb lesen die Aufrufer ihn aus der Markerdatei des Wrappers.
 
 ### Interne Hilfsfunktionen (`Private/`)
 
@@ -979,8 +983,8 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
-(`New-ContextCommandWrapper`, `Invoke-ElevatedCommand`,
-`Invoke-UnelevatedCommand`). Für die Schritte 16 und 17 kommen
+(`New-ContextCommandWrapper`, `Get-HeadlessConsoleAction`,
+`Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Für die Schritte 16 und 17 kommen
 `Get-VirtualBoxInstallation`, `Get-VirtualBoxLatestVersion`,
 `Get-VirtualBoxExtensionPack`, `Get-VirtualBoxRunningMachine` und
 `Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`

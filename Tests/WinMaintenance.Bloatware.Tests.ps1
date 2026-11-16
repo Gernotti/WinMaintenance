@@ -274,11 +274,13 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
             }
             Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
-            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+            Mock Invoke-ElevatedCommand { 0 }
 
             Remove-Bloatware
 
-            Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $Verb -eq 'RunAs' } -Scope It
+            Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+                $FilePath -eq 'powershell.exe' -and ($ArgumentList -contains '-File')
+            }
         }
     }
 }
