@@ -9,9 +9,14 @@ Describe 'Bereinigungsblock der Vollwartung' {
     $scriptContent = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
     $cleanupBlock = [regex]::Match($scriptContent, '(?s)Invoke-MaintenanceStep -DisplayName ''Datentraegerbereinigung''[^\r\n]+-Action \{(?<Action>.*?)\r?\n\s*\}')
 
-    It 'verwendet ein gemeinsames Watchdog-Budget von fuenf Minuten und Exit-Code 1' {
+    It 'verwendet ein eigenes Watchdog-Budget und Exit-Code 1' {
         $cleanupBlock.Success | Should Be $true
-        $cleanupBlock.Value | Should Match '-StepExitCode 1\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-Action'
+        $cleanupBlock.Value | Should Match '-StepExitCode 1\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-ImmediateKillOnTimeout\s+-Action'
+    }
+
+    It 'beendet bei Zeitueberschreitung sofort, weil cleanmgr kein Fenster hat' {
+        $cleanupBlock.Success | Should Be $true
+        $cleanupBlock.Value.Contains('-ImmediateKillOnTimeout') | Should Be $true
     }
 
     It 'leert Temp-Verzeichnisse vor dem Start von cleanmgr' {

@@ -32,7 +32,7 @@ function Get-TuiStepDefinition {
     param()
 
     return @(
-        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; timeout = 7 },
+        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; timeout = 9 },
         @{ id = 'Sfc1'; name = 'SFC'; group = 'Reparatur'; enabled = $true; timeout = 4 },
         @{ id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'; enabled = $true; timeout = 16 },
         @{ id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'; enabled = $true; timeout = 4 },
