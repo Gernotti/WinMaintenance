@@ -503,6 +503,58 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should Match 'veraltete'
             $log | Should Match 'Microsoft Store Updates erledigt'
         }
+
+        It 'entfernt die interaktive Rueckfrage der Store-CLI aus dem Log' {
+            Initialize-StoreTest
+            $script:StoreTestResponses[0].Output = @(
+                'Checking for updates…'
+                'Updates available (1 found)'
+                'Store-managed update available'
+                '│ Microsoft To Do │ Microsoft Corporation │ 0.178.8571.0 │ 2026-09-23 │'
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+                'Failed to read input in non-interactive mode.'
+            ) -join "`r`n"
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Not Throw
+
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should Not Match 'Failed to read input'
+            $log | Should Not Match 'Would you like to install'
+            # Der Hinweis erscheint genau einmal, obwohl Suche und Nachkontrolle
+            # die Meldung liefern koennten.
+            ([regex]::Matches($log, 'nicht-interaktiven Betrieb')).Count | Should Be 1
+            $log | Should Match 'Microsoft To Do'
+        }
+    }
+}
+
+Describe 'Remove-StoreCliInteractivePrompt' {
+    InModuleScope WinMaintenance {
+        It 'entfernt Rueckfrage und Nicht-Interaktiv-Meldung' {
+            $output = @(
+                'Updates available (1 found)'
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+                'Failed to read input in non-interactive mode.'
+                'Ende'
+            ) -join "`r`n"
+
+            $cleaned = Remove-StoreCliInteractivePrompt -Output $output
+
+            $cleaned | Should Match 'Updates available \(1 found\)'
+            $cleaned | Should Match 'Ende'
+            $cleaned | Should Not Match 'Would you like'
+            $cleaned | Should Not Match 'Failed to read'
+        }
+
+        It 'laesst Ausgaben ohne Rueckfrage unveraendert' {
+            $clean = "Checking for updates.`r`n`r`nNo updates found."
+
+            (Remove-StoreCliInteractivePrompt -Output $clean) | Should Be $clean
+        }
+
+        It 'gibt eine leere Ausgabe unveraendert zurueck' {
+            (Remove-StoreCliInteractivePrompt -Output '') | Should Be ''
+        }
     }
 }
 

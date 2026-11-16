@@ -41,7 +41,11 @@
     else {
         $storePath = if ($storeCommand.CommandType -eq 'Application') { $storeCommand.Source } else { $storeCommand.Name }
         $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
-        $scan.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        (Remove-StoreCliInteractivePrompt -Output $scan.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if ($scan.Output -match 'Failed to read input in non-interactive mode') {
+            'Hinweis: Die Store-CLI kann im nicht-interaktiven Betrieb nicht nach einer Installation fragen; die Liste ist vollstaendig (Exit-Code 0).' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
         if ($scan.ExitCode -ne 0) {
             $message = "Store-Suche fuer Store-fremde Anwendungen fehlgeschlagen (Exit-Code $($scan.ExitCode))."
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
