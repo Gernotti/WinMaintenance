@@ -90,7 +90,10 @@ Die Datei wird als UTF-8
 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
 Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
-reduziert. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
+reduziert. Meldet ein Werkzeug dieselbe Zeile direkt hintereinander doppelt
+(z. B. PSWindowsUpdate mit zwei identischen BITS-Warnungen), steht sie nur
+einmal im Log; gleichlautende Zeilen mit anderem Inhalt dazwischen bleiben
+erhalten. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
 Zeile ist der Abschnitt `Zusammenfassung`. Jeder Schritt endet mit einer
 Abschlusszeile, z. B.
 `=== Datentraegerbereinigung erledigt nach 00:01:14.5 | 2026-11-03 09:35:42 ===`.
@@ -109,12 +112,18 @@ sonst `Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.`.
 Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
 
 Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe
-`IDEAS.md`). Überschreitet ein Schritt sein Zeitlimit, wird ein sanfter Abbruch
-versucht (EventID 2002, Typ Warnung). Beendet sich der Prozess nicht innerhalb
-von 30 Sekunden von selbst, wird er samt Prozessbaum gewaltsam beendet
-(EventID 2003, Typ Fehler); temporäre Aufgaben im Benutzerkontext (Conda,
-CLI-Tools, Entwickler-Caches) werden dabei ebenfalls gestoppt und entfernt.
-Der Lauf setzt mit dem nächsten Schritt fort; im Log erscheint die
+`IDEAS.md`). Schritte mit aktivem Watchdog laufen dafür in einem versteckten
+Wrapper-Prozess (`CreateNoWindow`, umgeleitete Ausgabe). Dieser Prozess besitzt
+kein Fenster, das auf `CloseMainWindow` reagieren könnte – ein sanfter Abbruch
+über das Fenster ist deshalb in keinem Schritt möglich. Überschreitet ein
+Schritt sein Zeitlimit, gilt eine Nachfrist von 30 Sekunden (EventID 2002, Typ
+Warnung), in der er sich noch selbst beenden kann. Danach wird er samt
+Prozessbaum gewaltsam beendet (EventID 2003, Typ Fehler); temporäre Aufgaben im
+Benutzerkontext (Conda, CLI-Tools, Entwickler-Caches) werden dabei ebenfalls
+gestoppt und entfernt. Die Datenträgerbereinigung beendet bei Zeitüberschreitung
+sofort (`-ImmediateKillOnTimeout`), weil `cleanmgr` ohne eigenes Fenster läuft
+und eine Nachfrist dort nichts bewirkt. Der Lauf setzt mit dem nächsten Schritt
+fort; im Log erscheint die
 Abschlusszeile mit dem Status `abgebrochen` und dem Grund
 `Watchdog: Zeitlimit … überschritten`. `Invoke-MaintenanceStep` nimmt dafür
 `-WatchdogMinutes` entgegen (0 deaktiviert den Watchdog für einen Schritt);
@@ -557,8 +566,10 @@ ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
 Vollwartung läuft die Bereinigung als Teil von Schritt 1
 (Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Zuerst werden die
 temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
-Aufrufe teilen sich ein Watchdog-Zeitbudget von 5 Minuten zuzüglich
-30 Sekunden Karenzzeit für einen sanften Abbruch. So verhindert ein hängender
+Aufrufe teilen sich ein Watchdog-Zeitbudget von **9 Minuten**. Bei
+Zeitüberschreitung wird der Prozessbaum sofort beendet
+(`-ImmediateKillOnTimeout`): `cleanmgr` läuft im versteckten Wrapper ohne
+Fenster, eine Karenzzeit brächte nichts. So verhindert ein hängender
 `cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
 Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile

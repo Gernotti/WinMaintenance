@@ -351,7 +351,7 @@ Describe 'TUI: Tastenaktionen' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.steps[0].enabled | Should Be $true
-        $state.steps[0].timeout | Should Be 7
+        $state.steps[0].timeout | Should Be 9
         $state.spybotScan | Should Be $false
         $state.storeExt | Should Be $false
         $state.bloatAutostart | Should Be $true

@@ -146,13 +146,14 @@ function Write-MaintenanceStepLog {
     [CmdletBinding()]
     param(
         [Parameter(ValueFromPipeline = $true)]$InputObject,
-        [string]$LogPath
+        [string]$LogPath,
+        [switch]$CollapseConsecutiveDuplicates
     )
     process {
         & $maintenanceModule {
-            param($o, $l)
-            $o | Write-MaintenanceLogOutput -LogPath $l | Out-Null
-        } $InputObject $LogPath
+            param($o, $l, $c)
+            $o | Write-MaintenanceLogOutput -LogPath $l -CollapseConsecutiveDuplicates:$c | Out-Null
+        } $InputObject $LogPath $CollapseConsecutiveDuplicates.IsPresent
     }
 }
 
@@ -205,7 +206,7 @@ $script:stepEnabled = @{
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
-    'DiskCleanup' = 7; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
+    'DiskCleanup' = 9; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 3; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
@@ -343,8 +344,9 @@ function Invoke-UserContextScript {
                 }
 
                 if ((Get-Date) -gt $deadline) {
-                    # Sanfter Abbruchversuch, danach Karenzzeit von 30 Sekunden.
-                    try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+                    # Der Kindprozess laeuft ohne Fenster (CreateNoWindow,
+                    # umgeleitete Ausgabe); CloseMainWindow kann hier nichts
+                    # bewirken. Nachfrist von 30 Sekunden, danach harter Abbruch.
                     $graceDeadline = (Get-Date).AddSeconds(30)
                     while (-not $process.HasExited -and (Get-Date) -lt $graceDeadline) {
                         Start-Sleep -Milliseconds 500
@@ -509,7 +511,13 @@ function Invoke-MaintenanceStep {
         [int]$StepExitCode,
 
         # 0 = Watchdog deaktiviert. Sonst maximale erlaubte Laufzeit in Minuten.
-        [int]$WatchdogMinutes = 0
+        [int]$WatchdogMinutes = 0,
+
+        # Kein sanfter Abbruch und keine Karenzzeit: Ueberschreitet der Schritt
+        # sein Zeitlimit, wird der Prozessbaum sofort beendet. Fuer Schritte
+        # ohne eigenes Fenster ist ein sanfter Abbruch wirkungslos; siehe
+        # Kommentar im Timeout-Zweig.
+        [switch]$ImmediateKillOnTimeout
     )
 
     # Im Integrationstest keine separaten Prozesse starten, damit die global
@@ -653,23 +661,38 @@ $($Action.ToString())
                 Write-MaintenanceStepEvent -Message "Watchdog: Schritt '$DisplayName' hat das Zeitlimit von $WatchdogMinutes Minuten erreicht und sich gerade noch selbst beendet." -EventID 2002 -Type Warning
             }
             else {
-                # Watchdog hat zugeschlagen: sanft abbrechen, dann ggf. gewaltsam.
-                $watchdogEventMessage = "Watchdog: Schritt '$DisplayName' ueberschreitet das Zeitlimit von $WatchdogMinutes Minuten. Versuche sanften Abbruch (Karenz $gracePeriodSeconds Sekunden)..."
-                Write-Host $watchdogEventMessage -ForegroundColor Yellow
-                Write-MaintenanceStepEvent -Message $watchdogEventMessage -EventID 2002 -Type Warning
+                if (-not $ImmediateKillOnTimeout) {
+                    # Der Watchdog ueberwacht den versteckten Wrapper-Prozess
+                    # des Schritts (CreateNoWindow, umgeleitete Ausgabe). Er
+                    # besitzt kein Fenster, das auf CloseMainWindow reagieren
+                    # koennte - ein sanfter Abbruch ist in dieser Bauform
+                    # grundsaetzlich nicht moeglich. Die Nachfrist gibt einem
+                    # knapp zu spaeten Schritt nur die Chance, sich noch selbst
+                    # zu beenden; danach wird der Prozessbaum beendet.
+                    $watchdogEventMessage = "Watchdog: Schritt '$DisplayName' ueberschreitet das Zeitlimit von $WatchdogMinutes Minuten. Nachfrist $gracePeriodSeconds Sekunden, danach wird der Prozessbaum beendet."
+                    Write-Host $watchdogEventMessage -ForegroundColor Yellow
+                    Write-MaintenanceStepEvent -Message $watchdogEventMessage -EventID 2002 -Type Warning
 
-                try { $null = $process.CloseMainWindow() } catch { Write-Verbose "CloseMainWindow nicht moeglich: $($_.Exception.Message)" }
+                    $graceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                    while (-not $process.HasExited -and $graceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
+                        Start-Sleep -Milliseconds 500
+                        try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+                    }
+                    $graceStopwatch.Stop()
 
-                # Karenzzeit: der Prozess darf sich noch selbst beenden.
-                $graceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-                while (-not $process.HasExited -and $graceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
-                    Start-Sleep -Milliseconds 500
-                    try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+                    if ($process.HasExited) {
+                        Write-Host "Watchdog: '$DisplayName' hat sich innerhalb der Nachfrist selbst beendet." -ForegroundColor Yellow
+                        Write-MaintenanceStepEvent -Message "Watchdog: '$DisplayName' hat sich innerhalb der Nachfrist selbst beendet." -EventID 2002 -Type Warning
+                    }
                 }
-                $graceStopwatch.Stop()
 
                 if (-not $process.HasExited) {
-                    $forceMessage = "Watchdog: Sanfter Abbruch fuer '$DisplayName' nach $gracePeriodSeconds Sekunden fehlgeschlagen. Beende Prozessbaum gewaltsam."
+                    if ($ImmediateKillOnTimeout) {
+                        $forceMessage = "Watchdog: Schritt '$DisplayName' ueberschreitet das Zeitlimit von $WatchdogMinutes Minuten. Der Schritt hat kein Fenster fuer einen sanften Abbruch; der Prozessbaum wird sofort beendet."
+                    }
+                    else {
+                        $forceMessage = "Watchdog: '$DisplayName' hat sich innerhalb der Nachfrist von $gracePeriodSeconds Sekunden nicht beendet. Beende Prozessbaum gewaltsam."
+                    }
                     Write-Host $forceMessage -ForegroundColor Red
                     Write-MaintenanceStepEvent -Message $forceMessage -EventID 2003 -Type Error
                     $killed = $true
@@ -702,10 +725,6 @@ $($Action.ToString())
                         Write-Verbose "Scheduled-Task-Bereinigung nicht moeglich: $($_.Exception.Message)"
                     }
                 }
-                else {
-                    Write-Host "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -ForegroundColor Yellow
-                    Write-MaintenanceStepEvent -Message "Watchdog: '$DisplayName' hat sich innerhalb der Karenzzeit selbst beendet." -EventID 2002 -Type Warning
-                }
             }
         }
 
@@ -715,11 +734,20 @@ $($Action.ToString())
         try { if ($null -ne $outTask) { $capturedOut = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
         try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
 
+        # Standardausgabe und -fehlerausgabe gemeinsam protokollieren.
+        # Aufeinanderfolgende inhaltsgleiche Zeilen (z. B. die zweimal
+        # gemeldete BITS-Warnung von PSWindowsUpdate) erscheinen nur einmal;
+        # gleichlautende Zeilen mit anderem Inhalt dazwischen bleiben erhalten.
+        $capturedParts = @()
         if (-not [string]::IsNullOrWhiteSpace($capturedOut)) {
-            $capturedOut | Write-MaintenanceStepLog -LogPath $logPath
+            $capturedParts += $capturedOut.TrimEnd("`r", "`n")
         }
         if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
-            $capturedErr | Write-MaintenanceStepLog -LogPath $logPath
+            $capturedParts += $capturedErr.TrimEnd("`r", "`n")
+        }
+        if ($capturedParts.Count -gt 0) {
+            ($capturedParts -join [Environment]::NewLine) |
+                Write-MaintenanceStepLog -LogPath $logPath -CollapseConsecutiveDuplicates
         }
 
         $processExitCode = $null
@@ -780,9 +808,12 @@ $($Action.ToString())
 # ============================================================
 # 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
 #    Verzeichnisse (Exit-Code 1)
+#    Der Watchdog beendet bei Zeitueberschreitung sofort (-ImmediateKillOnTimeout):
+#    cleanmgr laeuft im versteckten Wrapper ohne Fenster, ein sanfter Abbruch
+#    kann dort nicht greifen.
 # ============================================================
 if ($script:stepEnabled['DiskCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -Action {
         # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
         Clear-TempDirectory
         Invoke-DiskCleanup

@@ -25,6 +25,14 @@
     .PARAMETER LogPath
         Zieldatei. Ohne Angabe wird die Tageslogdatei des Moduls verwendet.
 
+    .PARAMETER CollapseConsecutiveDuplicates
+        Schreibt aufeinanderfolgende inhaltsgleiche Zeilen nur einmal. Das
+        betrifft Werkzeugausgaben, die dieselbe Meldung doppelt liefern (z. B.
+        PSWindowsUpdate mit zwei identischen BITS-Warnungen). Zeilen, die
+        durch anderen Text getrennt sind, bleiben unangetastet - zwei
+        gleichlautende Funde mit unterschiedlicher Bedeutung gehen also
+        nicht verloren.
+
     .EXAMPLE
         'Meldung' | Write-MaintenanceLogOutput
     #>
@@ -33,13 +41,18 @@
         [Parameter(ValueFromPipeline = $true)]
         $InputObject,
 
-        [string]$LogPath = $script:MaintenanceLogFile
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [switch]$CollapseConsecutiveDuplicates
     )
 
     begin {
         $encoding = New-Object Text.UTF8Encoding($true)
         $hasWrittenLine = $false
         $pendingBlank = $false
+        # Zuletzt geschriebene inhaltstragende Zeile (nur fuer
+        # -CollapseConsecutiveDuplicates).
+        $lastWrittenLine = $null
         $maxPercent = -1
         $hasPercentLine = $false
         # Letzte Zeile eines laufenden 'Progress:'-Blocks (Chocolatey).
@@ -83,6 +96,7 @@
                 }
                 [IO.File]::AppendAllText($LogPath, $pendingProgressLine + [Environment]::NewLine, $encoding)
                 $hasWrittenLine = $true
+                $lastWrittenLine = $pendingProgressLine
                 $pendingProgressLine = $null
             }
 
@@ -118,8 +132,15 @@
                 $pendingBlank = $false
             }
 
+            # Doppelte Werkzeugmeldung direkt hintereinander nur einmal
+            # protokollieren (z. B. zweimal dieselbe BITS-Warnung).
+            if ($CollapseConsecutiveDuplicates -and $line -ceq $lastWrittenLine) {
+                continue
+            }
+
             [IO.File]::AppendAllText($LogPath, $line + [Environment]::NewLine, $encoding)
             $hasWrittenLine = $true
+            $lastWrittenLine = $line
         }
 
         $InputObject

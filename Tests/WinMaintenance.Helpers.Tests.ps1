@@ -149,6 +149,37 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
+        It 'laesst doppelte Zeilen ohne -CollapseConsecutiveDuplicates unveraendert' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                "WARNUNG: bits wartet`nWARNUNG: bits wartet`nEnde" |
+                    Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                ([regex]::Matches([IO.File]::ReadAllText($logFile), 'WARNUNG: bits wartet')).Count | Should Be 2
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fasst mit -CollapseConsecutiveDuplicates nur direkt aufeinanderfolgende gleiche Zeilen zusammen' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                # Zweimal dieselbe Warnung, zwei gleiche Funde, dazwischen
+                # anderer Text und am Ende erneut zwei gleiche Zeilen.
+                "WARNUNG: bits wartet`nWARNUNG: bits wartet`nFund A`nFund A`nFund B`nFund A`nFund A" |
+                    Write-MaintenanceLogOutput -LogPath $logFile -CollapseConsecutiveDuplicates | Out-Null
+
+                $lines = @(Get-Content -LiteralPath $logFile | Where-Object { $_ -ne '' })
+                ($lines -join '|') | Should Be 'WARNUNG: bits wartet|Fund A|Fund B|Fund A'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'Get-MaintenanceLogArchivePath liefert a, b und aa als naechsten freien Suffix' {
             $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $archiveDir | Out-Null
