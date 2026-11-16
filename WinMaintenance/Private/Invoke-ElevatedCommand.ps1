@@ -10,6 +10,12 @@
         an die angegebene Logdatei angehaengt. Bricht der Benutzer die
         UAC-Abfrage ab, wird ein aussagekraeftiger Fehler geworfen.
 
+        Der erhoehte Kindprozess laeuft ohne Fenster: Gestartet wird ueber
+        'conhost.exe --headless' (siehe Get-HeadlessConsoleAction), weil
+        '-WindowStyle Hidden' bei Windows Terminal als Standardterminal
+        trotzdem ein leeres Terminalfenster zeigt. Den Exit-Code liefert die
+        Markerdatei des Wrappers, da conhost seinen eigenen zurueckgibt.
+
     .PARAMETER FilePath
         Vollstaendiger Pfad der auszufuehrenden Datei.
 
@@ -46,10 +52,11 @@
 
     $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $action = Get-HeadlessConsoleAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
 
     try {
-        $process = Start-Process -FilePath $powerShellPath `
-            -ArgumentList "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$($context.WrapperPath)`"" `
+        $process = Start-Process -FilePath $action.Path `
+            -ArgumentList $action.Arguments `
             -Verb RunAs -Wait -PassThru
 
         if (Test-Path -LiteralPath $context.ExitCodePath) {

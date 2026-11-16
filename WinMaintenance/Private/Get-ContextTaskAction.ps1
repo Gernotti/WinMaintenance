@@ -5,18 +5,10 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Bestimmt, wie die temporaere Aufgabe
-        den Wrapper im Benutzerkontext startet.
-
-        'powershell.exe -WindowStyle Hidden' genuegt nicht: Ist Windows
-        Terminal als Standardterminal eingerichtet, oeffnet Windows fuer den
-        Kindprozess trotzdem ein leeres Terminalfenster und zeigt es im
-        Vordergrund (gemessen am 14.11.2026: 44 Sekunden waehrend des
-        Store-Schritts). 'conhost.exe --headless' startet die Konsole ohne
-        Fenster; die Option gibt es ab Windows 10 Version 1809 (Build 17763).
-
-        Aeltere Systeme erhalten weiterhin '-WindowStyle Hidden'. Dort ist
-        Windows Terminal nicht als Standardterminal eingerichtet, sodass der
-        Schalter das Fenster verbirgt.
+        den Wrapper im Benutzerkontext startet. Die Entscheidung zwischen
+        'conhost.exe --headless' und 'powershell.exe -WindowStyle Hidden'
+        trifft Get-HeadlessConsoleAction; dieselbe Logik gilt fuer erhoehte
+        Kindprozesse (siehe Invoke-ElevatedCommand).
 
     .PARAMETER PowerShellPath
         Pfad der PowerShell, die den Wrapper ausfuehrt.
@@ -51,21 +43,6 @@
         [int]$BuildNumber = [Environment]::OSVersion.Version.Build
     )
 
-    $conHostAvailable = (
-        $BuildNumber -ge 17763 -and
-        -not [string]::IsNullOrWhiteSpace($ConHostPath) -and
-        (Test-Path -LiteralPath $ConHostPath)
-    )
-
-    if ($conHostAvailable) {
-        return [pscustomobject]@{
-            Path = $ConHostPath
-            Arguments = ('--headless "{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}"' -f $PowerShellPath, $WrapperPath)
-        }
-    }
-
-    return [pscustomobject]@{
-        Path = $PowerShellPath
-        Arguments = ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $WrapperPath)
-    }
+    return (Get-HeadlessConsoleAction -PowerShellPath $PowerShellPath -WrapperPath $WrapperPath `
+            -ConHostPath $ConHostPath -BuildNumber $BuildNumber)
 }

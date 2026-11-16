@@ -107,16 +107,13 @@ Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument
 
         try {
             $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            $process = Start-Process -FilePath $powerShellPath `
-                -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$childScript`"" `
-                -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+            $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath `
+                -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) `
+                -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
 
-            if ($process.ExitCode -ne 0) {
-                throw "Temp-Bereinigung im erhoehten Kontext fehlgeschlagen (Exit-Code $($process.ExitCode))."
+            if ($exitCode -ne 0) {
+                throw "Temp-Bereinigung im erhoehten Kontext fehlgeschlagen (Exit-Code $exitCode)."
             }
-        }
-        catch [System.ComponentModel.Win32Exception] {
-            throw "Erhoehung wurde abgebrochen oder ist fehlgeschlagen: $($_.Exception.Message)"
         }
         finally {
             Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue

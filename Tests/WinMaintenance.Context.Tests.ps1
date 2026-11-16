@@ -78,6 +78,32 @@ Describe 'Test-IsElevated / Test-IsUnelevated' {
     }
 }
 
+Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'startet den Wrapper ueber conhost --headless und gibt den Exit-Code zurueck' {
+            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_elevated_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $code = Invoke-ElevatedCommand -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+                    -ArgumentList @('/c', 'exit 0') -LogFile $logFile
+
+                $code | Should Be 0
+                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $FilePath -eq (Join-Path $env:SystemRoot 'System32\conhost.exe') -and
+                    $ArgumentList -match '^--headless' -and
+                    $Verb -eq 'RunAs'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 Describe 'Update-ChocolateyPackage (Rechtekontext)' {
 
     InModuleScope WinMaintenance {
