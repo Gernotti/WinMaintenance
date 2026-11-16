@@ -59,59 +59,65 @@
             # Papierkorb in eigenem Prozess leeren. Der Kindprozess laeuft im
             # selben Rechtekontext wie der Wartungslauf (im Vollauf erhoeht).
             $recycleBefore = Get-RecycleBinSize
-            $recycleStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-            $recycleOutput = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.out')
-            $recycleError = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.err')
-            $recycleExitCode = $null
+            if ($recycleBefore -le 0) {
+                'Papierkorb: bereits leer, kein Leeren noetig.' |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+            else {
+                $recycleStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                $recycleOutput = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.out')
+                $recycleError = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.err')
+                $recycleExitCode = $null
 
-            try {
-                if ($env:WINMAINTENANCE_TEST_RECYCLE_BIN -eq '1') {
-                    # Integrationstest: keinen echten Clear-RecycleBin-Prozess starten.
-                    $recycleExitCode = 0
-                }
-                else {
-                    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                    $recycleProcess = Start-Process -FilePath $powerShellPath `
-                        -ArgumentList '-NoProfile -NonInteractive -Command "Clear-RecycleBin -Force -ErrorAction Stop"' `
-                        -WindowStyle Hidden -PassThru `
-                        -RedirectStandardOutput $recycleOutput -RedirectStandardError $recycleError
-
-                    if ($recycleProcess.WaitForExit(120000)) {
-                        $recycleExitCode = $recycleProcess.ExitCode
+                try {
+                    if ($env:WINMAINTENANCE_TEST_RECYCLE_BIN -eq '1') {
+                        # Integrationstest: keinen echten Clear-RecycleBin-Prozess starten.
+                        $recycleExitCode = 0
                     }
                     else {
-                        & taskkill.exe /PID $recycleProcess.Id /T /F *> $null
-                        $recycleExitCode = -1
+                        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                        $recycleProcess = Start-Process -FilePath $powerShellPath `
+                            -ArgumentList '-NoProfile -NonInteractive -Command "Clear-RecycleBin -Force -ErrorAction Stop"' `
+                            -WindowStyle Hidden -PassThru `
+                            -RedirectStandardOutput $recycleOutput -RedirectStandardError $recycleError
+
+                        if ($recycleProcess.WaitForExit(120000)) {
+                            $recycleExitCode = $recycleProcess.ExitCode
+                        }
+                        else {
+                            & taskkill.exe /PID $recycleProcess.Id /T /F *> $null
+                            $recycleExitCode = -1
+                        }
                     }
                 }
-            }
-            catch {
-                $recycleExitCode = -1
-                "Papierkorb: Prozess konnte nicht gestartet werden: $($_.Exception.Message)" |
-                    Write-MaintenanceLogOutput | Out-Null
-            }
-            finally {
-                $recycleStopwatch.Stop()
-                $recycleAfter = Get-RecycleBinSize
-                $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore - $recycleAfter)) / 1MB, 1)
-                $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
-                "Papierkorb: $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
-                    Write-MaintenanceLogOutput | Out-Null
-
-                if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {
-                    $errorText = ''
-                    if (Test-Path -LiteralPath $recycleError) {
-                        $errorText = ([IO.File]::ReadAllText($recycleError)).Trim()
-                    }
-                    $message = "Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code $recycleExitCode)."
-                    if (-not [string]::IsNullOrWhiteSpace($errorText)) {
-                        $message = "$message $errorText"
-                    }
-                    $message | Write-MaintenanceLogOutput | Out-Null
-                    Write-MaintenanceEvent -Message $message -EventID 9401 -Type Warning
+                catch {
+                    $recycleExitCode = -1
+                    "Papierkorb: Prozess konnte nicht gestartet werden: $($_.Exception.Message)" |
+                        Write-MaintenanceLogOutput | Out-Null
                 }
+                finally {
+                    $recycleStopwatch.Stop()
+                    $recycleAfter = Get-RecycleBinSize
+                    $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore - $recycleAfter)) / 1MB, 1)
+                    $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
+                    "Papierkorb: $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
+                        Write-MaintenanceLogOutput | Out-Null
 
-                Remove-Item -LiteralPath $recycleOutput, $recycleError -Force -ErrorAction SilentlyContinue
+                    if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {
+                        $errorText = ''
+                        if (Test-Path -LiteralPath $recycleError) {
+                            $errorText = ([IO.File]::ReadAllText($recycleError)).Trim()
+                        }
+                        $message = "Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code $recycleExitCode)."
+                        if (-not [string]::IsNullOrWhiteSpace($errorText)) {
+                            $message = "$message $errorText"
+                        }
+                        $message | Write-MaintenanceLogOutput | Out-Null
+                        Write-MaintenanceEvent -Message $message -EventID 9401 -Type Warning
+                    }
+
+                    Remove-Item -LiteralPath $recycleOutput, $recycleError -Force -ErrorAction SilentlyContinue
+                }
             }
 
             cleanmgr.exe /sagerun:1 *>&1 | Write-MaintenanceLogOutput

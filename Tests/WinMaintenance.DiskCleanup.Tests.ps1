@@ -64,6 +64,26 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Assert-MockCalled cleanmgr.exe -Times 1 -Exactly
         }
 
+        It 'startet bei bereits leerem Papierkorb keinen Prozess' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinSize { 0 }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Start-Process { throw 'Clear-RecycleBin darf bei leerem Korb nicht starten.' }
+
+            Invoke-DiskCleanup
+
+            Assert-MockCalled Start-Process -Times 0 -Exactly -Scope It
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: bereits leer*'
+            }
+        }
+
         It 'leert den Papierkorb in einem eigenen PowerShell-Prozess' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }

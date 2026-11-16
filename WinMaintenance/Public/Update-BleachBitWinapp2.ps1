@@ -107,10 +107,30 @@ Update-BleachBitWinapp2 -SkipElevation $pathArgument -LogPath '$escapedLogPath'
             $dateBefore = $before.LastWriteTime
         }
 
+        $stdoutPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.out')
+        $stderrPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.err')
         $exitCode = 0
-        & $installation.ConsolePath --update-winapp2 *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        if (Test-Path -LiteralPath variable:LASTEXITCODE) {
-            $exitCode = [int]$LASTEXITCODE
+        try {
+            # Ausgabe ueber Dateien einsammeln: *>&1 macht aus stderr
+            # NativeCommandError-Records, die sonst mit Kategorie und
+            # Aufrufzeile im Tageslog landen.
+            $process = Start-Process -FilePath $installation.ConsolePath -ArgumentList @('--update-winapp2') `
+                -WindowStyle Hidden -Wait -PassThru `
+                -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+            $exitCode = $process.ExitCode
+
+            foreach ($file in @($stdoutPath, $stderrPath)) {
+                if (Test-Path -LiteralPath $file) {
+                    foreach ($line in @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)) {
+                        if (-not [string]::IsNullOrWhiteSpace($line)) {
+                            $line | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        }
+                    }
+                }
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
         }
 
         $sizeAfter = $null

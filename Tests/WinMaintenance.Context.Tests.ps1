@@ -385,7 +385,7 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
 
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should Match 'Grund: Conda nicht gefunden'
-                $content | Should Match '=== Conda Update uebersprungen \|'
+                $content | Should Match '=== Conda Update \(Python\) uebersprungen \|'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 9710 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }

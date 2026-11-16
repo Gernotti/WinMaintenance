@@ -44,15 +44,13 @@ function Get-TuiStepDefinition {
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 25 },
         @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 40 },
         @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; timeout = 8 },
-        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 3 },
-        @{ id = 'Conda'; name = 'Conda Update'; group = 'Updates'; enabled = $true; timeout = 7 },
+        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 8 },
+        @{ id = 'Conda'; name = 'Conda Update (Python)'; group = 'Updates'; enabled = $true; timeout = 7 },
         @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'; enabled = $true; timeout = 2 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
         @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
-        @{ id = 'JDownloader'; name = 'JDownloader aktualisieren'; group = 'Updates'; enabled = $true; timeout = 5 },
-        @{ id = 'BleachBit'; name = 'BleachBit winapp2.ini'; group = 'Bereinigung'; enabled = $true; timeout = 3 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
     )
 }

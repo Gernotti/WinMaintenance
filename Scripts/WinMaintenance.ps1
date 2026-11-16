@@ -97,11 +97,37 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
     try {
         $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-        $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru
+        $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru -ErrorAction Stop
+        if ($null -eq $elevatedProcess) {
+            throw 'Der erhoehte Prozess wurde nicht gestartet.'
+        }
         exit $elevatedProcess.ExitCode
     }
     catch {
-        Write-Host "Erhoehung abgebrochen oder fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+        # UAC-Abbruch (ERROR_CANCELLED 1223) und Startfehler geordnet mit
+        # Exit-Code 99 beenden, statt die .NET-Meldung ungefiltert auszugeben.
+        if ($_.Exception -is [System.ComponentModel.Win32Exception] -and $_.Exception.NativeErrorCode -eq 1223) {
+            $reason = 'Die UAC-Abfrage wurde abgebrochen - die Wartung wurde nicht gestartet.'
+        }
+        else {
+            $reason = "Die Erhoehung ist fehlgeschlagen: $($_.Exception.Message)"
+        }
+
+        Write-Host $reason -ForegroundColor Red
+        Write-Host 'Exit-Code 99.' -ForegroundColor Red
+
+        # Fruehe Logzeile, damit der Abbruch auch ohne gestartete Sitzung
+        # nachvollziehbar bleibt.
+        try {
+            $earlyLog = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
+            "=== Windows-Wartung nicht gestartet: $reason (Exit-Code 99) ===" |
+                Out-File -LiteralPath $earlyLog -Append -Encoding utf8
+        }
+        catch {
+            # Ohne Logdatei bleibt die Konsolenmeldung.
+            Write-Verbose "Fruehe Logzeile konnte nicht geschrieben werden: $($_.Exception.Message)"
+        }
+
         exit 99
     }
 }
@@ -205,16 +231,14 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
     'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
     'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
-    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true;
-    'JDownloader' = $true; 'BleachBit' = $true
+    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 9; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
-    'Java' = 7; 'CliTools' = 3; 'Conda' = 7; 'DevCache' = 2;
+    'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40;
-    'JDownloader' = 5; 'BleachBit' = 3
+    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -421,15 +445,13 @@ $stepExpectedMinutes = @{
     'ArtCraft-Apps aktualisieren' = 10.0
     'Spiele aktualisieren' = 5.0
     'VirtualBox-Update' = 2.0
-    'CLI-Tools aktualisieren' = 1.11
-    'Conda Update' = 0.51
+    'CLI-Tools aktualisieren' = 2.5
+    'Conda Update (Python)' = 0.51
     'Entwickler-Caches leeren' = 0.04
     'Ubuntu-Update (WSL)' = 0.18
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
-    'JDownloader aktualisieren' = 1.0
-    'BleachBit winapp2.ini' = 0.1
     'Microsoft Store Updates' = 0.22
 }
 
@@ -450,14 +472,12 @@ $stepDisplayNames = @{
     'Games' = 'Spiele aktualisieren'
     'VirtualBox' = 'VirtualBox-Update'
     'CliTools' = 'CLI-Tools aktualisieren'
-    'Conda' = 'Conda Update'
+    'Conda' = 'Conda Update (Python)'
     'DevCache' = 'Entwickler-Caches leeren'
     'Wsl' = 'Ubuntu-Update (WSL)'
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
-    'JDownloader' = 'JDownloader aktualisieren'
-    'BleachBit' = 'BleachBit winapp2.ini'
     'Store' = 'Microsoft Store Updates'
 }
 
@@ -981,11 +1001,16 @@ if ($script:stepEnabled['VirtualBox']) {
 }
 
 # ============================================================
-# 13. CLI-Tools aktualisieren - opencode, pi, llmfit (Exit-Code 13)
+# 13. CLI-Tools, JDownloader und BleachBit (Exit-Code 13)
+#    JDownloader und BleachBit haben keinen eigenen TUI-Eintrag; sie
+#    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, zwischen
+#    den CLI-Tools und Conda.
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
         Update-CliTool
+        Update-JDownloader
+        Update-BleachBitWinapp2
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -996,12 +1021,12 @@ if ($script:stepEnabled['CliTools']) {
 # 14. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 14)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
         Update-CondaPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Conda Update uebersprungen (TUI)." -ForegroundColor Gray
+    Write-Host "Conda Update (Python) uebersprungen (TUI)." -ForegroundColor Gray
 }
 
 # ============================================================
@@ -1071,34 +1096,10 @@ if ($script:stepEnabled['Spybot']) {
 }
 
 # ============================================================
-# 20. JDownloader 2 - Updater headless, ohne Downloads (Exit-Code 20)
+# 20. Microsoft Store Updates (Benutzerkontext, Exit-Code 20)
+# 21. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
-if ($script:stepEnabled['JDownloader']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'JDownloader aktualisieren' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['JDownloader'] -Action {
-        Update-JDownloader
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "JDownloader aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 21. BleachBit winapp2.ini aktualisieren (Exit-Code 21)
-# ============================================================
-if ($script:stepEnabled['BleachBit']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'BleachBit winapp2.ini' -StepExitCode 21 -WatchdogMinutes $script:stepTimeout['BleachBit'] -Action {
-        Update-BleachBitWinapp2
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "BleachBit winapp2.ini uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 22. Microsoft Store Updates (Benutzerkontext, Exit-Code 22)
-# 23. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
-# ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 22 (Store-Updates) und wird
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 20 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -1148,7 +1149,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 22
+    `$storeExit = 20
     [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
 }
 "@
@@ -1174,7 +1175,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 22: Microsoft Store Updates im Benutzerkontext.
+# Schritt 20: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -1193,7 +1194,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 22
+$storeExitCode = 20
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -1208,7 +1209,7 @@ try {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
     elseif ($childExit -ne 0) {
-        $ExitCode = 22
+        $ExitCode = 20
     }
 
     # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -1269,7 +1270,7 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $ExitCode = 22
+    $ExitCode = 20
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die
@@ -1297,7 +1298,7 @@ if ($storeEnabled) {
     Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 }
 
-# Schritt 23: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

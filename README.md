@@ -178,16 +178,14 @@ damit sie sich nie mit Schritt-Codes überschneiden:
 | 11   | 11   | Spiele aktualisieren             | `Update-GameLauncher` (Steam, Ubisoft, Epic, Rai Pal) |
 | 12   | 12   | VirtualBox-Update                | `Update-VirtualBox`            |
 | 13   | 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 14   | 14   | Conda Update                     | `Update-CondaPackage`          |
+| 14   | 14   | Conda Update (Python)            | `Update-CondaPackage`          |
 | 15   | 15   | Entwickler-Caches leeren         | `Clear-DevCache`               |
 | 16   | 16   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
 | 17   | 17   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
 | 18   | 18   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
 | 19   | 19   | Spybot-Update                    | `Update-Spybot`                |
-| 20   | 20   | JDownloader aktualisieren        | `Update-JDownloader`           |
-| 21   | 21   | BleachBit winapp2.ini            | `Update-BleachBitWinapp2`      |
-| 22   | 22   | Microsoft Store Updates          | `Update-StoreApplication`      |
-| 23   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
+| 20   | 20   | Microsoft Store Updates          | `Update-StoreApplication`      |
+| 21   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
 
 `Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder` und
 `Recycle Bin`. Deren `StateFlags0001` wird auf 0 zurückgesetzt, damit der
@@ -231,11 +229,11 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
-| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext |
-| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Groesse und Stand der `winapp2.ini` im Log (Benutzerkontext) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 22: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
@@ -633,7 +631,10 @@ erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **14**
 
 ### JDownloader 2
 
-`Update-JDownloader` erkennt die Installation an `JDownloader.jar` und
+`Update-JDownloader` läuft mit dem TUI-Schalter **CLI-Tools aktualisieren**
+(Schritt 13), zwischen den CLI-Tool-Updates und dem Conda-Update; einen
+eigenen TUI-Eintrag gibt es nicht. Es erkennt die Installation an
+`JDownloader.jar` und
 `build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
 `%LOCALAPPDATA%`, auch `…\HTML\JDownloader`). Läuft JDownloader bereits
 (Prozess mit `JDownloader.jar` oder `JDownloader.lock`), wird der Schritt
@@ -654,7 +655,9 @@ de-eleviert.
 
 ### BleachBit winapp2.ini
 
-`Update-BleachBitWinapp2` ruft `bleachbit_console.exe --update-winapp2` auf.
+`Update-BleachBitWinapp2` läuft ebenfalls mit dem Schalter **CLI-Tools
+aktualisieren** (Schritt 13). Es ruft `bleachbit_console.exe
+--update-winapp2` auf.
 BleachBit legt die Datei im Benutzerprofil unter
 `%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
 der Schritt muss deshalb im Benutzerkontext laufen und wird bei erhöhtem
@@ -767,7 +770,7 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 22.
+1.1.57.0, also Warnung statt Exit-Code 20.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
@@ -999,7 +1002,7 @@ schon.
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 22 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 20 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt
