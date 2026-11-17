@@ -531,7 +531,7 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
 } $progressEnabled $totalExpectedSeconds $activeStepNames.Count
 
 # ------------------------------------------------------------
-# Hilfsfunktion: Diagnose-Paket nach einem Schrittfehler ablegen
+# Hilfsfunktion: Diagnose-Abschnitt nach einem Schrittfehler sammeln
 # ------------------------------------------------------------
 function Write-StepDiagnostic {
     [CmdletBinding()]
@@ -562,15 +562,22 @@ function Write-StepDiagnostic {
     }
 
     try {
-        $packagePath = & $maintenanceModule {
+        $zipPath = [IO.Path]::ChangeExtension($session.LogPath, '.zip')
+        $sectionPath = & $maintenanceModule {
             param($name, $state, $stepCode, $processCode, $text, $output, $action, $duration, $log)
-            New-MaintenanceDiagnosticPackage -StepName $name -Status $state -StepExitCode $stepCode `
+            New-MaintenanceDiagnosticSection -StepName $name -Status $state -StepExitCode $stepCode `
                 -ProcessExitCode $processCode -Message $text -Output $output -ActionText $action `
-                -DurationSeconds $duration -LogPath $log
+                -DurationSeconds $duration -LogPath $log -StagingRoot (Get-MaintenanceDiagnosticStagingRoot)
         } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath
 
-        if (-not [string]::IsNullOrWhiteSpace($packagePath)) {
-            Write-Host "  Diagnose-Paket: $packagePath" -ForegroundColor Yellow
+        if (-not [string]::IsNullOrWhiteSpace($sectionPath)) {
+            # Pro Abschnitt genau eine Logzeile; das gemeinsame Paket und
+            # EventID 2004 entstehen erst am Laufende.
+            & $maintenanceModule {
+                param($logPath, $line)
+                $line | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+            } $session.LogPath "Diagnose: $StepName ($Status) gesammelt in $zipPath"
+            Write-Host "  Diagnose: $StepName wird im Paket gesammelt ($zipPath)" -ForegroundColor Yellow
         }
     }
     catch {
@@ -1470,5 +1477,21 @@ else {
 Write-Host "Zusammenfassung in $summaryRoundedSeconds Sekunden abgeschlossen, Exit-Code = $ExitCode" -ForegroundColor $summaryColor
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
+
+# Diagnose-Abschnitte des Laufs zu einer einzigen ZIP neben dem Tageslog
+# zusammenfassen; ohne Fehler entsteht keine ZIP.
+$diagnosticZip = $null
+try {
+    $diagnosticZip = & $maintenanceModule {
+        param($logPath)
+        Complete-MaintenanceDiagnosticArchive -LogPath $logPath
+    } $session.LogPath
+}
+catch {
+    Write-Warning "Diagnose-Paket nicht erstellbar: $($_.Exception.Message)"
+}
+if (-not [string]::IsNullOrWhiteSpace($diagnosticZip)) {
+    Write-Host "Diagnose-Paket: $diagnosticZip" -ForegroundColor Yellow
+}
 
 exit $ExitCode

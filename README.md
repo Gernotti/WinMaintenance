@@ -252,14 +252,26 @@ Konsole erhält die Meldung über die Markerzeile aus
 
 ### Diagnose-Paket
 
-Scheitert ein Schritt oder läuft er in den Watchdog-Timeout, legt das Skript
-im Benutzerprofil ein ZIP-Paket für die Fehlersuche ab:
+Scheitert ein Schritt oder läuft er in den Watchdog-Timeout, sammelt das
+Skript die Informationen zunächst in einem Staging-Ordner unter `%TEMP%` und
+fasst sie am Laufende zu **einer** ZIP unmittelbar neben dem Tageslog
+zusammen:
 
 ```
-%USERPROFILE%\WinMaintenance_Diagnose\<yyyy-MM-dd_HH-mm-ss>_<Schritt>.zip
+%USERPROFILE%\WinMaintenance_2026-11-17.zip
 ```
 
-Inhalt:
+Es entsteht kein separates Diagnoseverzeichnis. Die ZIP trägt denselben
+Basisnamen wie die Logdatei. Beim Archivieren wandern Log und ZIP gemeinsam:
+`...a.log` gehört zu `...a.zip`, `...b.log` zu `...b.zip`; ein belegter
+Begleitname wird bei der Wahl des nächsten Suffixes berücksichtigt. Ein
+vorhandenes Altverzeichnis `%USERPROFILE%\WinMaintenance_Diagnose` wird beim
+Start unter `Altbestand_WinMaintenance_Diagnose\` in die ZIP übernommen und
+danach entfernt.
+
+Inhalt: je Fehler ein Abschnittsordner `<yyyy-MM-dd_HH-mm-ss>_<Schritt>\`
+mit den folgenden Dateien; im Wurzelverzeichnis zusätzlich `tageslog.txt` mit
+der vollständigen Tagesdatei.
 
 | Datei | Zweck |
 |---|---|
@@ -269,15 +281,15 @@ Inhalt:
 | `ereignisse.txt` | letzte 50 Ereignisse der Quelle `FullMaintenanceScript` (6 Stunden) |
 | `aktion.ps1` | Quelltext der ausgeführten Schrittaktion |
 | `schritt-ausgabe.txt` | eingefangene Standardausgabe und -fehler des Schritts |
-| `tageslog.txt` | Kopie der Tageslogdatei |
 | `konfiguration.json` | TUI-Konfiguration, falls vorhanden |
 | `WinMaintenance.psd1` | Modulmanifest (Version, ReleaseNotes) |
 
-Konsole und Log nennen den Pfad (`Diagnose-Paket: …`); das EventLog erhält
-EventID **2004** (erstellt) bzw. **2005** (nicht erstellbar). Ein Paket
-entsteht nur bei Fehlern und Timeouts, nicht bei Erfolg oder Skip. Der
-Store-Schritt ist eingeschlossen: Scheitert er im Benutzerkontext, erzeugt der
-erhöhte Elternprozess das Paket. Bewusst
+Jeder Abschnitt erzeugt genau eine Logzeile (`Diagnose: … gesammelt in …`).
+Konsole und Log nennen am Laufende den Pfad (`Diagnose-Paket: …`); das
+EventLog erhält einmalig EventID **2004** (erstellt) bzw. **2005** (nicht
+erstellbar). Ein Paket entsteht nur bei Fehlern und Timeouts, nicht bei Erfolg
+oder Skip. Der Store-Schritt ist eingeschlossen: Scheitert er im
+Benutzerkontext, erzeugt der erhöhte Elternprozess den Abschnitt. Bewusst
 nicht enthalten: Speicherabbilder (Größe, Rechte, vertrauliche Daten) und
 Werkzeuglogs außerhalb der Tagesdatei. Die Schrittausgabe wird auf die letzten
 4 MB gekürzt.
@@ -1165,8 +1177,11 @@ Für die Teil-Exit-Codes und die Konsole kommen
 `Get-MaintenanceFailureMarker` hinzu. Dazu kommen `Get-RecycleBinState`
 (Papierkorb über `SHQueryRecycleBin`), `Test-IsUserCancellationException`
 (UAC-Abbruch in der Ausnahmekette) und `Test-SteamAppDeferred` (von Steam
-zurückgestellte Updates). Das Diagnose-Paket erzeugt
-`New-MaintenanceDiagnosticPackage`.
+zurückgestellte Updates). Die Diagnose-Abschnitte erzeugt
+`New-MaintenanceDiagnosticSection` im Staging-Ordner
+(`Get-MaintenanceDiagnosticStagingRoot`); `Complete-MaintenanceDiagnosticArchive`
+fasst sie zu einer ZIP neben dem Tageslog zusammen und
+`Import-MaintenanceLegacyDiagnosticArchive` übernimmt das alte Diagnoseverzeichnis.
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 

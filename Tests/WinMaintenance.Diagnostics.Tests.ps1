@@ -1,4 +1,4 @@
-﻿# Pester-Tests fuer das Diagnose-Paket.
+﻿# Pester-Tests fuer die Diagnose-Abschnitte und das gemeinsame Paket.
 # Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
 # Assertion-Syntax auf "Should -Be" angepasst werden.
 
@@ -7,67 +7,74 @@ $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 
 Import-Module $manifest -Force
 
-Describe 'New-MaintenanceDiagnosticPackage' {
+function global:Get-DiagnosticTestZipEntryName {
+    param([string]$ZipPath)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        return @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+function global:Get-DiagnosticTestEntryText {
+    param([string]$ZipPath, [string]$EntryName)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        $wanted = $EntryName.Replace('\', '/')
+        $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq $wanted } | Select-Object -First 1
+        if ($null -eq $entry) { return $null }
+        $reader = New-Object IO.StreamReader($entry.Open())
+        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+Describe 'New-MaintenanceDiagnosticSection' {
 
     InModuleScope WinMaintenance {
 
-        It 'legt ein ZIP mit den Kerndateien an' {
+        It 'schreibt einen Abschnittsordner ohne eigene ZIP-Datei' {
             Mock Write-EventLog { }
             $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $work -Force | Out-Null
             $logPath = Join-Path $work 'tageslog.log'
             Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
-            $destination = Join-Path $work 'ziel'
+            $staging = Join-Path $work 'staging'
 
             try {
-                $zip = New-MaintenanceDiagnosticPackage -StepName 'SFC (Test)' -Status 'gescheitert' `
+                $section = New-MaintenanceDiagnosticSection -StepName 'SFC (Test)' -Status 'gescheitert' `
                     -StepExitCode 2 -ProcessExitCode 7 -Message 'Testfehler' -Output 'Schrittausgabe' `
-                    -ActionText 'Invoke-SfcScan' -DurationSeconds 12.5 -LogPath $logPath -DestinationDirectory $destination
+                    -ActionText 'Invoke-SfcScan' -DurationSeconds 12.5 -LogPath $logPath -StagingRoot $staging
 
-                (Test-Path -LiteralPath $zip) | Should Be $true
-                (Split-Path -Leaf $zip) | Should Match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_SFC_Test\.zip$'
+                (Test-Path -LiteralPath $section) | Should Be $true
+                (Split-Path -Leaf $section) | Should Match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_SFC_Test$'
 
-                Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-                $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-                try {
-                    $names = @($archive.Entries | ForEach-Object { $_.FullName })
-                    ($names -contains 'zusammenfassung.txt') | Should Be $true
-                    ($names -contains 'umgebung.txt') | Should Be $true
-                    ($names -contains 'prozesse.txt') | Should Be $true
-                    ($names -contains 'ereignisse.txt') | Should Be $true
-                    ($names -contains 'aktion.ps1') | Should Be $true
-                    ($names -contains 'schritt-ausgabe.txt') | Should Be $true
-                    ($names -contains 'tageslog.txt') | Should Be $true
-                    ($names -contains 'WinMaintenance.psd1') | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'zusammenfassung.txt')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'umgebung.txt')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'prozesse.txt')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'ereignisse.txt')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'aktion.ps1')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'schritt-ausgabe.txt')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'WinMaintenance.psd1')) | Should Be $true
 
-                    $summaryEntry = $archive.GetEntry('zusammenfassung.txt')
-                    $reader = New-Object IO.StreamReader($summaryEntry.Open())
-                    try { $summaryText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $summaryText | Should Match 'Schritt\s+: SFC \(Test\)'
-                    $summaryText | Should Match 'Schritt-Code\s+: 2'
-                    $summaryText | Should Match 'Kind-Code\s+: 7'
-                    $summaryText | Should Match 'Testfehler'
+                $summaryText = Get-Content -LiteralPath (Join-Path $section 'zusammenfassung.txt') -Raw
+                $summaryText | Should Match 'Schritt\s+: SFC \(Test\)'
+                $summaryText | Should Match 'Schritt-Code\s+: 2'
+                $summaryText | Should Match 'Kind-Code\s+: 7'
+                $summaryText | Should Match 'Testfehler'
 
-                    $actionEntry = $archive.GetEntry('aktion.ps1')
-                    $reader = New-Object IO.StreamReader($actionEntry.Open())
-                    try { $actionText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $actionText | Should Match 'Invoke-SfcScan'
+                (Get-Content -LiteralPath (Join-Path $section 'aktion.ps1') -Raw) | Should Match 'Invoke-SfcScan'
+                (Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw) | Should Match 'Schrittausgabe'
 
-                    $outputEntry = $archive.GetEntry('schritt-ausgabe.txt')
-                    $reader = New-Object IO.StreamReader($outputEntry.Open())
-                    try { $outputText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $outputText | Should Match 'Schrittausgabe'
-
-                    $logEntry = $archive.GetEntry('tageslog.txt')
-                    $reader = New-Object IO.StreamReader($logEntry.Open())
-                    try { $logText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $logText | Should Match 'Tageslog-Zeile'
-                }
-                finally {
-                    $archive.Dispose()
-                }
-
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2004 }
+                # Keine Einzel-ZIP und kein Event pro Abschnitt.
+                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 0
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -75,30 +82,158 @@ Describe 'New-MaintenanceDiagnosticPackage' {
         }
 
         It 'kuerzt eine zu lange Schrittausgabe auf die letzten Zeichen' {
-            Mock Write-EventLog { }
             $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $work -Force | Out-Null
             try {
-                $zip = New-MaintenanceDiagnosticPackage -StepName 'CLI' -Output ('abcdefghij' * 3) -MaxTextCharacters 10 `
-                    -LogPath (Join-Path $work 'fehlt.log') -DestinationDirectory $work
+                $section = New-MaintenanceDiagnosticSection -StepName 'CLI' -SectionName 'cli' `
+                    -Output ('abcdefghij' * 3) -MaxTextCharacters 10 `
+                    -LogPath (Join-Path $work 'fehlt.log') -StagingRoot $work
 
-                Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-                $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-                try {
-                    $entry = $archive.GetEntry('schritt-ausgabe.txt')
-                    $reader = New-Object IO.StreamReader($entry.Open())
-                    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $text | Should Match '\[\.\.\. gekuerzt'
-                    $text.Substring($text.Length - 10) | Should Be 'abcdefghij'
+                $text = Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw
+                $text | Should Match '\[\.\.\. gekuerzt'
+                $text.Substring($text.Length - 10) | Should Be 'abcdefghij'
+                (Test-Path -LiteralPath (Join-Path $work 'fehlt.log')) | Should Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
 
-                    $logEntry = $archive.GetEntry('tageslog.txt')
-                    $reader = New-Object IO.StreamReader($logEntry.Open())
-                    try { $logText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                    $logText | Should Match 'Logdatei nicht vorhanden'
-                }
-                finally {
-                    $archive.Dispose()
-                }
+Describe 'Complete-MaintenanceDiagnosticArchive' {
+
+    InModuleScope WinMaintenance {
+
+        It 'fasst Abschnitte und Tageslog zu einer ZIP neben dem Log zusammen' {
+            Mock Write-EventLog { }
+            Mock Write-MaintenanceEvent { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $logPath = Join-Path $work 'WinMaintenance_2026-11-17.log'
+            Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+
+            try {
+                New-MaintenanceDiagnosticSection -StepName 'SFC' -SectionName 'erste_runde' `
+                    -Output 'SFC-Ausgabe' -LogPath $logPath -StagingRoot $staging | Out-Null
+                New-MaintenanceDiagnosticSection -StepName 'Store' -SectionName 'store' `
+                    -Output 'Store-Ausgabe' -LogPath $logPath -StagingRoot $staging | Out-Null
+
+                $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
+
+                $zip | Should Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
+                (Test-Path -LiteralPath $zip) | Should Be $true
+                (Test-Path -LiteralPath $staging) | Should Be $false
+
+                $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
+                ($names -contains 'tageslog.txt') | Should Be $true
+                ($names -contains 'erste_runde/zusammenfassung.txt') | Should Be $true
+                ($names -contains 'erste_runde/schritt-ausgabe.txt') | Should Be $true
+                ($names -contains 'store/schritt-ausgabe.txt') | Should Be $true
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'tageslog.txt') | Should Match 'Tageslog-Zeile'
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'store/schritt-ausgabe.txt') | Should Match 'Store-Ausgabe'
+
+                Assert-MockCalled Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 2004 }
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bezieht ein vorhandenes Paket ein, statt es zu ueberschreiben' {
+            Mock Write-EventLog { }
+            Mock Write-MaintenanceEvent { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $logPath = Join-Path $work 'WinMaintenance_2026-11-17.log'
+            Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+            $zipPath = Join-Path $work 'WinMaintenance_2026-11-17.zip'
+            $seed = Join-Path $work 'seed'
+            New-Item -ItemType Directory -Path (Join-Path $seed 'Altbestand_WinMaintenance_Diagnose') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $seed 'Altbestand_WinMaintenance_Diagnose\alt.txt') -Value 'ALT' -Encoding UTF8
+            Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+            [IO.Compression.ZipFile]::CreateFromDirectory($seed, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+
+            try {
+                New-MaintenanceDiagnosticSection -StepName 'SFC' -SectionName 'neu' `
+                    -Output 'neu' -LogPath $logPath -StagingRoot $staging | Out-Null
+
+                $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
+
+                $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
+                ($names -contains 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should Be $true
+                ($names -contains 'neu/zusammenfassung.txt') | Should Be $true
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should Match 'ALT'
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'legt ohne Abschnitte keine ZIP an' {
+            Mock Write-EventLog { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+            try {
+                $zip = Complete-MaintenanceDiagnosticArchive -LogPath (Join-Path $work 'WinMaintenance_2026-11-17.log') `
+                    -StagingRoot (Join-Path $work 'leer')
+
+                $zip | Should BeNullOrEmpty
+                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 0
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Import-MaintenanceLegacyDiagnosticArchive' {
+
+    InModuleScope WinMaintenance {
+
+        It 'uebernimmt das alte Diagnoseverzeichnis und entfernt es' {
+            Mock Write-EventLog { }
+            Mock Write-MaintenanceEvent { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $logPath = Join-Path $work 'WinMaintenance_2026-11-17.log'
+            Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
+            $legacy = Join-Path $work 'WinMaintenance_Diagnose'
+            New-Item -ItemType Directory -Path $legacy -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $legacy '2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') -Value 'ALTZIP' -Encoding UTF8
+
+            try {
+                $zip = Import-MaintenanceLegacyDiagnosticArchive -LogPath $logPath -LegacyDirectory $legacy
+
+                $zip | Should Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
+                (Test-Path -LiteralPath $legacy) | Should Be $false
+
+                $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
+                ($names -contains 'Altbestand_WinMaintenance_Diagnose/2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') | Should Be $true
+                (Get-DiagnosticTestEntryText -ZipPath $zip `
+                    -EntryName 'Altbestand_WinMaintenance_Diagnose/2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') |
+                    Should Match 'ALTZIP'
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laesst ein leeres Altverzeichnis einfach verschwinden' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $legacy = Join-Path $work 'WinMaintenance_Diagnose'
+            New-Item -ItemType Directory -Path $legacy -Force | Out-Null
+
+            try {
+                (Import-MaintenanceLegacyDiagnosticArchive -LogPath (Join-Path $work 'x.log') -LegacyDirectory $legacy) |
+                    Should BeNullOrEmpty
+                (Test-Path -LiteralPath $legacy) | Should Be $false
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

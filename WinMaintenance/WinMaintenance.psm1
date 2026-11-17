@@ -32,6 +32,10 @@ $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq '
 # Fortschrittszustand der beiden Balken (wird vom Wartungsskript gesetzt).
 $script:ProgressState = $null
 
+# Staging-Ordner der Diagnose-Abschnitte (wird von
+# Get-MaintenanceDiagnosticStagingRoot gefuellt und am Laufende entfernt).
+$script:MaintenanceDiagnosticStagingRoot = $null
+
 # Cache der bevorzugten PowerShell-Engine (von Get-PreferredPowerShellExecutable
 # gefuellt). Vorbelegt, damit StrictMode beim ersten Zugriff nicht anschlaegt.
 $script:PreferredPowerShellCache = $null
