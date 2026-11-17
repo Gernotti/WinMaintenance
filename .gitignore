@@ -35,6 +35,12 @@ $RECYCLE.BIN/
 # Passwords (DPAPI-encrypted)
 .secrets/
 
+# --- Nicht-oeffentliche Berichte (installierte Software/Systemdetails) ---
+# Das Programm-Inventar enthaelt die vollstaendige Softwareliste des Rechners
+# und bleibt lokal; die Hilfsskripte in Tools/ sind davon nicht betroffen.
+Reports/Programm-Inventar-*
+Reports/Programm-Update-Report-*
+
 # --- OpenCode (local session state) ---
 .opencode/session/
 .opencode/cache/
