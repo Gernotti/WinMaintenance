@@ -213,6 +213,32 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
+        It 'Get-MaintenanceLogArchivePath meidet auch belegte Begleit-ZIPs' {
+            $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $archiveDir | Out-Null
+
+            try {
+                $basePath = Join-Path $archiveDir 'WinMaintenance_2026-11-17.log'
+
+                # Ohne Begleitendung ist 'a.log' frei, obwohl 'a.zip' belegt ist.
+                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.zip') -Value 'zip' -Encoding Ascii
+                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.log')
+
+                # Mit Begleitendung muss das Paar a.log/a.zip frei sein.
+                (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.log')
+
+                # Belegt auch b.zip, wandert die Paarung weiter.
+                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.zip') -Value 'zip' -Encoding Ascii
+                (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
+                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17c.log')
+            }
+            finally {
+                Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'Wait-StoreScanCacheRefresh wartet standardmaessig 15 Sekunden und bei Seconds 0 nicht' {
             Mock Start-Sleep { }
             Mock Write-MaintenanceLogOutput { }

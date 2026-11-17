@@ -78,6 +78,19 @@ if ($SeedExistingLog) {
     [IO.File]::WriteAllText($legacyLog, 'ALT-LOG', $utf16)
     $firstArchive = Join-Path $env:USERPROFILE ("WinMaintenance_{0}a.log" -f $dateSuffix)
     [IO.File]::WriteAllText($firstArchive, 'ALT-LOG-A', (New-Object Text.UTF8Encoding($true)))
+
+    # Begleit-ZIP des vorhandenen Logs: muss mit demselben Suffix wandern.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $seedDir = Join-Path $env:USERPROFILE 'zip-seed'
+    New-Item -ItemType Directory -Path (Join-Path $seedDir 'Altbestand_Frueher') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $seedDir 'Altbestand_Frueher\alt.txt'), 'ALT-ZIP', (New-Object Text.UTF8Encoding($false)))
+    $seedZip = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.zip" -f $dateSuffix)
+    [IO.Compression.ZipFile]::CreateFromDirectory($seedDir, $seedZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+
+    # Altverzeichnis aus einer frueheren Version, das uebernommen werden muss.
+    $legacyDir = Join-Path $env:USERPROFILE 'WinMaintenance_Diagnose'
+    New-Item -ItemType Directory -Path $legacyDir -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $legacyDir '2026-11-16_12-00-00_Test.zip'), 'LEGACY-ZIP', (New-Object Text.UTF8Encoding($false)))
 }
 
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
@@ -143,7 +156,8 @@ function global:Get-ChildItem {
         [string]$Filter,
         [switch]$Force,
         [switch]$Recurse,
-        [switch]$File
+        [switch]$File,
+        [switch]$Directory
     )
     if ($Path -and (($Path -join ';') -like '*VolumeCaches*')) {
         return @(
@@ -414,7 +428,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'legt bei einem Schrittfehler Diagnose-Pakete im Benutzerprofil ab' {
+    It 'legt bei einem Schrittfehler genau ein Diagnose-Paket neben dem Log ab' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -429,26 +443,29 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should Match 'Diagnose-Paket:'
 
-            $diagnoseDir = Join-Path $sandboxPath 'WinMaintenance_Diagnose'
-            $packages = @(Get-ChildItem -LiteralPath $diagnoseDir -Filter '*.zip' -ErrorAction SilentlyContinue)
-            # Beide SFC-Runden schlagen fehl und erzeugen je ein Paket.
-            $packages.Count | Should Be 2
-            (@($packages | Where-Object { $_.Name -match 'SFC' }).Count) | Should Be 2
+            # Genau eine ZIP neben dem Tageslog, kein extra Diagnoseverzeichnis.
+            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
+            $zipPath = Join-Path $sandboxPath ("WinMaintenance_{0}.zip" -f $dateSuffix)
+            (Test-Path -LiteralPath $zipPath) | Should Be $true
+            (@(Get-ChildItem -LiteralPath $sandboxPath -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 1
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'WinMaintenance_Diagnose')) | Should Be $false
 
             Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-            $archive = [IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
+            $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
             try {
                 $names = @($archive.Entries | ForEach-Object { $_.FullName })
-                ($names -contains 'zusammenfassung.txt') | Should Be $true
                 ($names -contains 'tageslog.txt') | Should Be $true
-                ($names -contains 'schritt-ausgabe.txt') | Should Be $true
+                # Beide SFC-Runden schlagen fehl: je ein Abschnittsordner.
+                (@($names | Where-Object { $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should Be 2
+                (@($names | Where-Object { $_ -match 'SFC' -and $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should Be 2
+                (@($names | Where-Object { $_ -match '[/\\]schritt-ausgabe\.txt$' }).Count) | Should Be 2
             }
             finally {
                 $archive.Dispose()
             }
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
-            (@($rows | Where-Object { ($_ -split '\|')[0] -eq '2004' }).Count) | Should Be 2
+            (@($rows | Where-Object { ($_ -split '\|')[0] -eq '2004' }).Count) | Should Be 1
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -470,9 +487,21 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should Match 'Diagnose-Paket:'
 
-            $diagnoseDir = Join-Path $sandboxPath 'WinMaintenance_Diagnose'
-            $packages = @(Get-ChildItem -LiteralPath $diagnoseDir -Filter '*Store*.zip' -ErrorAction SilentlyContinue)
-            $packages.Count | Should Be 1
+            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
+            $zipPath = Join-Path $sandboxPath ("WinMaintenance_{0}.zip" -f $dateSuffix)
+            (Test-Path -LiteralPath $zipPath) | Should Be $true
+            (@(Get-ChildItem -LiteralPath $sandboxPath -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 1
+
+            Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+            $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+            try {
+                $names = @($archive.Entries | ForEach-Object { $_.FullName })
+                (@($names | Where-Object { $_ -match 'Store' -and $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should Be 1
+                ($names -contains 'tageslog.txt') | Should Be $true
+            }
+            finally {
+                $archive.Dispose()
+            }
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             (@($rows | Where-Object { ($_ -split '\|')[0] -eq '2004' }).Count) | Should Be 1
@@ -546,6 +575,24 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             # Das vormals UTF-16-Log liegt als UTF-8 mit BOM im Archiv.
             $archiveBytes = [IO.File]::ReadAllBytes($archiveB)
             ($archiveBytes[0] -eq 0xEF -and $archiveBytes[1] -eq 0xBB -and $archiveBytes[2] -eq 0xBF) | Should Be $true
+
+            # Die Begleit-ZIP wandert mit demselben Suffix wie das Log.
+            $archiveZip = Join-Path $sandboxPath ("WinMaintenance_{0}b.zip" -f $dateSuffix)
+            (Test-Path -LiteralPath $archiveZip) | Should Be $true
+            (Test-Path -LiteralPath (Join-Path $sandboxPath ("WinMaintenance_{0}.zip" -f $dateSuffix))) | Should Be $false
+
+            # Der Altbestand wurde uebernommen und das alte Verzeichnis entfernt.
+            (Test-Path -LiteralPath (Join-Path $sandboxPath 'WinMaintenance_Diagnose')) | Should Be $false
+            Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+            $zipArchive = [IO.Compression.ZipFile]::OpenRead($archiveZip)
+            try {
+                $zipNames = @($zipArchive.Entries | ForEach-Object { $_.FullName })
+                (@($zipNames | Where-Object { $_ -match '^Altbestand_WinMaintenance_Diagnose[\\/]2026-11-16_12-00-00_Test\.zip$' }).Count) | Should Be 1
+                (@($zipNames | Where-Object { $_ -match '^Altbestand_Frueher[\\/]alt\.txt$' }).Count) | Should Be 1
+            }
+            finally {
+                $zipArchive.Dispose()
+            }
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
