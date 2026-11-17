@@ -80,7 +80,7 @@
         'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9661 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -153,7 +153,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         $targets = @()
@@ -377,11 +377,11 @@
             throw (New-MaintenanceFailureException -Message "ArtCraft-Aktualisierung fuer folgende Anwendungen fehlgeschlagen: $($failed -join ', ')" -Part @($installations.Name) -FailedPart $failed)
         }
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9660 -Type Error
+        Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
         throw
     }
 }

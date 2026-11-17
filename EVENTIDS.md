@@ -1,0 +1,183 @@
+# EventIDs und Exit-Codes
+
+Zentrale Übersicht für `Scripts\WinMaintenance.ps1` und das Modul
+`WinMaintenance`. Diese Datei ist die **verbindliche Quelle** für EventIDs,
+reguläre Exit-Codes und Teil-Exit-Codes. Hinweise in Funktionskommentaren oder
+im README verweisen hierher; sie führen keine eigenen Nummern mehr.
+
+**Pflege-Regel:** Wird ein Schritt eingefügt, entfernt, umsortiert oder bekommt
+ein Schritt neue Warnungen/Fehler, müssen diese Datei, die
+`Get-MaintenanceStepEventId`-Dokumentation und die Tests
+(`Tests\WinMaintenance.EventIds.Tests.ps1`) im selben Commit aktualisiert
+werden. Bis Version 1.0 gilt: Konsistenz und Übersicht haben Vorrang vor
+historischen Filtern; alte Nummern werden ohne Übergang ersetzt.
+
+## 1. EventID-Schema
+
+Alle Ereignisse der Wartung schreibt die Quelle `FullMaintenanceScript` in das
+Windows-Anwendungsprotokoll.
+
+### Schrittereignisse
+
+```
+EventID = 10000 + (Schritt-ID * 100) + Versatz
+```
+
+| Versatz | Art | Typ | Bedeutung |
+|---:|---|---|---|
+| 0 | `Start` | Information | Schritt oder Teilabschnitt gestartet |
+| 1 | `Complete` | Information | Schritt oder Teilabschnitt abgeschlossen |
+| 2 | `Skipped` | Warning | Schritt übersprungen oder abgebrochen |
+| 3 | `Failed` | Error | Schritt als Ganzes gescheitert |
+| 4 | `Info` | Information | Detailmeldung im Schritt (z. B. Bilanz, Scanergebnis) |
+| 5 | `Warning` | Warning | Detailwarnung im Schritt (z. B. Anbieter fehlt) |
+| 6 | `Error` | Error | Detailfehler im Schritt (z. B. Werkzeug-Exit-Code) |
+
+Beispiele: Schritt 1 belegt `10100`–`10106`, Schritt 13 `11300`–`11306`,
+Schritt 20 `12000`–`12006`. Die Berechnung übernimmt
+`Get-MaintenanceStepEventId`; im Code werden keine Schritt-EventIDs mehr
+hartkodiert.
+
+Teilabschnitte innerhalb eines Schritts (etwa Defender-Signaturupdate,
+Retrim je Laufwerk, ein Spielanbieter) verwenden denselben Schrittblock. Die
+Meldung nennt den Teilabschnitt.
+
+### Generische Ereignisse
+
+Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
+
+| EventID | Typ | Bedeutung | Auslöser |
+|---:|---|---|---|
+| 1000 | Information | Standardwert ohne eigene Bedeutung | `Write-MaintenanceEvent` ohne `-EventID`; für neue Ereignisse nicht verwenden |
+| 1001 | Information | Vollwartung gestartet | `Start-WindowsMaintenance` |
+| 1999 | Information | Zusammenfassung und Gesamt-Exit-Code | `Stop-WindowsMaintenance` |
+| 2002 | Warning | Watchdog: Zeitlimit erreicht oder Nachfrist läuft | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout` |
+| 2003 | Error | Watchdog beendet den Prozessbaum oder bricht ab | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout`, `Update-Spybot` |
+| 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
+| 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
+
+## 2. Reguläre Exit-Codes
+
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
+Schritt 20 = 20. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
+mitgezogen.
+
+Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
+
+| Code | Bedeutung |
+|---:|---|
+| 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen; kein Schritt lief |
+| 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
+
+| Pos | Code | Schritt | Modulfunktion | EventID-Bereich |
+|---:|---:|---|---|---|
+| 1 | 1 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 10100–10106 |
+| 2 | 2 | SFC | `Invoke-SfcScan` | 10200–10206 |
+| 3 | 3 | DISM RestoreHealth | `Repair-ComponentStore` | 10300–10306 |
+| 4 | 4 | SFC (zweiter Durchlauf) | `Invoke-SfcScan` | 10400–10406 |
+| 5 | 5 | Defragmentierung | `Optimize-Drive` | 10500–10506 |
+| 6 | 6 | Chocolatey Upgrade | `Update-ChocolateyPackage` | 10600–10606 |
+| 7 | 7 | Bloatware deinstallieren | `Remove-Bloatware` | 10700–10706 |
+| 8 | 8 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10800–10806 |
+| 9 | 9 | Java-Updates | `Update-JavaRuntime` | 10900–10906 |
+| 10 | 10 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 11000–11006 |
+| 11 | 11 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Rai Pal) | 11100–11106 |
+| 12 | 12 | VirtualBox-Update | `Update-VirtualBox` | 11200–11206 |
+| 13 | 13 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11300–11306 |
+| 14 | 14 | Conda Update (Python) | `Update-CondaPackage` | 11400–11406 |
+| 15 | 15 | Entwickler-Caches leeren | `Clear-DevCache` | 11500–11506 |
+| 16 | 16 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11600–11606 |
+| 17 | 17 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 11700–11706 |
+| 18 | 18 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11800–11806 |
+| 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
+| 20 | 20 | Microsoft Store Updates | `Update-StoreApplication` | 12000–12006 |
+| 21 | – | Zusammenfassung | `Stop-WindowsMaintenance` | 1999 (generisch) |
+
+## 3. Teil-Exit-Codes (Exit-Subcodes)
+
+Alle Schritte, die mehrere Einzelaktionen zusammenfassen, beenden ihren
+Kindprozess mit einer Bitmaske: der erste Teil belegt Bit 1 (Wert 1), der
+zweite Bit 2 (Wert 2), der dritte Bit 4 und so weiter. Mehrere Fehler werden
+bitorientiert zusammengefasst; ab dem 16. Teil sammelt Bit 32768 die übrigen
+Teile. Der Gesamt-Exit-Code des Skripts bleibt davon unberührt – er entspricht
+weiterhin der Schrittposition.
+
+| Schritt | Teile (Bit 1, 2, 4, …) |
+|---|---|
+| 1 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
+| 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
+| 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
+| 8 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
+| 9 Java | x64, x86 |
+| 10 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
+| 11 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
+| 12 VirtualBox | Basisinstallation, Extension Pack |
+| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
+| 14 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
+| 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
+| 17 Windows Update | Update-Cache, Windows-Updates |
+| 18 Defender | Signaturupdate, Schnellscan |
+| 19 Spybot | Signaturupdate, Scan |
+| 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
+
+Papierkorb- und Extension-Pack-Fehler sind Warnungen und belegen keinen
+Teil-Code. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
+Konsole erhält die Meldung über die Markerzeile aus
+`Get-MaintenanceChildScriptText` und `Get-MaintenanceFailureSummary`.
+
+Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
+`32768` = mindestens der 16. Teil.
+
+## 4. EventIDs je Schritt
+
+| Schritt | Start | Abschluss | Übersprungen/abgebrochen | Gescheitert | Detail-Info | Warnung | Fehler | Typische Meldungen (Warnung/Fehler) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 10100 | 10101 | 10102 | 10103 | 10104 | 10105 | 10106 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis |
+| 2 | 10200 | 10201 | 10202 | 10203 | 10204 | 10205 | 10206 | `sfc /scannow`-Fehler |
+| 3 | 10300 | 10301 | 10302 | 10303 | 10304 | 10305 | 10306 | DISM-Fehler |
+| 4 | 10400 | 10401 | 10402 | 10403 | 10404 | 10405 | 10406 | `sfc /scannow`-Fehler im zweiten Lauf |
+| 5 | 10500 | 10501 | 10502 | 10503 | 10504 | 10505 | 10506 | Laufwerk, Watchdog, `defrag` |
+| 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
+| 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
+| 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | MiKTeX fehlt, Admin-Befehl |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Kein Update, winget fehlt, laufendes Java |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Keine Installation, MSI/NSIS, Download |
+| 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Steam, Ubisoft, Epic, Rai Pal, zurückgestellte Updates |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Keine Installation, winget, laufende VM, Extension Pack |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit |
+| 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | Conda fehlt, Environment-Update |
+| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, Cache-Bereinigung |
+| 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
+| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
+| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan |
+| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Spybot fehlt, Signaturupdate, Scan, Funde |
+| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Store-CLI fehlt, Store-Suche/-Installation/-Nachkontrolle |
+
+### Hinweise zur Auswertung
+
+- Ein `Failed`-Ereignis (Versatz 3) bedeutet, dass der Schritt als Ganzes
+  gescheitert ist; der Gesamt-Exit-Code nennt die Schrittposition.
+- `Warning` (5) und `Error` (6) sind Detailmeldungen innerhalb eines Schritts.
+  Mehrere Meldungen desselben Schritts teilen sich die ID; unterscheidbar sind
+  sie über den Meldungstext.
+- Ein `Skipped`-Ereignis (2) entsteht auch bei einem Benutzerabbruch
+  (`ShouldProcess`/`WhatIf`) und bei einem Watchdog-Abbruch.
+- Die Konsole und die Tageslogdatei nennen zusätzlich den Klartext; die
+  EventID allein ersetzt die Meldung nicht.
+
+## 5. Pflege bei Skripterweiterungen
+
+1. Neuen Schritt in `Scripts\WinMaintenance.ps1` an der gewünschten Position
+   einfügen und `-StepExitCode` auf die Position setzen.
+2. In `Start-MaintenanceStep`, `Complete-MaintenanceStep` und allen
+   `Write-MaintenanceEvent`-Aufrufen den neuen `-StepId` verwenden; keine
+   numerischen Schritt-EventIDs hartkodieren.
+3. Diese Datei ergänzen: Exit-Code-Tabelle, EventID-Zeile, gegebenenfalls
+   Teil-Exit-Codes.
+4. `Tests\WinMaintenance.EventIds.Tests.ps1` prüft, dass alle im Code
+   verwendeten EventIDs hier dokumentiert sind und die Schrittbereiche
+   zusammenpassen.
+5. `README.md`, `IDEAS.md` und `WinMaintenance.psd1` (Version/ReleaseNotes)
+   aktualisieren; Tests unter PowerShell 5.1 und 7 sowie PSScriptAnalyzer
+   ausführen.

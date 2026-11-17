@@ -107,8 +107,8 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Temporaere Verzeichnisse leeren'
                 $log | Should Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, es verbleiben 0 Eintraege in Benutzung'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2000 }
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 2001 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10100 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10101 }
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue

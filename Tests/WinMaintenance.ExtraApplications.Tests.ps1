@@ -59,7 +59,7 @@ Describe 'Update-JDownloader' {
                 Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
 
                 (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9751 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -80,7 +80,7 @@ Describe 'Update-JDownloader' {
                 Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
 
                 (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader laeuft bereits'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9751 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -135,7 +135,7 @@ Describe 'Update-BleachBitWinapp2' {
                 Update-BleachBitWinapp2 -LogPath $log -WarningAction SilentlyContinue
 
                 (Get-Content -LiteralPath $log -Raw) | Should Match 'BleachBit nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9761 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue

@@ -43,8 +43,8 @@
         Intern: verhindert eine erneute Erhoehung im Kindprozess.
 
     .PARAMETER SkipStepLog
-        Intern: unterdrueckt die eigene Schrittprotokollierung (EventIDs
-        2000/2001), wenn der Aufruf innerhalb eines anderen Schritts erfolgt.
+        Intern: unterdrueckt die eigene Schrittprotokollierung, wenn der
+        Aufruf innerhalb eines anderen Schritts erfolgt.
 
     .EXAMPLE
         Clear-TempDirectory
@@ -128,7 +128,7 @@
         $currentPart = $null
         $stepName = 'Temporaere Verzeichnisse leeren'
         if (-not $SkipStepLog) {
-            $stopwatch = Start-MaintenanceStep -Name $stepName
+            $stopwatch = Start-MaintenanceStep -StepId 1 -Name $stepName
         }
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
@@ -186,7 +186,7 @@
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $SkipStepLog) {
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 1 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
         }
     }
     catch {
@@ -197,7 +197,7 @@
             $failureMessage = $failure.Message
         }
         Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $failureMessage" -EventID 9420 -Type Error
+        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure
         }

@@ -131,7 +131,7 @@ Describe 'Clear-WindowsUpdateCache' {
             Mock Write-MaintenanceLogSection { }
             Mock Write-MaintenanceLogOutput { }
             Mock Write-MaintenanceStepOutcome { }
-            Mock Write-MaintenanceEvent { } -ParameterFilter { $EventID -eq 9900 }
+            Mock Write-MaintenanceEvent { } -ParameterFilter { $EventID -eq 11706 }
             Mock Get-Service { throw (New-Object System.Exception 'Dienstzugriff verweigert') } -ParameterFilter { $Name -in @('wuauserv', 'bits', 'dosvc') }
 
             $caught = $null
@@ -147,7 +147,7 @@ Describe 'Clear-WindowsUpdateCache' {
             Assert-MockCalled Write-MaintenanceStepOutcome -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Name -eq 'Windows-Update-Cache leeren' -and $Status -eq 'gescheitert'
             }
-            Assert-MockCalled Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter { $EventID -eq 9900 }
+            Assert-MockCalled Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter { $EventID -eq 11706 }
         }
     }
 }

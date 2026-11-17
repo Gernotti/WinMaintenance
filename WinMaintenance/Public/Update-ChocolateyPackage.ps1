@@ -22,13 +22,13 @@
         $message = 'Chocolatey (choco) nicht gefunden - Schritt uebersprungen.'
         Write-MaintenanceLogSection -Name 'Chocolatey Upgrade' | Out-Null
         Write-MaintenanceStepOutcome -Name 'Chocolatey Upgrade' -Status 'uebersprungen' -Reason $message
-        Write-MaintenanceEvent -Message $message -EventID 9610 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'Chocolatey Upgrade'
+        $stopwatch = Start-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade'
 
         $proceed = $PSCmdlet.ShouldProcess('Chocolatey-Pakete', 'choco upgrade all -y')
         if ($proceed) {
@@ -59,15 +59,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Chocolatey Upgrade' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Chocolatey Fehler: $($_.Exception.Message)" -EventID 9600 -Type Error
+        Write-MaintenanceEvent -Message "Chocolatey Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Error) -Type Error
         throw
     }
 }

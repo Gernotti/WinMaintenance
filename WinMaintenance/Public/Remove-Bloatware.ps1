@@ -151,7 +151,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'Bloatware deinstallieren'
+        $stopwatch = Start-MaintenanceStep -StepId 7 -Name 'Bloatware deinstallieren'
         Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
 
         if ($SkipAutostart) {
@@ -245,7 +245,7 @@
         $stepReason = $null
         if ($installedCount -eq 0) {
             $message = 'Keines der konfigurierten unerwuenschten Programme war installiert - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID 9970 -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
@@ -255,11 +255,11 @@
             throw (New-MaintenanceFailureException -Message "Bloatware-Entfernung fuer folgende Eintraege fehlgeschlagen: $($failedNames -join ', ')" -Part @($definitions.Name) -FailedPart $failedNames)
         }
 
-        Complete-MaintenanceStep -Name 'Bloatware deinstallieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 7 -Name 'Bloatware deinstallieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Bloatware deinstallieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Bloatware-Entfernung Fehler: $($_.Exception.Message)" -EventID 9971 -Type Error
+        Write-MaintenanceEvent -Message "Bloatware-Entfernung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Error) -Type Error
         throw
     }
 }

@@ -16,7 +16,7 @@
     param()
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'DISM RestoreHealth'
+        $stopwatch = Start-MaintenanceStep -StepId 3 -Name 'DISM RestoreHealth'
 
         $proceed = $PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')
         if ($proceed) {
@@ -25,15 +25,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 3 -Name 'DISM RestoreHealth' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -Name 'DISM RestoreHealth' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 3 -Name 'DISM RestoreHealth' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'DISM RestoreHealth' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "DISM Fehler: $($_.Exception.Message)" -EventID 9200 -Type Error
+        Write-MaintenanceEvent -Message "DISM Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 3 -Kind Error) -Type Error
         throw
     }
 }

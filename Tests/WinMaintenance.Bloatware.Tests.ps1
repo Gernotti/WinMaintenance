@@ -50,7 +50,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should Match 'NichtInstalliert: nicht installiert - uebersprungen'
                 $log | Should Match 'Bloatware: 1/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\.'
                 Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 9970 } -Scope It
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 10705 } -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -80,7 +80,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should Match 'Bloatware: 0/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
                 $log | Should Match '=== Bloatware deinstallieren uebersprungen \|'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 9970 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 10705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
                 Assert-MockCalled Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
             }
@@ -128,7 +128,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should Match 'Gut: Gut deinstalliert\.'
                 $log | Should Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\. 1 fehlgeschlagen\.'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 9971 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 10706 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
             finally {

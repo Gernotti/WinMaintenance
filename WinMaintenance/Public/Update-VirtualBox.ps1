@@ -61,9 +61,9 @@
         Update-VirtualBox -WhatIf
 
     .NOTES
-        Fehler werden mit EventID 9640 protokolliert; uebersprungene Anteile
+        Fehler werden mit der Fehler-EventID des Schritts 12 protokolliert; uebersprungene Anteile
         (kein VirtualBox, kein winget, laufende VM, Extension Pack nicht
-        ermittelbar) mit 9641.
+        ermittelbar) als Warnung.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -82,7 +82,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'VirtualBox: nicht installiert.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9641 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -93,7 +93,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'VirtualBox: 0 aktualisiert (winget fehlt).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9641 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -151,7 +151,7 @@
     $serviceState = $null
     try {
         $currentPart = 'Basisinstallation'
-        $stopwatch = Start-MaintenanceStep -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 12 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         # VBoxManage (Pruefung laufender Maschinen, Extension Pack) braucht den
@@ -190,9 +190,9 @@
         elseif (@($runningMachines).Count -gt 0) {
             $reason = "Laufende virtuelle Maschinen: $($runningMachines -join ', '). Update wird nicht erzwungen."
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID 9641 -Type Warning
+            Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
             Write-Warning "$stepName uebersprungen: $reason"
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 12 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
             return
         }
 
@@ -263,7 +263,7 @@
         }
         elseif ([string]::IsNullOrWhiteSpace($targetVersion)) {
             $extensionPackText = 'Extension Pack: Zielversion unbekannt - uebersprungen'
-            Write-MaintenanceEvent -Message "${stepName}: Extension Pack ohne Zielversion uebersprungen." -EventID 9641 -Type Warning
+            Write-MaintenanceEvent -Message "${stepName}: Extension Pack ohne Zielversion uebersprungen." -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
         }
         else {
             $vboxManagePath = $null
@@ -277,14 +277,14 @@
             $extensionPack = Get-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath -LogPath $LogPath -RetryCount $queryRetryCount -RetryDelaySeconds $queryRetryDelaySeconds
             if ($null -eq $extensionPack) {
                 $extensionPackText = 'Extension Pack: Status nicht ermittelbar - uebersprungen'
-                Write-MaintenanceEvent -Message "${stepName}: Extension-Pack-Status nicht ermittelbar (VBoxManage antwortet nicht)." -EventID 9641 -Type Warning
+                Write-MaintenanceEvent -Message "${stepName}: Extension-Pack-Status nicht ermittelbar (VBoxManage antwortet nicht)." -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
             }
             elseif ($extensionPack.Installed -and $extensionPack.Version -eq $targetVersion) {
                 $extensionPackText = "Extension Pack $targetVersion ist aktuell."
             }
             elseif ([string]::IsNullOrWhiteSpace([string]$vboxManagePath)) {
                 $extensionPackText = 'Extension Pack: VBoxManage nicht gefunden - uebersprungen'
-                Write-MaintenanceEvent -Message "${stepName}: VBoxManage nicht gefunden, Extension Pack uebersprungen." -EventID 9641 -Type Warning
+                Write-MaintenanceEvent -Message "${stepName}: VBoxManage nicht gefunden, Extension Pack uebersprungen." -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
             }
             else {
                 $installResult = Install-VirtualBoxExtensionPack -VBoxManagePath $vboxManagePath -Version $targetVersion -LogPath $LogPath
@@ -293,11 +293,11 @@
                 }
                 elseif ($installResult.Status -eq 'uebersprungen') {
                     $extensionPackText = "Extension Pack uebersprungen: $($installResult.Reason)"
-                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack uebersprungen - $($installResult.Reason)" -EventID 9641 -Type Warning
+                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack uebersprungen - $($installResult.Reason)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
                 }
                 else {
                     $extensionPackText = "Extension Pack fehlgeschlagen: $($installResult.Reason)"
-                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack fehlgeschlagen - $($installResult.Reason)" -EventID 9641 -Type Warning
+                    Write-MaintenanceEvent -Message "${stepName}: Extension Pack fehlgeschlagen - $($installResult.Reason)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
                 }
             }
         }
@@ -315,7 +315,7 @@
         $summary = "$baseText, $extensionPackText"
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 12 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         $failureMessage = $_.Exception.Message
@@ -325,7 +325,7 @@
             $failureMessage = $failure.Message
         }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
-        Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $failureMessage" -EventID 9640 -Type Error
+        Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure
         }

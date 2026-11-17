@@ -52,7 +52,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Rai Pal: nicht installiert, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9685 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -63,7 +63,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Rai Pal: laeuft bereits, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9685 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -74,7 +74,7 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $started = Get-Date
@@ -83,8 +83,8 @@
         $install = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt:$NoElevationPrompt -LogPath $LogPath
 
         if ($install.Status -eq 'offline' -or $install.Status -eq 'abgebrochen') {
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $install.Message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $install.Message -EventID 9685 -Type Warning
+            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $install.Message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $install.Message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
             Write-Warning $install.Message
             return
         }
@@ -121,11 +121,11 @@
             "Rai Pal: bereits aktuell ($($installation.Version))." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Rai-Pal-Aktualisierung Fehler: $($_.Exception.Message)" -EventID 9684 -Type Error
+        Write-MaintenanceEvent -Message "Rai-Pal-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
     finally {

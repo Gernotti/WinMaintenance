@@ -3,9 +3,9 @@
 # Assertion-Syntax auf "Should -Be" angepasst werden.
 #
 # Geprueft wird:
-# - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 9621)
-# - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 2001
-# - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 9620)
+# - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 10805)
+# - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 10801
+# - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 10806)
 # - -WhatIf: keine Befehle, Abschluss als abgebrochen
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -40,7 +40,7 @@ Describe 'Update-MikTexPackage' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'MiKTeX \(miktex\) nicht gefunden'
                 $log | Should Match 'MiKTeX/LaTeX Update uebersprungen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9621 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10805 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -102,7 +102,7 @@ Describe 'Update-MikTexPackage' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10801 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -133,7 +133,7 @@ Describe 'Update-MikTexPackage' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'MiKTeX/LaTeX: 2 von 3 Befehlen erfolgreich, 1 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9620 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10806 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

@@ -51,38 +51,38 @@
     $installation = Get-JDownloaderInstallation -Path $Path
     if ($null -eq $installation) {
         $message = 'JDownloader nicht gefunden - Schritt uebersprungen.'
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9751 -Type Warning
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     if ($installation.Running) {
         $message = 'JDownloader laeuft bereits - Schritt uebersprungen, um die Sitzung nicht zu beenden.'
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9751 -Type Warning
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     if ([string]::IsNullOrWhiteSpace($installation.JavaPath)) {
         $message = 'Keine java.exe fuer JDownloader gefunden - Schritt uebersprungen.'
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9751 -Type Warning
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     if (-not $PSCmdlet.ShouldProcess('JDownloader', 'Updater headless ausfuehren und Downloads fuer den Lauf deaktivieren')) {
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -118,7 +118,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         $revisionBefore = $installation.Revision
@@ -250,23 +250,23 @@
         if ($updated -or ($revisionAfter -ne $revisionBefore)) {
             "JDownloader aktualisiert: Revision $revisionBefore -> $revisionAfter." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message "JDownloader aktualisiert: Revision $revisionBefore -> $revisionAfter." -EventID 9740 -Type Information
+            Write-MaintenanceEvent -Message "JDownloader aktualisiert: Revision $revisionBefore -> $revisionAfter." -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Info) -Type Information
         }
         elseif ($null -ne $serverRejected) {
             $message = "JDownloader: Update-Anfrage vom Server abgelehnt (HTTP $serverRejected); Revision bleibt $revisionBefore."
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message $message -EventID 9751 -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         }
         else {
             "JDownloader: bereits aktuell (Revision $revisionBefore)." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "JDownloader Fehler: $($_.Exception.Message)" -EventID 9750 -Type Error
+        Write-MaintenanceEvent -Message "JDownloader Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
         throw
     }
 }
