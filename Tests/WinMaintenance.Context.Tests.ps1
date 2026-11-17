@@ -437,6 +437,9 @@ Describe 'Update-StoreApplication (LogPath)' {
             Mock Write-EventLog { }
             Mock Get-Command { [pscustomobject]@{ Name = 'store.exe'; Source = 'store.exe'; CommandType = 'Application' } } -ParameterFilter { $Name -eq 'store.exe' }
             Mock Get-AppxPackage { @() }
+            # Kein echter Scan-Task: sonst wartet der Test 15 Sekunden auf die
+            # Cache-Aktualisierung (Wait-StoreScanCacheRefresh).
+            Mock Invoke-StoreScanTask { }
             Mock Invoke-StoreCliCommand { [pscustomobject]@{ ExitCode = 0; Output = 'No updates found.' } }
 
             $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_store_' + [guid]::NewGuid().ToString('N') + '.log')

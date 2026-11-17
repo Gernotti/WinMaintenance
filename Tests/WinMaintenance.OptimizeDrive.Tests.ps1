@@ -168,7 +168,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 20') -TimeoutMinutes 0.05 -GraceSeconds 1 -StepName 'Test'
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 20') -TimeoutMinutes 0.02 -GraceSeconds 1 -StepName 'Test'
                 $result.TimedOut | Should Be $true
                 $result.Killed | Should Be $true
                 Assert-MockCalled Write-EventLog -ParameterFilter { $EventId -eq 2002 }
