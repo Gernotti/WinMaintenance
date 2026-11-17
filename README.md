@@ -17,6 +17,8 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 │   └── WinMaintenance.ps1     Vollwartung (diverse Einzelschritte, EventLog, Exit-Codes)
 ├── .secrets/                  Vertrauliche Credentials (nicht im Git-Repo)
 ├── Tests/                     Pester-Tests
+├── Reports/                   dauerhafte Berichte (Markdown/CSV als Quelle, ODT/ODS)
+├── Tools/                     Hilfsskripte: Lint, parallele Tests, Performance-Messung, Berichtserzeugung
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
 ├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
@@ -1148,8 +1150,15 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # Tests (Pester 3.4 ist vorinstalliert)
 Invoke-Pester -Path .\Tests
 
+# Tests parallel in eigenen Prozessen (kuerzere Wandzeit, gleiche Pruefungen)
+.\Tools\Invoke-TestsParallel.ps1
+
 # Statische Analyse (einmalig: Install-Module PSScriptAnalyzer -Scope CurrentUser)
-Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1
+# Der erste Lauf kostet rund 33 s, weitere im selben Prozess rund 1-2 s.
+.\Tools\Invoke-Lint.ps1
+
+# Zeitanalyse von Linting und Tests (beide Engines)
+.\Tools\measure-performance.ps1
 ```
 
 Neue Funktionen kommen als eigene Datei nach `WinMaintenance\Public\<Verb-Noun>.ps1`

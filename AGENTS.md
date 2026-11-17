@@ -26,11 +26,14 @@ ihnen herstellen.
   Eine Funktion pro Datei, Dateiname == Funktionsname (`Verb-Noun.ps1`).
 - `Scripts/` – eigenständige, direkt ausführbare Wartungsskripte.
 - `Tests/` – Pester-Tests (`*.Tests.ps1`).
-- `Reports/` – dauerhafte Berichte: Markdown/CSV als Quelle, ODT/ODS als lesbare
-  Fassung (Erzeugung über die UNO-API, siehe `Tools/build-report.py`).
-- `Tools/` – Hilfsskripte außerhalb des Moduls, z. B. `build-report.py` zum
-  Erzeugen der LibreOffice-Pendants in `Reports/` (mit dem Python von
-  LibreOffice ausführen).
+- `Reports/` - dauerhafte Berichte: Markdown/CSV als Quelle, ODT/ODS als lesbare
+  Fassung (Erzeugung über die UNO-API, siehe `Tools/build-report.py` und
+  `Tools/build-performance-report.py`).
+- `Tools/` - Hilfsskripte außerhalb des Moduls: `Invoke-Lint.ps1` (Lint),
+  `Invoke-TestsParallel.ps1` (Tests in eigenen Prozessen),
+  `measure-performance.ps1` (Zeitanalyse beider Engines),
+  `build-report.py` und `build-performance-report.py` (LibreOffice-Pendants,
+  mit dem Python von LibreOffice ausführen).
 - `IDEAS.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
   Exit-Codes und Teil-Exit-Codes. Wird bei jeder Schritt-/Ereignisänderung
@@ -44,8 +47,10 @@ neuer Prozess, daher Skript-Aufrufe immer so einleiten:
 
 ```powershell
 Invoke-Pester -Path .\Tests                                               # Tests
-Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1   # Lint
+.\Tools\Invoke-TestsParallel.ps1                                          # Tests parallel (eigene Prozesse)
+.\Tools\Invoke-Lint.ps1                                                   # Lint (erster Lauf ~33 s, warm ~1-2 s)
 Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Manifest prüfen
+.\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```
 
 Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not Throw`
