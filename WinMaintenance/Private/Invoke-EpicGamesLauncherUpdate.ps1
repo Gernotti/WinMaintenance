@@ -10,6 +10,10 @@
         sich selbst und die installierten Apps; die Funktion beendet nur die
         Prozesse, die sie selbst gestartet hat.
 
+        Waehrend der Wartezeit blendet 'Wait-GameLauncherIdle -HideWindows'
+        die Fenster von Launcher, WebHelper und Updater im Sekundentakt aus.
+        Damit bleibt auch ein Popup wie 'Update verfuegbar' unsichtbar.
+
         Laeuft der Launcher bereits, wird der Anbieter uebersprungen.
 
     .PARAMETER TimeoutMinutes
@@ -73,7 +77,7 @@
 
         Start-Process -FilePath $installation.LauncherPath -ArgumentList '-silent' -WindowStyle Hidden | Out-Null
         $wait = Wait-GameLauncherIdle -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
-            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 30
+            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 30 -HideWindows
         $waitTimedOut = [bool]$wait.TimedOut
 
         $after = @(Get-EpicInstalledApplication -ManifestPath $installation.ManifestPath)

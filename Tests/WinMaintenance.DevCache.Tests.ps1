@@ -159,6 +159,8 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'pip-Warnung'
                 $log | Should Not Match 'NativeCommandError'
+                $thrown | Should BeNullOrEmpty
+                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

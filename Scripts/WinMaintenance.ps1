@@ -1320,6 +1320,16 @@ try {
         $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
     }
 
+    if ($storeExitCode -ne 0) {
+        $storeOutput = ''
+        if (Test-Path -LiteralPath $userChildLog) {
+            $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
+        }
+        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 20 `
+            -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
+            -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
+    }
+
     if (Test-Path -LiteralPath $userExitCodeFile) {
         $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
     }
@@ -1384,6 +1394,15 @@ catch {
     else {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
+
+    $storeStatus = if ($isWatchdog) { 'abgebrochen' } else { 'gescheitert' }
+    $storeOutput = ''
+    if (Test-Path -LiteralPath $userChildLog) {
+        $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
+    }
+    Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 20 `
+        -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
+        -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
     $ExitCode = 20
 }

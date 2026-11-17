@@ -157,6 +157,10 @@ Describe 'Update-SteamClient' {
 
     InModuleScope WinMaintenance {
 
+        # Fenster-Ausblendung ist eine Kosmetik-Hilfe; fuer die Tests reicht
+        # der Nachweis, dass sie mit den Steam-Prozessen aufgerufen wird.
+        Mock Hide-GameLauncherWindow { 0 }
+
         It 'ueberspringt den Schritt ohne Steam-Installation' {
             Mock Get-SteamInstallation { $null }
             Mock Write-EventLog { }
@@ -241,6 +245,7 @@ Describe 'Update-SteamClient' {
                 $content | Should Match 'erledigt nach'
                 Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-silent' }
                 Assert-MockCalled Stop-SteamClient -Times 1 -Exactly
+                Assert-MockCalled Hide-GameLauncherWindow -Times 1 -Scope It -ParameterFilter { $ProcessName -contains 'steamwebhelper' }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue

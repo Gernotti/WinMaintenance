@@ -455,6 +455,33 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
+    It 'legt auch beim Store-Fehler ein Diagnose-Paket ab' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore -Diagnostics *> $stdoutFile
+
+            $stdout = Get-Content -LiteralPath $stdoutFile -Raw
+            $stdout | Should Match 'Diagnose-Paket:'
+
+            $diagnoseDir = Join-Path $sandboxPath 'WinMaintenance_Diagnose'
+            $packages = @(Get-ChildItem -LiteralPath $diagnoseDir -Filter '*Store*.zip' -ErrorAction SilentlyContinue)
+            $packages.Count | Should Be 1
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile)
+            (@($rows | Where-Object { ($_ -split '\|')[0] -eq '2004' }).Count) | Should Be 1
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 20' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null

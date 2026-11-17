@@ -134,10 +134,19 @@
             $commandArguments = @($definition.Arguments)
             $global:LASTEXITCODE = 0
 
+            $previousErrorAction = $ErrorActionPreference
             try {
                 # Fehlerausgaben externer Werkzeuge kommen als ErrorRecord an.
                 # Ohne Umwandlung in Text landen PowerShell-Stacktraces im Log
                 # (z. B. bei "pip cache purge" mit leerem Cache).
+                #
+                # Windows PowerShell 5.1 macht aus einer native stderr-Zeile
+                # bei $ErrorActionPreference='Stop' eine abbrechende Ausnahme
+                # (NativeCommandError), obwohl das Werkzeug mit Exit-Code 0
+                # endet (pip: "No matching packages"). Fuer die Dauer des
+                # Aufrufs deshalb 'Continue'; die Bewertung erfolgt ueber
+                # $LASTEXITCODE.
+                $ErrorActionPreference = 'Continue'
                 & $definition.Command @commandArguments *>&1 |
                     ForEach-Object {
                         if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
@@ -149,6 +158,9 @@
                 "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 continue
+            }
+            finally {
+                $ErrorActionPreference = $previousErrorAction
             }
 
             $cacheExitCode = 0
