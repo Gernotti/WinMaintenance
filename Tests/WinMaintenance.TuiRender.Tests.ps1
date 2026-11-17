@@ -190,6 +190,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
         $legend.Length | Should BeLessThan 100
         $legend.Contains('↑/↓ Auswahl') | Should Be $true
+        $legend.Contains('Auswahl Leertaste') | Should Be $true
         $legend.Contains('←/→ Timeout') | Should Be $true
         $legend.Contains('J=JSON-Vorschau') | Should Be $true
     }

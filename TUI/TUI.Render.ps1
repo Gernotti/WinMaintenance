@@ -205,7 +205,7 @@ function Build-TuiScreen {
         $rows += New-Row ''
     }
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ' Enter=Start  Esc=Abbruch  F2=Speichern  F5=Standard | ↑/↓ Auswahl ←/→ Timeout  J=JSON-Vorschau' 'DarkCyan'
+    $rows += New-Row ' Enter=Start Esc=Abbruch F2=Sichern F5=Standard | ↑/↓ Auswahl Leertaste ←/→ Timeout J=JSON-Vorschau' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'
 
     # Keine Zeile darf breiter als das Fenster werden (kein Umbruch).

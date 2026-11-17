@@ -531,6 +531,56 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
 } $progressEnabled $totalExpectedSeconds $activeStepNames.Count
 
 # ------------------------------------------------------------
+# Hilfsfunktion: Diagnose-Paket nach einem Schrittfehler ablegen
+# ------------------------------------------------------------
+function Write-StepDiagnostic {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$StepName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Status,
+
+        [Parameter(Mandatory = $true)]
+        [int]$StepExitCode,
+
+        [int]$ProcessExitCode = -1,
+
+        [string]$Message = '',
+
+        [string]$Output = '',
+
+        [string]$ActionText = '',
+
+        [double]$Seconds = 0
+    )
+
+    # Integrationstests: keine Pakete im Benutzerprofil ablegen.
+    if ($env:WINMAINTENANCE_TEST_NO_DIAGNOSTICS -eq '1') {
+        return
+    }
+
+    try {
+        $packagePath = & $maintenanceModule {
+            param($name, $state, $stepCode, $processCode, $text, $output, $action, $duration, $log)
+            New-MaintenanceDiagnosticPackage -StepName $name -Status $state -StepExitCode $stepCode `
+                -ProcessExitCode $processCode -Message $text -Output $output -ActionText $action `
+                -DurationSeconds $duration -LogPath $log
+        } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath
+
+        if (-not [string]::IsNullOrWhiteSpace($packagePath)) {
+            Write-Host "  Diagnose-Paket: $packagePath" -ForegroundColor Yellow
+        }
+    }
+    catch {
+        $failureMessage = "Diagnose-Paket fuer '$StepName' nicht erstellbar: $($_.Exception.Message)"
+        Write-Host "  $failureMessage" -ForegroundColor DarkYellow
+        Write-MaintenanceStepEvent -Message $failureMessage -EventID 2005 -Type Warning
+    }
+}
+
+# ------------------------------------------------------------
 # Hilfsfunktion: fuehrt einen Schritt aus und liefert den Schritt-Exit-Code
 # ------------------------------------------------------------
 function Invoke-MaintenanceStep {
@@ -590,6 +640,8 @@ function Invoke-MaintenanceStep {
             $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
             & $module { Write-MaintenanceProgress -CompleteStep }
             Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+            Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
+                -ProcessExitCode $StepExitCode -Message $_.Exception.Message -ActionText $Action.ToString() -Seconds $seconds
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
@@ -662,6 +714,7 @@ catch {
     $process = $null
     $outTask = $null
     $errTask = $null
+    $stepOutput = ''
     try {
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
         $startInfo.FileName = $powerShellPath
@@ -813,6 +866,7 @@ catch {
             ($capturedParts -join [Environment]::NewLine) |
                 Write-MaintenanceStepLog -LogPath $logPath -CollapseConsecutiveDuplicates
         }
+        $stepOutput = ($capturedParts -join [Environment]::NewLine)
 
         $processExitCode = $null
         if ($process.HasExited) {
@@ -828,6 +882,8 @@ catch {
             Write-MaintenanceStepResult -Name $DisplayName -Status 'abgebrochen' -Reason $reason
             Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID 2001 -Type Warning
             Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
+            Write-StepDiagnostic -StepName $DisplayName -Status 'abgebrochen' -StepExitCode $StepExitCode `
+                -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             return $StepExitCode
         }
 
@@ -836,6 +892,8 @@ catch {
             if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
                 Write-Host "  $failureSummary" -ForegroundColor Red
             }
+            Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
+                -ProcessExitCode -1 -Message 'Exit-Code nicht ermittelbar' -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
@@ -845,6 +903,8 @@ catch {
             if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
                 Write-Host "  $failureSummary" -ForegroundColor Red
             }
+            Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
+                -ProcessExitCode $processExitCode -Message $failureSummary -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             return $StepExitCode
         }
@@ -864,6 +924,8 @@ catch {
         if (-not $completed -and -not $killed) {
             Write-MaintenanceStepResult -Name $DisplayName -Status 'gescheitert' -Reason $failureMessage
         }
+        Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
+            -ProcessExitCode -1 -Message $failureMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         return $StepExitCode
     }

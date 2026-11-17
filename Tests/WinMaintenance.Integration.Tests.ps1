@@ -64,7 +64,7 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore)
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
@@ -99,6 +99,8 @@ $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = '1'
 $env:WINMAINTENANCE_TEST_JDOWNLOADER = '1'
 $env:WINMAINTENANCE_TEST_BLEACHBIT = '1'
 $env:WINMAINTENANCE_TEST_RECYCLE_BIN = '1'
+# Diagnose-Pakete im Test standardmaessig aus; nur mit -Diagnostics an.
+$env:WINMAINTENANCE_TEST_NO_DIAGNOSTICS = if ($Diagnostics) { '0' } else { '1' }
 $env:CONDA_EXE = '__CONDA_MOCK__'
 $global:EventLogFile = '__EVENTS__'
 $global:SimulateHdd = [bool]$Hdd
@@ -406,6 +408,47 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout | Should Match 'SFC \(zweiter Durchlauf\) in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
             $stdout | Should Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 4'
+        }
+        finally {
+            Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'legt bei einem Schrittfehler Diagnose-Pakete im Benutzerprofil ab' {
+        $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $runDir | Out-Null
+        try {
+            $sandboxPath = Join-Path $runDir 'sandbox'
+            $wrapperPath = Join-Path $runDir 'wrapper.ps1'
+            $eventLogFile = Join-Path $runDir 'events.txt'
+            $stdoutFile = Join-Path $runDir 'stdout.txt'
+
+            Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailSfc -Diagnostics *> $stdoutFile
+
+            $stdout = Get-Content -LiteralPath $stdoutFile -Raw
+            $stdout | Should Match 'Diagnose-Paket:'
+
+            $diagnoseDir = Join-Path $sandboxPath 'WinMaintenance_Diagnose'
+            $packages = @(Get-ChildItem -LiteralPath $diagnoseDir -Filter '*.zip' -ErrorAction SilentlyContinue)
+            # Beide SFC-Runden schlagen fehl und erzeugen je ein Paket.
+            $packages.Count | Should Be 2
+            (@($packages | Where-Object { $_.Name -match 'SFC' }).Count) | Should Be 2
+
+            Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+            $archive = [IO.Compression.ZipFile]::OpenRead($packages[0].FullName)
+            try {
+                $names = @($archive.Entries | ForEach-Object { $_.FullName })
+                ($names -contains 'zusammenfassung.txt') | Should Be $true
+                ($names -contains 'tageslog.txt') | Should Be $true
+                ($names -contains 'schritt-ausgabe.txt') | Should Be $true
+            }
+            finally {
+                $archive.Dispose()
+            }
+
+            $rows = @(Get-Content -LiteralPath $eventLogFile)
+            (@($rows | Where-Object { ($_ -split '\|')[0] -eq '2004' }).Count) | Should Be 2
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
