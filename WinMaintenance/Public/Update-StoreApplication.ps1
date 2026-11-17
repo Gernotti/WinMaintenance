@@ -158,13 +158,32 @@
 
         $currentPart = 'Store-Nachkontrolle'
         '--- store updates (Nachkontrolle) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        $verify = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 30
-        (Remove-StoreCliInteractivePrompt -Output $verify.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        if (-not $interactiveNoticeLogged -and $verify.Output -match 'Failed to read input in non-interactive mode') {
-            $interactiveNoticeMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            $interactiveNoticeLogged = $true
+        $statusControlCExit = -1073741510   # 0xC000013A: Abbruch durch Konsolen-/Store-Neustart
+        $verifyAttempts = 3
+        $verify = $null
+        for ($attempt = 1; $attempt -le $verifyAttempts; $attempt++) {
+            $verify = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 30
+            (Remove-StoreCliInteractivePrompt -Output $verify.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            if (-not $interactiveNoticeLogged -and $verify.Output -match 'Failed to read input in non-interactive mode') {
+                $interactiveNoticeMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $interactiveNoticeLogged = $true
+            }
+            "Store-Nachkontrolle Exit-Code: $($verify.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            if ($verify.ExitCode -eq 0) {
+                break
+            }
+            if ($verify.ExitCode -ne $statusControlCExit -or $attempt -eq $verifyAttempts) {
+                break
+            }
+
+            # Aktualisiert sich der Microsoft Store selbst, beendet der
+            # Store-Neustart die CLI mit 0xC000013A. Nach kurzer Wartezeit
+            # ist die Nachkontrolle wieder ausfuehrbar.
+            "Store-Nachkontrolle wurde beim Store-Neustart beendet (0xC000013A); neuer Versuch nach 10 Sekunden ($attempt/$verifyAttempts)." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Start-Sleep -Seconds 10
         }
-        "Store-Nachkontrolle Exit-Code: $($verify.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         if ($verify.ExitCode -ne 0) {
             throw "Store-Update-Nachkontrolle fehlgeschlagen (Exit-Code $($verify.ExitCode))."
         }

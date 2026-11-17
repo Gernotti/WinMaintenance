@@ -275,7 +275,9 @@ Inhalt:
 
 Konsole und Log nennen den Pfad (`Diagnose-Paket: …`); das EventLog erhält
 EventID **2004** (erstellt) bzw. **2005** (nicht erstellbar). Ein Paket
-entsteht nur bei Fehlern und Timeouts, nicht bei Erfolg oder Skip. Bewusst
+entsteht nur bei Fehlern und Timeouts, nicht bei Erfolg oder Skip. Der
+Store-Schritt ist eingeschlossen: Scheitert er im Benutzerkontext, erzeugt der
+erhöhte Elternprozess das Paket. Bewusst
 nicht enthalten: Speicherabbilder (Größe, Rechte, vertrauliche Daten) und
 Werkzeuglogs außerhalb der Tagesdatei. Die Schrittausgabe wird auf die letzten
 4 MB gekürzt.
@@ -364,6 +366,12 @@ Fehlt ein Werkzeug, wird der Eintrag übersprungen; schlägt eine Bereinigung
 fehl, laufen die übrigen weiter und der Schritt schlägt am Ende fehl. Der
 Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen`
 im Log.
+
+Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
+und nicht als PowerShell-Ausnahme gewertet. Der Aufruf läuft dafür mit
+`$ErrorActionPreference='Continue'`; maßgeblich ist der Exit-Code. Sonst würde
+Windows PowerShell 5.1 ein `pip cache purge` mit leerem Cache als
+`NativeCommandError` abbrechen, obwohl pip mit Exit-Code 0 endet.
 
 `Update-MikTexPackage` aktualisiert die systemweite MiKTeX-Installation in drei
 Schritten: `miktex --admin packages update-package-database`,
@@ -504,6 +512,10 @@ der Anbieter übersprungen, damit keine Sitzung beendet wird. Sonst startet er
 `steam.exe -silent -login <AutoLoginUser>`, wartet auf `[Logged On` in
 `logs\connection_log.txt` und lässt Steam die Downloads ausführen. Nach dem
 Abschluss oder dem Zeitlimit beendet `steam.exe -shutdown` den Client wieder.
+Während Anmeldung und Update werden die Fenster von `steam` und
+`steamwebhelper` im Sekundentakt per `ShowWindow(SW_HIDE)` ausgeblendet; das
+Client-Update kann den Client neu starten, der nächste Takt blendet auch das
+neue Fenster wieder aus. Das Beenden am Ende bleibt davon unberührt.
 Die Client-Version steht in `package\steam_client_win64.manifest`; ändert sie
 sich während des Laufs, meldet das Log `Steam-Client aktualisiert`.
 Fehlgeschlagene oder nicht bestätigte Anmeldungen führen zum Skip, nicht zum
@@ -569,8 +581,12 @@ Prozesse werden wieder beendet.
 gefunden, auch wenn er außerhalb von `Program Files` liegt (im Referenzsystem
 `D:\SteamLibrary\Epic Games`). Läuft er bereits, wird der Anbieter
 übersprungen. Sonst startet er mit `EpicGamesLauncher.exe -silent`; die Funktion
-wartet auf eine ruhige Phase und vergleicht anschließend die App-Versionen aus
-`C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat` (Rückfall:
+wartet auf eine ruhige Phase und blendet dabei `EpicGamesLauncher`,
+`EpicWebHelper` und `EpicGamesUpdater` im Sekundentakt aus
+(`-HideWindows`). Damit verschwindet auch das Fenster „Update verfügbar“, das
+der Launcher bei einem Selbstupdate zeigt. Anschließend vergleicht sie die
+App-Versionen aus `C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat`
+(Rückfall:
 die `.item`-Manifeste). Geänderte Einträge werden mit alter und neuer Version
 protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
 
@@ -585,7 +601,9 @@ erledigt das im Wartungslauf der erhöhte Elternprozess (Abschnitt
 `-NoElevationPrompt` und stellt nie eine UAC-Abfrage. Nur ein manuell ohne
 Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach startet
 Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und das
-Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Ist die
+Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Das Rai-Pal-Fenster
+wird während des Scans mit `Wait-GameLauncherIdle -HideWindows` im
+Sekundentakt ausgeblendet. Ist die
 Release-Abfrage nicht möglich (offline), gilt der Anbieter als übersprungen,
 nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst. Das
 Setup ist laut Protokoll `NotSigned`; die Prüfung beschränkt sich deshalb auf
@@ -789,7 +807,10 @@ Ablauf ohne Namens- oder Herausgeberfilter:
    geschrieben, damit ältere CLI-Versionen, die noch nachfragen, ebenfalls
    installieren. Danach wird die Standardeingabe geschlossen.
 4. `store updates` zur Nachkontrolle (maximal 30 Sekunden) und erneuter
-   Appx-Versionsvergleich. Der äußere Watchdog beginnt mit vier Minuten und
+   Appx-Versionsvergleich. Aktualisiert sich der Microsoft Store selbst,
+   beendet der Store-Neustart die CLI mit `0xC000013A`; die Nachkontrolle
+   wird in diesem Fall nach 10 Sekunden wiederholt (bis zu drei Versuche).
+   Der äußere Watchdog beginnt mit vier Minuten und
    wird nach der Suche um drei Minuten je installierbarem Update erweitert.
    Die Nachkontrolle ist ein dritter Aufruf derselben Liste; bleibt ein
    veraltetes Angebot im Cache, wiederholt sich dessen Tabelle deshalb.

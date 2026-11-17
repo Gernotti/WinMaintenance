@@ -23,6 +23,12 @@
         (AutoUpdateBehavior 1), bleiben unangetastet und gelten als
         uebersprungen.
 
+        Waehrend Anmeldung und Update werden die Fenster von 'steam' und
+        'steamwebhelper' im Sekundentakt ausgeblendet (ShowWindow/SW_HIDE).
+        Das Client-Update kann den Client neu starten; der naechste Takt
+        blendet auch das neue Fenster aus. Das Beenden per '-shutdown' bleibt
+        davon unberuehrt.
+
         Bleibt ein Update auch nach dem Anstoss zurueckgestellt (Zeitpunkt
         hinter dem Ende des Wartungsfensters, noch kein Byte geladen), gilt
         die App als uebersprungen: Steam holt sie spaeter selbst. Der Schritt
@@ -176,11 +182,17 @@
                 -ArgumentList @('-silent', '-login', $installation.AutoLoginUser) `
                 -WindowStyle Hidden | Out-Null
             $steamStarted = $true
+            $steamWindowProcesses = @('steam', 'steamwebhelper')
 
             $loginDeadline = (Get-Date).AddSeconds(120)
             $loggedOn = $false
             while ((Get-Date) -lt $loginDeadline) {
-                Start-Sleep -Seconds 5
+                # Das Steam-Fenster (auch das Update-Fenster des Clients) im
+                # Sekundentakt ausblenden; der Login laeuft im Hintergrund.
+                for ($second = 0; $second -lt 5; $second++) {
+                    Hide-GameLauncherWindow -ProcessName $steamWindowProcesses | Out-Null
+                    Start-Sleep -Seconds 1
+                }
                 $delta = Read-SteamLogDelta -Path $connectionLog -Offset $connectionLength
                 $connectionLength = $delta.Offset
                 if ($delta.Text -match '\[Logged On,') {
@@ -266,7 +278,10 @@
                         "$($app.Name): Update-Anstoss fehlgeschlagen: $($_.Exception.Message)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     }
-                    Start-Sleep -Seconds 2
+                    for ($second = 0; $second -lt 2; $second++) {
+                        Hide-GameLauncherWindow -ProcessName $steamWindowProcesses | Out-Null
+                        Start-Sleep -Seconds 1
+                    }
                 }
 
                 foreach ($app in $skippedApps) {
@@ -276,7 +291,14 @@
                 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
                 $clientDeadline = (Get-Date).AddMinutes(15)
                 while ((Get-Date) -lt $deadline) {
-                    Start-Sleep -Seconds 10
+                    # Fenster waehrend der gesamten Wartezeit im Sekundentakt
+                    # ausblenden; die Zustandspruefung bleibt im 10-Sekunden-
+                    # Raster, damit die 56 App-Manifeste nicht zu oft gelesen
+                    # werden.
+                    for ($second = 0; $second -lt 10; $second++) {
+                        Hide-GameLauncherWindow -ProcessName $steamWindowProcesses | Out-Null
+                        Start-Sleep -Seconds 1
+                    }
 
                     $bootDelta = Read-SteamLogDelta -Path $bootstrapLog -Offset $bootstrapLength
                     $bootstrapLength = $bootDelta.Offset

@@ -588,6 +588,87 @@ Describe 'Invoke-UbisoftConnectUpdate' {
     }
 }
 
+Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'blendet die Epic-Fenster waehrend der Wartezeit aus' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Mock Get-EpicGamesLauncherInstallation {
+                [pscustomobject]@{
+                    LauncherPath = (Join-Path $root 'EpicGamesLauncher.exe')
+                    ManifestPath = (Join-Path $root 'LauncherInstalled.dat')
+                    Version = '1.3.135.0'
+                    LauncherVersion = '20.3.8'
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Get-EpicInstalledApplication { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'epic.log')
+
+                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $HideWindows -eq $true -and ($ProcessName -contains 'EpicWebHelper')
+                }
+                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains '-silent' }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Invoke-RaiPalUpdate (Fenster)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'blendet das Rai-Pal-Fenster waehrend des Scans aus' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Mock Get-RaiPalInstallation {
+                [pscustomobject]@{
+                    InstallPath = $root
+                    ExePath = (Join-Path $root 'Rai-Pal.exe')
+                    Version = '1.0.1'
+                    LogPath = (Join-Path $root 'raipal.log')
+                }
+            }
+            Mock Update-RaiPalInstallation { [pscustomobject]@{ Status = 'aktuell'; Version = '1.0.1'; Message = 'ok' } }
+            Mock Get-Process { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 40; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-RaiPalUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'step.log')
+
+                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter { $HideWindows -eq $true }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 Describe 'Hide-GameLauncherWindow' {
 
     InModuleScope WinMaintenance {

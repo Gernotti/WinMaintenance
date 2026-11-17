@@ -259,6 +259,21 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
+        It 'wiederholt die Nachkontrolle nach einem Store-Neustart (0xC000013A)' {
+            Initialize-StoreTest
+            $script:StoreTestResponses[2].ExitCode = -1073741510
+            $script:StoreTestResponses += [pscustomobject]@{ ExitCode = 0; Output = 'No updates found.' }
+            Mock Start-Sleep { }
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false } | Should Not Throw
+
+            Assert-MockCalled Invoke-StoreCliCommand -Times 4 -Exactly -Scope It
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should Match 'Store-Nachkontrolle wurde beim Store-Neustart beendet'
+            $log | Should Match 'No updates found'
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+        }
+
         It 'wertet eine unbekannte Nachkontrolle trotz Versionsanstieg nicht als vollständigen Erfolg' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].Output = 'Operation completed successfully.'

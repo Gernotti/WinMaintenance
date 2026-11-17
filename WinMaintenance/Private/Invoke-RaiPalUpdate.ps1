@@ -9,7 +9,9 @@
         der neuesten GitHub-Veroeffentlichung und installiert bei Bedarf das
         stille NSIS-Setup aus 'updater-windows.zip'. Danach startet Rai Pal,
         damit der automatische Spielescan die zuvor aktualisierten Staende
-        sieht; die Anwendung wird nach der ruhigen Phase wieder beendet.
+        sieht; die Anwendung wird nach der ruhigen Phase wieder beendet. Das
+        Rai-Pal-Fenster wird waehrend des Scans ueber
+        'Wait-GameLauncherIdle -HideWindows' ausgeblendet.
 
         Liegt die Installation unter 'Program Files' und laeuft der Aufrufer
         nicht erhoeht, wird nur das Setup ueber eine UAC-Abfrage gestartet -
@@ -100,7 +102,7 @@
         Start-Process -FilePath $installation.ExePath -WindowStyle Hidden | Out-Null
         $scanTimeout = [Math]::Max(1, [Math]::Min(4, $TimeoutMinutes - 2))
         $wait = Wait-GameLauncherIdle -ProcessName @('Rai-Pal', 'RaiPal') -TimeoutMinutes $scanTimeout `
-            -MinimumSeconds 30 -IdleSeconds 15 -LogPath $installation.LogPath
+            -MinimumSeconds 30 -IdleSeconds 15 -LogPath $installation.LogPath -HideWindows
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
         if ($wait.TimedOut) {
