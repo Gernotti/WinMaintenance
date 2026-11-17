@@ -104,7 +104,7 @@ while (-not $started -and -not $script:cancelled) {
     }
     $countdownSeconds = if ($countdownActive) { $remaining } else { -1 }
 
-    $rows = Build-TuiScreen -State $state `
+    $rows = ConvertTo-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
         -Title ("  WinMaintenance TUI v0.32.0   config: {0}" -f $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
