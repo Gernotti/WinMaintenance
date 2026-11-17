@@ -188,9 +188,9 @@ function Invoke-ChildMeasurement {
     $manifestWatch.Stop()
     $records.Add((ConvertTo-MeasurementRecord -Phase 'manifest' -Area 'module' -File $manifestPath -Test ('Version ' + $manifestInfo.Version) -Seconds $manifestWatch.Elapsed.TotalSeconds -Result 'ok'))
 
-    # PSScriptAnalyzer ueber das gesamte Repository. Das Modul ist auf diesem
-    # Rechner nur fuer PowerShell 7 installiert; unter 5.1 wird der Schritt
-    # als uebersprungen erfasst, damit die Messung vollstaendig bleibt.
+    # PSScriptAnalyzer ueber das gesamte Repository. Fehlt das Modul in einer
+    # Engine, wird der Schritt als uebersprungen erfasst, damit die Messung
+    # vollstaendig bleibt.
     $analyzerAvailable = $null -ne (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue)
     if ($analyzerAvailable) {
         $lintScript = Join-Path $repoRoot 'Tools\Invoke-Lint.ps1'

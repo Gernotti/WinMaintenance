@@ -6,14 +6,37 @@ $eventDocPath = Join-Path $repoRoot 'EVENTIDS.md'
 $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 Import-Module $manifest -Force
 
+# Jede Datei wird genau einmal geparst und ausgewertet. Mehrere Tests greifen
+# auf dieselben Daten zu; der Zeitstempel verhindert veraltete Treffer, wenn
+# die Datei waehrend einer interaktiven Sitzung geaendert wird.
+$script:TestAstCache = @{}
+$script:TestEventIdCache = @{}
+$script:TestSourceFileCache = $null
+
 function Get-TestEventDoc {
     return Get-Content -LiteralPath $eventDocPath -Raw -Encoding UTF8
 }
 
+function Get-TestAst {
+    param([string]$FilePath)
+    $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
+    if ($script:TestAstCache.ContainsKey($FilePath) -and
+        $script:TestAstCache[$FilePath].Stamp -eq $stamp) {
+        return $script:TestAstCache[$FilePath].Ast
+    }
+    $tokens = $null
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($FilePath, [ref]$tokens, [ref]$errors)
+    $script:TestAstCache[$FilePath] = @{ Stamp = $stamp; Ast = $ast }
+    return $ast
+}
+
 function Get-TestSourceFile {
+    if ($null -ne $script:TestSourceFileCache) { return $script:TestSourceFileCache }
     $files = @()
     $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'WinMaintenance') -Recurse -File -Filter '*.ps1'
     $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Scripts') -File -Filter '*.ps1'
+    $script:TestSourceFileCache = $files
     return $files
 }
 
@@ -34,9 +57,13 @@ function Get-TestCommandArgument {
 
 function Get-TestEventIdInfo {
     param([string]$FilePath)
-    $tokens = $null
-    $errors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($FilePath, [ref]$tokens, [ref]$errors)
+    $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
+    if ($script:TestEventIdCache.ContainsKey($FilePath) -and
+        $script:TestEventIdCache[$FilePath].Stamp -eq $stamp) {
+        return $script:TestEventIdCache[$FilePath].Entries
+    }
+
+    $ast = Get-TestAst -FilePath $FilePath
     $result = @()
     foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
         $name = $command.GetCommandName()
@@ -83,6 +110,7 @@ function Get-TestEventIdInfo {
 
         $result += $info
     }
+    $script:TestEventIdCache[$FilePath] = @{ Stamp = $stamp; Entries = $result }
     return $result
 }
 
@@ -141,10 +169,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
     }
 
     It 'stimmt mit den Schritt-Exit-Codes des Skripts ueberein' {
-        $tokens = $null
-        $errors = $null
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'), [ref]$tokens, [ref]$errors)
+        $ast = Get-TestAst -FilePath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1')
         $stepIds = @()
         foreach ($command in $ast.FindAll({
                     param($node)
@@ -183,9 +208,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         $missing = @()
         foreach ($file in Get-TestSourceFile) {
             if ((Split-Path -Leaf $file.FullName) -in @('Start-MaintenanceStep.ps1', 'Complete-MaintenanceStep.ps1')) { continue }
-            $tokens = $null
-            $errors = $null
-            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            $ast = Get-TestAst -FilePath $file.FullName
             foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
                 $name = $command.GetCommandName()
                 if (@('Start-MaintenanceStep', 'Complete-MaintenanceStep') -notcontains $name) { continue }

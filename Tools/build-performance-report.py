@@ -326,7 +326,7 @@ def build_odt(ctx, md_path, odt_path):
         if kind == "h1":
             add_heading(doc, payload, 1)
             add_paragraph(doc, "Stand 17.11.2026 \u00b7 WinMaintenance 0.35.0 \u00b7 "
-                               "512 Tests in 36 Dateien \u00b7 PowerShell 5.1 und 7.7",
+                               "512 Tests in 42 Dateien \u00b7 PowerShell 5.1 und 7.7",
                           size=8.5, color=MUTED, after=260)
             first_heading = False
         elif kind == "h2":
@@ -484,7 +484,7 @@ def build_ods(ctx, csv_path, ods_path):
     summary = doc.Sheets.insertNewByName("Zusammenfassung", doc.Sheets.Count)
     summary = doc.Sheets.getByName("Zusammenfassung")
     sheet_title(summary, "Performance-Messung: Zusammenfassung",
-                "17.11.2026 \u00b7 WinMaintenance 0.35.0 \u00b7 512 Tests in 36 Dateien \u00b7 24 logische Prozessoren", 4)
+                "17.11.2026 \u00b7 WinMaintenance 0.35.0 \u00b7 512 Tests in 42 Dateien \u00b7 24 logische Prozessoren", 4)
     head_row(summary, ["Phase", "PowerShell 5.1 (s)", "PowerShell 7.7 (s)", "Bemerkung"], 3)
 
     totals = {"PS51": {}, "PS7": {}}
@@ -502,11 +502,11 @@ def build_ods(ctx, csv_path, ods_path):
     labels = [
         ("import", "Modulimport", "einmal je Prozess"),
         ("manifest", "Manifestprüfung", "Test-ModuleManifest"),
-        ("analyzer-total", "PSScriptAnalyzer", "kalt; unter 5.1 nicht installiert"),
+        ("analyzer-total", "PSScriptAnalyzer", "kalt; beide Engines"),
         ("copy-module", "Modulordner kopieren", "je Integrationstest"),
-        ("pester-full", "Pester seriell", "36 Dateien, ein Lauf"),
-        ("pester-file", "Pester je Datei", "Summe aus 36 Prozessen"),
-        ("pester-test", "Testfälle", "Summe aus den 36 Einzelprozessen"),
+        ("pester-full", "Pester seriell", "42 Dateien, ein Lauf"),
+        ("pester-file", "Pester je Datei", "Summe aus 42 Prozessen"),
+        ("pester-test", "Testfälle", "Summe aus den 42 Einzelprozessen"),
     ]
     zero = number_format(doc, "0,0")
     for offset, (phase, label, remark) in enumerate(labels):
@@ -529,10 +529,10 @@ def build_ods(ctx, csv_path, ods_path):
 
     head_row(summary, ["Wandzeit", "PowerShell 5.1 (s)", "PowerShell 7.7 (s)", "Faktor"], 12)
     key_rows = [
-        ["Pester seriell", 154.2, 133.6, "\u2014"],
-        ["Pester parallel (8 Prozesse)", 63.7, 70.4, "2,4\u00d7 / 1,9\u00d7"],
-        ["Lint kalt", None, 35.3, "nur PS 7"],
-        ["Lint warm", None, 1.2, "gleiche Sitzung"],
+        ["Pester seriell", 156.8, 156.4, "\u2014"],
+        ["Pester parallel (8 Prozesse)", 41.4, 46.2, "3,8\u00d7 / 3,4\u00d7"],
+        ["Lint kalt", 27.7, 38.7, "erster Lauf"],
+        ["Lint warm", 1.2, 1.2, "gleiche Sitzung"],
     ]
     for offset, values in enumerate(key_rows):
         row = 13 + offset
@@ -568,8 +568,8 @@ def build_ods(ctx, csv_path, ods_path):
         ("Methode", "Tools\\measure-performance.ps1; jede Testdatei in einem eigenen Prozess."),
         ("Serie", "Invoke-Pester -Path .\\Tests, 36 Dateien in einem Lauf."),
         ("Parallel", "Tools\\Invoke-TestsParallel.ps1 -Throttle 8, 36 Prozesse, 512 Tests."),
-        ("Lint", "PSScriptAnalyzer 1.25.0, nur PowerShell 7; erster Lauf kalt, weitere warm."),
-        ("Streuung", "Gesamtzeiten schwanken um 10-15 %; der Integrationstest zwischen 50 und 62 s."),
+        ("Lint", "PSScriptAnalyzer 1.25.0 in beiden Engines; erster Lauf kalt, weitere warm."),
+        ("Streuung", "Gesamtzeiten schwanken um 10-15 %; der Integrationstest je Fall zwischen 8 und 17 s."),
         ("Dezimaltrennzeichen", "Die CSV nutzt den Punkt, damit sie kulturunabhängig bleibt."),
         ("Bericht", "Performance_2026-11-17.md beziehungsweise .odt"),
     ]

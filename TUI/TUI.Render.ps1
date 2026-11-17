@@ -4,10 +4,10 @@
 
 .DESCRIPTION
     Wird von 'TUI.ps1' dot-sourced. Enthaelt die Bausteine fuer die Ausgabe
-    (Segmente und Zeilen), den Aufbau des sichtbaren Bildes in 'Build-TuiScreen'
+    (Segmente und Zeilen), den Aufbau des sichtbaren Bildes in 'ConvertTo-TuiScreen'
     und das inkrementelle Schreiben in 'Write-TuiScreen'.
 
-    Nur 'Write-TuiScreen' greift auf die Konsole zu. 'Build-TuiScreen' ist frei
+    Nur 'Write-TuiScreen' greift auf die Konsole zu. 'ConvertTo-TuiScreen' ist frei
     davon und wird in den Pester-Tests ohne Terminal geprueft; dadurch faellt
     auf, wenn eine Zeile oder eine Unteroption nicht mehr gezeichnet wird.
 #>
@@ -77,7 +77,7 @@ function New-SegmentRow {
     return [pscustomobject]@{ segments = @($Segments); sig = $sig }
 }
 
-function Build-TuiScreen {
+function ConvertTo-TuiScreen {
     <#
     .SYNOPSIS
         Baut das komplette TUI-Bild als Liste von Zeilenobjekten.
@@ -90,7 +90,7 @@ function Build-TuiScreen {
         gesetzt, wird statt der Schrittliste die JSON-Vorschau gezeigt.
 
     .EXAMPLE
-        $rows = Build-TuiScreen -State $state -Width 100 -Height 30 -Title 'Titel'
+        $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height 30 -Title 'Titel'
     #>
     [CmdletBinding()]
     param(
@@ -309,7 +309,7 @@ function Write-TuiScreen {
         hat. Kuerzere Bilder loeschen die ueberzaehligen Zeilen.
 
     .EXAMPLE
-        Write-TuiScreen -Rows (Build-TuiScreen -State $state)
+        Write-TuiScreen -Rows (ConvertTo-TuiScreen -State $state)
     #>
     [CmdletBinding()]
     param(

@@ -56,7 +56,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeichnet alle 20 Schritte mit Nummer, Haken und Timeout' {
         $state = New-TuiState
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \|  \[[x ]\]' })
 
         $state.steps.Count | Should Be 20
@@ -73,7 +73,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'Bloatware'
         $state.steps[$index].timeout = 0
-        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
 
         $text.Contains('Bloatware deinstallieren') | Should Be $true
         $text.Contains('kein') | Should Be $true
@@ -81,7 +81,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeichnet die Unteroptionen genau einmal an ihrer Zeile' {
         $state = New-TuiState
-        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
 
         ([regex]::Matches($text, [regex]::Escape('Vollstaendigen System-Scan durchfuehren'))).Count | Should Be 1
         ([regex]::Matches($text, [regex]::Escape('Store-fremde Apps'))).Count | Should Be 1
@@ -94,11 +94,11 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
         $state.spybotScan = $true
-        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[x] Vollstaendigen System-Scan durchfuehren') | Should Be $true
 
         $state.spybotScan = $false
-        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[ ] Vollstaendigen System-Scan durchfuehren') | Should Be $true
 
         $spybot | Should Be 18
@@ -107,7 +107,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'hebt die Cursorzeile in der linken Spalte hervor' {
         $state = New-TuiState
         $state.cursor = 5
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         $stepRows[5].segments[0].bg | Should Be 'Cyan'
@@ -119,7 +119,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state.pane = 1
         $state.prevCursor = 0
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         $stepRows[18].segments.Count | Should Be 2
@@ -131,7 +131,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $state.pane = 1
         $state.cursor = 0
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         $stepRows[0].segments.Count | Should Be 1
@@ -140,8 +140,8 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeigt den Countdown nur bei aktiver Wartezeit' {
         $state = New-TuiState
-        $mitCountdown = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -CountdownSeconds 7)
-        $ohneCountdown = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40)
+        $mitCountdown = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -CountdownSeconds 7)
+        $ohneCountdown = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
 
         $mitCountdown.Contains('Start der Wartung in 7 Sekunden ...') | Should Be $true
         $ohneCountdown.Contains('Start der Wartung in') | Should Be $false
@@ -149,8 +149,8 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeigt Speicher- und Abbruchhinweis' {
         $state = New-TuiState
-        $gespeichert = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -ShowSaved)
-        $abgebrochen = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -ShowCancelled)
+        $gespeichert = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -ShowSaved)
+        $abgebrochen = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -ShowCancelled)
 
         $gespeichert.Contains('Konfiguration gespeichert (F2).') | Should Be $true
         $abgebrochen.Contains('Countdown abgebrochen.') | Should Be $true
@@ -158,7 +158,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeigt die JSON-Vorschau statt der Schrittliste' {
         $state = New-TuiState
-        $text = Get-ScreenText (Build-TuiScreen -State $state -Width 120 -Height 40 -JsonLines @('{', '  "a": 1', '}'))
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -JsonLines @('{', '  "a": 1', '}'))
 
         $text.Contains('JSON-Vorschau') | Should Be $true
         $text.Contains('Datentraegerbereinigung') | Should Be $false
@@ -166,16 +166,16 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'begrenzt die Breite der Trennlinie auf das Fenster' {
         $state = New-TuiState
-        $rows = Build-TuiScreen -State $state -Width 60 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 60 -Height 40
         (Get-RowText $rows[0]).Length | Should Be 59
 
-        $schmal = Build-TuiScreen -State $state -Width 10 -Height 40
+        $schmal = ConvertTo-TuiScreen -State $state -Width 10 -Height 40
         (Get-RowText $schmal[0]).Length | Should Be 19
     }
 
     It 'behaelt die Legende am unteren Rand' {
         $state = New-TuiState
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $text = Get-RowText $rows[$rows.Count - 2]
 
         $text.Contains('Enter=Start') | Should Be $true
@@ -184,7 +184,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'haelt die Legende kurz genug fuer ein 100-Spalten-Fenster' {
         $state = New-TuiState
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $legend = Get-RowText $rows[$rows.Count - 2]
 
         # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
@@ -197,7 +197,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
         $state = New-TuiState
-        $rows = Build-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $texte = @($rows | ForEach-Object { Get-RowText $_ })
 
         $letzterSchritt = -1
@@ -214,16 +214,16 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'haelt das Bild in der Fensterhoehe' {
         $state = New-TuiState
         foreach ($hoehe in @(40, 50)) {
-            (Build-TuiScreen -State $state -Width 120 -Height $hoehe).Count | Should BeLessThan $hoehe
+            (ConvertTo-TuiScreen -State $state -Width 120 -Height $hoehe).Count | Should BeLessThan $hoehe
         }
-        { Build-TuiScreen -State $state -Width 120 -Height 30 | Out-Null } | Should Not Throw
-        { Build-TuiScreen -State $state -Width 120 -Height 30 -CountdownSeconds 5 | Out-Null } | Should Not Throw
+        { ConvertTo-TuiScreen -State $state -Width 120 -Height 30 | Out-Null } | Should Not Throw
+        { ConvertTo-TuiScreen -State $state -Width 120 -Height 30 -CountdownSeconds 5 | Out-Null } | Should Not Throw
     }
 
     It 'haelt jede Zeile innerhalb der Fensterbreite' {
         $state = New-TuiState
         foreach ($breite in @(120, 100, 80, 60)) {
-            $rows = Build-TuiScreen -State $state -Width $breite -Height 40
+            $rows = ConvertTo-TuiScreen -State $state -Width $breite -Height 40
             foreach ($row in $rows) {
                 (Get-RowText $row).Length | Should BeLessThan $breite
             }
@@ -322,7 +322,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
     }
 
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
-        foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'Build-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
+        foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'ConvertTo-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
             (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should Not BeNullOrEmpty
         }
     }
