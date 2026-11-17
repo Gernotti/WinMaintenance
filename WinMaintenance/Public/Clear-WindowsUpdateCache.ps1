@@ -38,11 +38,11 @@
     $previousStates = @{}
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 17 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         if (-not $PSCmdlet.ShouldProcess('Windows-Update-Cache', 'sicher leeren')) {
-            Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 17 -Name $stepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
             return
         }
 
@@ -100,15 +100,15 @@
             }
             catch {
                 "Dienst '$serviceName' konnte nicht gestartet werden: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message "Windows-Update-Cache: Dienst '$serviceName' konnte nicht gestartet werden." -EventID 9921 -Type Warning
+                Write-MaintenanceEvent -Message "Windows-Update-Cache: Dienst '$serviceName' konnte nicht gestartet werden." -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
             }
         }
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 17 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Windows-Update-Cache Fehler: $($_.Exception.Message)" -EventID 9900 -Type Error
+        Write-MaintenanceEvent -Message "Windows-Update-Cache Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Error) -Type Error
         throw
     }
 }

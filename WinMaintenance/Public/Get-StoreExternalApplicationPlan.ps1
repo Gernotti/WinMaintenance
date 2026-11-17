@@ -35,7 +35,7 @@
     if (-not $storeCommand) {
         $message = 'Store-CLI (store.exe) nicht verfuegbar - Store-fremde Anwendungen nicht geprueft.'
         $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message $message -EventID 9911 -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
         Write-Warning $message
     }
     else {
@@ -49,7 +49,7 @@
         if ($scan.ExitCode -ne 0) {
             $message = "Store-Suche fuer Store-fremde Anwendungen fehlgeschlagen (Exit-Code $($scan.ExitCode))."
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message $message -EventID 9911 -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             Write-Warning $message
         }
         else {

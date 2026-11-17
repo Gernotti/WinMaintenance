@@ -177,6 +177,20 @@ function Write-MaintenanceStepEvent {
     } $Message $EventID $Type
 }
 
+# EventID eines Schritts berechnen (die Berechnung liegt im Modul).
+function Get-StepEventId {
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)][int]$StepId,
+        [Parameter(Mandatory = $true)][string]$Kind
+    )
+    & $maintenanceModule {
+        param($id, $eventKind)
+        Get-MaintenanceStepEventId -StepId $id -Kind $eventKind
+    } $StepId $Kind
+}
+
 function Write-MaintenanceStepLog {
     [CmdletBinding()]
     param(
@@ -887,7 +901,7 @@ catch {
         if ($killed) {
             $reason = "Watchdog: Zeitlimit von $WatchdogMinutes Minuten ueberschritten. Abbruch durch Watchdog."
             Write-MaintenanceStepResult -Name $DisplayName -Status 'abgebrochen' -Reason $reason
-            Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID 2001 -Type Warning
+            Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
             Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
             Write-StepDiagnostic -StepName $DisplayName -Status 'abgebrochen' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
@@ -925,7 +939,7 @@ catch {
         & $module { Write-MaintenanceProgress -CompleteStep }
         $failureMessage = "Watchdog-Ausfuehrung fuer '$DisplayName' fehlgeschlagen: $($_.Exception.Message)"
         Write-Host $failureMessage -ForegroundColor Red
-        Write-MaintenanceStepEvent -Message $failureMessage -EventID 2003 -Type Error
+        Write-MaintenanceStepEvent -Message $failureMessage -EventID (Get-StepEventId -StepId $StepExitCode -Kind Failed) -Type Error
         # Nur dann einen Abschluss schreiben, wenn der Kindprozess nicht bereits
         # selbst ein Ergebnis protokolliert hat (sonst doppelte Zeile im Log).
         if (-not $completed -and -not $killed) {
@@ -967,7 +981,7 @@ if ($script:stepEnabled['DiskCleanup']) {
 # ============================================================
 if ($script:stepEnabled['Sfc1']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
-        Invoke-SfcScan -StepName 'SFC' -ErrorEventId 9100
+        Invoke-SfcScan -StepName 'SFC' -StepId 2
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -991,7 +1005,7 @@ if ($script:stepEnabled['Dism']) {
 # ============================================================
 if ($script:stepEnabled['Sfc2']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
-        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -ErrorEventId 9300
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

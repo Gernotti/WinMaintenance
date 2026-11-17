@@ -330,7 +330,7 @@ Describe 'Update-GameLauncher' {
             ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
             $message | Should Match 'Ubisoft Connect'
             $failureCode | Should Be 2
-            Assert-MockCalled Write-MaintenanceEvent -ParameterFilter { $EventID -eq 9686 } -Times 1 -Exactly
+            Assert-MockCalled Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
         }
 
         It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {

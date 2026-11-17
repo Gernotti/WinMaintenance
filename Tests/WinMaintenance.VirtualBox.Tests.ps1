@@ -4,12 +4,12 @@
 # Geprueft wird:
 # - Versionsabruf (LATEST.TXT) inkl. Fehlerfall
 # - Erkennung der Installation ueber die Registrierung
-# - Skip ohne Installation bzw. ohne winget (EventID 9641)
+# - Skip ohne Installation bzw. ohne winget (EventID 11205)
 # - keine winget-Aktion, wenn die Installation bereits aktuell ist
-# - Skip bei laufenden virtuellen Maschinen (EventID 9641)
+# - Skip bei laufenden virtuellen Maschinen (EventID 11205)
 # - Update ueber winget inkl. Extension Pack und Abschlusszeile
 # - nicht ermittelbares Extension Pack: Warnung, Schritt bleibt erfolgreich
-# - Fehler von winget: EventID 9640
+# - Fehler von winget: EventID 11206
 # - -WhatIf fuehrt keine Aenderungen aus
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -254,7 +254,7 @@ Describe 'Update-VirtualBox' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'VirtualBox ist nicht installiert'
                 $log | Should Match 'VirtualBox: nicht installiert\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9641 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -275,7 +275,7 @@ Describe 'Update-VirtualBox' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'winget nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9641 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -326,7 +326,7 @@ Describe 'Update-VirtualBox' {
                 Assert-MockCalled winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Laufende virtuelle Maschinen: TestVM'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9641 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -383,14 +383,14 @@ Describe 'Update-VirtualBox' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Extension Pack: Status nicht ermittelbar - uebersprungen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9641 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'protokolliert einen winget-Fehler mit EventID 9640' {
+        It 'protokolliert einen winget-Fehler mit EventID 11206' {
             Mock Write-EventLog { }
             Mock Get-WingetCommand { 'winget' }
             Mock Get-VirtualBoxInstallation { New-TestVirtualBoxInstallation -Version '7.2.22' }
@@ -409,7 +409,7 @@ Describe 'Update-VirtualBox' {
                 $thrown | Should Not BeNullOrEmpty
                 $thrown | Should Match 'Exit-Code 1'
 
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9640 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11206 }
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'winget upgrade meldet Exit-Code 1\.'
             }

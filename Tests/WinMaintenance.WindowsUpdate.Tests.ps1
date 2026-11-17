@@ -4,7 +4,7 @@
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
-# Fehlt PSWindowsUpdate, muss der Schritt mit EventID 9920 (Warning)
+# Fehlt PSWindowsUpdate, muss der Schritt mit EventID 11705 (Warning)
 # uebersprungen werden, ohne den Lauf abzubrechen. Ist das Modul vorhanden,
 # werden die verfuegbaren Updates installiert und in die Tageslogdatei
 # protokolliert.
@@ -19,7 +19,7 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
 
     InModuleScope WinMaintenance {
 
-        It 'ueberspringt den Schritt mit Warning 9920, wenn PSWindowsUpdate fehlt' {
+        It 'ueberspringt den Schritt mit Warning 11705, wenn PSWindowsUpdate fehlt' {
             Mock Write-EventLog { }
             Mock Get-Command { $null } -ParameterFilter {
                 $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
@@ -36,13 +36,13 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 $log | Should Match 'Grund: PSWindowsUpdate fehlt'
                 $log | Should Match '=== Windows Update uebersprungen \|'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 9920 -and
+                    $EventId -eq 11705 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
                     $Message -like '*PSWindowsUpdate fehlt*'
                 }
-                # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 2000).
+                # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 11700).
                 Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
-                    $EventId -eq 2000
+                    $EventId -eq 11700
                 }
             }
             finally {
@@ -71,10 +71,10 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 Assert-MockCalled Install-WindowsUpdate -Times 1 -Exactly
                 (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: Install-WindowsUpdate'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 2000
+                    $EventId -eq 11700
                 }
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 2001
+                    $EventId -eq 11701
                 }
             }
             finally {

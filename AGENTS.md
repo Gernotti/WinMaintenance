@@ -32,6 +32,9 @@ ihnen herstellen.
   Erzeugen der LibreOffice-Pendants in `Reports/` (mit dem Python von
   LibreOffice ausführen).
 - `IDEAS.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
+- `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
+  Exit-Codes und Teil-Exit-Codes. Wird bei jeder Schritt-/Ereignisänderung
+  mitgepflegt.
 
 ## Befehle
 
@@ -115,7 +118,8 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
 11. `PSWindowsUpdate` darf bei Bedarf nachinstalliert werden
     (`Install-Module PSWindowsUpdate -Scope CurrentUser`), jedoch erst **nach
     Rückfrage/Bestätigung** (Permission = ASK). Ohne das Modul überspringt
-    `Install-PendingWindowsUpdate` den Schritt mit einer Warnung (EventID 9920).
+    `Install-PendingWindowsUpdate` den Schritt mit einer Warnung (Warnung des
+    Schritts 17, siehe `EVENTIDS.md`).
 12. **Commits nur nach ausdrücklicher Freigabe, danach automatisch pushen.**
     Änderungen umsetzen, verifizieren (Tests, Lint, Diff) und dann auf
     Bestätigung für den Commit warten – kein automatisches `git commit`.
@@ -130,3 +134,16 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     Windows PowerShell 5.1 als auch unter PowerShell 7 laufen. Pester 3.4 `Should Throw`
     greift unter PowerShell 7 nicht; Ausnahmeprüfungen daher als `try/catch` mit
     `Should Match` bzw. `Should Not BeNullOrEmpty` formulieren.
+15. **EventIDs und Exit-Codes zentral pflegen**: `EVENTIDS.md` ist die verbindliche
+    Quelle für EventIDs, reguläre Exit-Codes und Teil-Exit-Codes. Neue oder
+    umsortierte Schritte, neue Warnungen/Fehler und neue generische Ereignisse
+    erfordern im selben Commit:
+    - die passende `-StepId` an `Start-MaintenanceStep` und
+      `Complete-MaintenanceStep`,
+    - `-EventID (Get-MaintenanceStepEventId -StepId <n> -Kind <art>)` an
+      allen Schrittmeldungen statt hartkodierter EventIDs,
+    - die Aktualisierung von `EVENTIDS.md`, `README.md` und
+      `Tests\WinMaintenance.EventIds.Tests.ps1`.
+    Die Tests prüfen, dass jede im Code verwendete EventID dokumentiert ist und
+    die Schrittbereiche zusammenpassen. Keine historischen 9xxx-Nummern
+    fortführen; bis Version 1.0 gilt Konsistenz vor Historie.

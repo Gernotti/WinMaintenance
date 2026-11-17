@@ -86,7 +86,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should Match '0 Aktualisierungen durchgefuehrt'
             $log | Should Match 'Microsoft Store Updates uebersprungen'
             $log | Should Not Match 'Microsoft Store Updates erledigt'
-            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
         }
 
         It 'erkennt eine ANSI-formatierte Meldung ohne verfügbare Updates' {
@@ -112,7 +112,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
         }
 
-        It 'warnt mit EventID 9911 und startet nichts, wenn store.exe fehlt' {
+        It 'warnt mit EventID 12005 und startet nichts, wenn store.exe fehlt' {
             Initialize-StoreTest
             $script:StoreTestCommandAvailable = $false
 
@@ -121,7 +121,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
             Assert-MockCalled Get-AppxPackage -Times 0 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'store.exe.*nicht verfuegbar'
@@ -169,9 +169,9 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should Match 'Store-Nachkontrolle Exit-Code: 0'
             $log | Should Match 'Microsoft Store Updates erledigt'
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 2001 -and $Message -like '*Microsoft Store Updates abgeschlossen*'
+                $EventId -eq 12001 -and $Message -like '*Microsoft Store Updates abgeschlossen*'
             }
-            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 -or $EventId -eq 9911 }
+            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 -or $EventId -eq 12005 }
         }
 
         It 'berechnet für zwei verfügbare Updates ein Installationszeitlimit von 480 Sekunden' {
@@ -192,7 +192,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             ($script:StoreTestInvocations.Timeout -join '|') | Should Be '60|660|30'
         }
 
-        It 'bricht bei unbekannter Update-Anzahl ohne Installation mit Fehler 9910 ab' {
+        It 'bricht bei unbekannter Update-Anzahl ohne Installation mit Fehler 12006 ab' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = 'Updates available: Test.App'
 
@@ -204,11 +204,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Suche als Fehler 9910 ohne Installation' {
+        It 'behandelt einen Nichtnull-Exit-Code der Suche als Fehler 12006 ohne Installation' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].ExitCode = 7
 
@@ -220,12 +220,12 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9910 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 7*'
+                $EventId -eq 12006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 7*'
             }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Match 'Microsoft Store Updates gescheitert'
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Installation als Fehler 9910 ohne Nachkontrolle' {
+        It 'behandelt einen Nichtnull-Exit-Code der Installation als Fehler 12006 ohne Nachkontrolle' {
             Initialize-StoreTest
             $script:StoreTestResponses[1].ExitCode = 8
 
@@ -238,11 +238,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Assert-MockCalled Invoke-StoreCliCommand -Times 2 -Exactly -Scope It
             Assert-MockCalled Get-AppxPackage -Times 1 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9910 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 8*'
+                $EventId -eq 12006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 8*'
             }
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Nachkontrolle als Fehler 9910' {
+        It 'behandelt einen Nichtnull-Exit-Code der Nachkontrolle als Fehler 12006' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].ExitCode = 9
 
@@ -254,7 +254,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9910 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 9*'
+                $EventId -eq 12006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 9*'
             }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
@@ -271,7 +271,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'Store-Nachkontrolle wurde beim Store-Neustart beendet'
             $log | Should Match 'No updates found'
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12001 }
         }
 
         It 'wertet eine unbekannte Nachkontrolle trotz Versionsanstieg nicht als vollständigen Erfolg' {
@@ -284,8 +284,8 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should Not BeNullOrEmpty
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
-            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
+            Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12001 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
@@ -297,7 +297,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'Store: 0 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
@@ -317,7 +317,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
         }
 
         It 'meldet eine nur aus Leerraum bestehende Suchantwort als Fehler' {
@@ -331,7 +331,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
         }
 
         It 'bestätigt bei fehlender Nachkontrollantwort keinen Erfolg' {
@@ -344,7 +344,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should Not BeNullOrEmpty
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
@@ -358,11 +358,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should Not BeNullOrEmpty
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
-        It 'bricht bei fehlgeschlagener erster Appx-Abfrage vor jedem CLI-Aufruf mit Fehler 9910 ab' {
+        It 'bricht bei fehlgeschlagener erster Appx-Abfrage vor jedem CLI-Aufruf mit Fehler 12006 ab' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 1
 
@@ -373,7 +373,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
         }
 
         It 'meldet eine fehlgeschlagene zweite Appx-Abfrage nicht als erfolgreichen Versionsnachweis' {
@@ -387,7 +387,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should Not BeNullOrEmpty
 
             Assert-MockCalled Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
@@ -427,7 +427,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Assert-MockCalled Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'installierbar \(Store-managed\): 0'
@@ -470,7 +470,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $script:StoreTestCliCalls | Should Be 3
             Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 9911 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'Microsoft Store Updates erledigt'
@@ -494,7 +494,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should Not BeNullOrEmpty
 
             $script:StoreTestCliCalls | Should Be 3
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9910 }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 

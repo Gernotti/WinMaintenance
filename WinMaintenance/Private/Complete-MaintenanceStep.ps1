@@ -5,16 +5,20 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Stoppt die uebergebene Stopwatch,
-        protokolliert den Abschluss samt Dauer (EventID 2001) und schreibt
-        eine Abschlusszeile in die Tageslogdatei.
+        protokolliert den Abschluss mit der Abschluss-EventID des Schritts
+        (Get-MaintenanceStepEventId) und schreibt eine Abschlusszeile in die
+        Tageslogdatei.
 
         Mit -Status uebersprungen wird der Schritt als uebersprungen
-        protokolliert (ohne Dauer im Log). Mit -Status abgebrochen wird ein
-        vom Benutzer abgebrochener Schritt (ShouldProcess/WhatIf) entsprechend
-        gekennzeichnet.
+        protokolliert (EventID-Art Skipped). Mit -Status abgebrochen wird ein
+        vom Benutzer abgebrochener Schritt (ShouldProcess/WhatIf) ebenfalls
+        als Skipped gekennzeichnet.
 
     .PARAMETER Name
         Der Anzeigename des Wartungsschritts.
+
+    .PARAMETER StepId
+        Position des Schritts im Wartungslauf (1 bis 89).
 
     .PARAMETER Stopwatch
         Die von Start-MaintenanceStep erzeugte Stopwatch.
@@ -36,18 +40,22 @@
         Telemetrie-Eintraege (z. B. Retrim je Laufwerk) genutzt.
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'SFC' -Stopwatch $sw
+        Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -Stopwatch $sw -Status uebersprungen
+        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -StepId 16 -Stopwatch $sw -Status uebersprungen
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'SFC' -Stopwatch $sw -Status abgebrochen -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw -Status abgebrochen -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, 89)]
+        [int]$StepId,
 
         [Parameter(Mandatory = $true)]
         [System.Diagnostics.Stopwatch]$Stopwatch,
@@ -76,8 +84,9 @@
         }
     }
 
+    $eventKind = if ($Status -eq 'erledigt') { 'Complete' } else { 'Skipped' }
     Write-Verbose $message
-    Write-MaintenanceEvent -Message $message -EventID 2001
+    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId $StepId -Kind $eventKind)
 
     if (-not $SkipLogOutcome) {
         if ($Status -eq 'erledigt') {

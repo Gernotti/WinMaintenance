@@ -12,24 +12,26 @@
     .PARAMETER StepName
         Anzeigename des Schritts fuer EventLog, Logabschnitt und Statusausgabe.
 
-    .PARAMETER ErrorEventId
-        EventID fuer die Fehlerprotokollierung (Standard 9100).
+    .PARAMETER StepId
+        Position des Schritts im Wartungslauf (2 fuer den ersten,
+        4 fuer den zweiten Durchlauf). Bestimmt die EventIDs.
 
     .EXAMPLE
         Invoke-SfcScan -StepName 'SFC'
 
     .EXAMPLE
-        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -ErrorEventId 9300
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string]$StepName = 'SFC',
 
-        [int]$ErrorEventId = 9100
+        [ValidateRange(1, 89)]
+        [int]$StepId = 2
     )
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name $StepName
+        $stopwatch = Start-MaintenanceStep -Name $StepName -StepId $StepId
 
         $proceed = $PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')
         if ($proceed) {
@@ -55,15 +57,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch
+            Complete-MaintenanceStep -Name $StepName -StepId $StepId -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -Name $StepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -Name $StepName -StepId $StepId -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name $StepName -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "$StepName Fehler: $($_.Exception.Message)" -EventID $ErrorEventId -Type Error
+        Write-MaintenanceEvent -Message "$StepName Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId $StepId -Kind Error) -Type Error
         throw
     }
 }

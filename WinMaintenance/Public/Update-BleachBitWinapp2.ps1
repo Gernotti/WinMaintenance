@@ -37,18 +37,18 @@
     $installation = Get-BleachBitInstallation -Path $Path
     if ($null -eq $installation) {
         $message = 'BleachBit nicht gefunden - Schritt uebersprungen.'
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID 9761 -Type Warning
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     if (-not $PSCmdlet.ShouldProcess('BleachBit', 'winapp2.ini ueber bleachbit_console.exe --update-winapp2 aktualisieren')) {
-        $skipStopwatch = Start-MaintenanceStep -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -84,7 +84,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         $versionText = if ([string]::IsNullOrWhiteSpace($installation.Version)) { 'unbekannt' } else { $installation.Version }
@@ -149,14 +149,14 @@
             $beforeText = if ($null -eq $sizeBefore) { 'nicht vorhanden' } else { "$sizeBefore Bytes, Stand $dateBefore" }
             "winapp2.ini aktualisiert: $beforeText -> $sizeAfter Bytes, Stand $dateAfter." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message "BleachBit winapp2.ini aktualisiert ($sizeAfter Bytes)." -EventID 9760 -Type Information
+            Write-MaintenanceEvent -Message "BleachBit winapp2.ini aktualisiert ($sizeAfter Bytes)." -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Info) -Type Information
         }
 
-        Complete-MaintenanceStep -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "BleachBit winapp2.ini Fehler: $($_.Exception.Message)" -EventID 9760 -Type Error
+        Write-MaintenanceEvent -Message "BleachBit winapp2.ini Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
         throw
     }
 }

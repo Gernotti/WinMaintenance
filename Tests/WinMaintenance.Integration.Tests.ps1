@@ -24,6 +24,12 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
 $moduleSource = Join-Path $repoRoot 'WinMaintenance'
 
+# EventIDs aller Schritte fuer eine Ereignisart (0 = Start, 1 = Abschluss).
+function Get-StepEventIdSet {
+    param([int]$Offset)
+    return @(1..89 | ForEach-Object { [string](10000 + ($_ * 100) + $Offset) })
+}
+
 function Export-MaintenanceTestWrapper {
     param(
         [string]$WrapperPath,
@@ -266,9 +272,12 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
+            $startIds = Get-StepEventIdSet -Offset 0
+            $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should Be 25
+            # Abschluss (1) oder uebersprungen/abgebrochen (2)
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should Be 25
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
@@ -276,8 +285,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match '^Vollwartung ohne Fehler abgeschlossen in '
 
-            # Reihenfolge der Wartungsschritte (EventID 2000) absichern.
-            $startRows = @($rows | Where-Object { (($_ -split '\|')[0]) -eq '2000' })
+            # Reihenfolge der Wartungsschritte (Start-EventIDs) absichern.
+            $startIds = Get-StepEventIdSet -Offset 0
+            $startRows = @($rows | Where-Object { $startIds -contains (($_ -split '\|')[0]) })
             $startedSteps = @($startRows | ForEach-Object { ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2])))) -replace ' gestartet\.$', '' })
             $expectedOrder = @(
                 'Temporaere Verzeichnisse leeren',
@@ -383,7 +393,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
         }
     }
 
-    It 'setzt bei SFC-Fehlern die Fehler-EventIDs 9100/9300 und den Exit-Code 4' {
+    It 'setzt bei SFC-Fehlern die Fehler-EventIDs 10206/10406 und den Exit-Code 4' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -400,17 +410,18 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # Alle 23 Schrittpaare starten (18 startende Hauptschritte + Temp +
-            # Retrim + zwei Defender-Abschnitte + Spiele). Beide SFC-Runden
-            # (Schritt 2 und 4) schlagen fehl: deren Complete-Step entfaellt,
-            # stattdessen werden die Fehler-EventIDs 9100 und 9300 geloggt.
-            # End-Exit-Code = 4 (letzter Fehler gewinnt).
+            $startIds = Get-StepEventIdSet -Offset 0
+            $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
+            # Alle 25 Schrittstarts; beide SFC-Runden (Schritt 2 und 4) schlagen
+            # fehl: deren Abschluss-/Skip-Event entfaellt, stattdessen werden die
+            # Fehler-EventIDs 10206 und 10406 geloggt. End-Exit-Code = 4
+            # (letzter Fehler gewinnt).
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 23
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should Be 23
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '9100' }) | Measure-Object).Count   | Should Be 1
-            (($ids | Where-Object { $_ -eq '9300' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '10206' }) | Measure-Object).Count   | Should Be 1
+            (($ids | Where-Object { $_ -eq '10406' }) | Measure-Object).Count   | Should Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 2
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
@@ -525,7 +536,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $LASTEXITCODE | Should Be 20
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
-            @($rows | Where-Object { ($_ -split '\|')[0] -eq '9910' }).Count | Should Be 1
+            @($rows | Where-Object { ($_ -split '\|')[0] -eq '12006' }).Count | Should Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should Match '^Vollwartung mit Fehlercode 20 abgeschlossen'
@@ -616,8 +627,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            (($ids | Where-Object { $_ -eq '2000' }) | Measure-Object).Count   | Should Be 25
-            (($ids | Where-Object { $_ -eq '2001' }) | Measure-Object).Count   | Should Be 25
+            $startIds = Get-StepEventIdSet -Offset 0
+            $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should Be 25
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should Be 25
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

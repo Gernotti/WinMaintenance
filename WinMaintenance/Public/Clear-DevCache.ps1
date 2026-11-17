@@ -14,8 +14,8 @@
         einem de-elevierten Kindprozess ausgefuehrt.
 
         Fehlt ein Werkzeug, wird der zugehoerige Eintrag uebersprungen
-        (EventID 9991). Faellt eine Bereinigung fehl, werden die uebrigen
-        weiterhin versucht; der Schritt schlaegt am Ende fehl (EventID 9990).
+        (Warnung des Schritts 15). Faellt eine Bereinigung fehl, werden die uebrigen
+        weiterhin versucht; der Schritt schlaegt am Ende fehl (Fehler des Schritts 15).
 
         Weitere Cache-Bereinigungen werden ausschliesslich in
         'Get-DevCacheDefinition' ergaenzt (ein Eintrag pro Befehl).
@@ -98,7 +98,7 @@
     $previousEncoding = [Console]::OutputEncoding
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'Entwickler-Caches leeren'
+        $stopwatch = Start-MaintenanceStep -StepId 15 -Name 'Entwickler-Caches leeren'
         Write-MaintenanceLogSection -Name 'Entwickler-Caches leeren' -LogPath $LogPath | Out-Null
 
         # dotnet gibt seine Ausgabe als UTF-8 aus; PowerShell dekodiert native
@@ -186,7 +186,7 @@
         $stepReason = $null
         if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
             $message = 'Keiner der konfigurierten Cache-Befehle wurde gefunden - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID 9991 -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
@@ -196,11 +196,11 @@
             throw (New-MaintenanceFailureException -Message "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')" -Part @($definitions.Name) -FailedPart $failedCaches)
         }
 
-        Complete-MaintenanceStep -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 15 -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Entwickler-Caches leeren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID 9990 -Type Error
+        Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Error) -Type Error
         throw
     }
     finally {

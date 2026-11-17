@@ -52,7 +52,7 @@
     $abortedDrives = @()
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'Defragmentierung'
+        $stopwatch = Start-MaintenanceStep -StepId 5 -Name 'Defragmentierung'
 
         $proceed = $PSCmdlet.ShouldProcess('Feste Laufwerke', 'defrag (HDD) / Retrim (SSD)')
         if ($proceed) {
@@ -102,7 +102,7 @@
                     continue
                 }
 
-                $volumeStopwatch = Start-MaintenanceStep -Name $sectionName
+                $volumeStopwatch = Start-MaintenanceStep -StepId 5 -Name $sectionName
                 Write-MaintenanceLogSection -Name $sectionName
 
                 # Watchdog greift je Laufwerk: HDD mit HddTimeoutMinutes,
@@ -112,10 +112,10 @@
                 if ($result.TimedOut -and $result.Killed) {
                     $driveAborted = $true
                     $abortedDrives += "$($drive.DriveLetter):"
-                    Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                    Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                 }
                 else {
-                    Complete-MaintenanceStep -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+                    Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
                 }
             }
         }
@@ -123,14 +123,14 @@
         if ($proceed) {
             if ($driveAborted) {
                 $reason = "Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen ($($abortedDrives -join ', '))."
-                Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
+                Complete-MaintenanceStep -StepId 5 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
                 $partNames = @($drives | ForEach-Object { "$($_.DriveLetter):" })
                 throw (New-MaintenanceFailureException -Message $reason -Part $partNames -FailedPart $abortedDrives)
             }
-            Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 5 -Name 'Defragmentierung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 5 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
@@ -138,7 +138,7 @@
         # 'abgebrochen' protokolliert; dann keine zweite 'gescheitert'-Zeile.
         if (-not $driveAborted) {
             Write-MaintenanceStepOutcome -Name 'Defragmentierung' -Status 'gescheitert' -Reason $_.Exception.Message
-            Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID 9500 -Type Error
+            Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 5 -Kind Error) -Type Error
         }
         throw
     }

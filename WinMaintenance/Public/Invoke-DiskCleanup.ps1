@@ -28,7 +28,7 @@
     param()
 
     try {
-        $stopwatch = Start-MaintenanceStep -Name 'Datentraegerbereinigung'
+        $stopwatch = Start-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung'
 
         $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder/Recycle Bin) und cleanmgr /sagerun:1 ausfuehren')
         if ($proceed) {
@@ -136,7 +136,7 @@
                             $message = "$message $errorText"
                         }
                         $message | Write-MaintenanceLogOutput | Out-Null
-                        Write-MaintenanceEvent -Message $message -EventID 9401 -Type Warning
+                        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
                     }
 
                     Remove-Item -LiteralPath $recycleOutput, $recycleError -Force -ErrorAction SilentlyContinue
@@ -147,15 +147,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Datentraegerbereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Datentraegerbereinigung Fehler: $($_.Exception.Message)" -EventID 9400 -Type Error
+        Write-MaintenanceEvent -Message "Datentraegerbereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Error) -Type Error
         throw
     }
 }

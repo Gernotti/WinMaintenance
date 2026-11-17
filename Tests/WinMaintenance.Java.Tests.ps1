@@ -5,12 +5,12 @@
 # Geprueft wird:
 # - Registrierungserkennung (x64/x86) und Baseline-Parsing
 # - JAVA_HOME-Planung (nur bei exakt passendem alten Pfad)
-# - fehlende JRE-8-Installation bzw. fehlendes winget: Skip (EventID 9631)
+# - fehlende JRE-8-Installation bzw. fehlendes winget: Skip (EventID 10905)
 # - bereits aktuelle Installation: kein winget-Aufruf
 # - laufende Java-Prozesse: Skip im Standardlauf, Beenden mit -StopJavaProcesses
-# - getrennte Aktualisierung x64/x86, Bewertungszeile, EventID 2001
+# - getrennte Aktualisierung x64/x86, Bewertungszeile, EventID 10901
 # - winget-Exit-Code -1978335189 (kein Update) ist kein Fehler
-# - Fehler: EventID 9630
+# - Fehler: EventID 10906
 # - -WhatIf fuehrt keine Aenderungen aus
 #
 # Hinweis: Die Hilfsfunktions-Tests stehen bewusst in einem eigenen Describe
@@ -151,7 +151,7 @@ Describe 'Update-JavaRuntime' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Keine Oracle-JRE-8-Installation gefunden'
                 $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9631 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -172,7 +172,7 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'winget nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9631 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -198,7 +198,7 @@ Describe 'Update-JavaRuntime' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
                 $log | Should Match 'bereits aktuell'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9631 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -233,7 +233,7 @@ Describe 'Update-JavaRuntime' {
                 $log | Should Match 'Laufende Java-Prozesse'
                 $log | Should Match 'JDownloader'
                 $log | Should Match 'Java: 0 aktualisiert, 1 uebersprungen \(laufende Java-Prozesse\), 0 fehlgeschlagen\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9631 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -310,7 +310,7 @@ Describe 'Update-JavaRuntime' {
                 Assert-MockCalled winget -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains '--architecture' -and $Arguments -contains 'x64' }
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Java: 1 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 2001 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -366,7 +366,7 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 1 fehlgeschlagen\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 9630 }
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

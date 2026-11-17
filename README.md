@@ -18,6 +18,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 ├── .secrets/                  Vertrauliche Credentials (nicht im Git-Repo)
 ├── Tests/                     Pester-Tests
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
+├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
 ├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
@@ -104,9 +105,10 @@ auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. 
 und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
 Rahmenzeichen bleiben lesbar). Die Vollwartung schreibt zusätzlich ins
 Windows-EventLog (Quelle `FullMaintenanceScript`): Start inklusive Version
-(EventID 1001), Schritte (2000/2001) – auch für Temp-Verzeichnisse, Retrim je
-Laufwerk und die beiden Defender-Abschnitte – sowie den Abschluss (1999).
-Der Abschlusstext in Ereignis 1999 und in der Logdatei unterscheidet Erfolg
+(EventID 1001), Schritte (EventIDs nach [`EVENTIDS.md`](EVENTIDS.md)) – auch für
+Temp-Verzeichnisse, Retrim je Laufwerk und die beiden Defender-Abschnitte –
+sowie den Abschluss (1999). Der Abschlusstext in Ereignis 1999 und in der
+Logdatei unterscheidet Erfolg
 und Fehler: `Vollwartung ohne Fehler abgeschlossen in <Dauer>.` bei Exit-Code 0,
 sonst `Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.`.
 Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
@@ -147,108 +149,28 @@ dieser live übernommen; sonst schätzt der Balken anhand der erwarteten Dauer.
 Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
-### Exit-Codes von `WinMaintenance.ps1`
+### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 20 = 20. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
-Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
-mitgezählt – Übersichtlichkeit hat Vorrang vor der historischen Bedeutung
-einzelner Codes.
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–20). Die
+Bereiche **90–99** sind für skripteigene Codes reserviert: **99** bedeutet
+UAC-Erhöhung abgebrochen oder fehlgeschlagen, **98** Fehler beim Finalisieren
+der Logdateien. Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines
+Schritts.
 
-Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert,
-damit sie sich nie mit Schritt-Codes überschneiden:
+Die vollständige Übersicht – Schrittpositionen, reguläre Exit-Codes,
+Teil-Exit-Codes und alle EventIDs je Schritt – steht zentral in
+[`EVENTIDS.md`](EVENTIDS.md). Diese Datei ist die verbindliche Quelle; bei
+Änderungen an Schritten oder Ereignissen wird sie im selben Commit
+aktualisiert. Die EventIDs der Schritte folgen dem Schema
+`10000 + Schritt-ID * 100 + Versatz` (Start, Abschluss, übersprungen,
+gescheitert, Info, Warnung, Fehler).
 
-| Code | Bedeutung                                                          |
-|-----:|--------------------------------------------------------------------|
-| 99   | UAC-Erhöhung abgebrochen oder fehlgeschlagen; kein Schritt lief    |
-| 98   | Fehler beim Finalisieren der Logdateien/Zusammenfassung            |
-
-| Pos | Code | Schritt                          | Modulfunktion                  |
-|----:|-----:|----------------------------------|--------------------------------|
-| 1    | 1    | Datenträgerbereinigung           | `Clear-TempDirectory`, `Invoke-DiskCleanup` |
-| 2    | 2    | SFC                              | `Invoke-SfcScan`               |
-| 3    | 3    | DISM RestoreHealth               | `Repair-ComponentStore`        |
-| 4    | 4    | SFC (zweiter Durchlauf)          | `Invoke-SfcScan`               |
-| 5    | 5    | Defragmentierung                 | `Optimize-Drive`               |
-| 6    | 6    | Chocolatey Upgrade               | `Update-ChocolateyPackage`     |
-| 7    | 7    | Bloatware deinstallieren         | `Remove-Bloatware`             |
-| 8    | 8    | MiKTeX/LaTeX Update              | `Update-MikTexPackage`         |
-| 9    | 9    | Java-Updates                     | `Update-JavaRuntime`           |
-| 10   | 10   | ArtCraft-Apps aktualisieren      | `Update-ArtCraftApplication`   |
-| 11   | 11   | Spiele aktualisieren             | `Update-GameLauncher` (Steam, Ubisoft, Epic, Rai Pal) |
-| 12   | 12   | VirtualBox-Update                | `Update-VirtualBox`            |
-| 13   | 13   | CLI-Tools aktualisieren          | `Update-CliTool`               |
-| 14   | 14   | Conda Update (Python)            | `Update-CondaPackage`          |
-| 15   | 15   | Entwickler-Caches leeren         | `Clear-DevCache`               |
-| 16   | 16   | Ubuntu-Update (WSL)              | `Update-WslDistribution`       |
-| 17   | 17   | Windows Update                   | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` |
-| 18   | 18   | Defender Update + Schnellscan    | `Invoke-DefenderMaintenance`   |
-| 19   | 19   | Spybot-Update                    | `Update-Spybot`                |
-| 20   | 20   | Microsoft Store Updates          | `Update-StoreApplication`      |
-| 21   | -    | Zusammenfassung                  | `Stop-WindowsMaintenance`      |
-
-`Invoke-DiskCleanup` aktiviert alle VolumeCaches außer `DownloadsFolder` und
-`Recycle Bin`. Deren `StateFlags0001` wird auf 0 zurückgesetzt, damit der
-Downloads-Ordner auch bei einem manuellen `cleanmgr /sagerun:1` nicht geleert
-wird und der Papierkorb nicht doppelt bearbeitet wird. Der Papierkorb wird
-vorher in einem eigenen, versteckten PowerShell-Prozess mit
-`Clear-RecycleBin -Force` geleert; das Log nennt Anzahl, Dauer und freigegebene
-Megabyte. Der Bisect am 12.11.2026 maß für den cleanmgr-Handler 390 s bei
-1,4 GB, für `Clear-RecycleBin` 0,28 s bei derselben Menge.
-
-Ob der Papierkorb leer ist, ermittelt `Get-RecycleBinState` über die
-Shell-Schnittstelle `SHQueryRecycleBin`, nicht durch Summieren der Dateien unter
-`<Laufwerk>:\$Recycle.Bin`. Verwaiste `$R`-/`$I`-Dateien ohne Shell-Eintrag
-zählen sonst mit; `Clear-RecycleBin` scheitert dann mit „Das System kann die
-angegebene Datei nicht finden“ (Warnung 9401). Ist der Papierkorb laut Shell
-leer, startet gar kein Prozess.
-
-Das Log nennt außerdem die aktiven VolumeCaches-Handler (sortiert, auf rund
-100 Zeichen umbrochen) und die abgewählten. Damit lässt sich ein langsamer
-`cleanmgr`-Lauf einem Handler zuordnen, ohne die Registry zu öffnen.
-
-Der Schritt **Spiele aktualisieren** (11) meldet im Kindprozess zusätzlich eine
-Anbieter-Bitmaske. Die Konsole zeigt den Exit-Code und darunter die
-Klartext-Meldung des Schritts, der Gesamt-Exit-Code bleibt die Schrittposition:
-
-```
-Spiele aktualisieren fehlgeschlagen: Exit-Code 5
-  Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: Steam, Rai Pal
-```
-
-### Teil-Exit-Codes der Schritte
-
-Alle Schritte, die mehrere Einzelaktionen zusammenfassen, beenden ihren
-Kindprozess mit einer Bitmaske: der erste Teil belegt Bit 1 (Wert 1), der
-zweite Bit 2 (Wert 2), der dritte Bit 4 und so weiter. Mehrere Fehler werden
-bitorientiert zusammengefasst; ab dem 16. Teil sammelt Bit 32768 die übrigen
-Teile. Der Gesamt-Exit-Code des Skripts bleibt davon unberührt – er entspricht
-weiterhin der Schrittposition.
-
-Die Teilreihenfolge ist die Verarbeitungsreihenfolge des Schritts:
-
-| Schritt | Teile (Bit 1, 2, 4, …) |
-|---|---|
-| 1 Temporäre Verzeichnisse | Einträge aus `Get-TempDirectoryDefinition` |
-| 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
-| 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
-| 8 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
-| 9 Java | x64, x86 |
-| 10 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
-| 11 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
-| 12 VirtualBox | Basisinstallation, Extension Pack |
-| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition` |
-| 14 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
-| 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
-| 17 Windows Update | Update-Cache, Windows-Updates |
-| 18 Defender | Signaturupdate, Schnellscan |
-| 19 Spybot | Signaturupdate, Scan |
-| 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
-
-Papierkorb- und Extension-Pack-Fehler sind Warnungen und belegen keinen
-Teil-Code. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
-Konsole erhält die Meldung über die Markerzeile aus
-`Get-MaintenanceChildScriptText` und `Get-MaintenanceFailureSummary`.
+| Bereich | Bedeutung |
+|---:|---|
+| 0 | Erfolg |
+| 1–20 | Position des Schritts im Ablauf |
+| 90–98 | reserviert; 98 = Finalisierung der Logdateien fehlgeschlagen |
+| 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen |
 
 ### Diagnose-Paket
 
@@ -335,7 +257,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(EventID 9920) und überspringt den Schritt; der restliche Wartungslauf bleibt
+(Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 `AGENTS.md`, Regel 11).
 
@@ -391,8 +313,8 @@ Schritten: `miktex --admin packages update-package-database`,
 `--admin` erfordert Administratorrechte; läuft der Aufrufer nicht erhöht, wird
 der gesamte Ablauf über einen erhöhten Kindprozess ausgeführt (eine UAC-Abfrage
 für alle drei Befehle). Fehlt MiKTeX, wird der Schritt mit einer Warnung
-übersprungen (EventID 9621). Schlägt ein Befehl fehl, laufen die übrigen
-weiter; der Schritt schlägt am Ende fehl (EventID 9620). Der Abschluss steht
+übersprungen (Warnung des Schritts 8). Schlägt ein Befehl fehl, laufen die übrigen
+weiter; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der Abschluss steht
 als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y fehlgeschlagen.` im
 Log. Der Schritt läuft mit einem Watchdog von 5 Minuten, damit ein hängendes
 Update abgebrochen wird.
@@ -418,7 +340,8 @@ aktualisierte JRE-8-Installation zeigt; zeigt es auf ein anderes JDK
 `Java: X aktualisiert, Y übersprungen (bereits aktuell), Z fehlgeschlagen.`
 im Log; bei laufenden Java-Prozessen lautet der Zähler
 `Y übersprungen (laufende Java-Prozesse)`. Fehler
-werden mit EventID 9630 protokolliert, übersprungene Läufe mit 9631. Der
+und übersprungene Läufe werden mit den Warnungs- und Fehler-EventIDs des
+Schritts 9 protokolliert. Der
 Schritt läuft mit einem Watchdog von 7 Minuten. Ein vom Oracle-Installer
 eventuell neu angelegter Autostart-Eintrag (`SunJavaUpdateSched`) wird beim
 nächsten Wartungslauf vom Bloatware-Schritt entfernt; dieser läuft bewusst vor
@@ -567,7 +490,7 @@ weil ohnehin ein Update ansteht.
 
 Bleibt ein Update trotz des Anstoßes zurückgestellt – geplanter Zeitpunkt
 hinter dem Ende des Wartungsfensters und noch kein Byte geladen –, gilt die App
-ebenfalls als übersprungen und wird als Warnung (EventID 9672) gemeldet; der
+ebenfalls als übersprungen und wird als Warnung des Schritts 11 gemeldet; der
 Schritt wartet nicht darauf und schlägt nicht fehl. Beispiel 16.11.2026:
 SpaceEngine, `Update delayed for 810719 secs` (9,4 Tage),
 `BytesDownloaded` 0. Vorher lief der Schritt deshalb 20 Minuten ins Zeitlimit
@@ -621,12 +544,10 @@ nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst. Das
 Setup ist laut Protokoll `NotSigned`; die Prüfung beschränkt sich deshalb auf
 Herkunft (GitHub-Release des Projekts) und Exit-Code.
 
-| Anbieter | Fehler-EventID | Skip-EventID |
-|---|---:|---:|
-| Ubisoft Connect | 9680 | 9681 |
-| Epic Games Launcher | 9682 | 9683 |
-| Rai Pal | 9684 | 9685 |
-| Schritt gesamt | 9686 | 9687 |
+Alle Anbieter verwenden die EventIDs des Schritts 11: Warnungen und
+Übersprünge erscheinen als `11102` bzw. `11105`, Fehler als `11106`; die
+Meldung nennt den Anbieter (Ubisoft Connect, Epic Games Launcher, Rai Pal,
+Steam). Die vollständige Zuordnung steht in [`EVENTIDS.md`](EVENTIDS.md).
 
 Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
 `-silent -login rschwilden` meldete sich Steam über das gespeicherte Token an.
@@ -666,9 +587,10 @@ Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
 
 Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die
 Zeile die entsprechenden Zähler. Ist keiner der Einträge installiert, erscheint die Bewertungszeile
-trotzdem (`0/<Anzahl> …`) und der Schritt wird mit Warnung (EventID 9970)
-übersprungen; Fehler beim Entfernen eines installierten Eintrags werden mit
-EventID 9971 protokolliert. Der Schritt läuft mit erhöhten Rechten und mit
+trotzdem (`0/<Anzahl> …`) und der Schritt wird mit Warnung (Warnung des
+Schritts 7) übersprungen; Fehler beim Entfernen eines installierten Eintrags
+werden mit der Fehler-EventID des Schritts 7 protokolliert. Der Schritt läuft
+mit erhöhten Rechten und mit
 deaktiviertem Watchdog, damit laufende Deinstallationen nicht gewaltsam
 abgebrochen werden.
 
@@ -771,7 +693,8 @@ und keinen Linkgrabber, obwohl JDownloader gestartet wird. Gestartet wird
 nennt Revision und Build-Datum vorher/nachher sowie die Dauer. Ein
 Revisionswechsel gilt als Update. Lehnt der JDownloader-Server die
 Update-Anfrage ab (im Test 16.11.2026 HTTP 400), bleibt die Revision
-unverändert und der Schritt meldet das als Warnung (EventID 9751), nicht als
+unverändert und der Schritt meldet das als Warnung (Warnung des Schritts 13),
+nicht als
 Fehler. Der Schritt läuft im Benutzerkontext; ein erhöhter Aufrufer wird
 de-eleviert.
 
@@ -785,7 +708,7 @@ BleachBit legt die Datei im Benutzerprofil unter
 der Schritt muss deshalb im Benutzerkontext laufen und wird bei erhöhtem
 Aufrufer de-eleviert. Das Log nennt Exit-Code, Dauer sowie Größe und Stand der
 Datei vorher/nachher; ist sie unverändert, steht dort `winapp2.ini
-unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung 9761
+unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 13
 übersprungen.
 
 ### Microsoft-Store-Updates
@@ -796,7 +719,7 @@ winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
 ist kein vollständiger Ersatz für die Update-Suche der Store-App.
 Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
-Warnung **9911** übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+Warnung des Schritts 20 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
 Der Schritt läuft nur, wenn er in der TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
@@ -839,7 +762,7 @@ Benutzerkontext-Kindprozess einschließlich Zusammenfassung 13 Minuten. Die
 Budgetgrenzen gelten weiterhin endlich.
 
 Ist kein Update installierbar (nur „External application updates“),
-wird nichts installiert, die Liste mit Warnung **9911** gemeldet und der
+wird nichts installiert, die Liste mit Warnung des Schritts 20 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
 
 #### Unteroption: Store-fremde Anwendungen selbst aktualisieren
@@ -855,11 +778,11 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    aus, wertet den Abschnitt „External application updates“ aus und speichert
    nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
 2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
-   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung **9911** übersprungen.
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 20 übersprungen.
 3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
    Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
    Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
-   und werden mit Warnung **9911** gemeldet.
+   und werden mit Warnung des Schritts 20 gemeldet.
 4. Der Installationsort wird aus der Uninstall-Registrierung gelesen. Das
    Update läuft nur, wenn er genau einmal vorkommt und unterhalb von
    `Program Files` bzw. `Program Files (x86)` liegt. Andere Orte (etwa
@@ -870,23 +793,23 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    Paket“ und wird ohne Warnung behandelt.
 6. Nach dem Update werden Version und Installationsort erneut geprüft. Eine
    Änderung des Installationsorts oder eine ausbleibende Versionsänderung wird
-   mit Warnung **9911** gemeldet.
+   mit Warnung des Schritts 20 gemeldet.
 
 Die Zusammenfassung wird erst nach diesem Schritt geschrieben, damit die
 Ausgaben der Store-fremden Anwendungen davor im Log stehen. Fehler in diesem
 Ablauf verändern den Exit-Code des Store-Schritts nicht; sie werden als
-Warnung **9911** protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
+Warnung des Schritts 20 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
 zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `uebersprungen` mit explizit null
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
-Fehlerereignis **9910** und in der Vollwartung Schritt-/Gesamtcode **16**.
+Fehlerereignis des Schritts 20; der Schritt- und Gesamtcode ist **20**.
 Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
 gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
 Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
-als Fehler, sondern wird mit Warnung **9911** protokolliert. Da die Store-CLI
+als Fehler, sondern wird mit Warnung des Schritts 20 protokolliert. Da die Store-CLI
 nur den lokalisierten Anzeigenamen nennt (`AVC Encoder-Videoerweiterung`) und
 `Get-AppxPackage` den Paketnamen (`Microsoft.AVCEncoderVideoExtension`), ordnet
 `Test-StoreUpdateOfferStale` zusätzlich über zusammenhängende Wortfolgen ab zwei
@@ -899,7 +822,7 @@ passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
-das wird mit Warnung **9911** gemeldet und als `erledigt` abgeschlossen.
+das wird mit Warnung des Schritts 20 gemeldet und als `erledigt` abgeschlossen.
 Diese Anwendungen müssen manuell aktualisiert werden.
 
 **Einschränkung der Store-CLI:** Vor der Suche wird der geplante Task
@@ -915,7 +838,7 @@ werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
-nachweisbaren Appx-Versionsanstieg wird mit Warnung **9911** übersprungen,
+nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 20 übersprungen,
 statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
 Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
@@ -946,8 +869,8 @@ dieser Download scheitert, gilt das Extension Pack als übersprungen.
 
 Sonderfälle:
 
-- **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (EventID 9641)
-  übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
+- **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (Warnung des
+  Schritts 12) übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
   möglich.
 - **Dienst `VBoxSDS` deaktiviert:** Der Schritt stellt den Dienst auf
   „Manuell“, startet ihn und stellt ihn am Ende wieder auf „Deaktiviert“
@@ -955,17 +878,17 @@ Sonderfälle:
   Sekunden Pause, weil der Dienst unmittelbar nach dem Start vereinzelt noch
   nicht antwortet. Bleibt es dennoch wirkungslos, steht die Originalausgabe
   von VBoxManage samt Exit-Code im Log; das Extension Pack wird mit Warnung
-  (9641) übersprungen.
+  (Warnung des Schritts 12) übersprungen.
 - **Dienst lief bereits:** bleibt unangetastet, er wird also nicht gestoppt.
 - **Keine laufende Maschine:** `VBoxManage list runningvms` liefert eine leere
   Liste; der Schritt gilt als geprüft und aktualisiert weiter. Ein leeres
   Ergebnis wird nicht mehr mit „antwortet nicht“ verwechselt.
 - **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
-  sondern Warnung (9641) mit Klartextgrund im Log.
+  sondern Warnung des Schritts 12 mit Klartextgrund im Log.
 - **Neustartbedarf** (MSI-Exit-Code 3010/1641) wird im Log vermerkt.
 
 Mit `-SkipExtensionPack` lässt sich nur die Basisinstallation aktualisieren.
-Fehler protokolliert der Schritt mit EventID **9640**.
+Fehler protokolliert der Schritt mit der Fehler-EventID des Schritts 12.
 
 ### Spybot-Update
 
@@ -1019,7 +942,7 @@ Auf der Referenzversion 2.9.85.200 stürzt `SDScan.exe` **nach** dem Bereinigen 
 „Runtime error 203“). Die Bereinigung ist zu diesem Zeitpunkt bereits
 geschrieben, der Exit-Code lautet trotzdem 0. Das ist ein Fehler von Spybot; der
 Schritt wertet ihn nicht als Fehlschlag, solange die neue Bereinigungsdatei
-vorliegt (Warnung 9651 nur bei abweichendem Exit-Code).
+vorliegt (Warnung des Schritts 19 nur bei abweichendem Exit-Code).
 
 `SDScanCmd.exe` und die Auftragsdatei `cleaningInstructions.xml` werden deshalb
 nicht mehr verwendet; `Get-SpybotInstallation` verlangt nur noch
@@ -1032,7 +955,8 @@ Leerzeichen als ein Argument an.
 Die Bereinigung wird **nicht** am Exit-Code festgemacht: `SDScan.exe` meldet
 auch dann 0, wenn nichts gelöst wurde. Beleg ist allein eine neue
 Bereinigungsdatei aus diesem Lauf. Fehlt sie bei vorhandenen Funden, schreibt
-der Schritt „Bereinigung ohne Wirkung“ ins Log und eine Warnung (EventID 9651);
+der Schritt „Bereinigung ohne Wirkung“ ins Log und eine Warnung (Warnung des
+Schritts 19);
 in der Abschlusszeile steht dann `Bereinigung ohne Wirkung` statt
 `Bereinigung ausgeführt`. Ohne Funde lautet der Zusatz `keine Funde zu lösen`.
 
@@ -1069,10 +993,10 @@ als „nicht bereinigt“ und die Abschlusszeile meldet „Bereinigung ohne Wirk
 
 Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
 den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
-als fehlgeschlagen aus (Warnung 9651). Ein Scan-Exit-Code außerhalb von
+als fehlgeschlagen aus (Warnung des Schritts 19). Ein Scan-Exit-Code außerhalb von
 0/2/4/6 (Spybot-Codes für Funde) oder ein Watchdog-Abbruch lässt den Schritt
-scheitern (EventID **9650**). Fehlt Spybot,
-wird der Schritt mit 9651 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
+scheitern (Fehler des Schritts 19). Fehlt Spybot,
+wird der Schritt mit der Warnung des Schritts 19 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
 Update; `-ScanTimeoutMinutes` (Standard 30) begrenzt den Scan samt
 Bereinigung.
 
@@ -1093,7 +1017,7 @@ ließe sich der Aufruf später ergänzen.
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
 Standarddistribution (bzw. `-Distribution <Name>`) `apt-get` bereitstellt.
-Andernfalls wird der Schritt mit Warnung (EventID 9951) übersprungen. Die
+Andernfalls wird der Schritt mit Warnung (Warnung des Schritts 16) übersprungen. Die
 WSL-Sitzung selbst läuft im Benutzerkontext; nur die Update-Befehle werden per
 `sudo` ausgeführt:
 
@@ -1142,7 +1066,7 @@ schon.
 ### Interne Hilfsfunktionen (`Private/`)
 
 `Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
-`Complete-MaintenanceStep` (Zeitmessung + EventID 2000/2001),
+`Complete-MaintenanceStep` (Zeitmessung + EventIDs des Schritts),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
 `Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
 `Write-MaintenanceProgress` (zwei Fortschrittsbalken: Gesamt und aktueller
@@ -1166,8 +1090,8 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Get-VirtualBoxInstallation`, `Get-VirtualBoxLatestVersion`,
 `Get-VirtualBoxExtensionPack`, `Get-VirtualBoxRunningMachine` und
 `Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`
-(Spybot) hinzu. Alle EventIDs sind mit den bestehenden Integrationstests
-abgestimmt.
+(Spybot) hinzu. Alle EventIDs stehen in [`EVENTIDS.md`](EVENTIDS.md) und werden
+durch `Tests\WinMaintenance.EventIds.Tests.ps1` geprüft.
 
 Für die Teil-Exit-Codes und die Konsole kommen
 `New-MaintenanceFailureException` (Bitmaske aus der Teilliste),

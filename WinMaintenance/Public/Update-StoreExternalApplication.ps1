@@ -9,18 +9,18 @@
         winget-Paket aus der Quelle winget (nicht msstore) aktualisiert.
 
         Der Lauf erfolgt nur im bereits erhoehten Hauptprozess. Ist der Prozess
-        nicht erhoeht, wird mit Warnung 9911 uebersprungen; es wird bewusst
+        nicht erhoeht, wird mit Warnung des Schritts 20 uebersprungen; es wird bewusst
         keine UAC-Abfrage ausgeloest.
 
         Der bestehende Installationsort bleibt erhalten:
         - Aktualisiert wird nur, wenn der Uninstall-Eintrag genau einen
           Installationsort unterhalb von Program Files bzw. Program Files (x86)
-          hat. Alles andere wird uebersprungen (Warnung 9911).
+          hat. Alles andere wird uebersprungen (Warnung des Schritts 20).
         - Nach dem Update wird der Installationsort erneut geprueft. Hat er sich
-          geaendert, wird das mit Warnung 9911 gemeldet.
+          geaendert, wird das mit Warnung des Schritts 20 gemeldet.
 
         Fehler veraendern den Exit-Code des Store-Schritts nicht; sie werden
-        als Warnung 9911 protokolliert.
+        als Warnung des Schritts 20 protokolliert.
 
     .PARAMETER PlanPath
         Plan-Datei aus Get-StoreExternalApplicationPlan.
@@ -55,7 +55,7 @@
     function Write-ExternalWarning {
         param([string]$Message)
         $Message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message $Message -EventID 9911 -Type Warning
+        Write-MaintenanceEvent -Message $Message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
         Write-Warning $Message
     }
 
