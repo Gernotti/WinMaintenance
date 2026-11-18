@@ -149,6 +149,43 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
+        It 'behaelt bei Cursor-Frames nur den letzten sichtbaren Stand' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $esc = [char]27
+
+            try {
+                # Fortschritts-Spinner, der die Zeile per Cursorsteuerung
+                # ueberschreibt: nur der letzte Frame darf im Log stehen.
+                "${esc}[2KFrame 1${esc}[1G${esc}[2KFrame 2${esc}[1G${esc}[2KFrame 3" |
+                    Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                $content = [IO.File]::ReadAllText($logFile)
+                $content | Should Match 'Frame 3'
+                $content | Should Not Match 'Frame 1'
+                $content | Should Not Match 'Frame 2'
+                ([regex]::Matches($content, 'Frame')).Count | Should Be 1
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'behaelt bei Wagenruecklauf-Frames nur den letzten sichtbaren Stand' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            try {
+                "Alt`rMittel`rNeu" | Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
+
+                $content = [IO.File]::ReadAllText($logFile)
+                $content | Should Match 'Neu'
+                $content | Should Not Match 'Alt'
+                $content | Should Not Match 'Mittel'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'laesst doppelte Zeilen ohne -CollapseConsecutiveDuplicates unveraendert' {
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
 

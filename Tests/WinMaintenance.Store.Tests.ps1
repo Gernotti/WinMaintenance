@@ -289,7 +289,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should Not Match 'Microsoft Store Updates erledigt'
         }
 
-        It 'erfindet bei erfolgreichen CLI-Aufrufen ohne Versionsänderung keine Aktualisierung' {
+        It 'schliesst bei erfolgreichen CLI-Aufrufen ohne Versionsanstieg als erledigt mit Warnung ab' {
             Initialize-StoreTest
             $script:StoreTestAfter = $script:StoreTestBefore
 
@@ -302,8 +302,8 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should Match 'Store: 0 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
             $log | Should Match 'kein Appx-Versionsanstieg nachgewiesen'
-            $log | Should Match 'Microsoft Store Updates uebersprungen'
-            $log | Should Not Match 'Microsoft Store Updates erledigt'
+            $log | Should Match 'Microsoft Store Updates erledigt'
+            $log | Should Not Match 'Microsoft Store Updates uebersprungen'
         }
 
         It 'meldet eine fehlende Suchantwort als Fehler statt sie als keine Updates zu deuten' {

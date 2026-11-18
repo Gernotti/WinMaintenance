@@ -127,16 +127,27 @@
                         Write-MaintenanceLogOutput | Out-Null
 
                     if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {
-                        $errorText = ''
-                        if (Test-Path -LiteralPath $recycleError) {
-                            $errorText = ([IO.File]::ReadAllText($recycleError)).Trim()
+                        if ($recycleAfter.ItemCount -eq 0) {
+                            # Live-Fall 18.11.2026: Clear-RecycleBin bricht mit
+                            # 'Datei nicht gefunden' ab, obwohl die Shell-Sicht
+                            # danach leer ist (verwaiste Eintraege unter
+                            # '$Recycle.Bin'). Der Papierkorb ist geleert; der
+                            # Exit-Code ist dann kein Fehler.
+                            "Papierkorb ist leer; Exit-Code $recycleExitCode wird als Erfolg gewertet." |
+                                Write-MaintenanceLogOutput | Out-Null
                         }
-                        $message = "Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code $recycleExitCode)."
-                        if (-not [string]::IsNullOrWhiteSpace($errorText)) {
-                            $message = "$message $errorText"
+                        else {
+                            $errorText = ''
+                            if (Test-Path -LiteralPath $recycleError) {
+                                $errorText = ([IO.File]::ReadAllText($recycleError)).Trim()
+                            }
+                            $message = "Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code $recycleExitCode)."
+                            if (-not [string]::IsNullOrWhiteSpace($errorText)) {
+                                $message = "$message $errorText"
+                            }
+                            $message | Write-MaintenanceLogOutput | Out-Null
+                            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
                         }
-                        $message | Write-MaintenanceLogOutput | Out-Null
-                        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
                     }
 
                     Remove-Item -LiteralPath $recycleOutput, $recycleError -Force -ErrorAction SilentlyContinue

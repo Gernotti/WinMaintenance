@@ -196,7 +196,7 @@ Describe 'Update-JavaRuntime' {
 
                 Assert-MockCalled winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
+                $log | Should Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
                 $log | Should Match 'bereits aktuell'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
             }
@@ -273,7 +273,7 @@ Describe 'Update-JavaRuntime' {
                 Assert-MockCalled Stop-Process -Times 1 -Exactly -Scope It -ParameterFilter { $Id -eq 4711 -and $Force }
                 Assert-MockCalled winget -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains '--architecture' -and $Arguments -contains 'x64' }
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Java: 1 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
+                $log | Should Match 'Java: 1 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -309,7 +309,7 @@ Describe 'Update-JavaRuntime' {
                 Assert-MockCalled winget -Times 1 -Exactly -Scope It
                 Assert-MockCalled winget -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains '--architecture' -and $Arguments -contains 'x64' }
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Java: 1 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
+                $log | Should Match 'Java: 1 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
             }
             finally {
@@ -317,7 +317,7 @@ Describe 'Update-JavaRuntime' {
             }
         }
 
-        It 'behandelt den winget-Exit-Code -1978335189 als kein Update' {
+        It 'meldet ohne Update bei neuer Baseline als offenen Punkt statt bereits aktuell' {
             Mock Write-EventLog { }
             Mock Get-WingetCommand { 'winget' }
             Mock Get-JavaInstallation { New-TestJavaInstallation -Build 511 }
@@ -337,7 +337,139 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should Match 'kein Update verfuegbar'
-                $log | Should Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 fehlgeschlagen\.'
+                $log | Should Match 'Oracle-Baseline 1.8.0_521 neuer'
+                $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 1 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'stellt eine Architektur wieder her, die das Update entfernt hat' {
+            Mock Write-EventLog { }
+            Mock Get-WingetCommand { 'winget' }
+
+            # 1. Aufruf: beide Architekturen mit 511 (Ausgangslage).
+            # 2. Aufruf nach den Upgrades: x86 ist durch den Oracle-Installer
+            #    verschwunden (Live-Fall 18.11.2026).
+            # 3. Aufruf nach der Wiederherstellung: x86 ist wieder da.
+            $script:javaStateCall = 0
+            Mock Get-JavaInstallation {
+                $script:javaStateCall++
+                switch ($script:javaStateCall) {
+                    1 {
+                        @(
+                            (New-TestJavaInstallation -Architecture 'x64' -Build 511 -JavaHome 'C:\Program Files\Java\jre1.8.0_511'),
+                            (New-TestJavaInstallation -Architecture 'x86' -Build 511 -JavaHome 'C:\Program Files (x86)\Java\jre1.8.0_511')
+                        )
+                    }
+                    2 {
+                        @(
+                            (New-TestJavaInstallation -Architecture 'x64' -Build 521 -JavaHome 'C:\Program Files\Java\jre1.8.0_521')
+                        )
+                    }
+                    default {
+                        @(
+                            (New-TestJavaInstallation -Architecture 'x64' -Build 521 -JavaHome 'C:\Program Files\Java\jre1.8.0_521'),
+                            (New-TestJavaInstallation -Architecture 'x86' -Build 521 -JavaHome 'C:\Program Files (x86)\Java\jre1.8.0_521')
+                        )
+                    }
+                }
+            }
+            Mock Get-JavaUpdateBaseline { [pscustomobject]@{ Version = '1.8.0_521'; Build = 521; Source = 'Test' } }
+            Mock Get-JavaProcess { @() }
+            Mock Update-JavaHome {
+                [pscustomobject]@{ Changed = $false; Planned = $false; Scope = $null; OldValue = $null; NewValue = $null }
+            }
+            Mock winget {
+                if ($Arguments[0] -eq 'install') {
+                    $global:LASTEXITCODE = 0
+                    'Mock winget install'
+                }
+                elseif ($Arguments -contains 'x86') {
+                    # Nach dem x64-Update ist kein x86-Paket mehr installiert.
+                    $global:LASTEXITCODE = -1978335189
+                    'Kein Update verfuegbar'
+                }
+                else {
+                    $global:LASTEXITCODE = 0
+                    'Mock winget upgrade'
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                Update-JavaRuntime -SkipElevation -LogPath $logFile
+
+                Assert-MockCalled winget -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $Arguments[0] -eq 'install' -and $Arguments -contains '--architecture' -and $Arguments -contains 'x86' -and $Arguments -contains '--force'
+                }
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Installation nach dem Update nicht mehr vorhanden'
+                $log | Should Match 'Java x86: wiederhergestellt \(Version 1\.8\.0_521\)'
+                $log | Should Match 'Java: 1 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 ohne Update, 1 wiederhergestellt, 0 fehlgeschlagen\.'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'scheitert, wenn eine entfernte Architektur nicht wiederhergestellt werden kann' {
+            Mock Write-EventLog { }
+            Mock Get-WingetCommand { 'winget' }
+
+            $script:javaStateCall = 0
+            Mock Get-JavaInstallation {
+                $script:javaStateCall++
+                if ($script:javaStateCall -eq 1) {
+                    @(
+                        (New-TestJavaInstallation -Architecture 'x64' -Build 511 -JavaHome 'C:\Program Files\Java\jre1.8.0_511'),
+                        (New-TestJavaInstallation -Architecture 'x86' -Build 511 -JavaHome 'C:\Program Files (x86)\Java\jre1.8.0_511')
+                    )
+                }
+                else {
+                    @(
+                        (New-TestJavaInstallation -Architecture 'x64' -Build 521 -JavaHome 'C:\Program Files\Java\jre1.8.0_521')
+                    )
+                }
+            }
+            Mock Get-JavaUpdateBaseline { [pscustomobject]@{ Version = '1.8.0_521'; Build = 521; Source = 'Test' } }
+            Mock Get-JavaProcess { @() }
+            Mock Update-JavaHome {
+                [pscustomobject]@{ Changed = $false; Planned = $false; Scope = $null; OldValue = $null; NewValue = $null }
+            }
+            Mock winget {
+                if ($Arguments[0] -eq 'install') {
+                    $global:LASTEXITCODE = 1
+                    'Installation fehlgeschlagen'
+                }
+                elseif ($Arguments -contains 'x86') {
+                    $global:LASTEXITCODE = -1978335189
+                    'Kein Update verfuegbar'
+                }
+                else {
+                    $global:LASTEXITCODE = 0
+                    'Mock winget upgrade'
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:MaintenanceForceCurrentContext = $true
+
+            try {
+                $thrown = $null
+                try { Update-JavaRuntime -SkipElevation -LogPath $logFile } catch { $thrown = $_.Exception.Message }
+                $thrown | Should Match 'fehlgeschlagen'
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Wiederherstellung fehlgeschlagen - Architektur fehlt weiterhin'
+                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -365,7 +497,7 @@ Describe 'Update-JavaRuntime' {
                 $thrown | Should Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 1 fehlgeschlagen\.'
+                $log | Should Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 1 fehlgeschlagen\.'
                 Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
             }
             finally {

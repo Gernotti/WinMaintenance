@@ -123,6 +123,67 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             }
         }
 
+        It 'wertet Exit-Code 1 als Erfolg, wenn die Shell-Sicht danach leer ist' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            # Erster Aufruf: fuenf Eintraege, danach leer. Clear-RecycleBin
+            # endet trotzdem mit 1 ('Datei nicht gefunden').
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_recycle_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-RecycleBinState {
+                if (Test-Path -LiteralPath $marker) {
+                    [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 }
+                }
+                else {
+                    New-Item -ItemType File -Path $marker -Force | Out-Null
+                    [pscustomobject]@{ ItemCount = 5; SizeBytes = 104857 }
+                }
+            }
+            $fakeProcess = [pscustomobject]@{ ExitCode = 1; Id = 4711; HasExited = $true }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            Mock Start-Process { $fakeProcess }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+
+            try {
+                Invoke-DiskCleanup
+
+                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $InputObject -like 'Papierkorb ist leer; Exit-Code 1 wird als Erfolg gewertet.*'
+                }
+                Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
+            }
+            finally {
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet Exit-Code 1 weiterhin als Warnung, wenn Eintraege verbleiben' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 2; SizeBytes = 104857 } }
+            $fakeProcess = [pscustomobject]@{ ExitCode = 1; Id = 4711; HasExited = $true }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            Mock Start-Process { $fakeProcess }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+
+            Invoke-DiskCleanup
+
+            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code 1).*'
+            }
+            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
+        }
+
+
         It 'leert den Papierkorb in einem eigenen PowerShell-Prozess' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
