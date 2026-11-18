@@ -39,7 +39,7 @@
     Fehlerbehandlung und die Exit-Codes.
 
 .NOTES
-    Author:   Michael Erfurth
+    Author:   Dr. Michael G. Erfurth
     Created:  19.06.2026
     Modified: 16.11.2026
     Version:  0.34.0

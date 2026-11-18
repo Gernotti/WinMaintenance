@@ -8,9 +8,11 @@
     # Eindeutige ID des Moduls (nicht aendern)
     GUID = 'b0a68559-db4f-45ea-aeae-2fa1c117e215'
 
-    Author = 'Michael Erfurth'
+    # Autor und Maintainer ist der Mensch; OpenCode ist KI-Hilfsmittel, kein
+    # Co-Autor (siehe AUTHORS.md).
+    Author = 'Dr. Michael G. Erfurth'
     CompanyName = ''
-    Copyright = '(c) 2026 Michael Erfurth. Alle Rechte vorbehalten.'
+    Copyright = '(c) 2026 Dr. Michael G. Erfurth. Alle Rechte vorbehalten.'
     Description = 'Windows-Wartungsfunktionen: SFC/DISM-Reparatur, Datentraegerbereinigung, Paket-Updates, EventLog-Logging.'
 
     # Mindestversion von PowerShell

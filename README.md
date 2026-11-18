@@ -4,6 +4,16 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 (SFC/DISM), Datenträgerbereinigung, Defragmentierung, Paket-Updates
 (Chocolatey, Conda, winget, Windows Update), Defender-Scan und EventLog-Logging.
 
+## Autorenschaft und KI-Hilfsmittel
+
+Autor und Maintainer ist Dr. Michael G. Erfurth. Für Recherche,
+Codeentwurf, Tests und Dokumentation wird **OpenCode** eingesetzt, ein
+Open-Source-Coding-Agent von Anomaly (opencode.ai). OpenCode ist ein
+Hilfsmittel, kein Co-Autor: Urheber und Verantwortlicher bleibt der
+menschliche Autor. Commits tragen die Kennzeichnung `Assisted-by: OpenCode`;
+das konkrete Modell wird bewusst nicht genannt. Details und Begründung
+stehen in [AUTHORS.md](AUTHORS.md).
+
 ## Struktur
 
 ```
@@ -21,6 +31,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 ├── Tools/                     Hilfsskripte: Lint, parallele Tests, Performance-Messung, Berichtserzeugung
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
+├── AUTHORS.md                 Autorenschaft und KI-Hilfsmittel (OpenCode)
 ├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1

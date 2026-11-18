@@ -152,3 +152,9 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     Die Tests prüfen, dass jede im Code verwendete EventID dokumentiert ist und
     die Schrittbereiche zusammenpassen. Keine historischen 9xxx-Nummern
     fortführen; bis Version 1.0 gilt Konsistenz vor Historie.
+
+16. **KI-Hilfsmittel als Hilfsmittel ausweisen, nicht als Co-Autor**: OpenCode
+    (Open-Source-Coding-Agent von Anomaly, opencode.ai) wird in Commits mit
+    `Assisted-by: OpenCode` geführt; der menschliche Autor bleibt
+    Urheber und verantwortlich (DCO). Details in `AUTHORS.md`. Keine
+    `Co-authored-by`-Zeile für Werkzeuge.
