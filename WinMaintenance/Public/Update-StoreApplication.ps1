@@ -270,7 +270,11 @@
             }
             Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             Write-Warning $reason
-            Complete-MaintenanceStep -StepId 20 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            # Die Store-Befehle sind gelaufen; nur der Appx-Versionsanstieg
+            # fehlt. Das ist kein uebersprungener, sondern ein abgeschlossener
+            # Schritt mit Warnung (EventID 12005).
+            $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Complete-MaintenanceStep -StepId 20 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
 

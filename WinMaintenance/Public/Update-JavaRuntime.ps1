@@ -27,12 +27,26 @@
         Prozess ausgefuehrt (eine UAC-Abfrage fuer beide Architekturen).
 
         JAVA_HOME wird nur nachgezogen, wenn es auf die aktualisierte
-        JRE-8-Installation zeigt; ein anderes JDK bleibt unveraendert. Der
-        Abschluss steht als Zeile
+        JRE-8-Installation zeigt; ein anderes JDK bleibt unveraendert.
+
+        Der Oracle-Installer entfernt vor der Installation alle aelteren
+        JRE-8-Versionen - auch die der jeweils anderen Architektur. Deshalb
+        wird nach dem Update geprueft, ob eine zuvor installierte Architektur
+        (x64 oder x86) verschwunden ist. Fehlt sie, wird sie mit
+        'winget install' in der Baseline-Version wiederhergestellt; schlaegt
+        das fehl, gilt der Schritt als gescheitert. Eine vorhandene Plattform
+        verschwindet damit nie stillschweigend.
+
+        Meldet winget kein Update (-1978335189), obwohl die Oracle-Baseline
+        eine hoehere Build-Nummer nennt, steht das als Warnung und als
+        'ohne Update' im Log - nicht als 'bereits aktuell'; das Manifest kann
+        bei winget noch fehlen.
+
+        Der Abschluss steht als Zeile
         'Java: X aktualisiert, Y uebersprungen (bereits aktuell),
-        Z fehlgeschlagen.' im Log. Werden laufende Java-Prozesse nicht
-        beendet, lautet die Zeile entsprechend
-        'Y uebersprungen (laufende Java-Prozesse)'.
+        Z ohne Update, R wiederhergestellt, F fehlgeschlagen.' im Log.
+        Werden laufende Java-Prozesse nicht beendet, lautet die Zeile
+        entsprechend 'Y uebersprungen (laufende Java-Prozesse)'.
 
     .PARAMETER StopJavaProcesses
         Beendet laufende Java-Prozesse der JRE-8-Installationen vor dem
@@ -170,11 +184,19 @@
             }
         }
 
-        $skippedCount = $installations.Count - $targets.Count
+        $installedArchitectures = @($installations | ForEach-Object { $_.Architecture } | Sort-Object -Unique)
+        $currentArchitectures = @(
+            $installations |
+                Where-Object { $null -ne $baseline -and $_.Build -ge $baseline.Build } |
+                ForEach-Object { $_.Architecture }
+        )
+        $updatedArchitectures = @()
+        $staleArchitectures = @()
+        $restoredArchitectures = @()
 
         if ($targets.Count -eq 0) {
             $reason = 'Alle installierten Oracle-JRE-8-Architekturen sind bereits aktuell.'
-            "Java: 0 aktualisiert, $skippedCount uebersprungen (bereits aktuell), 0 fehlgeschlagen." |
+            "Java: 0 aktualisiert, $($currentArchitectures.Count) uebersprungen (bereits aktuell), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
             Write-Warning "$stepName uebersprungen: $reason"
@@ -218,7 +240,6 @@
             }
         }
 
-        $updatedCount = 0
         $failedArchitectures = @()
 
         foreach ($target in $targets) {
@@ -243,7 +264,7 @@
             }
 
             if ($wingetExitCode -eq 0 -or $wingetExitCode -eq 3010 -or $wingetExitCode -eq 1641) {
-                $updatedCount++
+                $updatedArchitectures += $target.Architecture
                 "Java $($target.Architecture): aktualisiert (Exit-Code $wingetExitCode)." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 if ($wingetExitCode -ne 0) {
@@ -252,10 +273,20 @@
                 }
             }
             elseif ($wingetExitCode -eq -1978335189) {
-                # 0x8A15002B: kein anwendbares Update (kein Fehler).
-                $skippedCount++
-                "Java $($target.Architecture): kein Update verfuegbar (Exit-Code $wingetExitCode)." |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                # 0x8A15002B: kein anwendbares Update (kein Fehler). Ist die
+                # Oracle-Baseline dennoch neuer, fehlt das Manifest bei winget
+                # noch; das darf nicht als "bereits aktuell" gelten.
+                if ($null -ne $baseline -and $target.Build -lt $baseline.Build) {
+                    $staleArchitectures += $target.Architecture
+                    $message = "Java $($target.Architecture): winget bietet kein Update, obwohl die Oracle-Baseline $($baseline.Version) neuer ist als die installierte Version $($target.Version) - bitte manuell pruefen."
+                    $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+                }
+                else {
+                    $currentArchitectures += $target.Architecture
+                    "Java $($target.Architecture): kein Update verfuegbar (Exit-Code $wingetExitCode)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
             }
             else {
                 $failedArchitectures += $target.Architecture
@@ -264,10 +295,83 @@
             }
         }
 
-        if ($updatedCount -gt 0) {
+        if ($updatedArchitectures.Count -gt 0) {
+            $newInstallations = @(Get-JavaInstallation)
+
+            # Der Oracle-Installer entfernt vor dem Installieren alle aelteren
+            # JRE-8-Versionen, auch die der anderen Architektur (Live-Fall
+            # 18.11.2026: x64 511 -> 513 entfernte x86 511). Eine zuvor
+            # installierte Architektur wird deshalb wiederhergestellt, statt
+            # stillschweigend zu verschwinden.
+            $newArchitectures = @($newInstallations | ForEach-Object { $_.Architecture })
+            $missingArchitectures = @($installedArchitectures | Where-Object { $newArchitectures -notcontains $_ })
+            foreach ($architecture in $missingArchitectures) {
+                $message = "Java ${architecture}: Installation nach dem Update nicht mehr vorhanden - wird wiederhergestellt."
+                $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+
+                "--- winget install Oracle.JavaRuntimeEnvironment --architecture $architecture --force ---" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $global:LASTEXITCODE = 0
+                try {
+                    # --force: winget betrachtet Oracle.JavaRuntimeEnvironment
+                    # architekturuebergreifend als installiert und wuerde ohne
+                    # --force nur "kein Upgrade" melden.
+                    & $wingetCommand install --id 'Oracle.JavaRuntimeEnvironment' --architecture $architecture --force --silent --disable-interactivity --accept-package-agreements --accept-source-agreements *>&1 |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                catch {
+                    "Java ${architecture}: Wiederherstellung fehlgeschlagen: $($_.Exception.Message)" |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    if ($failedArchitectures -notcontains $architecture) {
+                        $failedArchitectures += $architecture
+                    }
+                    continue
+                }
+
+                $restoreExitCode = 0
+                if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                    $restoreExitCode = $LASTEXITCODE
+                }
+                if ($restoreExitCode -ne 0 -and $restoreExitCode -ne 3010 -and $restoreExitCode -ne 1641) {
+                    "Java ${architecture}: Wiederherstellung fehlgeschlagen (Exit-Code $restoreExitCode)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    if ($failedArchitectures -notcontains $architecture) {
+                        $failedArchitectures += $architecture
+                    }
+                }
+            }
+
+            if ($missingArchitectures.Count -gt 0) {
+                # Erst nach dem Wiederherstellen erneut lesen: Version und
+                # Pfad fuer JAVA_HOME und die Erfolgsmeldung.
+                $newInstallations = @(Get-JavaInstallation)
+                foreach ($architecture in $missingArchitectures) {
+                    $restored = $newInstallations |
+                        Where-Object { $_.Architecture -eq $architecture } |
+                        Select-Object -First 1
+                    if ($null -ne $restored) {
+                        $restoredArchitectures += $architecture
+                        $staleArchitectures = @($staleArchitectures | Where-Object { $_ -ne $architecture })
+                        $currentArchitectures = @($currentArchitectures | Where-Object { $_ -ne $architecture })
+                        if ($failedArchitectures -contains $architecture) {
+                            $failedArchitectures = @($failedArchitectures | Where-Object { $_ -ne $architecture })
+                        }
+                        "Java ${architecture}: wiederhergestellt (Version $($restored.Version))." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    else {
+                        if ($failedArchitectures -notcontains $architecture) {
+                            $failedArchitectures += $architecture
+                        }
+                        "Java ${architecture}: Wiederherstellung fehlgeschlagen - Architektur fehlt weiterhin." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                }
+            }
+
             # JAVA_HOME nur nachziehen, wenn es auf die alte JRE-8-Installation
             # zeigt. Ein anderes JDK (Temurin) bleibt unangetastet.
-            $newInstallations = @(Get-JavaInstallation)
             foreach ($target in $targets) {
                 $newInstallation = $newInstallations |
                     Where-Object { $_.Architecture -eq $target.Architecture } |
@@ -297,7 +401,7 @@
             }
         }
 
-        $summary = "Java: $updatedCount aktualisiert, $skippedCount uebersprungen (bereits aktuell), $($failedArchitectures.Count) fehlgeschlagen."
+        $summary = "Java: $($updatedArchitectures.Count) aktualisiert, $($currentArchitectures.Count) uebersprungen (bereits aktuell), $($staleArchitectures.Count) ohne Update, $($restoredArchitectures.Count) wiederhergestellt, $($failedArchitectures.Count) fehlgeschlagen."
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedArchitectures.Count -gt 0) {

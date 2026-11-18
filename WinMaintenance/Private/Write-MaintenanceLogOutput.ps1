@@ -19,6 +19,11 @@
         wurde). Fortschrittszeilen von Chocolatey ('Progress: ...') treten in
         Bloecken auf; je Block bleibt nur die letzte Zeile (hoechster Stand).
 
+        Spinner-/Fortschritts-Frames, die dieselbe Zeile per Wagenruecklauf
+        oder ANSI-Cursorsteuerung (Spalte 1, Zeile loeschen) ueberschreiben,
+        werden getrennt. Je physischer Zeile bleibt nur der letzte sichtbare
+        Stand; Zwischenstaende landen nicht im Log.
+
     .PARAMETER InputObject
         Das zu protokollierende Pipeline-Objekt.
 
@@ -61,6 +66,12 @@
         # OSC (ESC ] ... BEL bzw. ESC \), z. B. Hyperlinks von CLI-Tools.
         $csiPattern = [string][char]27 + '\[[0-9;?]*[ -/]*[@-~]'
         $oscPattern = [string][char]27 + '\][^\x07\x1b]*(?:\x07|\x1b\\)'
+        # Cursorsteuerung, die dieselbe Zeile ueberschreibt (Spalte 1, Zeile
+        # loeschen). Sie wirkt wie ein Wagenruecklauf: Die Frames eines
+        # Fortschritts-Spinners stehen sonst aneinandergeklebt in einer Zeile.
+        $cursorPattern = [string][char]27 + '\[[0-9;?]*[GdK]'
+        $frameSeparator = [string][char]31
+        $frameSplitPattern = [regex]::Escape($frameSeparator) + '|\r'
     }
 
     process {
@@ -76,7 +87,23 @@
         }
 
         $rawText = $rawText.Replace(([char]0).ToString(), '')
-        $lines = $rawText -split "`r`n|`n|`r"
+        $rawText = $rawText -replace $cursorPattern, $frameSeparator
+
+        # Fortschritts-Frames: Ein Wagenruecklauf oder eine Cursorsteuerung
+        # ueberschreibt die Zeile. Fuer das Log zaehlt nur der letzte
+        # sichtbare Stand; Zwischenstaende wuerden die Datei fluten.
+        $physicalLines = $rawText -split "`r`n|`n"
+        $lines = foreach ($physicalLine in $physicalLines) {
+            if ($physicalLine.IndexOf($frameSeparator) -ge 0 -or $physicalLine.IndexOf([char]13) -ge 0) {
+                $lastFrame = $physicalLine -split $frameSplitPattern |
+                    Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+                    Select-Object -Last 1
+                if ($null -eq $lastFrame) { '' } else { $lastFrame }
+            }
+            else {
+                $physicalLine
+            }
+        }
 
         foreach ($line in $lines) {
             # Farb-/Formatierungssequenzen entfernen (z. B. "[90m" vor "T").

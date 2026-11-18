@@ -141,7 +141,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | MiKTeX fehlt, Admin-Befehl |
-| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Kein Update, winget fehlt, laufendes Java |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Keine Installation, MSI/NSIS, Download |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Steam, Ubisoft, Epic, Rai Pal, zurückgestellte Updates |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Keine Installation, winget, laufende VM, Extension Pack |
@@ -152,7 +152,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
 | 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan |
 | 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Spybot fehlt, Signaturupdate, Scan, Funde |
-| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Store-CLI fehlt, Store-Suche/-Installation/-Nachkontrolle |
+| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |
 
 ### Hinweise zur Auswertung
 

@@ -321,27 +321,40 @@ als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y fehlgeschlagen.` im
 Log. Der Schritt läuft mit einem Watchdog von 5 Minuten, damit ein hängendes
 Update abgebrochen wird.
 
-`Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** – getrennt
-für x64 und x86 – über
+`Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** - getrennt
+für x64 und x86 - über
 `winget upgrade --id Oracle.JavaRuntimeEnvironment --architecture <x64|x86>`.
 Temurin/OpenJDK ist bewusst nicht Bestandteil: Es wird über Chocolatey
 verwaltet und nicht angefasst. Die installierten Architekturen und Versionen
 werden aus der JavaSoft-Registrierung gelesen (HKLM 32/64 Bit). Aktualisiert
 wird nur, wenn die Oracle-Baseline
 (`https://javadl-esd-secure.oracle.com/update/baseline.version`) eine höhere
-Build-Nummer meldet; meldet winget `-1978335189` (0x8A15002B), ist kein Update
-verfügbar und der Schritt bleibt erfolgreich.
+Build-Nummer meldet. Meldet winget `-1978335189` (0x8A15002B) trotz höherer
+Baseline, fehlt das Manifest bei winget noch; das wird als Warnung des
+Schritts 9 und als `ohne Update` protokolliert - nicht als `bereits aktuell` -
+und bleibt manuell zu prüfen.
+
+Der Oracle-Installer entfernt vor der Installation alle älteren JRE-8-Versionen,
+auch die der jeweils anderen Architektur (Live-Fall 18.11.2026: das x64-Update
+511 -> 513 entfernte die x86-Installation 511). Nach jedem Update wird deshalb
+geprüft, ob eine zuvor installierte Architektur verschwunden ist. Fehlt sie,
+stellt `winget install --id Oracle.JavaRuntimeEnvironment --architecture <...> --force`
+sie in der Baseline-Version wieder her; schlägt das fehl, gilt der Schritt als
+gescheitert (Fehler des Schritts 9). Eine vorhandene Plattform verschwindet
+damit nie stillschweigend. `--force` ist nötig, weil winget das Paket
+architekturübergreifend als installiert ansieht und sonst nur "kein Upgrade"
+meldet.
 
 Laufen Java-Prozesse der JRE-8-Installationen (z. B. JDownloader), wird das
 Update im Standardlauf mit einer Warnung übersprungen. Der Schalter
 `-StopJavaProcesses` beendet diese Prozesse vorab; er entspricht dem
-TUI-Unterpunkt „abhängige Programme beenden (erzwingen)“, der standardmäßig
+TUI-Unterpunkt "abhängige Programme beenden (erzwingen)", der standardmäßig
 deaktiviert ist. `JAVA_HOME` wird nur nachgezogen, wenn es auf die
 aktualisierte JRE-8-Installation zeigt; zeigt es auf ein anderes JDK
 (aktuell Temurin), bleibt es unverändert. Der Abschluss steht als Zeile
-`Java: X aktualisiert, Y übersprungen (bereits aktuell), Z fehlgeschlagen.`
-im Log; bei laufenden Java-Prozessen lautet der Zähler
-`Y übersprungen (laufende Java-Prozesse)`. Fehler
+`Java: X aktualisiert, Y übersprungen (bereits aktuell), Z ohne Update,
+R wiederhergestellt, F fehlgeschlagen.` im Log; bei laufenden Java-Prozessen
+lautet der Zähler `Y übersprungen (laufende Java-Prozesse)`. Fehler
 und übersprungene Läufe werden mit den Warnungs- und Fehler-EventIDs des
 Schritts 9 protokolliert. Der
 Schritt läuft mit einem Watchdog von 7 Minuten. Ein vom Oracle-Installer
@@ -766,6 +779,11 @@ Budgetgrenzen gelten weiterhin endlich.
 Ist kein Update installierbar (nur „External application updates“),
 wird nichts installiert, die Liste mit Warnung des Schritts 20 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
+
+Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
+schließt der Schritt als `erledigt` mit Warnung 12005 ab; die Warnung nennt die
+manuell zu prüfenden Apps. `uebersprungen` bleibt den Fällen ohne Installation
+vorbehalten (keine Updates, nur externe Anwendungen, Store-CLI fehlt).
 
 #### Unteroption: Store-fremde Anwendungen selbst aktualisieren
 
