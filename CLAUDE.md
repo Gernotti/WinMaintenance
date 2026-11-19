@@ -21,8 +21,10 @@ sie beim Start automatisch lädt – sie ersetzt sie nicht und wiederholt sie ni
   UTF-8 **mit BOM** und mit **CRLF** speichern; Windows PowerShell 5.1 liest
   BOM-lose Dateien als ANSI und bricht an Zeichen wie `→` oder `–`.
 - **Zwei Engines:** Jede Änderung muss unter Windows PowerShell 5.1 und unter
-  PowerShell 7 laufen. Pester ist in Version 3.4 installiert
-  (`Should Be`, kein `Should -Be`; `Should Throw` unter PowerShell 7 meiden).
+  PowerShell 7 laufen. Pester 3.4.0 ist manuell installiert (nicht Bestandteil
+  von Windows); bis zur Migration gilt `Should Be` statt `Should -Be`, und
+  `Should Throw` unter PowerShell 7 ist zu meiden. Die Umstellung auf Pester 6
+  ist in `IDEAS.md` geplant.
 - **Erhöhte Tests bündeln:** eine UAC-Bestätigung für die ganze Testreihe
   (erhöhter Job-Host oder geplante Aufgabe in eigener Sitzung, mit Aufräumen).
 - **Dokumente für den Nutzer** (Berichte, Tabellen) entstehen als Markdown/CSV

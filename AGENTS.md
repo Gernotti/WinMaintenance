@@ -53,8 +53,9 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```
 
-Installierte Pester-Version ist 3.4 -> Assertion-Syntax `Should Be`, `Should Not Throw`
-(kein `Should -Be`). Wird Pester 5 installiert, Tests entsprechend anpassen.
+Installierte Pester-Version ist 3.4.0 (manuell installiert) -> Assertion-Syntax
+`Should Be`, `Should Not Throw` (kein `Should -Be`). Die Umstellung auf Pester 6.x
+ist in `IDEAS.md` geplant; bis dahin gilt die 3.4-Syntax, danach `Should -Be`.
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht

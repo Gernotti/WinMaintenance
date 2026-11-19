@@ -1203,7 +1203,7 @@ Git-Verlauf), geklärte größere Themen wandern in ein GitHub-Issue.
 # Falls die Execution Policy AllSigned/Restricted ist, nur für diese Sitzung freischalten:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
-# Tests (Pester 3.4 ist vorinstalliert)
+# Tests (Pester 3.4.0, manuell installiert; Umstellung auf 6.x geplant, siehe IDEAS.md)
 Invoke-Pester -Path .\Tests
 
 # Tests parallel in eigenen Prozessen (kuerzere Wandzeit, gleiche Pruefungen)
