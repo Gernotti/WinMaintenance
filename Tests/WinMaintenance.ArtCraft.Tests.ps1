@@ -1,14 +1,18 @@
 ﻿# Pester-Tests fuer die ArtCraft-Aktualisierung.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Es werden keine echten MSIs geladen oder installiert; HTTP, Signaturpruefung,
 # Prozessstart und Installation sind gemockt.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
 
 Describe 'Get-ArtCraftDefinition' {
 
@@ -17,20 +21,20 @@ Describe 'Get-ArtCraftDefinition' {
         It 'enthaelt die installierten Apps, ArtCraft selbst und den Launcher' {
             $definitions = @(Get-ArtCraftDefinition)
 
-            $definitions.Count | Should Be 21
-            ($definitions | Where-Object { $_.Name -eq 'SoundCraft' }).Repo | Should Be 'storytold/soundcraft'
-            ($definitions | Where-Object { $_.Name -eq 'SolidCraft' }).Repo | Should Be 'tangency-labs/solidcraft'
-            ($definitions | Where-Object { $_.Name -eq 'Craft Anything' }).Id | Should Be 'craft-anything'
-            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Repo | Should Be 'storytold/artcraft'
-            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).ProcessName | Should Be 'artcraft'
-            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Installer | Should Be 'Nsis'
-            ($definitions | Where-Object { $_.Name -eq 'ArtCraft Launcher' }).Kind | Should Be 'Launcher'
+            $definitions.Count | Should -Be 21
+            ($definitions | Where-Object { $_.Name -eq 'SoundCraft' }).Repo | Should -Be 'storytold/soundcraft'
+            ($definitions | Where-Object { $_.Name -eq 'SolidCraft' }).Repo | Should -Be 'tangency-labs/solidcraft'
+            ($definitions | Where-Object { $_.Name -eq 'Craft Anything' }).Id | Should -Be 'craft-anything'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Repo | Should -Be 'storytold/artcraft'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).ProcessName | Should -Be 'artcraft'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft' }).Installer | Should -Be 'Nsis'
+            ($definitions | Where-Object { $_.Name -eq 'ArtCraft Launcher' }).Kind | Should -Be 'Launcher'
         }
 
         It 'hat eindeutige Namen und Ids' {
             $definitions = @(Get-ArtCraftDefinition)
-            ($definitions | ForEach-Object { $_.Name } | Select-Object -Unique).Count | Should Be $definitions.Count
-            ($definitions | ForEach-Object { $_.Id } | Select-Object -Unique).Count | Should Be $definitions.Count
+            ($definitions | ForEach-Object { $_.Name } | Select-Object -Unique).Count | Should -Be $definitions.Count
+            ($definitions | ForEach-Object { $_.Id } | Select-Object -Unique).Count | Should -Be $definitions.Count
         }
     }
 }
@@ -57,18 +61,18 @@ Describe 'Get-ArtCraftInstallation' {
             }
 
             $installations = @(Get-ArtCraftInstallation)
-            $installations.Count | Should Be 1
-            $installations[0].Name | Should Be 'SoundCraft'
-            $installations[0].Version | Should Be '0.20.1'
-            $installations[0].Scope | Should Be 'PerMachine'
-            $installations[0].Repo | Should Be 'storytold/soundcraft'
+            $installations.Count | Should -Be 1
+            $installations[0].Name | Should -Be 'SoundCraft'
+            $installations[0].Version | Should -Be '0.20.1'
+            $installations[0].Scope | Should -Be 'PerMachine'
+            $installations[0].Repo | Should -Be 'storytold/soundcraft'
         }
 
         It 'liefert im Integrationstest eine leere Liste' {
             $previous = $env:WINMAINTENANCE_TEST_ARTCRAFT
             try {
                 $env:WINMAINTENANCE_TEST_ARTCRAFT = '1'
-                @(Get-ArtCraftInstallation).Count | Should Be 0
+                @(Get-ArtCraftInstallation).Count | Should -Be 0
             }
             finally {
                 $env:WINMAINTENANCE_TEST_ARTCRAFT = $previous
@@ -97,10 +101,10 @@ Describe 'Get-ArtCraftRelease' {
             }
 
             $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
-            $release.Version | Should Be '0.21.0'
-            $release.AssetName | Should Be 'soundcraft-0.21.0-windows-x64.msi'
-            $release.Sha256 | Should Be ('a' * 64)
-            $release.AssetUrl | Should Be 'https://example.invalid/soundcraft.msi'
+            $release.Version | Should -Be '0.21.0'
+            $release.AssetName | Should -Be 'soundcraft-0.21.0-windows-x64.msi'
+            $release.Sha256 | Should -Be ('a' * 64)
+            $release.AssetUrl | Should -Be 'https://example.invalid/soundcraft.msi'
         }
 
         It 'erkennt ArtCraft an Programmnamen im Tag und en-US-MSI' {
@@ -120,10 +124,10 @@ Describe 'Get-ArtCraftRelease' {
             }
 
             $release = Get-ArtCraftRelease -Repo 'storytold/artcraft'
-            $release.Version | Should Be '0.41.1'
-            $release.Tag | Should Be 'artcraft-v0.41.1'
-            $release.AssetName | Should Be 'ArtCraft_0.41.1_x64_en-US.msi'
-            $release.Sha256 | Should Be ('c' * 64)
+            $release.Version | Should -Be '0.41.1'
+            $release.Tag | Should -Be 'artcraft-v0.41.1'
+            $release.AssetName | Should -Be 'ArtCraft_0.41.1_x64_en-US.msi'
+            $release.Sha256 | Should -Be ('c' * 64)
         }
 
         It 'waehlt mit AssetPattern das NSIS-Setup von ArtCraft' {
@@ -148,10 +152,10 @@ Describe 'Get-ArtCraftRelease' {
             }
 
             $release = Get-ArtCraftRelease -Repo 'storytold/artcraft' -AssetPattern '_x64-setup\.exe$'
-            $release.Version | Should Be '0.41.1'
-            $release.AssetName | Should Be 'ArtCraft_0.41.1_x64-setup.exe'
-            $release.AssetUrl | Should Be 'https://example.invalid/ArtCraft_0.41.1_x64-setup.exe'
-            $release.Sha256 | Should Be ('e' * 64)
+            $release.Version | Should -Be '0.41.1'
+            $release.AssetName | Should -Be 'ArtCraft_0.41.1_x64-setup.exe'
+            $release.AssetUrl | Should -Be 'https://example.invalid/ArtCraft_0.41.1_x64-setup.exe'
+            $release.Sha256 | Should -Be ('e' * 64)
         }
 
         It 'faellt ohne digest auf SHA256SUMS.txt zurueck' {
@@ -178,7 +182,7 @@ Describe 'Get-ArtCraftRelease' {
             }
 
             $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
-            $release.Sha256 | Should Be ('b' * 64)
+            $release.Sha256 | Should -Be ('b' * 64)
         }
 
         It 'liefert nichts ohne Windows-x64-MSI' {
@@ -192,7 +196,7 @@ Describe 'Get-ArtCraftRelease' {
             }
 
             $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
-            ($null -eq $release) | Should Be $true
+            ($null -eq $release) | Should -Be $true
         }
     }
 }
@@ -220,10 +224,10 @@ Describe 'Invoke-ArtCraftInstallation' {
                         }
                     ) -WorkDirectory $work)
 
-                $result.Count | Should Be 1
-                $result[0].Method | Should Be 'MSI'
-                $result[0].ExitCode | Should Be 0
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter {
+                $result.Count | Should -Be 1
+                $result[0].Method | Should -Be 'MSI'
+                $result[0].ExitCode | Should -Be 0
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
                     $ArgumentList -like '*/i * */qn *ALLUSERS=1*'
                 }
             }
@@ -260,10 +264,10 @@ Describe 'Invoke-ArtCraftInstallation' {
                         }
                     ) -LauncherPath $launcher -WorkDirectory $work)
 
-                $result.Count | Should Be 1
-                $result[0].Method | Should Be 'Launcher'
-                $result[0].ExitCode | Should Be 0
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter {
+                $result.Count | Should -Be 1
+                $result[0].Method | Should -Be 'Launcher'
+                $result[0].ExitCode | Should -Be 0
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
                     $ArgumentList[0] -eq '--install-msis'
                 }
             }
@@ -287,8 +291,8 @@ Describe 'Invoke-ArtCraftInstallation' {
                         }
                     ) -LauncherPath (Join-Path $work 'fehlt.exe') -WorkDirectory $work)
 
-                $result[0].ExitCode | Should Be -1
-                $result[0].Detail | Should Match 'Launcher nicht gefunden'
+                $result[0].ExitCode | Should -Be -1
+                $result[0].Detail | Should -Match 'Launcher nicht gefunden'
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -315,10 +319,10 @@ Describe 'Invoke-ArtCraftInstallation' {
                         }
                     ) -WorkDirectory $work)
 
-                $result.Count | Should Be 1
-                $result[0].Method | Should Be 'NSIS'
-                $result[0].ExitCode | Should Be 0
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter {
+                $result.Count | Should -Be 1
+                $result[0].Method | Should -Be 'NSIS'
+                $result[0].ExitCode | Should -Be 0
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter {
                     $FilePath -eq $setup -and ($ArgumentList -contains '/S') -and ($ArgumentList -contains '/NS')
                 }
             }
@@ -336,7 +340,7 @@ Describe 'Update-ArtCraftApplication' {
         It 'wirft bei einem unbekannten Namen' {
             $thrown = $null
             try { Update-ArtCraftApplication -Name 'GibtEsNicht' } catch { $thrown = $_.Exception.Message }
-            $thrown | Should Match 'Unbekannte ArtCraft-Anwendungen'
+            $thrown | Should -Match 'Unbekannte ArtCraft-Anwendungen'
         }
 
         It 'ueberspringt den Schritt ohne installierte ArtCraft-Anwendung' {
@@ -347,8 +351,8 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -WarningAction SilentlyContinue -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Keine ArtCraft-Anwendung installiert'
-                $content | Should Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $content | Should -Match 'Keine ArtCraft-Anwendung installiert'
+                $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -378,9 +382,9 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -SkipElevation -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'SoundCraft: bereits aktuell'
-                $content | Should Match 'ArtCraft: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Invoke-WebRequest -Times 0 -Exactly
+                $content | Should -Match 'SoundCraft: bereits aktuell'
+                $content | Should -Match 'ArtCraft: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Invoke-WebRequest -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -441,9 +445,9 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -SkipElevation -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'SoundCraft: aktualisiert auf 0.21.0'
-                $content | Should Match 'ArtCraft: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Invoke-ArtCraftInstallation -Times 1 -Exactly
+                $content | Should -Match 'SoundCraft: aktualisiert auf 0.21.0'
+                $content | Should -Match 'ArtCraft: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Invoke-ArtCraftInstallation -Times 1 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -510,9 +514,9 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -SkipElevation -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'BeispielCraft: Benutzerinstallation, direkte MSI-Installation im Benutzerprofil\.'
-                $content | Should Match 'BeispielCraft: aktualisiert auf 1\.0\.1'
-                Assert-MockCalled Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                $content | Should -Match 'BeispielCraft: Benutzerinstallation, direkte MSI-Installation im Benutzerprofil\.'
+                $content | Should -Match 'BeispielCraft: aktualisiert auf 1\.0\.1'
+                Should -Invoke Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
                     $Package[0].UseLauncher -eq $false
                 }
             }
@@ -577,12 +581,12 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -SkipElevation -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'ArtCraft: NSIS-Setup, stille Installation mit /S /NS\.'
-                $content | Should Match 'ArtCraft: aktualisiert auf 0\.41\.1'
-                Assert-MockCalled Get-ArtCraftRelease -Times 1 -Exactly -Scope It -ParameterFilter {
+                $content | Should -Match 'ArtCraft: NSIS-Setup, stille Installation mit /S /NS\.'
+                $content | Should -Match 'ArtCraft: aktualisiert auf 0\.41\.1'
+                Should -Invoke Get-ArtCraftRelease -Times 1 -Exactly -Scope It -ParameterFilter {
                     $AssetPattern -match 'setup'
                 }
-                Assert-MockCalled Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Invoke-ArtCraftInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
                     $Package[0].Installer -eq 'Nsis'
                 }
             }
@@ -631,9 +635,9 @@ Describe 'Update-ArtCraftApplication' {
             try {
                 Update-ArtCraftApplication -SkipElevation -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'SoundCraft: uebersprungen - ein anderer Installationsvorgang laeuft \(Exit-Code 1618\)'
-                $content | Should Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
-                $content | Should Match 'erledigt nach'
+                $content | Should -Match 'SoundCraft: uebersprungen - ein anderer Installationsvorgang laeuft \(Exit-Code 1618\)'
+                $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                $content | Should -Match 'erledigt nach'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -661,7 +665,7 @@ Describe 'Update-ArtCraftApplication' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-ArtCraftApplication -LogPath $log
-                Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
                     $ArgumentList -contains '-File'
                 }
             }

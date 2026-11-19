@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer die Auswertung der Spybot-Reportdateien.
-# Geschrieben fuer Pester 3.4 ("Should Be", "Assert-MockCalled ... -Scope It").
+# Geschrieben fuer Pester 6 ("Should -Be", "Should -Invoke ... -Scope It").
 #
 # Geprueft wird:
 # - Funde landen einzeln im Log und in der Zusammenfassung von Update-Spybot
@@ -9,12 +9,17 @@
 # - Rueckfall auf den Textbericht (Logs\Checks.*.txt)
 # - Begrenzung langer Fundlisten in Write-SpybotScanReport
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 
+    Import-Module $manifest -Force
+}
 
+BeforeAll {
+
+}
 
 Describe 'Spybot-Report im Log' {
 
@@ -22,9 +27,11 @@ Describe 'Spybot-Report im Log' {
 
         # Verfuegbarkeitspruefung von Scan und Reiniger neutral beantworten,
         # damit die Tests unabhaengig von der installierten Spybot-Version sind.
-        Mock Get-Command {
-            [pscustomobject]@{ Name = 'stub'; CommandType = 'Application'; Source = 'stub'; Path = 'stub' }
-        } -ParameterFilter { $Name -like '*SDScan.exe' }
+        BeforeAll {
+            Mock Get-Command {
+                [pscustomobject]@{ Name = 'stub'; CommandType = 'Application'; Source = 'stub'; Path = 'stub' }
+            } -ParameterFilter { $Name -like '*SDScan.exe' }
+        }
 
         It 'schreibt die bereinigten Funde ins Log und in die Zusammenfassung' {
             Mock Write-EventLog { }
@@ -62,12 +69,12 @@ Describe 'Spybot-Report im Log' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Funde: 2 \(bereinigt 2, Fehler 0\) - Quelle: Cleaning\\261113-0813\.xml'
-                $log | Should Match '- 7-Zip: Folder history \(Registrierungswert, bereinigt\)'
-                $log | Should Match 'Spybot: Signaturen aktualisiert, Scan: 2 Funde, 2 bereinigt \(Bereinigung ausgefuehrt, Dauer 00:01:00\)\.'
+                $log | Should -Match 'Funde: 2 \(bereinigt 2, Fehler 0\) - Quelle: Cleaning\\261113-0813\.xml'
+                $log | Should -Match '- 7-Zip: Folder history \(Registrierungswert, bereinigt\)'
+                $log | Should -Match 'Spybot: Signaturen aktualisiert, Scan: 2 Funde, 2 bereinigt \(Bereinigung ausgefuehrt, Dauer 00:01:00\)\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -110,11 +117,11 @@ Describe 'Spybot-Report im Log' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should Not Throw
+                { Update-Spybot -SkipElevation -LogPath $logFile -Scan } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Scan: 1 Funde, 0 bereinigt, 1 Loesefehler'
-                $log | Should Match 'Fehler beim Loesen'
+                $log | Should -Match 'Scan: 1 Funde, 0 bereinigt, 1 Loesefehler'
+                $log | Should -Match 'Fehler beim Loesen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -153,14 +160,14 @@ Describe 'Get-SpybotScanReport' {
 
                 $report = Get-SpybotScanReport -Since (Get-Date).AddMinutes(-5) -DataDirectory $daten -LogPath $logFile
 
-                $report | Should Not Be $null
-                $report.Kind | Should Be 'cleaning'
-                $report.Items.Count | Should Be 3
+                $report | Should -Not -Be $null
+                $report.Kind | Should -Be 'cleaning'
+                $report.Items.Count | Should -Be 3
                 # Alle drei Punkte gelten als Fund; 'found=0' bedeutet nur,
                 # dass der Punkt beim Loesen schon weg war.
-                $report.Found | Should Be 3
-                $report.Cleaned | Should Be 2
-                $report.Errors | Should Be 1
+                $report.Found | Should -Be 3
+                $report.Cleaned | Should -Be 2
+                $report.Errors | Should -Be 1
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -192,11 +199,11 @@ Describe 'Get-SpybotScanReport' {
 
                 $report = Get-SpybotScanReport -Since (Get-Date).AddMinutes(-5) -DataDirectory $daten -LogPath $logFile
 
-                $report | Should Not Be $null
-                $report.Kind | Should Be 'cleaning'
-                $report.Items.Count | Should Be 1
-                $report.Found | Should Be 1
-                $report.Cleaned | Should Be 1
+                $report | Should -Not -Be $null
+                $report.Kind | Should -Be 'cleaning'
+                $report.Items.Count | Should -Be 1
+                $report.Found | Should -Be 1
+                $report.Cleaned | Should -Be 1
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -216,7 +223,7 @@ Describe 'Get-SpybotScanReport' {
                 (Get-Item -LiteralPath $xmlPath).LastWriteTime = (Get-Date).AddHours(-3)
 
                 $report = Get-SpybotScanReport -Since (Get-Date).AddMinutes(-5) -DataDirectory $daten
-                $report | Should Be $null
+                $report | Should -Be $null
             }
             finally {
                 Remove-Item -LiteralPath $daten -Recurse -Force -ErrorAction SilentlyContinue
@@ -245,12 +252,12 @@ Scan took 00:14:11.
 
                 $report = Get-SpybotScanReport -Since (Get-Date).AddMinutes(-5) -DataDirectory $daten
 
-                $report | Should Not Be $null
-                $report.Kind | Should Be 'checks'
-                $report.Found | Should Be 1
-                $report.Cleaned | Should Be 0
-                $report.Items[0].Product | Should Be '7-Zip'
-                $report.Items[0].Item | Should Be 'Folder history'
+                $report | Should -Not -Be $null
+                $report.Kind | Should -Be 'checks'
+                $report.Found | Should -Be 1
+                $report.Cleaned | Should -Be 0
+                $report.Items[0].Product | Should -Be '7-Zip'
+                $report.Items[0].Item | Should -Be 'Folder history'
             }
             finally {
                 Remove-Item -LiteralPath $daten -Recurse -Force -ErrorAction SilentlyContinue
@@ -290,9 +297,9 @@ Describe 'Write-SpybotScanReport' {
                 Write-SpybotScanReport -Report $report -LogPath $logFile -MaxItems 5
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                ([regex]::Matches($log, '  - Windows: Punkt')).Count | Should Be 5
-                $log | Should Match '\.\.\. und 15 weitere Funde'
-                $log | Should Match 'Funde: 20 \(bereinigt 20, Fehler 0\)'
+                ([regex]::Matches($log, '  - Windows: Punkt')).Count | Should -Be 5
+                $log | Should -Match '\.\.\. und 15 weitere Funde'
+                $log | Should -Match 'Funde: 20 \(bereinigt 20, Fehler 0\)'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -336,10 +343,10 @@ Describe 'Write-SpybotScanReport' {
                 Write-SpybotScanReport -Report $report -LogPath $logFile
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                ([regex]::Matches($log, '(?m)^  - ')).Count | Should Be 2
-                $log | Should Match 'MS DirectInput: Name \(Registrierungswert, bereinigt, beim Loesen nicht mehr vorhanden\)'
-                $log | Should Match 'Windows: Installation Sources \(Registrierungswert, bereinigt\)'
-                $log | Should Match 'Funde: 2 \(bereinigt 2, Fehler 0\)'
+                ([regex]::Matches($log, '(?m)^  - ')).Count | Should -Be 2
+                $log | Should -Match 'MS DirectInput: Name \(Registrierungswert, bereinigt, beim Loesen nicht mehr vorhanden\)'
+                $log | Should -Match 'Windows: Installation Sources \(Registrierungswert, bereinigt\)'
+                $log | Should -Match 'Funde: 2 \(bereinigt 2, Fehler 0\)'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -349,8 +356,8 @@ Describe 'Write-SpybotScanReport' {
         It 'tut nichts ohne Report' {
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
-                { Write-SpybotScanReport -Report $null -LogPath $logFile } | Should Not Throw
-                Test-Path -LiteralPath $logFile | Should Be $false
+                { Write-SpybotScanReport -Report $null -LogPath $logFile } | Should -Not -Throw
+                Test-Path -LiteralPath $logFile | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

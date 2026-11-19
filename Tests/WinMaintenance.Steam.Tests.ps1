@@ -1,14 +1,22 @@
 ﻿# Pester-Tests fuer die Steam-Aktualisierung.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Steam wird nicht gestartet: Installation, Manifeste, Logs und Prozesse sind
 # gemockt; die App-Manifest-Parser laufen gegen temporaere Dateien.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-SteamInstallation' {
 
@@ -25,17 +33,17 @@ Describe 'Get-SteamInstallation' {
             }
 
             $installation = Get-SteamInstallation
-            $installation.SteamPath | Should Be 'c:\program files (x86)\steam'
-            $installation.SteamExe | Should Be 'c:\program files (x86)\steam\steam.exe'
-            $installation.AutoLoginUser | Should Be 'tester'
-            $installation.RunningAppID | Should Be 0
+            $installation.SteamPath | Should -Be 'c:\program files (x86)\steam'
+            $installation.SteamExe | Should -Be 'c:\program files (x86)\steam\steam.exe'
+            $installation.AutoLoginUser | Should -Be 'tester'
+            $installation.RunningAppID | Should -Be 0
         }
 
         It 'liefert im Integrationstest nichts' {
             $previous = $env:WINMAINTENANCE_TEST_STEAM
             try {
                 $env:WINMAINTENANCE_TEST_STEAM = '1'
-                ($null -eq (Get-SteamInstallation)) | Should Be $true
+                ($null -eq (Get-SteamInstallation)) | Should -Be $true
             }
             finally {
                 $env:WINMAINTENANCE_TEST_STEAM = $previous
@@ -49,14 +57,14 @@ Describe 'Test-SteamAppSettled' {
     InModuleScope WinMaintenance {
 
         It 'erkennt vollstaendig installierte Apps' {
-            (Test-SteamAppSettled -StateFlags 4) | Should Be $true
+            (Test-SteamAppSettled -StateFlags 4) | Should -Be $true
         }
 
         It 'erkennt ausstehende und laufende Updates' {
-            (Test-SteamAppSettled -StateFlags 2) | Should Be $false
-            (Test-SteamAppSettled -StateFlags 6) | Should Be $false
-            (Test-SteamAppSettled -StateFlags 1026) | Should Be $false
-            (Test-SteamAppSettled -StateFlags 0) | Should Be $false
+            (Test-SteamAppSettled -StateFlags 2) | Should -Be $false
+            (Test-SteamAppSettled -StateFlags 6) | Should -Be $false
+            (Test-SteamAppSettled -StateFlags 1026) | Should -Be $false
+            (Test-SteamAppSettled -StateFlags 0) | Should -Be $false
         }
     }
 }
@@ -111,15 +119,15 @@ Describe 'Get-SteamAppState' {
 
             try {
                 $rows = @(Get-SteamAppState -SteamPath (Join-Path $root 'Steam'))
-                $rows.Count | Should Be 2
-                ($rows | Where-Object { $_.AppId -eq '1' }).Name | Should Be 'Test Spiel'
-                ($rows | Where-Object { $_.AppId -eq '1' }).StateFlags | Should Be 4
-                ($rows | Where-Object { $_.AppId -eq '2' }).StateFlags | Should Be 2
-                ($rows | Where-Object { $_.AppId -eq '2' }).BytesToDownload | Should Be 100
-                ($rows | Where-Object { $_.AppId -eq '2' }).ScheduledAutoUpdate | Should Be 1795145576
-                ($rows | Where-Object { $_.AppId -eq '2' }).AutoUpdateBehavior | Should Be 1
-                ($rows | Where-Object { $_.AppId -eq '1' }).ScheduledAutoUpdate | Should Be 0
-                ($rows | Where-Object { $_.AppId -eq '1' }).AutoUpdateBehavior | Should Be 0
+                $rows.Count | Should -Be 2
+                ($rows | Where-Object { $_.AppId -eq '1' }).Name | Should -Be 'Test Spiel'
+                ($rows | Where-Object { $_.AppId -eq '1' }).StateFlags | Should -Be 4
+                ($rows | Where-Object { $_.AppId -eq '2' }).StateFlags | Should -Be 2
+                ($rows | Where-Object { $_.AppId -eq '2' }).BytesToDownload | Should -Be 100
+                ($rows | Where-Object { $_.AppId -eq '2' }).ScheduledAutoUpdate | Should -Be 1795145576
+                ($rows | Where-Object { $_.AppId -eq '2' }).AutoUpdateBehavior | Should -Be 1
+                ($rows | Where-Object { $_.AppId -eq '1' }).ScheduledAutoUpdate | Should -Be 0
+                ($rows | Where-Object { $_.AppId -eq '1' }).AutoUpdateBehavior | Should -Be 0
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -144,7 +152,7 @@ Describe 'Get-SteamClientVersion' {
 '@
 
             try {
-                Get-SteamClientVersion -SteamPath $root | Should Be '1794536281'
+                Get-SteamClientVersion -SteamPath $root | Should -Be '1794536281'
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -159,7 +167,9 @@ Describe 'Update-SteamClient' {
 
         # Fenster-Ausblendung ist eine Kosmetik-Hilfe; fuer die Tests reicht
         # der Nachweis, dass sie mit den Steam-Prozessen aufgerufen wird.
-        Mock Hide-GameLauncherWindow { 0 }
+        BeforeAll {
+            Mock Hide-GameLauncherWindow { 0 }
+        }
 
         It 'ueberspringt den Schritt ohne Steam-Installation' {
             Mock Get-SteamInstallation { $null }
@@ -169,8 +179,8 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Steam nicht installiert'
-                $content | Should Match 'Steam: 0 Spiele aktualisiert'
+                $content | Should -Match 'Steam nicht installiert'
+                $content | Should -Match 'Steam: 0 Spiele aktualisiert'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -187,7 +197,7 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Ein Steam-Spiel laeuft'
+                $content | Should -Match 'Ein Steam-Spiel laeuft'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -204,7 +214,7 @@ Describe 'Update-SteamClient' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-SteamClient -LogPath $log -WarningAction SilentlyContinue
-                (Get-Content -LiteralPath $log -Raw) | Should Match 'Steam laeuft bereits'
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'Steam laeuft bereits'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -239,13 +249,13 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Steam angemeldet als tester'
-                $content | Should Match 'Test Spiel: aktualisiert'
-                $content | Should Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                $content | Should Match 'erledigt nach'
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-silent' }
-                Assert-MockCalled Stop-SteamClient -Times 1 -Exactly
-                Assert-MockCalled Hide-GameLauncherWindow -Times 1 -Scope It -ParameterFilter { $ProcessName -contains 'steamwebhelper' }
+                $content | Should -Match 'Steam angemeldet als tester'
+                $content | Should -Match 'Test Spiel: aktualisiert'
+                $content | Should -Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $content | Should -Match 'erledigt nach'
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-silent' }
+                Should -Invoke Stop-SteamClient -Times 1 -Exactly
+                Should -Invoke Hide-GameLauncherWindow -Times 1 -Scope It -ParameterFilter { $ProcessName -contains 'steamwebhelper' }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -272,8 +282,8 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log -WarningAction SilentlyContinue
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Steam-Anmeldung nicht bestaetigt'
-                $content | Should Match '1 uebersprungen'
+                $content | Should -Match 'Steam-Anmeldung nicht bestaetigt'
+                $content | Should -Match '1 uebersprungen'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -315,10 +325,10 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Liftoff: Update erzwungen \(steam://validate/410340; von Steam zurueckgestellt bis'
-                $content | Should Match 'Liftoff: aktualisiert'
-                $content | Should Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains 'steam://validate/410340' }
+                $content | Should -Match 'Liftoff: Update erzwungen \(steam://validate/410340; von Steam zurueckgestellt bis'
+                $content | Should -Match 'Liftoff: aktualisiert'
+                $content | Should -Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains 'steam://validate/410340' }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -349,9 +359,9 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Liftoff: Download ist in Steam pausiert'
-                $content | Should Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It
+                $content | Should -Match 'Liftoff: Download ist in Steam pausiert'
+                $content | Should -Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -381,9 +391,9 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'Liftoff: Steam aktualisiert nur beim Spielstart'
-                $content | Should Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It
+                $content | Should -Match 'Liftoff: Steam aktualisiert nur beim Spielstart'
+                $content | Should -Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -404,7 +414,7 @@ Describe 'Update-SteamClient' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-SteamClient -LogPath $log
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -437,10 +447,10 @@ Describe 'Update-SteamClient' {
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should Match 'SpaceEngine: Update von Steam zurueckgestellt bis'
-                $content | Should Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
-                $content | Should Match 'erledigt nach'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11105 }
+                $content | Should -Match 'SpaceEngine: Update von Steam zurueckgestellt bis'
+                $content | Should -Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                $content | Should -Match 'erledigt nach'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11105 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -461,7 +471,7 @@ Describe 'Test-SteamAppDeferred' {
 
             $result = Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)
 
-            ($result -is [datetime]) | Should Be $true
+            ($result -is [datetime]) | Should -Be $true
         }
 
         It 'beobachtet ein Update innerhalb des Wartungsfensters weiter' {
@@ -470,7 +480,7 @@ Describe 'Test-SteamAppDeferred' {
                 ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddMinutes(5).ToUnixTimeSeconds()
             }
 
-            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should -BeNullOrEmpty
         }
 
         It 'beobachtet ein bereits ladendes Update weiter' {
@@ -479,7 +489,7 @@ Describe 'Test-SteamAppDeferred' {
                 ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
             }
 
-            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should -BeNullOrEmpty
         }
 
         It 'beobachtet ein Update mit laufender Update-Phase weiter' {
@@ -488,13 +498,13 @@ Describe 'Test-SteamAppDeferred' {
                 ScheduledAutoUpdate = [DateTimeOffset]::UtcNow.AddDays(9).ToUnixTimeSeconds()
             }
 
-            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should -BeNullOrEmpty
         }
 
         It 'ignoriert Apps ohne geplanten Zeitpunkt' {
             $app = [pscustomobject]@{ StateFlags = 6; BytesDownloaded = 0; ScheduledAutoUpdate = 0 }
 
-            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should BeNullOrEmpty
+            (Test-SteamAppDeferred -App $app -Deadline (Get-Date).AddMinutes(20)) | Should -BeNullOrEmpty
         }
     }
 }

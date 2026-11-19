@@ -1,9 +1,11 @@
-﻿# Szenario des Integrationstests fuer Scripts\WinMaintenance.ps1 (Pester 3.4).
+﻿# Szenario des Integrationstests fuer Scripts\WinMaintenance.ps1 (Pester 6).
 # Bei HDD-Mock laeuft die Defragmentierung und steht im Tageslog.
 # Gemeinsamer Wrapper: WinMaintenance.Integration.Helper.ps1. Eigene Datei
 # je Szenario, damit Tools\Invoke-TestsParallel.ps1 die Faelle parallel ausfuehren kann.
 
-. (Join-Path $PSScriptRoot 'WinMaintenance.Integration.Helper.ps1')
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'WinMaintenance.Integration.Helper.ps1')
+}
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
@@ -26,19 +28,19 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should Be 25
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should Be 25
-            (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should Be 0
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should Match '^Vollwartung ohne Fehler abgeschlossen in '
+            $summaryMsg | Should -Match '^Vollwartung ohne Fehler abgeschlossen in '
 
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
-            $logFiles.Count | Should Be 1
+            $logFiles.Count | Should -Be 1
             $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
-            $logContent | Should Match 'Defragmentierung: C: \(HDD\)'
-            $logContent | Should Not Match 'Retrim: C: \(SSD\)'
+            $logContent | Should -Match 'Defragmentierung: C: \(HDD\)'
+            $logContent | Should -Not -Match 'Retrim: C: \(SSD\)'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

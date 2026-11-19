@@ -1,14 +1,21 @@
 ﻿# Pester-Tests fuer Clear-WindowsUpdateCache.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Clear-WindowsUpdateCache' {
 
@@ -44,10 +51,10 @@ Describe 'Clear-WindowsUpdateCache' {
 
             Clear-WindowsUpdateCache
 
-            Assert-MockCalled Stop-Service -Times 3 -Exactly -Scope It -ParameterFilter { $Name -in @('wuauserv', 'bits', 'dosvc') }
-            Assert-MockCalled Start-Service -Times 3 -Exactly -Scope It -ParameterFilter { $Name -in @('wuauserv', 'bits', 'dosvc') }
-            Assert-MockCalled Remove-TempDirectoryContent -Times 1 -Exactly -Scope It
-            Assert-MockCalled Complete-MaintenanceStep -Times 1 -Exactly -Scope It
+            Should -Invoke Stop-Service -Times 3 -Exactly -Scope It -ParameterFilter { $Name -in @('wuauserv', 'bits', 'dosvc') }
+            Should -Invoke Start-Service -Times 3 -Exactly -Scope It -ParameterFilter { $Name -in @('wuauserv', 'bits', 'dosvc') }
+            Should -Invoke Remove-TempDirectoryContent -Times 1 -Exactly -Scope It
+            Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly -Scope It
         }
 
         It 'startet nur Dienste wieder, die zuvor liefen' {
@@ -70,9 +77,9 @@ Describe 'Clear-WindowsUpdateCache' {
 
             Clear-WindowsUpdateCache
 
-            Assert-MockCalled Start-Service -Times 1 -Exactly -Scope It -ParameterFilter { $Name -eq 'wuauserv' }
-            Assert-MockCalled Start-Service -Times 0 -Exactly -Scope It -ParameterFilter { $Name -eq 'bits' }
-            Assert-MockCalled Start-Service -Times 0 -Exactly -Scope It -ParameterFilter { $Name -eq 'dosvc' }
+            Should -Invoke Start-Service -Times 1 -Exactly -Scope It -ParameterFilter { $Name -eq 'wuauserv' }
+            Should -Invoke Start-Service -Times 0 -Exactly -Scope It -ParameterFilter { $Name -eq 'bits' }
+            Should -Invoke Start-Service -Times 0 -Exactly -Scope It -ParameterFilter { $Name -eq 'dosvc' }
         }
 
         It 'ueberspringt nicht vorhandene Dienste und fuehrt die Leerung trotzdem aus' {
@@ -95,10 +102,10 @@ Describe 'Clear-WindowsUpdateCache' {
 
             Clear-WindowsUpdateCache
 
-            Assert-MockCalled Stop-Service -Times 1 -Exactly -Scope It
-            Assert-MockCalled Start-Service -Times 1 -Exactly -Scope It
-            Assert-MockCalled Remove-TempDirectoryContent -Times 1 -Exactly -Scope It
-            Assert-MockCalled Complete-MaintenanceStep -Times 1 -Exactly -Scope It
+            Should -Invoke Stop-Service -Times 1 -Exactly -Scope It
+            Should -Invoke Start-Service -Times 1 -Exactly -Scope It
+            Should -Invoke Remove-TempDirectoryContent -Times 1 -Exactly -Scope It
+            Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly -Scope It
         }
 
         It 'fuehrt bei WhatIf keine Dienst- oder Cache-Aenderungen durch' {
@@ -116,10 +123,10 @@ Describe 'Clear-WindowsUpdateCache' {
 
             Clear-WindowsUpdateCache -WhatIf
 
-            Assert-MockCalled Stop-Service -Times 0 -Exactly -Scope It
-            Assert-MockCalled Start-Service -Times 0 -Exactly -Scope It
-            Assert-MockCalled Remove-TempDirectoryContent -Times 0 -Exactly -Scope It
-            Assert-MockCalled Complete-MaintenanceStep -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Stop-Service -Times 0 -Exactly -Scope It
+            Should -Invoke Start-Service -Times 0 -Exactly -Scope It
+            Should -Invoke Remove-TempDirectoryContent -Times 0 -Exactly -Scope It
+            Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Name -eq 'Windows-Update-Cache leeren' -and $Status -eq 'abgebrochen'
             }
         }
@@ -142,12 +149,12 @@ Describe 'Clear-WindowsUpdateCache' {
                 $caught = $_
             }
 
-            $caught | Should Not BeNullOrEmpty
-            $caught.Exception.Message | Should Match 'Dienstzugriff verweigert'
-            Assert-MockCalled Write-MaintenanceStepOutcome -Times 1 -Exactly -Scope It -ParameterFilter {
+            $caught | Should -Not -BeNullOrEmpty
+            $caught.Exception.Message | Should -Match 'Dienstzugriff verweigert'
+            Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Name -eq 'Windows-Update-Cache leeren' -and $Status -eq 'gescheitert'
             }
-            Assert-MockCalled Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter { $EventID -eq 11706 }
+            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter { $EventID -eq 11706 }
         }
     }
 }

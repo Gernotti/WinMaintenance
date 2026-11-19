@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer das Laden und Installieren des VirtualBox-Extension-Packs.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Geprueft wird:
 # - Download mit dem Standard-Dateinamen
@@ -8,20 +8,29 @@
 # - Abbruch mit Status 'uebersprungen', wenn kein Name erreichbar ist
 # - Abbruch mit Status 'fehlgeschlagen' bei abweichender Pruefsumme
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Install-VirtualBoxExtensionPack' {
 
     InModuleScope WinMaintenance {
 
-        function New-TestLogPath {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-                Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
-            param()
-            return (Join-Path ([IO.Path]::GetTempPath()) ('wmint_vbox_' + [guid]::NewGuid().ToString('N') + '.log'))
+        BeforeAll {
+            function New-TestLogPath {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+                    Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
+                param()
+                return (Join-Path ([IO.Path]::GetTempPath()) ('wmint_vbox_' + [guid]::NewGuid().ToString('N') + '.log'))
+            }
         }
 
         It 'laedt und installiert das Extension Pack mit Standardnamen' {
@@ -42,10 +51,10 @@ Describe 'Install-VirtualBoxExtensionPack' {
             try {
                 $result = Install-VirtualBoxExtensionPack -VBoxManagePath $vboxManage -Version '7.2.22' -LogPath $logFile
 
-                $result.Status | Should Be 'installiert'
-                $result.Version | Should Be '7.2.22'
+                $result.Status | Should -Be 'installiert'
+                $result.Version | Should -Be '7.2.22'
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Pruefsumme stimmt'
+                $log | Should -Match 'Pruefsumme stimmt'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -79,10 +88,10 @@ Describe 'Install-VirtualBoxExtensionPack' {
             try {
                 $result = Install-VirtualBoxExtensionPack -VBoxManagePath $vboxManage -Version '7.2.22' -LogPath $logFile
 
-                $result.Status | Should Be 'installiert'
+                $result.Status | Should -Be 'installiert'
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'alternativen Dateinamen: Oracle_VirtualBox_Extension_Pack-7\.2\.22-175245\.vbox-extpack'
-                $log | Should Match 'Pruefsumme stimmt'
+                $log | Should -Match 'alternativen Dateinamen: Oracle_VirtualBox_Extension_Pack-7\.2\.22-175245\.vbox-extpack'
+                $log | Should -Match 'Pruefsumme stimmt'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -97,9 +106,9 @@ Describe 'Install-VirtualBoxExtensionPack' {
             try {
                 $result = Install-VirtualBoxExtensionPack -VBoxManagePath 'VBoxManage.exe' -Version '7.2.22' -LogPath $logFile
 
-                $result.Status | Should Be 'uebersprungen'
-                $result.Reason | Should Match 'Download fehlgeschlagen'
-                $result.Reason | Should Match '404'
+                $result.Status | Should -Be 'uebersprungen'
+                $result.Reason | Should -Match 'Download fehlgeschlagen'
+                $result.Reason | Should -Match '404'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -120,8 +129,8 @@ Describe 'Install-VirtualBoxExtensionPack' {
             try {
                 $result = Install-VirtualBoxExtensionPack -VBoxManagePath 'VBoxManage.exe' -Version '7.2.22' -LogPath $logFile
 
-                $result.Status | Should Be 'fehlgeschlagen'
-                $result.Reason | Should Match 'Pruefsumme weicht ab'
+                $result.Status | Should -Be 'fehlgeschlagen'
+                $result.Reason | Should -Match 'Pruefsumme weicht ab'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

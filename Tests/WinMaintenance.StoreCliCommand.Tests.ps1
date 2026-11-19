@@ -1,17 +1,23 @@
-﻿# Pester 3.4: ausschliesslich harmlose Testprozesse, keine Store-Aktualisierungen.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-StoreCliCommand.ps1')
+﻿# Pester 6: ausschliesslich harmlose Testprozesse, keine Store-Aktualisierungen.
+BeforeAll {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+
+    . (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-StoreCliCommand.ps1')
+}
 
 Describe 'Invoke-StoreCliCommand' {
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    BeforeAll {
+        $script:powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+        function global:Get-TestProcessArgument {
+            param([string]$Code)
+            $Code = '$ProgressPreference = ''SilentlyContinue''; ' + $Code
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
+            @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
+        }
+    }
 
     # EncodedCommand vermeidet Shell-Quoting und erlaubt gezielte Pipe-Tests.
-    function Get-TestProcessArgument {
-        param([string]$Code)
-        $Code = '$ProgressPreference = ''SilentlyContinue''; ' + $Code
-        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
-        @('-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
-    }
 
     It 'unterstuetzt einen Funktions-Stub mit Argumenten und explizitem Exit-Code' {
         function Test-StoreCliStub {
@@ -21,8 +27,8 @@ Describe 'Invoke-StoreCliCommand' {
             $global:LASTEXITCODE = 23
         }
         $result = Invoke-StoreCliCommand -FilePath 'Test-StoreCliStub' -ArgumentList @('updates')
-        $result.ExitCode | Should Be 23
-        $result.Output | Should Be ("Aufruf: updates" + [Environment]::NewLine + 'Testfehler')
+        $result.ExitCode | Should -Be 23
+        $result.Output | Should -Be ("Aufruf: updates" + [Environment]::NewLine + 'Testfehler')
     }
 
     It 'setzt fuer Funktions-Stubs einen vorherigen LASTEXITCODE zurueck' {
@@ -31,8 +37,8 @@ Describe 'Invoke-StoreCliCommand' {
         try {
             $global:LASTEXITCODE = 99
             $result = Invoke-StoreCliCommand -FilePath 'Test-StoreCliStub' -ArgumentList @('updates')
-            $result.ExitCode | Should Be 0
-            $result.Output | Should Be 'No updates found'
+            $result.ExitCode | Should -Be 0
+            $result.Output | Should -Be 'No updates found'
         }
         finally {
             $global:LASTEXITCODE = $previousExitCode
@@ -42,36 +48,36 @@ Describe 'Invoke-StoreCliCommand' {
     It 'liefert exakt Exit-Code 0 und kombiniert UTF-8-Ausgaben ohne Zusatzobjekte' {
         $code = '[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); [Console]::Out.Write("Gruesse: äöü"); [Console]::Error.Write("Fehler: ß"); exit 0'
         $results = @(Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code))
-        $results.Count | Should Be 1
-        $results[0].ExitCode | Should Be 0
-        ($results[0].ExitCode -is [int]) | Should Be $true
-        $results[0].Output | Should Be 'Gruesse: äöüFehler: ß'
+        $results.Count | Should -Be 1
+        $results[0].ExitCode | Should -Be 0
+        ($results[0].ExitCode -is [int]) | Should -Be $true
+        $results[0].Output | Should -Be 'Gruesse: äöüFehler: ß'
     }
 
     It 'gibt einen von null verschiedenen Exit-Code unveraendert zurueck' {
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument '[Console]::Error.Write("Fehlschlag"); exit 37')
-        $result.ExitCode | Should Be 37
-        $result.Output | Should Be 'Fehlschlag'
+        $result.ExitCode | Should -Be 37
+        $result.Output | Should -Be 'Fehlschlag'
     }
 
     It 'schliesst ohne Apply die Eingabe sofort mit EOF' {
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument '$inputText = [Console]::In.ReadToEnd(); [Console]::Out.Write("EOF:" + $inputText.Length)') -TimeoutSeconds 5
-        $result.ExitCode | Should Be 0
-        $result.Output | Should Be 'EOF:0'
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Be 'EOF:0'
     }
 
     It 'sendet mit Apply genau eine y-Zeile und anschliessend EOF' {
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument '$line = [Console]::In.ReadLine(); $remaining = [Console]::In.ReadToEnd(); [Console]::Out.Write($line + ":" + $remaining.Length)') -Apply -TimeoutSeconds 5
-        $result.ExitCode | Should Be 0
-        $result.Output | Should Be 'y:0'
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Be 'y:0'
     }
 
     It 'leert beide Ausgabekanaele auch bei grossen Datenmengen ohne Deadlock' {
         $code = '$text = "x" * 131072; [Console]::Out.Write($text); [Console]::Error.Write($text); exit 0'
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 5
-        $result.ExitCode | Should Be 0
-        $result.Output.Length | Should Be 262144
-        $result.Output | Should Match '^x+$'
+        $result.ExitCode | Should -Be 0
+        $result.Output.Length | Should -Be 262144
+        $result.Output | Should -Match '^x+$'
     }
 
     It 'zitiert Argumente mit Leerzeichen und abschliessenden Backslashes sicher' {
@@ -79,20 +85,20 @@ Describe 'Invoke-StoreCliCommand' {
         [IO.File]::WriteAllText($scriptPath, 'param([string]$Value) [Console]::Out.Write($Value)', (New-Object Text.UTF8Encoding($true)))
         $value = 'C:\Pfad mit Leerzeichen\'
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath, $value)
-        $result.ExitCode | Should Be 0
-        $result.Output | Should Be $value
+        $result.ExitCode | Should -Be 0
+        $result.Output | Should -Be $value
     }
 
     It 'weist Argumente mit eingebetteten Anfuehrungszeichen zurueck' {
         $thrown = $null
         try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList @('un"zulaessig') } catch { $thrown = $_.Exception.Message }
-        $thrown | Should Match 'Anfuehrungszeichen'
+        $thrown | Should -Match 'Anfuehrungszeichen'
     }
 
     It 'meldet fehlende Anwendungen auf Deutsch' {
         $thrown = $null
         try { Invoke-StoreCliCommand -FilePath 'wmint-store-cli-nicht-vorhanden.exe' } catch { $thrown = $_.Exception.Message }
-        $thrown | Should Match 'nicht\ gefunden'
+        $thrown | Should -Match 'nicht\ gefunden'
     }
 
     It 'meldet auch eine vorhandene, aber nicht startbare Anwendung auf Deutsch' {
@@ -100,7 +106,7 @@ Describe 'Invoke-StoreCliCommand' {
         [IO.File]::WriteAllText($invalidExe, 'Kein ausfuehrbares Programm.')
         $thrown = $null
         try { Invoke-StoreCliCommand -FilePath $invalidExe } catch { $thrown = $_.Exception.Message }
-        $thrown | Should Match 'konnte\ nicht\ gestartet\ werden'
+        $thrown | Should -Match 'konnte\ nicht\ gestartet\ werden'
     }
 
     It 'validiert die Grenzen des Zeitlimits' {
@@ -110,7 +116,7 @@ Describe 'Invoke-StoreCliCommand' {
         foreach ($invalidTimeout in @(0, 181001)) {
             $code = ". '$helperPath'; try { Invoke-StoreCliCommand -FilePath 'nicht-vorhanden.exe' -TimeoutSeconds $invalidTimeout -ErrorAction Stop; exit 9 } catch { if (`$_.FullyQualifiedErrorId -like 'ParameterArgumentValidationError*') { exit 0 }; exit 8 }"
             $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code)
-            $result.ExitCode | Should Be 0
+            $result.ExitCode | Should -Be 0
         }
     }
 
@@ -118,7 +124,7 @@ Describe 'Invoke-StoreCliCommand' {
         $helperPath = (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-StoreCliCommand.ps1').Replace("'", "''")
         $code = ". '$helperPath'; function Test-StoreCliGrenze { 'Grenze akzeptiert'; `$global:LASTEXITCODE = 0 }; try { `$result = Invoke-StoreCliCommand -FilePath 'Test-StoreCliGrenze' -TimeoutSeconds 181000 -ErrorAction Stop; if (`$result.ExitCode -eq 0 -and `$result.Output -eq 'Grenze akzeptiert') { exit 0 }; exit 9 } catch { exit 8 }"
         $result = Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code)
-        $result.ExitCode | Should Be 0
+        $result.ExitCode | Should -Be 0
     }
 
     It 'beendet nach einer Sekunde auch einen gestarteten Kindprozess' {
@@ -129,12 +135,12 @@ Describe 'Invoke-StoreCliCommand' {
         try {
             $thrown = $null
             try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 1 } catch { $thrown = $_.Exception.Message }
-            $thrown | Should Match 'Zeitlimit\ von\ 1\ Sekunden'
+            $thrown | Should -Match 'Zeitlimit\ von\ 1\ Sekunden'
             $watch.Stop()
-            ($watch.Elapsed.TotalSeconds -lt 15) | Should Be $true
-            (Test-Path -LiteralPath $pidFile) | Should Be $true
+            ($watch.Elapsed.TotalSeconds -lt 15) | Should -Be $true
+            (Test-Path -LiteralPath $pidFile) | Should -Be $true
             $childId = [int][IO.File]::ReadAllText($pidFile)
-            ($null -eq (Get-Process -Id $childId -ErrorAction SilentlyContinue)) | Should Be $true
+            ($null -eq (Get-Process -Id $childId -ErrorAction SilentlyContinue)) | Should -Be $true
         }
         finally {
             if (Test-Path -LiteralPath $pidFile) {

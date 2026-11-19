@@ -1,6 +1,5 @@
 ﻿# Pester-Tests fuer Install-PendingWindowsUpdate (Pruefung auf PSWindowsUpdate).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
@@ -9,11 +8,19 @@
 # werden die verfuegbaren Updates installiert und in die Tageslogdatei
 # protokolliert.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
 
@@ -30,18 +37,18 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should Not Throw
+                { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Grund: PSWindowsUpdate fehlt'
-                $log | Should Match '=== Windows Update uebersprungen \|'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $log | Should -Match 'Grund: PSWindowsUpdate fehlt'
+                $log | Should -Match '=== Windows Update uebersprungen \|'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11705 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
                     $Message -like '*PSWindowsUpdate fehlt*'
                 }
                 # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 11700).
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EventId -eq 11700
                 }
             }
@@ -56,8 +63,7 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
             function Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
             Mock Write-EventLog { }
             Mock Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
-            # Pester 3.4 behaelt Mocks innerhalb eines Describe-Blocks bei; der
-            # Mock aus dem Skip-Test wird hier bewusst ueberschrieben.
+            # Der Mock aus dem Skip-Test wird hier bewusst ueberschrieben.
             Mock Get-Command { [pscustomobject]@{ Name = $Name; CommandType = 'Function' } } -ParameterFilter {
                 $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
             }
@@ -68,12 +74,12 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
             try {
                 Install-PendingWindowsUpdate -WarningAction SilentlyContinue
 
-                Assert-MockCalled Install-WindowsUpdate -Times 1 -Exactly
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: Install-WindowsUpdate'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Install-WindowsUpdate -Times 1 -Exactly
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: Install-WindowsUpdate'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11700
                 }
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11701
                 }
             }

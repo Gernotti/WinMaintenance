@@ -1,18 +1,27 @@
 ﻿# Unit-Tests für Store-fremde Anwendungen (Get-StoreExternalApplicationName,
 # Test-IsUnderProgramFilesRoot, Get-StoreExternalApplicationPlan,
-# Update-StoreExternalApplication), kompatibel mit Pester 3.4 unter
+# Update-StoreExternalApplication), kompatibel mit Pester 6 unter
 # Windows PowerShell 5.1 und PowerShell 7. Store-CLI, winget, Registrierung,
 # UAC und Ereignisprotokoll werden simuliert.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
-Import-Module $manifest -Force
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-StoreExternalApplicationName' {
     InModuleScope WinMaintenance {
-        function Get-StoreExternalFixture {
-            $esc = [char]27
-            return @"
+        BeforeAll {
+            function Get-StoreExternalFixture {
+                $esc = [char]27
+                return @"
 Checking for updates…
 
 $esc[38;5;8m── $esc[0m$esc[38;5;69mUpdates available (1 found)$esc[0m$esc[38;5;8m ─────────────────────────────────────────────────$esc[0m
@@ -25,28 +34,29 @@ $esc[38;5;238m├───────────┼─────────
 $esc[38;5;238m│$esc[0m KeePassXC $esc[38;5;238m│$esc[0m KeePassXC Team $esc[38;5;238m│$esc[0m 2.7.12  $esc[38;5;238m│$esc[0m 2026-11-10 $esc[38;5;238m│$esc[0m
 $esc[38;5;238m└───────────┴────────────────┴─────────┴────────────┘$esc[0m
 "@
+            }
         }
 
         It 'liest den Namen aus der Tabelle und ueberspringt die Kopfzeile' {
             $names = @(Get-StoreExternalApplicationName -Output (Get-StoreExternalFixture))
-            $names.Count | Should Be 1
-            $names[0] | Should Be 'KeePassXC'
+            $names.Count | Should -Be 1
+            $names[0] | Should -Be 'KeePassXC'
         }
 
         It 'liefert mehrere Namen in Tabellenreihenfolge' {
             $output = (Get-StoreExternalFixture) -replace '└', "│ Foo App │ Bar │ 1.0 │ 2026-11-10 │`n└"
             $names = @(Get-StoreExternalApplicationName -Output $output)
-            ($names -join ',') | Should Be 'KeePassXC,Foo App'
+            ($names -join ',') | Should -Be 'KeePassXC,Foo App'
         }
 
         It 'liefert eine leere Liste ohne Abschnitt "External application updates"' {
             $names = @(Get-StoreExternalApplicationName -Output "Updates available (1 found)`r`nStore-managed updates available")
-            $names.Count | Should Be 0
+            $names.Count | Should -Be 0
         }
 
         It 'liefert eine leere Liste bei keiner Ausgabe' {
             $names = @(Get-StoreExternalApplicationName -Output '')
-            $names.Count | Should Be 0
+            $names.Count | Should -Be 0
         }
     }
 }
@@ -54,25 +64,25 @@ $esc[38;5;238m└───────────┴─────────
 Describe 'Test-IsUnderProgramFilesRoot' {
     InModuleScope WinMaintenance {
         It 'erkennt Pfade unterhalb von Program Files' {
-            Test-IsUnderProgramFilesRoot -Path (Join-Path $env:ProgramFiles 'KeePassXC') | Should Be $true
+            Test-IsUnderProgramFilesRoot -Path (Join-Path $env:ProgramFiles 'KeePassXC') | Should -Be $true
         }
 
         It 'erkennt Pfade unterhalb von Program Files (x86)' {
-            Test-IsUnderProgramFilesRoot -Path (Join-Path ${env:ProgramFiles(x86)} 'Beispiel') | Should Be $true
+            Test-IsUnderProgramFilesRoot -Path (Join-Path ${env:ProgramFiles(x86)} 'Beispiel') | Should -Be $true
         }
 
         It 'ignoriert Gross-/Kleinschreibung und abschliessende Backslashes' {
-            Test-IsUnderProgramFilesRoot -Path ((Join-Path $env:ProgramFiles 'KeePassXC').ToUpperInvariant() + '\') | Should Be $true
+            Test-IsUnderProgramFilesRoot -Path ((Join-Path $env:ProgramFiles 'KeePassXC').ToUpperInvariant() + '\') | Should -Be $true
         }
 
         It 'lehnt Benutzerpfade und fremde Ordner ab' {
-            Test-IsUnderProgramFilesRoot -Path 'C:\Programs\KeePassXC' | Should Be $false
-            Test-IsUnderProgramFilesRoot -Path (Join-Path $env:LOCALAPPDATA 'Programs\App') | Should Be $false
+            Test-IsUnderProgramFilesRoot -Path 'C:\Programs\KeePassXC' | Should -Be $false
+            Test-IsUnderProgramFilesRoot -Path (Join-Path $env:LOCALAPPDATA 'Programs\App') | Should -Be $false
         }
 
         It 'lehnt den Wurzelordner selbst und leere Pfade ab' {
-            Test-IsUnderProgramFilesRoot -Path $env:ProgramFiles | Should Be $false
-            Test-IsUnderProgramFilesRoot -Path '' | Should Be $false
+            Test-IsUnderProgramFilesRoot -Path $env:ProgramFiles | Should -Be $false
+            Test-IsUnderProgramFilesRoot -Path '' | Should -Be $false
         }
     }
 }
@@ -86,8 +96,8 @@ Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
             $entries = $null
             $thrown = $null
             try { $entries = @(Get-InstalledApplicationEntry -DisplayName 'WinMaintenance-Test-Nicht-Vorhanden') } catch { $thrown = $_.Exception.Message }
-            $thrown | Should Be $null
-            $entries.Count | Should Be 0
+            $thrown | Should -Be $null
+            $entries.Count | Should -Be 0
         }
 
         It 'findet einen realen Eintrag mit Version und Installationsort' {
@@ -98,7 +108,7 @@ Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
             $entries = @(Get-InstalledApplicationEntry -DisplayName $sample.DisplayName)
             $expectedLocation = ([string]$sample.InstallLocation).TrimEnd('\')
             $matched = @($entries | Where-Object { $_.InstallLocation -eq $expectedLocation })
-            ($matched.Count -ge 1) | Should Be $true
+            ($matched.Count -ge 1) | Should -Be $true
         }
     }
 }
@@ -106,15 +116,20 @@ Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
 Describe 'Store-fremde Anwendungen (Plan und Ausfuehrung)' {
     AfterEach {
         InModuleScope WinMaintenance {
-            Remove-Item -LiteralPath $script:ExternalTestLog -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $script:ExternalPlanFile -Force -ErrorAction SilentlyContinue
+            BeforeAll {
+                Remove-Item -LiteralPath $script:ExternalTestLog -Force -ErrorAction SilentlyContinue
+
+                Remove-Item -LiteralPath $script:ExternalPlanFile -Force -ErrorAction SilentlyContinue
+            }
+
         }
     }
 
     InModuleScope WinMaintenance {
-        function Get-ExternalStoreOutputSample {
-            param([string]$Name = 'KeePassXC')
-            return @"
+        BeforeAll {
+            function Get-ExternalStoreOutputSample {
+                param([string]$Name = 'KeePassXC')
+                return @"
 External application updates available
 ┌───────────┬────────────────┬─────────┬────────────┐
 │ Name      │ Publisher      │ Version │ Date       │
@@ -122,37 +137,38 @@ External application updates available
 │ $Name │ Team           │ 2.7.12  │ 2026-11-10 │
 └───────────┴────────────────┴─────────┴────────────┘
 "@
-        }
+            }
 
-        function Invoke-WingetStub {
-            $script:ExternalWingetCalls.Add(@($args)) | Out-Null
-            $global:LASTEXITCODE = $script:ExternalWingetExitCode
-        }
+            function Invoke-WingetStub {
+                $script:ExternalWingetCalls.Add(@($args)) | Out-Null
+                $global:LASTEXITCODE = $script:ExternalWingetExitCode
+            }
 
-        function Initialize-ExternalTest {
-            param(
-                [string]$Location = (Join-Path $env:ProgramFiles 'KeePassXC'),
-                [string]$AfterLocation = (Join-Path $env:ProgramFiles 'KeePassXC'),
-                [string]$AfterVersion = '2.8.0',
-                [string]$Name = 'KeePassXC',
-                [int]$WingetExitCode = 0
-            )
-            $script:ExternalTestLog = Join-Path $env:TEMP ('wm_external_' + [guid]::NewGuid().ToString('N') + '.log')
-            $script:ExternalPlanFile = Join-Path $env:TEMP ('wm_plan_' + [guid]::NewGuid().ToString('N') + '.txt')
-            $script:ExternalWingetCalls = New-Object System.Collections.ArrayList
-            $script:ExternalEntryCalls = 0
-            $script:ExternalStoreCalls = 0
-            $script:ExternalEvents = New-Object System.Collections.ArrayList
-            $script:ExternalStoreOutput = Get-ExternalStoreOutputSample -Name $Name
-            $script:ExternalLocation = $Location
-            $script:ExternalAfterLocation = $AfterLocation
-            $script:ExternalAfterVersion = $AfterVersion
-            $script:ExternalWingetExitCode = $WingetExitCode
-        }
+            function Initialize-ExternalTest {
+                param(
+                    [string]$Location = (Join-Path $env:ProgramFiles 'KeePassXC'),
+                    [string]$AfterLocation = (Join-Path $env:ProgramFiles 'KeePassXC'),
+                    [string]$AfterVersion = '2.8.0',
+                    [string]$Name = 'KeePassXC',
+                    [int]$WingetExitCode = 0
+                )
+                $script:ExternalTestLog = Join-Path $env:TEMP ('wm_external_' + [guid]::NewGuid().ToString('N') + '.log')
+                $script:ExternalPlanFile = Join-Path $env:TEMP ('wm_plan_' + [guid]::NewGuid().ToString('N') + '.txt')
+                $script:ExternalWingetCalls = New-Object System.Collections.ArrayList
+                $script:ExternalEntryCalls = 0
+                $script:ExternalStoreCalls = 0
+                $script:ExternalEvents = New-Object System.Collections.ArrayList
+                $script:ExternalStoreOutput = Get-ExternalStoreOutputSample -Name $Name
+                $script:ExternalLocation = $Location
+                $script:ExternalAfterLocation = $AfterLocation
+                $script:ExternalAfterVersion = $AfterVersion
+                $script:ExternalWingetExitCode = $WingetExitCode
+            }
 
-        function Write-ExternalPlan {
-            param([string[]]$Names = @('KeePassXC'))
-            [IO.File]::WriteAllLines($script:ExternalPlanFile, [string[]]$Names, (New-Object Text.UTF8Encoding $true))
+            function Write-ExternalPlan {
+                param([string[]]$Names = @('KeePassXC'))
+                [IO.File]::WriteAllLines($script:ExternalPlanFile, [string[]]$Names, (New-Object Text.UTF8Encoding $true))
+            }
         }
 
         It 'Plan: schreibt die Namen aus der Store-Suche' {
@@ -162,8 +178,8 @@ External application updates available
 
             Get-StoreExternalApplicationPlan -OutputPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalStoreCalls | Should Be 1
-            ([IO.File]::ReadAllLines($script:ExternalPlanFile) -join ',') | Should Be 'KeePassXC'
+            $script:ExternalStoreCalls | Should -Be 1
+            ([IO.File]::ReadAllLines($script:ExternalPlanFile) -join ',') | Should -Be 'KeePassXC'
         }
 
         It 'Plan: schreibt einen leeren Plan und warnt, wenn store.exe fehlt' {
@@ -174,9 +190,9 @@ External application updates available
 
             Get-StoreExternalApplicationPlan -OutputPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalStoreCalls | Should Be 0
-            @([IO.File]::ReadAllLines($script:ExternalPlanFile)).Count | Should Be 0
-            ($script:ExternalEvents -join ' ') -match 'nicht verfuegbar' | Should Be $true
+            $script:ExternalStoreCalls | Should -Be 0
+            @([IO.File]::ReadAllLines($script:ExternalPlanFile)).Count | Should -Be 0
+            ($script:ExternalEvents -join ' ') -match 'nicht verfuegbar' | Should -Be $true
         }
 
         It 'Plan: schreibt einen leeren Plan bei fehlgeschlagener Store-Suche' {
@@ -187,8 +203,8 @@ External application updates available
 
             Get-StoreExternalApplicationPlan -OutputPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            @([IO.File]::ReadAllLines($script:ExternalPlanFile)).Count | Should Be 0
-            ($script:ExternalEvents -join ' ') -match 'fehlgeschlagen' | Should Be $true
+            @([IO.File]::ReadAllLines($script:ExternalPlanFile)).Count | Should -Be 0
+            ($script:ExternalEvents -join ' ') -match 'fehlgeschlagen' | Should -Be $true
         }
 
         It 'Ausfuehrung: aktualisiert KeePassXC im erhoehten Prozess und behaelt den Installationsort' {
@@ -210,12 +226,12 @@ External application updates available
 
             Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalWingetCalls.Count | Should Be 1
+            $script:ExternalWingetCalls.Count | Should -Be 1
             $wingetArgs = @($script:ExternalWingetCalls[0])
-            ($wingetArgs -contains 'KeePassXCTeam.KeePassXC') | Should Be $true
-            ($wingetArgs -contains 'winget') | Should Be $true
-            $script:ExternalEvents.Count | Should Be 0
-            (Get-Content -LiteralPath $script:ExternalTestLog -Raw) -match 'aktualisiert; Installationsort unveraendert' | Should Be $true
+            ($wingetArgs -contains 'KeePassXCTeam.KeePassXC') | Should -Be $true
+            ($wingetArgs -contains 'winget') | Should -Be $true
+            $script:ExternalEvents.Count | Should -Be 0
+            (Get-Content -LiteralPath $script:ExternalTestLog -Raw) -match 'aktualisiert; Installationsort unveraendert' | Should -Be $true
         }
 
         It 'Ausfuehrung: ueberspringt ohne erhoehten Prozess und stellt keine UAC-Abfrage' {
@@ -228,9 +244,9 @@ External application updates available
             Mock Invoke-ElevatedCommand { throw 'UAC-Abfrage darf nicht ausgeloest werden.' }
             Mock Write-MaintenanceEvent { $script:ExternalEvents.Add($Message) | Out-Null }
 
-            { Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog } | Should Not Throw
-            $script:ExternalWingetCalls.Count | Should Be 0
-            ($script:ExternalEvents -join ' ') -match 'nicht erhoeht' | Should Be $true
+            { Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog } | Should -Not -Throw
+            $script:ExternalWingetCalls.Count | Should -Be 0
+            ($script:ExternalEvents -join ' ') -match 'nicht erhoeht' | Should -Be $true
         }
 
         It 'Ausfuehrung: fuehrt kein Update aus, wenn der Installationsort ausserhalb von Program Files liegt' {
@@ -246,8 +262,8 @@ External application updates available
 
             Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalWingetCalls.Count | Should Be 0
-            ($script:ExternalEvents -join ' ') -match 'nicht unter Program Files' | Should Be $true
+            $script:ExternalWingetCalls.Count | Should -Be 0
+            ($script:ExternalEvents -join ' ') -match 'nicht unter Program Files' | Should -Be $true
         }
 
         It 'Ausfuehrung: meldet eine Aenderung des Installationsorts nach dem Update' {
@@ -268,7 +284,7 @@ External application updates available
 
             Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            ($script:ExternalEvents -join ' ') -match 'Installationsort hat sich' | Should Be $true
+            ($script:ExternalEvents -join ' ') -match 'Installationsort hat sich' | Should -Be $true
         }
 
         It 'Ausfuehrung: behandelt "kein neueres Paket" (-1978335189) ohne Warnung' {
@@ -284,8 +300,8 @@ External application updates available
 
             Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalWingetCalls.Count | Should Be 1
-            $script:ExternalEvents.Count | Should Be 0
+            $script:ExternalWingetCalls.Count | Should -Be 1
+            $script:ExternalEvents.Count | Should -Be 0
         }
 
         It 'Ausfuehrung: meldet unbekannte Store-fremde Anwendungen ohne winget-Aufruf' {
@@ -298,8 +314,8 @@ External application updates available
 
             Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
 
-            $script:ExternalWingetCalls.Count | Should Be 0
-            ($script:ExternalEvents -join ' ') -match 'Keine winget-Zuordnung' | Should Be $true
+            $script:ExternalWingetCalls.Count | Should -Be 0
+            ($script:ExternalEvents -join ' ') -match 'Keine winget-Zuordnung' | Should -Be $true
         }
 
         It 'Ausfuehrung: meldet einen fehlenden Plan als Warnung und bricht nicht ab' {
@@ -308,8 +324,8 @@ External application updates available
             Mock Test-IsElevated { $true }
             Mock Write-MaintenanceEvent { $script:ExternalEvents.Add($Message) | Out-Null }
 
-            { Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog } | Should Not Throw
-            ($script:ExternalEvents -join ' ') -match 'kein Plan' | Should Be $true
+            { Update-StoreExternalApplication -PlanPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog } | Should -Not -Throw
+            ($script:ExternalEvents -join ' ') -match 'kein Plan' | Should -Be $true
         }
     }
 }

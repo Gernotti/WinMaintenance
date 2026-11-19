@@ -1,6 +1,5 @@
 ﻿# Pester-Tests fuer die Rechtekontexte von Chocolatey und Conda.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
@@ -8,47 +7,51 @@
 # Die Tests pruefen die Verzweigung, nicht die echte UAC-/Task-Scheduler-
 # Ausfuehrung (diese wird separat verifiziert).
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
 
-# Erzeugt einen Conda-Mock (cmd), der info/env list als JSON beantwortet,
-# Aufrufe mitschreibt und optional ein Environment fehlschlagen laesst.
-function global:Write-CondaMockScript {
-    param(
-        [Parameter(Mandatory = $true)][string]$Path,
-        [Parameter(Mandatory = $true)][string]$CallsPath,
-        [Parameter(Mandatory = $true)][string]$BasePath,
-        [string[]]$EnvironmentPaths = @(),
-        [string]$FailEnvironment = '',
-        # Optionale Zeile auf stderr, z. B. ein urllib3-Retry-Hinweis.
-        [string]$StderrLine = ''
-    )
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
 
-    $baseJson = $BasePath.Replace('\', '\\')
-    $allJson = @($baseJson) + @($EnvironmentPaths | ForEach-Object { $_.Replace('\', '\\') })
-    $envsLine = '{"envs":["' + ($allJson -join '","') + '"]}'
-    $infoLine = '{"root_prefix":"' + $baseJson + '"}'
+    Import-Module $manifest -Force
+}
 
-    $failBlock = ''
-    if ($FailEnvironment) {
-        $failBlock = @"
+BeforeAll {
+
+    function global:Write-CondaMockScript {
+        param(
+            [Parameter(Mandatory = $true)][string]$Path,
+            [Parameter(Mandatory = $true)][string]$CallsPath,
+            [Parameter(Mandatory = $true)][string]$BasePath,
+            [string[]]$EnvironmentPaths = @(),
+            [string]$FailEnvironment = '',
+            # Optionale Zeile auf stderr, z. B. ein urllib3-Retry-Hinweis.
+            [string]$StderrLine = ''
+        )
+
+        $baseJson = $BasePath.Replace('\', '\\')
+        $allJson = @($baseJson) + @($EnvironmentPaths | ForEach-Object { $_.Replace('\', '\\') })
+        $envsLine = '{"envs":["' + ($allJson -join '","') + '"]}'
+        $infoLine = '{"root_prefix":"' + $baseJson + '"}'
+
+        $failBlock = ''
+        if ($FailEnvironment) {
+            $failBlock = @"
 echo %* | findstr /C:"\$FailEnvironment" >nul
 if not errorlevel 1 (
 echo Mock conda: %*
 exit /b 1
 )
 "@
-    }
+        }
 
-    $stderrBlock = ''
-    if ($StderrLine) {
-        $stderrBlock = "echo $StderrLine 1>&2"
-    }
+        $stderrBlock = ''
+        if ($StderrLine) {
+            $stderrBlock = "echo $StderrLine 1>&2"
+        }
 
-    $content = @"
+        $content = @"
 @echo off
 echo %*>>"$CallsPath"
 echo %* | findstr /C:"env list" >nul
@@ -67,8 +70,12 @@ echo Mock conda: %*
 exit /b 0
 "@
 
-    Set-Content -LiteralPath $Path -Value $content -Encoding Ascii
+        Set-Content -LiteralPath $Path -Value $content -Encoding Ascii
+    }
 }
+
+# Erzeugt einen Conda-Mock (cmd), der info/env list als JSON beantwortet,
+# Aufrufe mitschreibt und optional ein Environment fehlschlagen laesst.
 
 Describe 'Test-IsElevated / Test-IsUnelevated' {
 
@@ -76,12 +83,12 @@ Describe 'Test-IsElevated / Test-IsUnelevated' {
 
         It 'Test-IsUnelevated ist die Umkehrung von Test-IsElevated (erhoeht)' {
             Mock Test-IsElevated { $true }
-            (Test-IsUnelevated) | Should Be $false
+            (Test-IsUnelevated) | Should -Be $false
         }
 
         It 'Test-IsUnelevated ist die Umkehrung von Test-IsElevated (nicht erhoeht)' {
             Mock Test-IsElevated { $false }
-            (Test-IsUnelevated) | Should Be $true
+            (Test-IsUnelevated) | Should -Be $true
         }
     }
 }
@@ -98,8 +105,8 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
                 $code = Invoke-ElevatedCommand -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
                     -ArgumentList @('/c', 'exit 0') -LogFile $logFile
 
-                $code | Should Be 0
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                $code | Should -Be 0
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                     $FilePath -eq (Join-Path $env:SystemRoot 'System32\conhost.exe') -and
                     $ArgumentList -match '^--headless' -and
                     $Verb -eq 'RunAs'
@@ -116,10 +123,12 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
 
     InModuleScope WinMaintenance {
 
-        function choco {
-            param()
-            $global:LASTEXITCODE = 0
-            Write-Verbose 'Test-Stub choco'
+        BeforeAll {
+            function choco {
+                param()
+                $global:LASTEXITCODE = 0
+                Write-Verbose 'Test-Stub choco'
+            }
         }
 
         It 'fuehrt choco direkt aus, wenn der Prozess erhoeht ist' {
@@ -136,10 +145,10 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             try {
                 Update-ChocolateyPackage
 
-                Assert-MockCalled choco -Times 1 -Exactly
-                Assert-MockCalled Invoke-ElevatedCommand -Times 0 -Exactly
-                (Test-Path -LiteralPath $logFile) | Should Be $true
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: choco upgrade'
+                Should -Invoke choco -Times 1 -Exactly
+                Should -Invoke Invoke-ElevatedCommand -Times 0 -Exactly
+                (Test-Path -LiteralPath $logFile) | Should -Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: choco upgrade'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -160,12 +169,12 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             try {
                 Update-ChocolateyPackage
 
-                Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
                     $FilePath -eq 'C:\fake\choco.exe' -and $ArgumentList -contains 'upgrade'
                 }
                 # Abschnittsueberschrift wird geschrieben, die Befehlsausgabe nicht.
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Chocolatey Upgrade'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Not Match 'Mock: choco upgrade'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Chocolatey Upgrade'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Not -Match 'Mock: choco upgrade'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -182,13 +191,13 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-ChocolateyPackage -WarningAction SilentlyContinue } | Should Not Throw
+                { Update-ChocolateyPackage -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match '=== Chocolatey Upgrade \|'
-                $content | Should Match 'Grund: Chocolatey \(choco\) nicht gefunden'
-                $content | Should Match '=== Chocolatey Upgrade uebersprungen \|'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $content | Should -Match '=== Chocolatey Upgrade \|'
+                $content | Should -Match 'Grund: Chocolatey \(choco\) nicht gefunden'
+                $content | Should -Match '=== Chocolatey Upgrade uebersprungen \|'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 10605 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
@@ -210,8 +219,8 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             try {
                 $thrown = $null
                 try { Update-ChocolateyPackage } catch { $thrown = $_.Exception.Message }
-                $thrown | Should Match 'fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $thrown | Should -Match 'fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 10606 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
@@ -233,7 +242,7 @@ Describe 'Resolve-CondaExecutable' {
             Set-Content -LiteralPath $exe -Value '' -Encoding Ascii
 
             try {
-                (Resolve-CondaExecutable -CondaRoot $root) | Should Be $exe
+                (Resolve-CondaExecutable -CondaRoot $root) | Should -Be $exe
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -249,7 +258,7 @@ Describe 'Resolve-CondaExecutable' {
             $env:_CONDA_ROOT = $null
 
             try {
-                (Resolve-CondaExecutable) | Should Be $exe
+                (Resolve-CondaExecutable) | Should -Be $exe
             }
             finally {
                 $env:CONDA_EXE = $oldCondaExe
@@ -269,7 +278,7 @@ Describe 'Resolve-CondaExecutable' {
             $env:_CONDA_ROOT = $root
 
             try {
-                (Resolve-CondaExecutable) | Should Be $exe
+                (Resolve-CondaExecutable) | Should -Be $exe
             }
             finally {
                 $env:CONDA_EXE = $oldCondaExe
@@ -306,16 +315,16 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
                 Update-CondaPackage
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Conda Update'
-                $log | Should Match 'Conda Environment: EnvA'
-                $log | Should Match 'Conda Environment: EnvB'
+                $log | Should -Match 'Conda Update'
+                $log | Should -Match 'Conda Environment: EnvA'
+                $log | Should -Match 'Conda Environment: EnvB'
 
                 $callLines = @(Get-Content -LiteralPath $callsFile)
-                (@($callLines -match 'update conda -y')).Count | Should Be 1
-                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
-                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should Be 1
-                (@($callLines | Where-Object { $_ -match ('-p ' + [regex]::Escape($basePath) + '$') })).Count | Should Be 0
-                Assert-MockCalled Invoke-UnelevatedScript -Times 0 -Exactly
+                (@($callLines -match 'update conda -y')).Count | Should -Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should -Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should -Be 1
+                (@($callLines | Where-Object { $_ -match ('-p ' + [regex]::Escape($basePath) + '$') })).Count | Should -Be 0
+                Should -Invoke Invoke-UnelevatedScript -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -349,14 +358,14 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
                 $thrown = $null
                 try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
 
-                $thrown | Should BeNullOrEmpty
+                $thrown | Should -BeNullOrEmpty
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Retrying after connection broken by ConnectTimeoutError'
-                $log | Should Match 'Conda Environment: EnvA'
+                $log | Should -Match 'Retrying after connection broken by ConnectTimeoutError'
+                $log | Should -Match 'Conda Environment: EnvA'
 
                 $callLines = @(Get-Content -LiteralPath $callsFile)
-                (@($callLines -match 'update conda -y')).Count | Should Be 1
-                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
+                (@($callLines -match 'update conda -y')).Count | Should -Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should -Be 1
             }
             finally {
                 $ErrorActionPreference = $previousErrorAction
@@ -389,15 +398,15 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
                     $thrown = $_.Exception.Message
                     $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
                 }
-                $thrown | Should Match 'fehlgeschlagen'
+                $thrown | Should -Match 'fehlgeschlagen'
                 # Reihenfolge: Conda (Bit 1), EnvA (Bit 2), EnvB (Bit 4).
-                $failureCode | Should Be 2
+                $failureCode | Should -Be 2
 
                 $callLines = @(Get-Content -LiteralPath $callsFile)
-                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
-                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should Be 1
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match "Conda-Environment 'EnvA' fehlgeschlagen"
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should -Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should -Be 1
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match "Conda-Environment 'EnvA' fehlgeschlagen"
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
                 }
             }
@@ -419,7 +428,7 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             try {
                 Update-CondaPackage
 
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
                     $ScriptPath -like '*.ps1'
                 }
             }
@@ -437,12 +446,12 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CondaPackage -WarningAction SilentlyContinue } | Should Not Throw
+                { Update-CondaPackage -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match 'Grund: Conda nicht gefunden'
-                $content | Should Match '=== Conda Update \(Python\) uebersprungen \|'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $content | Should -Match 'Grund: Conda nicht gefunden'
+                $content | Should -Match '=== Conda Update \(Python\) uebersprungen \|'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11405 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
@@ -467,8 +476,8 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             try {
                 $thrown = $null
                 try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
-                $thrown | Should Match 'fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $thrown | Should -Match 'fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
                 }
             }
@@ -497,10 +506,10 @@ Describe 'Update-StoreApplication (LogPath)' {
             try {
                 Update-StoreApplication -LogPath $logPath
 
-                (Test-Path -LiteralPath $logPath) | Should Be $true
-                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'No updates found'
-                (Get-Content -LiteralPath $logPath -Raw) | Should Match 'Microsoft Store Updates uebersprungen'
-                Assert-MockCalled Invoke-StoreCliCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+                (Test-Path -LiteralPath $logPath) | Should -Be $true
+                (Get-Content -LiteralPath $logPath -Raw) | Should -Match 'No updates found'
+                (Get-Content -LiteralPath $logPath -Raw) | Should -Match 'Microsoft Store Updates uebersprungen'
+                Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It -ParameterFilter {
                     $ArgumentList.Count -eq 1 -and $ArgumentList[0] -eq 'updates'
                 }
             }
@@ -522,9 +531,9 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
             try {
                 $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 0 -LogPath $logFile
 
-                $summary | Should Be 'Vollwartung ohne Fehler abgeschlossen in 00:05:00.'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Vollwartung ohne Fehler abgeschlossen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                $summary | Should -Be 'Vollwartung ohne Fehler abgeschlossen in 00:05:00.'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Vollwartung ohne Fehler abgeschlossen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
                     $EventId -eq 1999 -and $Message -eq $summary
                 }
             }
@@ -542,11 +551,11 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
             try {
                 $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 3
 
-                $summary | Should Match '00:05:00'
-                $summary | Should Match '^Vollwartung mit Fehlercode 3 abgeschlossen in '
-                $summary | Should Not Match 'ohne Fehler'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'mit Fehlercode 3'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $summary | Should -Match '00:05:00'
+                $summary | Should -Match '^Vollwartung mit Fehlercode 3 abgeschlossen in '
+                $summary | Should -Not -Match 'ohne Fehler'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'mit Fehlercode 3'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 1999 -and $Message -eq $summary
                 }
             }
@@ -564,7 +573,7 @@ Describe 'Test-IsUserCancellationException' {
         It 'erkennt ERROR_CANCELLED direkt in der Win32Exception' {
             $exception = [System.ComponentModel.Win32Exception]::new(1223)
 
-            (Test-IsUserCancellationException -Exception $exception) | Should Be $true
+            (Test-IsUserCancellationException -Exception $exception) | Should -Be $true
         }
 
         It 'erkennt ERROR_CANCELLED in einer inneren Ausnahme' {
@@ -572,14 +581,14 @@ Describe 'Test-IsUserCancellationException' {
             $inner = [System.ComponentModel.Win32Exception]::new(1223)
             $exception = [System.InvalidOperationException]::new('CannotStartProcess', $inner)
 
-            (Test-IsUserCancellationException -Exception $exception) | Should Be $true
+            (Test-IsUserCancellationException -Exception $exception) | Should -Be $true
         }
 
         It 'erkennt einen anderen Startfehler nicht als Abbruch' {
             $inner = [System.ComponentModel.Win32Exception]::new(2)
             $exception = [System.InvalidOperationException]::new('CannotStartProcess', $inner)
 
-            (Test-IsUserCancellationException -Exception $exception) | Should Be $false
+            (Test-IsUserCancellationException -Exception $exception) | Should -Be $false
         }
     }
 }

@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer die Uebernahme von Skriptvariablen in den Watchdog-Kindprozess.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Anlass: Die Wartungsschritte laufen bei aktivem Watchdog in einem
 # Kindprozess, dem nur der Quelltext der Aktion uebergeben wird. TUI-
@@ -7,10 +7,18 @@
 # weil nur '$script:...' im Aktionstext stand. Get-MaintenanceActionPrelude
 # erzeugt die Zuweisungen, die der Kindprozess davor benoetigt.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+    $script:repoRoot = Split-Path -Parent $PSScriptRoot
+
+}
 
 Describe 'Get-MaintenanceActionPrelude' {
 
@@ -19,36 +27,36 @@ Describe 'Get-MaintenanceActionPrelude' {
         It 'uebernimmt eine boolesche Skriptvariable als $true' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { if ($script:spybotScan) { Get-Date } } -Values @{ spybotScan = $true })
 
-            $result.Count | Should Be 1
-            $result[0].Name | Should Be 'spybotScan'
-            $result[0].Literal | Should Be '$true'
-            $result[0].TypeName | Should Be 'Boolean'
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'spybotScan'
+            $result[0].Literal | Should -Be '$true'
+            $result[0].TypeName | Should -Be 'Boolean'
         }
 
         It 'uebernimmt $false' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { if ($script:windowsUpdateCacheClear) { Get-Date } } -Values @{ windowsUpdateCacheClear = $false })
 
-            $result[0].Literal | Should Be '$false'
+            $result[0].Literal | Should -Be '$false'
         }
 
         It 'uebernimmt Zahlen invariant' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:timeout } -Values @{ timeout = 50 })
 
-            $result[0].Literal | Should Be '50'
+            $result[0].Literal | Should -Be '50'
         }
 
         It 'maskiert Anfuehrungszeichen in Zeichenketten' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:name } -Values @{ name = "O'Brien" })
 
-            $result[0].Literal | Should Be "'O''Brien'"
+            $result[0].Literal | Should -Be "'O''Brien'"
         }
 
         It 'meldet nicht uebertragbare Typen ohne Literal' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:options } -Values @{ options = @{ a = 1 } })
 
-            $result.Count | Should Be 1
-            $result[0].Literal | Should BeNullOrEmpty
-            $result[0].TypeName | Should Be 'Hashtable'
+            $result.Count | Should -Be 1
+            $result[0].Literal | Should -BeNullOrEmpty
+            $result[0].TypeName | Should -Be 'Hashtable'
         }
 
         It 'uebernimmt jede Variable nur einmal' {
@@ -56,20 +64,20 @@ Describe 'Get-MaintenanceActionPrelude' {
                     if ($script:a -and $script:a) { $script:b }
                 } -Values @{ a = $true; b = 2; c = 3 })
 
-            $result.Count | Should Be 2
-            ($result | ForEach-Object { $_.Name }) -join ',' | Should Be 'a,b'
+            $result.Count | Should -Be 2
+            ($result | ForEach-Object { $_.Name }) -join ',' | Should -Be 'a,b'
         }
 
         It 'ignoriert normale und Umgebungsvariablen' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $lokal = $env:TEMP; $lokal } -Values @{ lokal = 'x' })
 
-            $result.Count | Should Be 0
+            $result.Count | Should -Be 0
         }
 
         It 'ueberspringt Skriptvariablen ohne Wert im Aufrufer' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:gibtEsNicht } -Values @{})
 
-            $result.Count | Should Be 0
+            $result.Count | Should -Be 0
         }
     }
 }
@@ -79,10 +87,10 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
     It 'erzeugt die Zuweisungen vor dem Aktionstext' {
         $skript = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $skript | Should Match '& \$maintenanceModule \{'
-        $skript | Should Match 'Get-MaintenanceActionPrelude -ScriptBlock \$block -Values \$values'
-        $skript | Should Match '\$preludeText'
-        $skript | Should Match 'Import-Module ''\$escapedModulePath'' -Force'
+        $skript | Should -Match '& \$maintenanceModule \{'
+        $skript | Should -Match 'Get-MaintenanceActionPrelude -ScriptBlock \$block -Values \$values'
+        $skript | Should -Match '\$preludeText'
+        $skript | Should -Match 'Import-Module ''\$escapedModulePath'' -Force'
     }
 
     It 'ruft private Modulfunktionen nur im Modulkontext auf' {
@@ -131,7 +139,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             }
         }
 
-        ($verstoesse -join ', ') | Should BeNullOrEmpty
+        ($verstoesse -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'verwendet im Kindprozess keine unuebernommenen Aktionen' {
@@ -148,7 +156,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
                     $node.GetCommandName() -eq 'Invoke-MaintenanceStep'
                 }, $true))
 
-        $aktionen.Count | Should BeGreaterThan 0
+        $aktionen.Count | Should -BeGreaterThan 0
         foreach ($aktion in $aktionen) {
             $elements = @($aktion.CommandElements)
             $actionIndex = -1
@@ -165,7 +173,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
             # Spybot und Spiele.
             foreach ($referenz in $referenzen) {
-                $referenz.VariablePath.UserPath | Should Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|spybotScan|gamesTimeoutMinutes)$'
+                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|spybotScan|gamesTimeoutMinutes)$'
             }
         }
     }
@@ -175,13 +183,15 @@ Describe 'Invoke-VirtualBoxManageQuery' {
 
     InModuleScope WinMaintenance {
 
-        function New-FakeVBoxManage {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-                Justification = 'Testdaten-Factory; schreibt nur eine temporaere Datei.')]
-            param([string]$Content)
-            $path = Join-Path ([IO.Path]::GetTempPath()) ('fake_vboxmanage_' + [guid]::NewGuid().ToString('N') + '.ps1')
-            Set-Content -LiteralPath $path -Value $Content -Encoding UTF8
-            return $path
+        BeforeAll {
+            function New-FakeVBoxManage {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+                    Justification = 'Testdaten-Factory; schreibt nur eine temporaere Datei.')]
+                param([string]$Content)
+                $path = Join-Path ([IO.Path]::GetTempPath()) ('fake_vboxmanage_' + [guid]::NewGuid().ToString('N') + '.ps1')
+                Set-Content -LiteralPath $path -Value $Content -Encoding UTF8
+                return $path
+            }
         }
 
         It 'liefert die Ausgabe eines erfolgreichen Aufrufs' {
@@ -189,9 +199,9 @@ Describe 'Invoke-VirtualBoxManageQuery' {
             try {
                 $query = Invoke-VirtualBoxManageQuery -VBoxManagePath $fake -Arguments @('list', 'extpacks')
 
-                $query.Success | Should Be $true
-                $query.ExitCode | Should Be 0
-                $query.Output | Should Match 'Oracle VM VirtualBox Extension Pack'
+                $query.Success | Should -Be $true
+                $query.ExitCode | Should -Be 0
+                $query.Output | Should -Match 'Oracle VM VirtualBox Extension Pack'
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
@@ -209,14 +219,14 @@ exit 1
             try {
                 $query = Invoke-VirtualBoxManageQuery -VBoxManagePath $fake -Arguments @('list', 'runningvms') -RetryCount 3 -RetryDelaySeconds 0 -LogPath $logFile
 
-                $query.Success | Should Be $false
-                $query.ExitCode | Should Be 1
-                @(Get-Content -LiteralPath $counter).Count | Should Be 3
+                $query.Success | Should -Be $false
+                $query.ExitCode | Should -Be 1
+                @(Get-Content -LiteralPath $counter).Count | Should -Be 3
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'VBoxManage list runningvms fehlgeschlagen'
-                $log | Should Match 'Exit-Code 1, 3 Versuche'
-                $log | Should Match 'VBoxSDS'
+                $log | Should -Match 'VBoxManage list runningvms fehlgeschlagen'
+                $log | Should -Match 'Exit-Code 1, 3 Versuche'
+                $log | Should -Match 'VBoxSDS'
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
@@ -228,8 +238,8 @@ exit 1
         It 'meldet einen fehlenden VBoxManage-Pfad ohne Ausnahme' {
             $query = Invoke-VirtualBoxManageQuery -VBoxManagePath (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.exe') -Arguments @('list', 'runningvms')
 
-            $query.Success | Should Be $false
-            $query.ExitCode | Should BeNullOrEmpty
+            $query.Success | Should -Be $false
+            $query.ExitCode | Should -BeNullOrEmpty
         }
 
         It 'liest die laufenden Maschinen aus der Ausgabe' {
@@ -237,8 +247,8 @@ exit 1
             try {
                 $names = @(Get-VirtualBoxRunningMachine -VBoxManagePath $fake)
 
-                $names.Count | Should Be 1
-                $names[0] | Should Be 'Debian'
+                $names.Count | Should -Be 1
+                $names[0] | Should -Be 'Debian'
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
@@ -252,8 +262,8 @@ exit 1
 
                 # Leeres Array, nicht $null: "keine VM" und "Zustand unbekannt"
                 # muessen unterscheidbar bleiben.
-                ($null -eq $result) | Should Be $false
-                @($result).Count | Should Be 0
+                ($null -eq $result) | Should -Be $false
+                @($result).Count | Should -Be 0
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
@@ -269,9 +279,9 @@ exit 0
             try {
                 $pack = Get-VirtualBoxExtensionPack -VBoxManagePath $fake
 
-                $pack.Installed | Should Be $true
-                $pack.Name | Should Be 'Oracle VM VirtualBox Extension Pack'
-                $pack.Version | Should Be '7.2.22'
+                $pack.Installed | Should -Be $true
+                $pack.Name | Should -Be 'Oracle VM VirtualBox Extension Pack'
+                $pack.Version | Should -Be '7.2.22'
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
@@ -281,8 +291,8 @@ exit 0
         It 'liefert $null, wenn VBoxManage fehlschlaegt' {
             $fake = New-FakeVBoxManage -Content 'Write-Output "VBoxManage.exe: error: The VBoxSDS windows service is disabled."; exit 1'
             try {
-                Get-VirtualBoxExtensionPack -VBoxManagePath $fake -RetryDelaySeconds 0 | Should Be $null
-                Get-VirtualBoxRunningMachine -VBoxManagePath $fake -RetryDelaySeconds 0 | Should Be $null
+                Get-VirtualBoxExtensionPack -VBoxManagePath $fake -RetryDelaySeconds 0 | Should -Be $null
+                Get-VirtualBoxRunningMachine -VBoxManagePath $fake -RetryDelaySeconds 0 | Should -Be $null
             }
             finally {
                 Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue

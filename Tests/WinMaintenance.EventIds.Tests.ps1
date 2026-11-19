@@ -1,122 +1,132 @@
 ﻿# Prueft die zentrale EventID-/Exit-Code-Uebersicht in EVENTIDS.md gegen den Code.
-# Pester 3.4: Assertion-Syntax "Should Be".
+# Pester 6: Assertion-Syntax "Should -Be".
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$eventDocPath = Join-Path $repoRoot 'EVENTIDS.md'
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
-Import-Module $manifest -Force
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+
+    $script:eventDocPath = Join-Path $repoRoot 'EVENTIDS.md'
+
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $script:TestAstCache = @{}
+    $script:TestEventIdCache = @{}
+
+    function global:Get-TestEventDoc {
+        return Get-Content -LiteralPath $eventDocPath -Raw -Encoding UTF8
+    }
+
+    function global:Get-TestAst {
+        param([string]$FilePath)
+        $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
+        if ($script:TestAstCache.ContainsKey($FilePath) -and
+            $script:TestAstCache[$FilePath].Stamp -eq $stamp) {
+            return $script:TestAstCache[$FilePath].Ast
+        }
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($FilePath, [ref]$tokens, [ref]$errors)
+        $script:TestAstCache[$FilePath] = @{ Stamp = $stamp; Ast = $ast }
+        return $ast
+    }
+
+    function global:Get-TestSourceFile {
+        if ($null -ne $script:TestSourceFileCache) { return $script:TestSourceFileCache }
+        $files = @()
+        $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'WinMaintenance') -Recurse -File -Filter '*.ps1'
+        $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Scripts') -File -Filter '*.ps1'
+        $script:TestSourceFileCache = $files
+        return $files
+    }
+
+    function global:Get-TestCommandArgument {
+        param($CommandAst, [string]$ParameterName)
+        $elements = @($CommandAst.CommandElements)
+        for ($index = 0; $index -lt $elements.Count; $index++) {
+            $element = $elements[$index]
+            if ($element -is [System.Management.Automation.Language.CommandParameterAst] -and
+                $element.ParameterName -eq $ParameterName) {
+                if ($index + 1 -lt $elements.Count) {
+                    return $elements[$index + 1]
+                }
+            }
+        }
+        return $null
+    }
+
+    function global:Get-TestEventIdInfo {
+        param([string]$FilePath)
+        $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
+        if ($script:TestEventIdCache.ContainsKey($FilePath) -and
+            $script:TestEventIdCache[$FilePath].Stamp -eq $stamp) {
+            return $script:TestEventIdCache[$FilePath].Entries
+        }
+
+        $ast = Get-TestAst -FilePath $FilePath
+        $result = @()
+        foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            $name = $command.GetCommandName()
+            if (@('Write-MaintenanceEvent', 'Write-MaintenanceStepEvent') -notcontains $name) { continue }
+            $argument = Get-TestCommandArgument -CommandAst $command -ParameterName 'EventID'
+            if ($null -eq $argument) { continue }
+
+            $info = [pscustomobject]@{
+                File = $FilePath
+                Line = $command.Extent.StartLineNumber
+                Literal = $null
+                StepId = $null
+                Kind = $null
+                Dynamic = $false
+            }
+
+            if ($argument -is [System.Management.Automation.Language.ParenExpressionAst]) {
+                $inner = $argument.Find({
+                        param($node)
+                        $node -is [System.Management.Automation.Language.CommandAst] -and
+                        $node.GetCommandName() -eq 'Get-MaintenanceStepEventId'
+                    }, $true) | Select-Object -First 1
+                if ($null -ne $inner) {
+                    $stepArgument = Get-TestCommandArgument -CommandAst $inner -ParameterName 'StepId'
+                    $kindArgument = Get-TestCommandArgument -CommandAst $inner -ParameterName 'Kind'
+                    if ($stepArgument -is [System.Management.Automation.Language.ConstantExpressionAst] -or
+                        $stepArgument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                        $info.StepId = [int]$stepArgument.Value
+                    }
+                    else {
+                        $info.Dynamic = $true
+                    }
+                    if ($kindArgument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                        $info.Kind = $kindArgument.Value
+                    }
+                }
+            }
+            elseif ($argument -is [System.Management.Automation.Language.ConstantExpressionAst] -or
+                $argument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                if ([string]$argument.Value -match '^\d+$') {
+                    $info.Literal = [int]$argument.Value
+                }
+            }
+
+            $result += $info
+        }
+        $script:TestEventIdCache[$FilePath] = @{ Stamp = $stamp; Entries = $result }
+        return $result
+    }
+}
 
 # Jede Datei wird genau einmal geparst und ausgewertet. Mehrere Tests greifen
 # auf dieselben Daten zu; der Zeitstempel verhindert veraltete Treffer, wenn
 # die Datei waehrend einer interaktiven Sitzung geaendert wird.
-$script:TestAstCache = @{}
-$script:TestEventIdCache = @{}
-$script:TestSourceFileCache = $null
-
-function Get-TestEventDoc {
-    return Get-Content -LiteralPath $eventDocPath -Raw -Encoding UTF8
-}
-
-function Get-TestAst {
-    param([string]$FilePath)
-    $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
-    if ($script:TestAstCache.ContainsKey($FilePath) -and
-        $script:TestAstCache[$FilePath].Stamp -eq $stamp) {
-        return $script:TestAstCache[$FilePath].Ast
-    }
-    $tokens = $null
-    $errors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile($FilePath, [ref]$tokens, [ref]$errors)
-    $script:TestAstCache[$FilePath] = @{ Stamp = $stamp; Ast = $ast }
-    return $ast
-}
-
-function Get-TestSourceFile {
-    if ($null -ne $script:TestSourceFileCache) { return $script:TestSourceFileCache }
-    $files = @()
-    $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'WinMaintenance') -Recurse -File -Filter '*.ps1'
-    $files += Get-ChildItem -LiteralPath (Join-Path $repoRoot 'Scripts') -File -Filter '*.ps1'
-    $script:TestSourceFileCache = $files
-    return $files
-}
-
-function Get-TestCommandArgument {
-    param($CommandAst, [string]$ParameterName)
-    $elements = @($CommandAst.CommandElements)
-    for ($index = 0; $index -lt $elements.Count; $index++) {
-        $element = $elements[$index]
-        if ($element -is [System.Management.Automation.Language.CommandParameterAst] -and
-            $element.ParameterName -eq $ParameterName) {
-            if ($index + 1 -lt $elements.Count) {
-                return $elements[$index + 1]
-            }
-        }
-    }
-    return $null
-}
-
-function Get-TestEventIdInfo {
-    param([string]$FilePath)
-    $stamp = (Get-Item -LiteralPath $FilePath).LastWriteTimeUtc
-    if ($script:TestEventIdCache.ContainsKey($FilePath) -and
-        $script:TestEventIdCache[$FilePath].Stamp -eq $stamp) {
-        return $script:TestEventIdCache[$FilePath].Entries
-    }
-
-    $ast = Get-TestAst -FilePath $FilePath
-    $result = @()
-    foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
-        $name = $command.GetCommandName()
-        if (@('Write-MaintenanceEvent', 'Write-MaintenanceStepEvent') -notcontains $name) { continue }
-        $argument = Get-TestCommandArgument -CommandAst $command -ParameterName 'EventID'
-        if ($null -eq $argument) { continue }
-
-        $info = [pscustomobject]@{
-            File = $FilePath
-            Line = $command.Extent.StartLineNumber
-            Literal = $null
-            StepId = $null
-            Kind = $null
-            Dynamic = $false
-        }
-
-        if ($argument -is [System.Management.Automation.Language.ParenExpressionAst]) {
-            $inner = $argument.Find({
-                    param($node)
-                    $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'Get-MaintenanceStepEventId'
-                }, $true) | Select-Object -First 1
-            if ($null -ne $inner) {
-                $stepArgument = Get-TestCommandArgument -CommandAst $inner -ParameterName 'StepId'
-                $kindArgument = Get-TestCommandArgument -CommandAst $inner -ParameterName 'Kind'
-                if ($stepArgument -is [System.Management.Automation.Language.ConstantExpressionAst] -or
-                    $stepArgument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-                    $info.StepId = [int]$stepArgument.Value
-                }
-                else {
-                    $info.Dynamic = $true
-                }
-                if ($kindArgument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-                    $info.Kind = $kindArgument.Value
-                }
-            }
-        }
-        elseif ($argument -is [System.Management.Automation.Language.ConstantExpressionAst] -or
-            $argument -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-            if ([string]$argument.Value -match '^\d+$') {
-                $info.Literal = [int]$argument.Value
-            }
-        }
-
-        $result += $info
-    }
-    $script:TestEventIdCache[$FilePath] = @{ Stamp = $stamp; Entries = $result }
-    return $result
-}
 
 Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
 
-    $doc = Get-TestEventDoc
+    BeforeAll {
+        $script:doc = Get-TestEventDoc
+    }
 
     It 'dokumentiert alle Literal-EventIDs aus Modul und Skript' {
         $missing = @()
@@ -128,7 +138,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 }
             }
         }
-        ($missing -join ', ') | Should BeNullOrEmpty
+        ($missing -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'berechnet jede Schritt-EventID aus Schritt-ID und Ereignisart' {
@@ -145,14 +155,14 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 }
             }
         }
-        ($missing -join ', ') | Should BeNullOrEmpty
+        ($missing -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'enthaelt fuer jeden Schritt alle sieben Ereignisarten' {
         $section = [regex]::Match($doc, '(?s)## 4\. EventIDs je Schritt(.*?)## 5\.').Groups[1].Value
         $rows = [regex]::Matches($section,
             '(?m)^\|\s*(\d+)\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|')
-        $rows.Count | Should Be 20
+        $rows.Count | Should -Be 20
 
         $problems = @()
         foreach ($row in $rows) {
@@ -165,7 +175,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 }
             }
         }
-        ($problems -join ', ') | Should BeNullOrEmpty
+        ($problems -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'stimmt mit den Schritt-Exit-Codes des Skripts ueberein' {
@@ -185,7 +195,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         $stepIds = @($stepIds | Sort-Object -Unique)
         # Schritt 20 (Store) laeuft im Benutzerkontext-Block, nicht ueber
         # Invoke-MaintenanceStep; die Tabelle in EVENTIDS.md enthaelt ihn.
-        ($stepIds -join ',') | Should Be ((1..19) -join ',')
+        ($stepIds -join ',') | Should -Be ((1..19) -join ',')
 
         $section = [regex]::Match($doc, '(?s)## 2\. Reguläre Exit-Codes(.*?)## 3\.').Groups[1].Value
         $documented = @()
@@ -199,9 +209,9 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 $documented += $position
             }
         }
-        ($documented -join ',') | Should Be ((1..20) -join ',')
-        $doc | Should Match '\|\s*99\s*\|'
-        $doc | Should Match '\|\s*98\s*\|'
+        ($documented -join ',') | Should -Be ((1..20) -join ',')
+        $doc | Should -Match '\|\s*99\s*\|'
+        $doc | Should -Match '\|\s*98\s*\|'
     }
 
     It 'nennt bei jedem Start- und Abschlussaufruf die StepId' {
@@ -217,7 +227,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 }
             }
         }
-        ($missing -join ', ') | Should BeNullOrEmpty
+        ($missing -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'verwendet keine alten 9xxx-EventIDs mehr' {
@@ -229,21 +239,27 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
                 }
             }
         }
-        ($old -join ', ') | Should BeNullOrEmpty
+        ($old -join ', ') | Should -BeNullOrEmpty
     }
 
     It 'dokumentiert die generischen Ereignisse' {
         foreach ($id in @(1000, 1001, 1999, 2002, 2003, 2004, 2005)) {
-            $doc | Should Match ('\b' + $id + '\b')
+            $doc | Should -Match ('\b' + $id + '\b')
         }
     }
 
     It 'berechnet die EventIDs im Modul wie dokumentiert' {
         InModuleScope WinMaintenance {
-            (Get-MaintenanceStepEventId -StepId 1 -Kind Start) | Should Be 10100
-            (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) | Should Be 11305
-            (Get-MaintenanceStepEventId -StepId 20 -Kind Error) | Should Be 12006
-            (Get-MaintenanceStepEventId -StepId 19 -Kind Info) | Should Be 11904
+            BeforeAll {
+                (Get-MaintenanceStepEventId -StepId 1 -Kind Start) | Should -Be 10100
+
+                (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) | Should -Be 11305
+
+                (Get-MaintenanceStepEventId -StepId 20 -Kind Error) | Should -Be 12006
+
+                (Get-MaintenanceStepEventId -StepId 19 -Kind Info) | Should -Be 11904
+            }
+
         }
     }
 }

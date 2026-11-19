@@ -1,15 +1,22 @@
 ﻿# Pester-Tests fuer Clear-TempDirectory (Leeren temporaerer Verzeichnisse).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Die Definitionen werden auf einen Sandkasten unter %TEMP% gemockt, damit
 # keine echten Systemverzeichnisse geleert werden.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-TempDirectoryDefinition' {
 
@@ -29,19 +36,19 @@ Describe 'Get-TempDirectoryDefinition' {
                     'UWP-TempStates',
                     'Windows-Update-Cache',
                     'CrashDumps')) {
-                ($names -contains $expected) | Should Be $true
+                ($names -contains $expected) | Should -Be $true
             }
 
             ($definitions | Where-Object { $_.Name -eq 'Benutzer-Temp' }).Path |
-                Should Be '%TEMP%'
+                Should -Be '%TEMP%'
             ($definitions | Where-Object { $_.Name -eq 'Windows-Temp' }).Path |
-                Should Be '%SystemRoot%\Temp'
+                Should -Be '%SystemRoot%\Temp'
             ($definitions | Where-Object { $_.Name -eq 'Windows-SystemTemp' }).Path |
-                Should Be '%SystemRoot%\SystemTemp'
+                Should -Be '%SystemRoot%\SystemTemp'
             ($definitions | Where-Object { $_.Name -eq 'LocalService-Temp' }).Path |
-                Should Be '%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp'
+                Should -Be '%SystemRoot%\ServiceProfiles\LocalService\AppData\Local\Temp'
             ($definitions | Where-Object { $_.Name -eq 'UWP-TempStates' }).Path |
-                Should Be '%LOCALAPPDATA%\Packages\*\LocalCache\TempState'
+                Should -Be '%LOCALAPPDATA%\Packages\*\LocalCache\TempState'
         }
 
         It 'ueberlaesst WER- und Speicherabbild-Pfade weiterhin cleanmgr' {
@@ -53,12 +60,12 @@ Describe 'Get-TempDirectoryDefinition' {
                     'WER-ReportArchive',
                     'Minidump',
                     'Speicherabbild')) {
-                ($definitions.Name -contains $covered) | Should Be $false
+                ($definitions.Name -contains $covered) | Should -Be $false
             }
 
-            @($definitions.Path | Where-Object { $_ -like '*\WER\*' }).Count | Should Be 0
-            @($definitions.Path | Where-Object { $_ -like '*MEMORY.DMP' }).Count | Should Be 0
-            @($definitions.Path | Where-Object { $_ -like '*\Minidump*' }).Count | Should Be 0
+            @($definitions.Path | Where-Object { $_ -like '*\WER\*' }).Count | Should -Be 0
+            @($definitions.Path | Where-Object { $_ -like '*MEMORY.DMP' }).Count | Should -Be 0
+            @($definitions.Path | Where-Object { $_ -like '*\Minidump*' }).Count | Should -Be 0
         }
     }
 }
@@ -98,17 +105,17 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try {
                 Clear-TempDirectory
 
-                (Test-Path -LiteralPath $userTemp) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $userTemp 'a.tmp')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $userTemp 'sub')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $appOneTemp 'c.tmp')) | Should Be $false
-                (Test-Path -LiteralPath (Join-Path $appTwoTemp 'd.tmp')) | Should Be $false
+                (Test-Path -LiteralPath $userTemp) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $userTemp 'a.tmp')) | Should -Be $false
+                (Test-Path -LiteralPath (Join-Path $userTemp 'sub')) | Should -Be $false
+                (Test-Path -LiteralPath (Join-Path $appOneTemp 'c.tmp')) | Should -Be $false
+                (Test-Path -LiteralPath (Join-Path $appTwoTemp 'd.tmp')) | Should -Be $false
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Temporaere Verzeichnisse leeren'
-                $log | Should Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, es verbleiben 0 Eintraege in Benutzung'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10100 }
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10101 }
+                $log | Should -Match 'Temporaere Verzeichnisse leeren'
+                $log | Should -Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, es verbleiben 0 Eintraege in Benutzung'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10100 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10101 }
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
@@ -141,10 +148,10 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try {
                 Clear-TempDirectory
 
-                (Test-Path -LiteralPath $proxyDirectory) | Should Be $true
-                (Test-Path -LiteralPath $proxyFile) | Should Be $true
-                (Test-Path -LiteralPath $normalFile) | Should Be $false
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 Dateien und 0 Verzeichnisse geloescht'
+                (Test-Path -LiteralPath $proxyDirectory) | Should -Be $true
+                (Test-Path -LiteralPath $proxyFile) | Should -Be $true
+                (Test-Path -LiteralPath $normalFile) | Should -Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match '1 Dateien und 0 Verzeichnisse geloescht'
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
@@ -177,9 +184,9 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try {
                 Clear-TempDirectory
 
-                (Test-Path -LiteralPath $recentProxy) | Should Be $true
-                (Test-Path -LiteralPath $staleProxy) | Should Be $false
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 Dateien und 1 Verzeichnisse geloescht'
+                (Test-Path -LiteralPath $recentProxy) | Should -Be $true
+                (Test-Path -LiteralPath $staleProxy) | Should -Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match '1 Dateien und 1 Verzeichnisse geloescht'
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
@@ -205,11 +212,11 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 }
                 $script:MaintenanceLogFile = $logFile
 
-                { Clear-TempDirectory } | Should Not Throw
+                { Clear-TempDirectory } | Should -Not -Throw
 
-                (Test-Path -LiteralPath $lockedFile) | Should Be $true
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'es verbleiben 1 Eintraege in Benutzung'
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                (Test-Path -LiteralPath $lockedFile) | Should -Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'es verbleiben 1 Eintraege in Benutzung'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
@@ -234,11 +241,11 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Clear-TempDirectory } | Should Not Throw
+                { Clear-TempDirectory } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'nicht vorhanden - uebersprungen'
-                $log | Should Match '1 nicht vorhanden'
+                $log | Should -Match 'nicht vorhanden - uebersprungen'
+                $log | Should -Match '1 nicht vorhanden'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -257,7 +264,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
 
             try { Clear-TempDirectory -Name 'gibt-es-nicht' } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Unbekannte\ Temp-Namen'
+            $thrown | Should -Match 'Unbekannte\ Temp-Namen'
         }
 
         It 'erhoeht sich per UAC, wenn der Prozess nicht erhoeht ist' {
@@ -273,10 +280,10 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try {
                 Clear-TempDirectory
 
-                Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
                     $FilePath -like '*powershell.exe' -and ($ArgumentList -contains '-File')
                 }
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                (Test-Path -LiteralPath $logFile) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
