@@ -14,7 +14,7 @@ menschliche Autor. Commits tragen die Kennzeichnung `Assisted-by: OpenCode`;
 das konkrete Modell wird bewusst nicht genannt. Details und Begründung
 stehen in [AUTHORS.md](AUTHORS.md).
 
-Für Tests und statische Analyse werden außerdem **Pester** 3.4 (Apache 2.0)
+Für Tests und statische Analyse werden außerdem **Pester** 6.2.0 (Apache 2.0)
 und **PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Beide sind reine
 Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht voraus.
 
@@ -1203,7 +1203,7 @@ Git-Verlauf), geklärte größere Themen wandern in ein GitHub-Issue.
 # Falls die Execution Policy AllSigned/Restricted ist, nur für diese Sitzung freischalten:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
-# Tests (Pester 3.4.0, manuell installiert; Umstellung auf 6.x geplant, siehe IDEAS.md)
+# Tests (Pester 6.2.0; Installation: Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser)
 Invoke-Pester -Path .\Tests
 
 # Tests parallel in eigenen Prozessen (kuerzere Wandzeit, gleiche Pruefungen)
