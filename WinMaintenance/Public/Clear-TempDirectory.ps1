@@ -17,6 +17,13 @@
         Windows-Fehlerberichte (WER), Minidump und MEMORY.DMP bleiben
         cleanmgr vorbehalten.
 
+        Im Benutzer-Temp bleiben die Kompatibilitaets-Proxy-Ordner von
+        PowerShell 7 (remoteIpMoProxy_*) erhalten: Sie gehoeren zum
+        laufenden Prozess, und nach dem Loeschen schlagen spaetere
+        Modulimporte fehl (z. B. Get-WinEvent in der Diagnose). Bestaende
+        frueherer Sitzungen, die aelter als 24 Stunden sind, werden
+        entfernt, damit sie sich nicht anhaeufen.
+
         Gesperrte oder gerade verwendete Dateien und Verzeichnisse werden
         uebersprungen und im Log gezaehlt. Sie fuehren zu keinem Fehler und zu
         keinem fehlerindizierenden Exit-Code; nur unerwartete Fehler lassen
@@ -164,7 +171,46 @@
                     continue
                 }
 
-                $result = Remove-TempDirectoryContent -Path $target.FullName
+                # PowerShell 7 legt fuer die Kompatibilitaetsschicht der
+                # Windows-PowerShell-Module Proxy-Ordner in %TEMP% an
+                # (remoteIpMoProxy_*). Sie gehoeren zum laufenden Prozess;
+                # nach dem Loeschen schlagen spaetere Modulimporte fehl
+                # (z. B. Get-WinEvent in der Diagnose). Sie bleiben stehen.
+                $excludeNames = @()
+                if ($definition.Name -eq 'Benutzer-Temp') {
+                    $excludeNames = @('remoteIpMoProxy_*')
+                }
+
+                $result = Remove-TempDirectoryContent -Path $target.FullName -ExcludeName $excludeNames
+
+                if ($definition.Name -eq 'Benutzer-Temp') {
+                    # Junge Proxy-Ordner gehoeren zur laufenden Sitzung und
+                    # bleiben stehen. Bestaende frueherer Sitzungen (aelter als
+                    # 24 Stunden) werden entfernt, damit sie sich nicht
+                    # anhaeufen; jeder Lauf legt rund 5-7 MB davon an.
+                    $staleCutoff = (Get-Date).AddHours(-24)
+                    $proxyDirectories = @(Get-ChildItem -LiteralPath $target.FullName -Directory -Filter 'remoteIpMoProxy_*' -Force -ErrorAction SilentlyContinue)
+                    $staleProxies = @($proxyDirectories | Where-Object { $_.LastWriteTime -lt $staleCutoff })
+
+                    foreach ($staleProxy in $staleProxies) {
+                        $proxyFiles = @(Get-ChildItem -LiteralPath $staleProxy.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
+                        $proxyBytes = [long]0
+                        foreach ($proxyFile in $proxyFiles) {
+                            $proxyBytes += [long]$proxyFile.Length
+                        }
+
+                        try {
+                            Remove-Item -LiteralPath $staleProxy.FullName -Recurse -Force -ErrorAction Stop
+                            $result.DeletedFiles += $proxyFiles.Count
+                            $result.DeletedDirectories += 1
+                            $result.FreedBytes += $proxyBytes
+                        }
+                        catch {
+                            $result.SkippedItems += 1
+                        }
+                    }
+                }
+
                 $definitionFiles += $result.DeletedFiles
                 $definitionDirectories += $result.DeletedDirectories
                 $definitionSkipped += $result.SkippedItems

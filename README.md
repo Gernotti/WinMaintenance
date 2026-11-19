@@ -287,8 +287,13 @@ exFAT-Volume, steht die Meldung in der Tageslogdatei, der Schritt läuft weiter.
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
 Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schritt
-schlägt am Ende fehl. Der Watchdog beträgt **7 Minuten**: Das Auflösen und
-Entpacken großer Environments (im Referenzsystem `radioconda` mit rund 300
+schlägt am Ende fehl. Fehlerausgaben von conda – auch Fortschritts- und
+Wiederholungshinweise wie ein urllib3-Retry bei einem Verbindungsabbruch –
+werden ins Log geschrieben, beenden den Aufruf aber nicht; maßgeblich ist der
+Exit-Code. Anlass war der Lauf am 19.11.2026: Windows PowerShell 5.1 wertete
+die erste stderr-Zeile („Retrying … after“) als abbrechende Ausnahme, obwohl
+conda weiter versucht hätte. Der Watchdog beträgt **7 Minuten**: Das Auflösen
+und Entpacken großer Environments (im Referenzsystem `radioconda` mit rund 300
 Paketen) braucht über vier Minuten. Beim Vollauf am 15.11.2026 brach der
 Watchdog nach 4:28 Minuten ab, während conda im Hintergrund weiterlief und die
 Transaktion eine Minute später abschloss; der Schritt galt dadurch fälschlich
@@ -647,6 +652,13 @@ Die klassischen Temp-Verzeichnisse (`%TEMP%`, `%SystemRoot%\Temp`,
 `cleanmgr` im Handler `Temporary Files` nur Dateien entfernt, die seit
 mindestens 7 Tagen nicht mehr verwendet wurden (`LastAccess = 7`); neuere
 Dateien blieben sonst liegen.
+
+Im `Benutzer-Temp` bleiben die Kompatibilitäts-Proxy-Ordner von PowerShell 7
+(`remoteIpMoProxy_*`) stehen. Sie gehören zum laufenden Prozess; nach dem
+Löschen schlagen spätere Modulimporte fehl. Im Lauf am 19.11.2026 konnte die
+Diagnose deshalb `Get-WinEvent` nicht laden und schrieb keine Ereignisse ins
+Paket. Bestände früherer Sitzungen werden entfernt, sobald sie älter als
+24 Stunden sind; jeder Lauf legt rund 5–7 MB davon an.
 
 Weiterhin `cleanmgr` vorbehalten und deshalb hier nicht enthalten:
 
