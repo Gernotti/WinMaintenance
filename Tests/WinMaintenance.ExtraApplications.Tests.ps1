@@ -1,12 +1,19 @@
 ﻿# Pester-Tests fuer JDownloader und BleachBit (Schritte 20 und 21).
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines.
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines.
 # Die echten Programme werden nicht gestartet; Installationen liegen in
 # temporaeren Ordnern, Prozessabfragen sind gemockt.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-JDownloaderInstallation' {
 
@@ -23,10 +30,10 @@ Describe 'Get-JDownloaderInstallation' {
             try {
                 $installation = Get-JDownloaderInstallation -Path $root
 
-                $installation.Path.TrimEnd('\') | Should Be ($root.TrimEnd('\'))
-                $installation.Revision | Should Be '19202'
-                $installation.BuildDate | Should Be 'Mon Nov 09 18:18:55 CET 2026'
-                $installation.Running | Should Be $false
+                $installation.Path.TrimEnd('\') | Should -Be ($root.TrimEnd('\'))
+                $installation.Revision | Should -Be '19202'
+                $installation.BuildDate | Should -Be 'Mon Nov 09 18:18:55 CET 2026'
+                $installation.Running | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -37,7 +44,7 @@ Describe 'Get-JDownloaderInstallation' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_jd_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             try {
-                (Get-JDownloaderInstallation -Path $root) | Should Be $null
+                (Get-JDownloaderInstallation -Path $root) | Should -Be $null
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -58,8 +65,8 @@ Describe 'Update-JDownloader' {
             try {
                 Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
 
-                (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'JDownloader nicht gefunden'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -79,8 +86,8 @@ Describe 'Update-JDownloader' {
             try {
                 Update-JDownloader -LogPath $log -WarningAction SilentlyContinue
 
-                (Get-Content -LiteralPath $log -Raw) | Should Match 'JDownloader laeuft bereits'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'JDownloader laeuft bereits'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -101,8 +108,8 @@ Describe 'Get-BleachBitInstallation' {
             try {
                 $installation = Get-BleachBitInstallation -Path $root
 
-                $installation.ConsolePath | Should Be (Join-Path $root 'bleachbit_console.exe')
-                $installation.Winapp2Path | Should Match 'BleachBit\\cleaners\\winapp2.ini$'
+                $installation.ConsolePath | Should -Be (Join-Path $root 'bleachbit_console.exe')
+                $installation.Winapp2Path | Should -Match 'BleachBit\\cleaners\\winapp2.ini$'
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -113,7 +120,7 @@ Describe 'Get-BleachBitInstallation' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bb_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             try {
-                (Get-BleachBitInstallation -Path $root) | Should Be $null
+                (Get-BleachBitInstallation -Path $root) | Should -Be $null
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -134,8 +141,8 @@ Describe 'Update-BleachBitWinapp2' {
             try {
                 Update-BleachBitWinapp2 -LogPath $log -WarningAction SilentlyContinue
 
-                (Get-Content -LiteralPath $log -Raw) | Should Match 'BleachBit nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'BleachBit nicht gefunden'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue

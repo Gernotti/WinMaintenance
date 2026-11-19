@@ -1,15 +1,23 @@
 ﻿# Pester-Tests fuer den Schritt 'Spiele aktualisieren'.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Es werden keine Launcher gestartet und keine Downloads ausgefuehrt.
 # Registry, Prozesse, HTTP und Start-Process sind gemockt; Dateien liegen in
 # temporaeren Ordnern.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-GameLauncherTimeoutPlan' {
 
@@ -18,18 +26,18 @@ Describe 'Get-GameLauncherTimeoutPlan' {
         It 'teilt 40 Minuten in 20 plus dreimal 5 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
 
-            $plan.Steam | Should Be 20
-            $plan.Auxiliary | Should Be 5
-            $plan.Reserved | Should Be 5
-            ($plan.Steam + 3 * $plan.Auxiliary + $plan.Reserved) | Should Be 40
+            $plan.Steam | Should -Be 20
+            $plan.Auxiliary | Should -Be 5
+            $plan.Reserved | Should -Be 5
+            ($plan.Steam + 3 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
         }
 
         It 'verkleinert die Anteile bei kurzen Gesamtzeiten' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 20
 
-            $plan.Steam | Should Be 5
-            $plan.Auxiliary | Should Be 4
-            ($plan.Steam + 3 * $plan.Auxiliary) | Should BeLessThan 21
+            $plan.Steam | Should -Be 5
+            $plan.Auxiliary | Should -Be 4
+            ($plan.Steam + 3 * $plan.Auxiliary) | Should -BeLessThan 21
         }
     }
 }
@@ -51,18 +59,18 @@ downloads:
             [IO.File]::WriteAllText($path, $original, (New-Object Text.UTF8Encoding($false)))
             try {
                 $before = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $true
-                $null -ne $before | Should Be $true
+                $null -ne $before | Should -Be $true
                 $content = [IO.File]::ReadAllText($path)
-                $content | Should Match '(?m)^autoPatching:\s*\r?\n\s+enabled: true'
-                $content | Should Match 'limitEnabled: true'
-                $content | Should Match 'pending_protocol: ""'
+                $content | Should -Match '(?m)^autoPatching:\s*\r?\n\s+enabled: true'
+                $content | Should -Match 'limitEnabled: true'
+                $content | Should -Match 'pending_protocol: ""'
 
                 $again = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $true
-                $null -eq $again | Should Be $true
+                $null -eq $again | Should -Be $true
 
                 $restore = Update-UbisoftAutoPatchingSetting -Path $path -Enabled $false
-                $null -ne $restore | Should Be $true
-                ([IO.File]::ReadAllText($path)) | Should Match '(?m)^autoPatching:\s*\r?\n\s+enabled: false'
+                $null -ne $restore | Should -Be $true
+                ([IO.File]::ReadAllText($path)) | Should -Match '(?m)^autoPatching:\s*\r?\n\s+enabled: false'
             }
             finally {
                 Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -103,10 +111,10 @@ downloads:
 
                 $result = Get-UbisoftConnectInstallation
 
-                $result.LauncherPath | Should Be (Join-Path $install 'UbisoftConnect.exe')
-                $result.Version | Should Be '170.2.13140'
-                $result.SettingsPath | Should Be (Join-Path $settingsDir 'settings.yaml')
-                $result.AutoPatchingEnabled | Should Be $false
+                $result.LauncherPath | Should -Be (Join-Path $install 'UbisoftConnect.exe')
+                $result.Version | Should -Be '170.2.13140'
+                $result.SettingsPath | Should -Be (Join-Path $settingsDir 'settings.yaml')
+                $result.AutoPatchingEnabled | Should -Be $false
             }
             finally {
                 $env:LOCALAPPDATA = $previousLocal
@@ -133,9 +141,9 @@ Describe 'Get-EpicInstalledApplication' {
             [IO.File]::WriteAllText($path, $json, (New-Object Text.UTF8Encoding($false)))
             try {
                 $apps = @(Get-EpicInstalledApplication -ManifestPath $path -ItemPath '')
-                $apps.Count | Should Be 2
-                ($apps | Where-Object { $_.AppName -eq 'UE_5.8' }).Version | Should Be '5.8.4-1'
-                ($apps | Where-Object { $_.AppName -eq 'Demo' }).InstallLocation | Should Be 'D:\Games\Demo'
+                $apps.Count | Should -Be 2
+                ($apps | Where-Object { $_.AppName -eq 'UE_5.8' }).Version | Should -Be '5.8.4-1'
+                ($apps | Where-Object { $_.AppName -eq 'Demo' }).InstallLocation | Should -Be 'D:\Games\Demo'
             }
             finally {
                 Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -143,7 +151,7 @@ Describe 'Get-EpicInstalledApplication' {
         }
 
         It 'liefert ohne Manifest eine leere Liste' {
-            @(Get-EpicInstalledApplication -ManifestPath (Join-Path ([IO.Path]::GetTempPath()) 'fehlt.dat') -ItemPath '').Count | Should Be 0
+            @(Get-EpicInstalledApplication -ManifestPath (Join-Path ([IO.Path]::GetTempPath()) 'fehlt.dat') -ItemPath '').Count | Should -Be 0
         }
     }
 }
@@ -170,9 +178,9 @@ Describe 'Get-EpicGamesLauncherInstallation' {
 
                 $result = Get-EpicGamesLauncherInstallation
 
-                $result.LauncherPath | Should Be $launcher
-                $result.Version | Should Be '1.3.135.0'
-                $result.InstallPath | Should Be $root
+                $result.LauncherPath | Should -Be $launcher
+                $result.Version | Should -Be '1.3.135.0'
+                $result.InstallPath | Should -Be $root
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -201,9 +209,9 @@ Describe 'Get-RaiPalInstallation' {
 
                 $result = Get-RaiPalInstallation
 
-                $result.InstallPath | Should Be $root
-                $result.ExePath | Should Be (Join-Path $root 'Rai-Pal.exe')
-                $result.Version | Should Be '0.24.1'
+                $result.InstallPath | Should -Be $root
+                $result.ExePath | Should -Be (Join-Path $root 'Rai-Pal.exe')
+                $result.Version | Should -Be '0.24.1'
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -230,9 +238,9 @@ Describe 'Get-RaiPalRelease' {
 
             $release = Get-RaiPalRelease
 
-            $release.Version | Should Be '1.0.1'
-            $release.DownloadUrl | Should Be 'https://example.invalid/updater-windows.zip'
-            $release.SizeBytes | Should Be 7677283
+            $release.Version | Should -Be '1.0.1'
+            $release.DownloadUrl | Should -Be 'https://example.invalid/updater-windows.zip'
+            $release.SizeBytes | Should -Be 7677283
         }
 
         It 'meldet ein fehlendes Updatepaket' {
@@ -250,7 +258,7 @@ Describe 'Get-RaiPalRelease' {
             catch {
                 $message = $_.Exception.Message
             }
-            $message | Should Match 'updater-windows.zip'
+            $message | Should -Match 'updater-windows.zip'
         }
     }
 }
@@ -276,8 +284,8 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
-                Assert-MockCalled Complete-MaintenanceStep -Times 1 -Exactly
+                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,RaiPal'
+                Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -300,7 +308,7 @@ Describe 'Update-GameLauncher' {
 
             Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
 
-            ($script:timeouts -join ',') | Should Be 'Steam=20,Ubisoft=5,Epic=5,RaiPal=5'
+            ($script:timeouts -join ',') | Should -Be 'Steam=20,Ubisoft=5,Epic=5,RaiPal=5'
         }
 
         It 'fuehrt nach einem Anbieterfehler die uebrigen Anbieter weiter aus' {
@@ -327,10 +335,10 @@ Describe 'Update-GameLauncher' {
                 $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
             }
 
-            ($script:order -join ',') | Should Be 'Steam,Ubisoft,Epic,RaiPal'
-            $message | Should Match 'Ubisoft Connect'
-            $failureCode | Should Be 2
-            Assert-MockCalled Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
+            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,RaiPal'
+            $message | Should -Match 'Ubisoft Connect'
+            $failureCode | Should -Be 2
+            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
         }
 
         It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {
@@ -360,8 +368,8 @@ Describe 'Update-GameLauncher' {
                     $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
                 }
 
-                $message | Should Match 'Steam, Rai Pal'
-                $failureCode | Should Be 5
+                $message | Should -Match 'Steam, Rai Pal'
+                $failureCode | Should -Be 5
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -382,7 +390,7 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -Scope It
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly -Scope It
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -415,9 +423,9 @@ Describe 'Update-GameLauncher' {
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
 
-                Assert-MockCalled Update-RaiPalInstallation -Times 1 -Exactly
-                $script:childText.Contains('-NoElevationPrompt') | Should Be $true
-                $script:childText.Contains('MaintenanceExitCode') | Should Be $true
+                Should -Invoke Update-RaiPalInstallation -Times 1 -Exactly
+                $script:childText.Contains('-NoElevationPrompt') | Should -Be $true
+                $script:childText.Contains('MaintenanceExitCode') | Should -Be $true
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -440,7 +448,7 @@ Describe 'Update-GameLauncher' {
 
             Update-GameLauncher -TimeoutMinutes 40 -NoElevationPrompt -LogPath ([IO.Path]::GetTempPath())
 
-            Assert-MockCalled Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $NoElevationPrompt -eq $true }
+            Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $NoElevationPrompt -eq $true }
         }
     }
 }
@@ -469,9 +477,9 @@ Describe 'Update-RaiPalInstallation' {
             try {
                 $result = Update-RaiPalInstallation -Installation $installation -LogPath $log
 
-                $result.Status | Should Be 'aktuell'
-                Assert-MockCalled Invoke-WebRequest -Times 0 -Exactly
-                Assert-MockCalled Start-Process -Times 0 -Exactly
+                $result.Status | Should -Be 'aktuell'
+                Should -Invoke Invoke-WebRequest -Times 0 -Exactly
+                Should -Invoke Start-Process -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -497,8 +505,8 @@ Describe 'Update-RaiPalInstallation' {
             try {
                 $result = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt -LogPath $log
 
-                $result.Status | Should Be 'erhoeht-erforderlich'
-                Assert-MockCalled Start-Process -Times 0 -Exactly
+                $result.Status | Should -Be 'erhoeht-erforderlich'
+                Should -Invoke Start-Process -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -532,8 +540,8 @@ Describe 'Update-RaiPalInstallation' {
             try {
                 $result = Update-RaiPalInstallation -Installation $installation -LogPath $log
 
-                $result.Status | Should Be 'aktualisiert'
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $null -eq $Verb }
+                $result.Status | Should -Be 'aktualisiert'
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $null -eq $Verb }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -578,8 +586,8 @@ Describe 'Invoke-UbisoftConnectUpdate' {
             try {
                 Invoke-UbisoftConnectUpdate -TimeoutMinutes 5 -LogPath $log
 
-                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -ParameterFilter { $HideWindows -eq $true }
-                Assert-MockCalled Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-uplay_silent' }
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -ParameterFilter { $HideWindows -eq $true }
+                Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $ArgumentList -contains '-uplay_silent' }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -618,10 +626,10 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
             try {
                 Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'epic.log')
 
-                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
                     $HideWindows -eq $true -and ($ProcessName -contains 'EpicWebHelper')
                 }
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains '-silent' }
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains '-silent' }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -660,7 +668,7 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
             try {
                 Invoke-RaiPalUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'step.log')
 
-                Assert-MockCalled Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter { $HideWindows -eq $true }
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter { $HideWindows -eq $true }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -674,12 +682,12 @@ Describe 'Hide-GameLauncherWindow' {
     InModuleScope WinMaintenance {
 
         It 'liefert 0 ohne laufenden Launcher' {
-            (Hide-GameLauncherWindow -ProcessName 'WinMaintenanceNichtGestartet') | Should Be 0
+            (Hide-GameLauncherWindow -ProcessName 'WinMaintenanceNichtGestartet') | Should -Be 0
         }
 
         It 'laeuft fuer den eigenen Prozess ohne Fenster durch' {
             $name = (Get-Process -Id $PID).ProcessName
-            (Hide-GameLauncherWindow -ProcessName $name) | Should Be 0
+            (Hide-GameLauncherWindow -ProcessName $name) | Should -Be 0
         }
     }
 }

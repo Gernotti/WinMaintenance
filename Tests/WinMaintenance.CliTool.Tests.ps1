@@ -1,15 +1,22 @@
 ﻿# Pester-Tests fuer Update-CliTool (CLI-Aktualisierungen im Benutzerkontext).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Die Definitionen werden gemockt; ausgefuehrt werden nur harmlose
 # cmd.exe-Aufrufe (echo/exit), damit kein echtes Werkzeug aktualisiert wird.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+    $env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
+}
 
 Describe 'Get-CliToolDefinition' {
 
@@ -18,39 +25,39 @@ Describe 'Get-CliToolDefinition' {
         It 'enthaelt opencode, opencode-plugins, openspec (npm), llmfit, pi und pi-extensions' {
             $definitions = @(Get-CliToolDefinition)
 
-            $definitions.Count | Should Be 6
+            $definitions.Count | Should -Be 6
             $names = @($definitions | Select-Object -ExpandProperty Name)
-            ($names -contains 'llama') | Should Be $false
+            ($names -contains 'llama') | Should -Be $false
             $openspec = $definitions | Where-Object { $_.Name -eq 'openspec' }
-            ($null -ne $openspec) | Should Be $true
-            $openspec.Command | Should Be 'npm.cmd'
-            ($openspec.Arguments -join ' ') | Should Be 'install -g @fission-ai/openspec'
+            ($null -ne $openspec) | Should -Be $true
+            $openspec.Command | Should -Be 'npm.cmd'
+            ($openspec.Arguments -join ' ') | Should -Be 'install -g @fission-ai/openspec'
 
             $plugins = $definitions | Where-Object { $_.Name -eq 'opencode-plugins' }
-            ($null -ne $plugins) | Should Be $true
-            $plugins.Command | Should Be 'opencode'
-            ($plugins.Arguments -join ' ') | Should Be 'plugin update'
+            ($null -ne $plugins) | Should -Be $true
+            $plugins.Command | Should -Be 'opencode'
+            ($plugins.Arguments -join ' ') | Should -Be 'plugin update'
 
             $llmfit = $definitions | Where-Object { $_.Name -eq 'llmfit' }
-            ($null -ne $llmfit) | Should Be $true
-            $llmfit.Command | Should Be 'llmfit.exe'
-            ($llmfit.Arguments -join ' ') | Should Be 'update'
+            ($null -ne $llmfit) | Should -Be $true
+            $llmfit.Command | Should -Be 'llmfit.exe'
+            ($llmfit.Arguments -join ' ') | Should -Be 'update'
 
             $pi = $definitions | Where-Object { $_.Name -eq 'pi' }
-            ($null -ne $pi) | Should Be $true
-            $pi.Command | Should Be 'pi'
-            ($pi.Arguments -join ' ') | Should Be 'update'
+            ($null -ne $pi) | Should -Be $true
+            $pi.Command | Should -Be 'pi'
+            ($pi.Arguments -join ' ') | Should -Be 'update'
 
             $piExtensions = $definitions | Where-Object { $_.Name -eq 'pi-extensions' }
-            ($null -ne $piExtensions) | Should Be $true
-            $piExtensions.Command | Should Be 'pi'
-            ($piExtensions.Arguments -join ' ') | Should Be 'update --extensions'
+            ($null -ne $piExtensions) | Should -Be $true
+            $piExtensions.Command | Should -Be 'pi'
+            ($piExtensions.Arguments -join ' ') | Should -Be 'update --extensions'
 
             $opencode = $definitions | Where-Object { $_.Name -eq 'opencode' }
-            ($opencode.UpToDatePattern -join ' ') | Should Match 'already installed'
-            ($llmfit.UpToDatePattern -join ' ') | Should Match 'No new models found'
-            ($pi.UpToDatePattern -join ' ') | Should Match 'already up to date'
-            ($piExtensions.UpToDatePattern -join ' ') | Should Match 'already up to date'
+            ($opencode.UpToDatePattern -join ' ') | Should -Match 'already installed'
+            ($llmfit.UpToDatePattern -join ' ') | Should -Match 'No new models found'
+            ($pi.UpToDatePattern -join ' ') | Should -Match 'already up to date'
+            ($piExtensions.UpToDatePattern -join ' ') | Should -Match 'already up to date'
         }
     }
 }
@@ -77,11 +84,11 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'CLI-Tools aktualisieren'
-                $log | Should Match 'Mock-llama-update'
-                $log | Should Match 'Mock-opencode-update'
-                $log | Should Match 'CLI-Tools: 2 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                $log | Should -Match 'CLI-Tools aktualisieren'
+                $log | Should -Match 'Mock-llama-update'
+                $log | Should -Match 'Mock-opencode-update'
+                $log | Should -Match 'CLI-Tools: 2 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -or
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
@@ -121,9 +128,9 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'opencode: bereits aktuell\.'
-                $log | Should Match 'llama: aktualisiert\.'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match 'opencode: bereits aktuell\.'
+                $log | Should -Match 'llama: aktualisiert\.'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -153,16 +160,16 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                     $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
                     $failureParts = @($_.Exception.Data['MaintenanceFailureParts'])
                 }
-                $thrown | Should Match 'fehlgeschlagen'
+                $thrown | Should -Match 'fehlgeschlagen'
                 # Teil 1 der Liste ('kaputt') belegt Bit 1.
-                $failureCode | Should Be 1
-                ($failureParts -join ',') | Should Be 'kaputt'
+                $failureCode | Should -Be 1
+                ($failureParts -join ',') | Should -Be 'kaputt'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
-                $log | Should Match 'Mock-llama-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $log | Should -Match 'kaputt fehlgeschlagen \(Exit-Code 4\)'
+                $log | Should -Match 'Mock-llama-update'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11306 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen*'
                 }
@@ -186,10 +193,10 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CliTool -WarningAction SilentlyContinue } | Should Not Throw
+                { Update-CliTool -WarningAction SilentlyContinue } | Should -Not -Throw
 
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match "llama: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match "llama: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11305 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
@@ -213,12 +220,12 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CliTool -WarningAction SilentlyContinue } | Should Not Throw
+                { Update-CliTool -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match "openspec: uebersprungen \(Befehl 'wmint-kein-npm' nicht gefunden\)"
-                $log | Should Match 'Mock-llama-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match "openspec: uebersprungen \(Befehl 'wmint-kein-npm' nicht gefunden\)"
+                $log | Should -Match 'Mock-llama-update'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -243,9 +250,9 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool -Name 'llama'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Mock-llama-update'
-                $log | Should Not Match 'Mock-opencode-update'
-                $log | Should Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match 'Mock-llama-update'
+                $log | Should -Not -Match 'Mock-opencode-update'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -267,7 +274,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
             try { Update-CliTool -Name 'gibt-es-nicht' } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Unbekannte\ CLI-Tool-Namen'
+            $thrown | Should -Match 'Unbekannte\ CLI-Tool-Namen'
         }
 
         It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
@@ -282,10 +289,10 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             try {
                 Update-CliTool
 
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
                     $ScriptPath -like '*.ps1'
                 }
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                (Test-Path -LiteralPath $logFile) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

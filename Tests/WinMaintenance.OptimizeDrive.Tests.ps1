@@ -1,6 +1,5 @@
 ﻿# Pester-Tests fuer Optimize-Drive (Dateisystem- und Medientyp-Whitelist).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
@@ -10,14 +9,22 @@
 # - fremde Dateisysteme (z. B. ext4) werden ohne Tool-Aufruf uebersprungen
 # - unklare Medientypen (z. B. Unspecified) werden uebersprungen
 #
-# Pester 3.4 behaelt Mocks innerhalb eines Describe-Blocks bei. Die
-# Zaehlungen werden daher ueber das jeweilige Volume eindeutig gefiltert.
+# Die Zaehlungen werden ueber das jeweilige Volume eindeutig gefiltert,
+# damit Mocks verschiedener Tests sich nicht gegenseitig beeinflussen.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
@@ -25,13 +32,15 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
         # defrag.exe durch eine testbare Funktion ersetzen, damit Mock greift
         # und die Argumente geprueft werden koennen.
-        function defrag {
-            param(
-                [string]$Volume,
-                [string]$Operation,
-                [string]$VerboseSwitch
-            )
-            Write-Verbose "Test-Stub: $Volume $Operation $VerboseSwitch"
+        BeforeAll {
+            function defrag {
+                param(
+                    [string]$Volume,
+                    [string]$Operation,
+                    [string]$VerboseSwitch
+                )
+                Write-Verbose "Test-Stub: $Volume $Operation $VerboseSwitch"
+            }
         }
 
         It 'defragmentiert ein NTFS-Volume auf einer HDD mit /D' {
@@ -46,11 +55,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 Optimize-Drive
 
-                Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'C:' -and $Operation -eq '/D'
                 }
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Defragmentierung: C: \(HDD\)'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: defrag'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Defragmentierung: C: \(HDD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: defrag'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -69,11 +78,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 Optimize-Drive
 
-                Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'C:' -and $Operation -eq '/L'
                 }
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Retrim: C: \(SSD\)'
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Mock: defrag'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Retrim: C: \(SSD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: defrag'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -92,10 +101,10 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 Optimize-Drive
 
-                Assert-MockCalled defrag -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'D:' -and $Operation -eq '/L'
                 }
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match 'Retrim: D: \(SSD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Retrim: D: \(SSD\)'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -112,11 +121,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Optimize-Drive } | Should Not Throw
-                Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'E:' }
+                { Optimize-Drive } | Should -Not -Throw
+                Should -Invoke defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'E:' }
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match "Dateisystem 'ext4'.*nicht unterstuetzt"
-                $content | Should Match '=== Defragmentierung erledigt nach'
+                $content | Should -Match "Dateisystem 'ext4'.*nicht unterstuetzt"
+                $content | Should -Match '=== Defragmentierung erledigt nach'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -133,11 +142,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Optimize-Drive } | Should Not Throw
-                Assert-MockCalled defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'F:' }
+                { Optimize-Drive } | Should -Not -Throw
+                Should -Invoke defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'F:' }
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match 'nicht eindeutig'
-                $content | Should Match '=== Defragmentierung erledigt nach'
+                $content | Should -Match 'nicht eindeutig'
+                $content | Should -Match '=== Defragmentierung erledigt nach'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -152,9 +161,9 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
             try {
                 $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'exit 0') -TimeoutMinutes 1 -StepName 'Test'
-                $result.Completed | Should Be $true
-                $result.TimedOut | Should Be $false
-                $result.ExitCode | Should Be 0
+                $result.Completed | Should -Be $true
+                $result.TimedOut | Should -Be $false
+                $result.ExitCode | Should -Be 0
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -169,10 +178,10 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
             try {
                 $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 20') -TimeoutMinutes 0.02 -GraceSeconds 1 -StepName 'Test'
-                $result.TimedOut | Should Be $true
-                $result.Killed | Should Be $true
-                Assert-MockCalled Write-EventLog -ParameterFilter { $EventId -eq 2002 }
-                Assert-MockCalled Write-EventLog -ParameterFilter { $EventId -eq 2003 }
+                $result.TimedOut | Should -Be $true
+                $result.Killed | Should -Be $true
+                Should -Invoke Write-EventLog -ParameterFilter { $EventId -eq 2002 }
+                Should -Invoke Write-EventLog -ParameterFilter { $EventId -eq 2003 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -189,9 +198,9 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $result = Invoke-ExternalCommandWithTimeout -FilePath 'cmd.exe' `
                     -ArgumentList @('/c', 'exit 3') -TimeoutMinutes 1 -StepName 'Test' -NoOutputRedirect
 
-                $result.Completed | Should Be $true
-                $result.TimedOut | Should Be $false
-                $result.ExitCode | Should Be 3
+                $result.Completed | Should -Be $true
+                $result.TimedOut | Should -Be $false
+                $result.ExitCode | Should -Be 3
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -216,9 +225,9 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $result = Invoke-ExternalCommandWithTimeout -FilePath 'powershell.exe' `
                     -ArgumentList @('-NoProfile', '-File', $probeScript, $spacedPath) -TimeoutMinutes 1 -StepName 'Test'
 
-                $result.Completed | Should Be $true
-                $result.ExitCode | Should Be 0
-                (Get-Content -LiteralPath $probeOutput -Raw).Trim() | Should Be $spacedPath
+                $result.Completed | Should -Be $true
+                $result.ExitCode | Should -Be 0
+                (Get-Content -LiteralPath $probeOutput -Raw).Trim() | Should -Be $spacedPath
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -253,11 +262,11 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             try {
                 $thrown = $null
                 try { Optimize-Drive } catch { $thrown = $_.Exception.Message }
-                $thrown | Should Match 'abgebrochen'
-                $script:WmDefragCalls | Should Be 2
+                $thrown | Should -Match 'abgebrochen'
+                $script:WmDefragCalls | Should -Be 2
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match 'Retrim: C: \(SSD\) abgebrochen'
-                $content | Should Match '=== Defragmentierung abgebrochen'
+                $content | Should -Match 'Retrim: C: \(SSD\) abgebrochen'
+                $content | Should -Match '=== Defragmentierung abgebrochen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -276,7 +285,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
             try {
                 Optimize-Drive
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
                     $ArgumentList[0] -eq 'G:' -and $ArgumentList[1] -eq '/D' -and $TimeoutMinutes -eq 15
                 }
             }
@@ -296,7 +305,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
             try {
                 Optimize-Drive
-                Assert-MockCalled Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
                     $ArgumentList[0] -eq 'H:' -and $ArgumentList[1] -eq '/L' -and $TimeoutMinutes -eq 4
                 }
             }

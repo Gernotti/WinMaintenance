@@ -1,37 +1,42 @@
 ﻿# Pester-Tests fuer die Diagnose-Abschnitte und das gemeinsame Paket.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 
-function global:Get-DiagnosticTestZipEntryName {
-    param([string]$ZipPath)
-    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        return @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-    }
-    finally {
-        $archive.Dispose()
-    }
+    Import-Module $manifest -Force
 }
 
-function global:Get-DiagnosticTestEntryText {
-    param([string]$ZipPath, [string]$EntryName)
-    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
-    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $wanted = $EntryName.Replace('\', '/')
-        $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq $wanted } | Select-Object -First 1
-        if ($null -eq $entry) { return $null }
-        $reader = New-Object IO.StreamReader($entry.Open())
-        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+BeforeAll {
+
+    function global:Get-DiagnosticTestZipEntryName {
+        param([string]$ZipPath)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        try {
+            return @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        }
+        finally {
+            $archive.Dispose()
+        }
     }
-    finally {
-        $archive.Dispose()
+
+    function global:Get-DiagnosticTestEntryText {
+        param([string]$ZipPath, [string]$EntryName)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        try {
+            $wanted = $EntryName.Replace('\', '/')
+            $entry = $archive.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq $wanted } | Select-Object -First 1
+            if ($null -eq $entry) { return $null }
+            $reader = New-Object IO.StreamReader($entry.Open())
+            try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+        }
+        finally {
+            $archive.Dispose()
+        }
     }
 }
 
@@ -52,29 +57,29 @@ Describe 'New-MaintenanceDiagnosticSection' {
                     -StepExitCode 2 -ProcessExitCode 7 -Message 'Testfehler' -Output 'Schrittausgabe' `
                     -ActionText 'Invoke-SfcScan' -DurationSeconds 12.5 -LogPath $logPath -StagingRoot $staging
 
-                (Test-Path -LiteralPath $section) | Should Be $true
-                (Split-Path -Leaf $section) | Should Match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_SFC_Test$'
+                (Test-Path -LiteralPath $section) | Should -Be $true
+                (Split-Path -Leaf $section) | Should -Match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_SFC_Test$'
 
-                (Test-Path -LiteralPath (Join-Path $section 'zusammenfassung.txt')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'umgebung.txt')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'prozesse.txt')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'ereignisse.txt')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'aktion.ps1')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'schritt-ausgabe.txt')) | Should Be $true
-                (Test-Path -LiteralPath (Join-Path $section 'WinMaintenance.psd1')) | Should Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'zusammenfassung.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'umgebung.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'prozesse.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'ereignisse.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'aktion.ps1')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'schritt-ausgabe.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'WinMaintenance.psd1')) | Should -Be $true
 
                 $summaryText = Get-Content -LiteralPath (Join-Path $section 'zusammenfassung.txt') -Raw
-                $summaryText | Should Match 'Schritt\s+: SFC \(Test\)'
-                $summaryText | Should Match 'Schritt-Code\s+: 2'
-                $summaryText | Should Match 'Kind-Code\s+: 7'
-                $summaryText | Should Match 'Testfehler'
+                $summaryText | Should -Match 'Schritt\s+: SFC \(Test\)'
+                $summaryText | Should -Match 'Schritt-Code\s+: 2'
+                $summaryText | Should -Match 'Kind-Code\s+: 7'
+                $summaryText | Should -Match 'Testfehler'
 
-                (Get-Content -LiteralPath (Join-Path $section 'aktion.ps1') -Raw) | Should Match 'Invoke-SfcScan'
-                (Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw) | Should Match 'Schrittausgabe'
+                (Get-Content -LiteralPath (Join-Path $section 'aktion.ps1') -Raw) | Should -Match 'Invoke-SfcScan'
+                (Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw) | Should -Match 'Schrittausgabe'
 
                 # Keine Einzel-ZIP und kein Event pro Abschnitt.
-                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 0
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly
+                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should -Be 0
+                Should -Invoke Write-EventLog -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -90,9 +95,9 @@ Describe 'New-MaintenanceDiagnosticSection' {
                     -LogPath (Join-Path $work 'fehlt.log') -StagingRoot $work
 
                 $text = Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw
-                $text | Should Match '\[\.\.\. gekuerzt'
-                $text.Substring($text.Length - 10) | Should Be 'abcdefghij'
-                (Test-Path -LiteralPath (Join-Path $work 'fehlt.log')) | Should Be $false
+                $text | Should -Match '\[\.\.\. gekuerzt'
+                $text.Substring($text.Length - 10) | Should -Be 'abcdefghij'
+                (Test-Path -LiteralPath (Join-Path $work 'fehlt.log')) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -122,19 +127,19 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
 
                 $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
 
-                $zip | Should Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
-                (Test-Path -LiteralPath $zip) | Should Be $true
-                (Test-Path -LiteralPath $staging) | Should Be $false
+                $zip | Should -Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
+                (Test-Path -LiteralPath $zip) | Should -Be $true
+                (Test-Path -LiteralPath $staging) | Should -Be $false
 
                 $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
-                ($names -contains 'tageslog.txt') | Should Be $true
-                ($names -contains 'erste_runde/zusammenfassung.txt') | Should Be $true
-                ($names -contains 'erste_runde/schritt-ausgabe.txt') | Should Be $true
-                ($names -contains 'store/schritt-ausgabe.txt') | Should Be $true
-                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'tageslog.txt') | Should Match 'Tageslog-Zeile'
-                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'store/schritt-ausgabe.txt') | Should Match 'Store-Ausgabe'
+                ($names -contains 'tageslog.txt') | Should -Be $true
+                ($names -contains 'erste_runde/zusammenfassung.txt') | Should -Be $true
+                ($names -contains 'erste_runde/schritt-ausgabe.txt') | Should -Be $true
+                ($names -contains 'store/schritt-ausgabe.txt') | Should -Be $true
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'tageslog.txt') | Should -Match 'Tageslog-Zeile'
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'store/schritt-ausgabe.txt') | Should -Match 'Store-Ausgabe'
 
-                Assert-MockCalled Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 2004 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 2004 }
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -163,9 +168,9 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
                 $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
 
                 $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
-                ($names -contains 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should Be $true
-                ($names -contains 'neu/zusammenfassung.txt') | Should Be $true
-                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should Match 'ALT'
+                ($names -contains 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should -Be $true
+                ($names -contains 'neu/zusammenfassung.txt') | Should -Be $true
+                (Get-DiagnosticTestEntryText -ZipPath $zip -EntryName 'Altbestand_WinMaintenance_Diagnose/alt.txt') | Should -Match 'ALT'
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -181,9 +186,9 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
                 $zip = Complete-MaintenanceDiagnosticArchive -LogPath (Join-Path $work 'WinMaintenance_2026-11-17.log') `
                     -StagingRoot (Join-Path $work 'leer')
 
-                $zip | Should BeNullOrEmpty
-                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should Be 0
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly
+                $zip | Should -BeNullOrEmpty
+                (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should -Be 0
+                Should -Invoke Write-EventLog -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -210,14 +215,14 @@ Describe 'Import-MaintenanceLegacyDiagnosticArchive' {
             try {
                 $zip = Import-MaintenanceLegacyDiagnosticArchive -LogPath $logPath -LegacyDirectory $legacy
 
-                $zip | Should Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
-                (Test-Path -LiteralPath $legacy) | Should Be $false
+                $zip | Should -Be (Join-Path $work 'WinMaintenance_2026-11-17.zip')
+                (Test-Path -LiteralPath $legacy) | Should -Be $false
 
                 $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
-                ($names -contains 'Altbestand_WinMaintenance_Diagnose/2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') | Should Be $true
+                ($names -contains 'Altbestand_WinMaintenance_Diagnose/2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') | Should -Be $true
                 (Get-DiagnosticTestEntryText -ZipPath $zip `
                     -EntryName 'Altbestand_WinMaintenance_Diagnose/2026-11-17_06-55-34_Entwickler-Caches_leeren.zip') |
-                    Should Match 'ALTZIP'
+                    Should -Match 'ALTZIP'
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -232,8 +237,8 @@ Describe 'Import-MaintenanceLegacyDiagnosticArchive' {
 
             try {
                 (Import-MaintenanceLegacyDiagnosticArchive -LogPath (Join-Path $work 'x.log') -LegacyDirectory $legacy) |
-                    Should BeNullOrEmpty
-                (Test-Path -LiteralPath $legacy) | Should Be $false
+                    Should -BeNullOrEmpty
+                (Test-Path -LiteralPath $legacy) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

@@ -1,5 +1,5 @@
 ﻿# Integrationstest fuer das Gesamtskript Scripts\WinMaintenance.ps1.
-# Geschrieben fuer Pester 3.4.
+# Geschrieben fuer Pester 6.
 #
 # Das Skript darf in der Pester-Session nicht direkt laufen: Es ruft echte
 # Systemtools (sfc, DISM, cleanmgr, defrag, choco, winget) auf und schreibt in
@@ -110,6 +110,8 @@ if ($SeedExistingLog) {
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
+# Pester-Aktualisierung im Schritt 13 nicht gegen die PowerShell Gallery ausfuehren.
+$env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
 # Store-Schritt laeuft in einem eigenen Kindprozess: dort weder den echten
 # Scan-Task starten noch 15 Sekunden auf die Cache-Aktualisierung warten.
 $env:WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT = '1'

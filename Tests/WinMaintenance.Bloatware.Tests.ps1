@@ -1,16 +1,23 @@
 ﻿# Pester-Tests fuer Remove-Bloatware und die zugehoerigen Helfer.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Es werden keine echten Programme entfernt: Definitionen, Erkennung und
 # Deinstallation werden gemockt; geprueft werden Ablauf, Zaehlung, Logzeile
 # und Fehlerverhalten.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Remove-Bloatware (Bloatware entfernen)' {
 
@@ -47,10 +54,10 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 Remove-Bloatware -SkipElevation
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'NichtInstalliert: nicht installiert - uebersprungen'
-                $log | Should Match 'Bloatware: 1/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\.'
-                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 10705 } -Scope It
+                $log | Should -Match 'NichtInstalliert: nicht installiert - uebersprungen'
+                $log | Should -Match 'Bloatware: 1/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\.'
+                Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 10705 } -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -72,17 +79,17 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             Mock Uninstall-BloatwareInstallation { }
 
             try {
-                { Remove-Bloatware -SkipElevation -WarningAction SilentlyContinue } | Should Not Throw
+                { Remove-Bloatware -SkipElevation -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'A: nicht installiert - uebersprungen'
-                $log | Should Match 'B: nicht installiert - uebersprungen'
-                $log | Should Match 'Bloatware: 0/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
-                $log | Should Match '=== Bloatware deinstallieren uebersprungen \|'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                $log | Should -Match 'A: nicht installiert - uebersprungen'
+                $log | Should -Match 'B: nicht installiert - uebersprungen'
+                $log | Should -Match 'Bloatware: 0/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
+                $log | Should -Match '=== Bloatware deinstallieren uebersprungen \|'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
                     $EventId -eq 10705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
-                Assert-MockCalled Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
+                Should -Invoke Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -121,13 +128,13 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             try {
                 $thrown = $null
                 try { Remove-Bloatware -SkipElevation } catch { $thrown = $_.Exception.Message }
-                $thrown | Should Match 'fehlgeschlagen'
+                $thrown | Should -Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'Kaputt \(Kaputt\): fehlgeschlagen - Testfehler'
-                $log | Should Match 'Gut: Gut deinstalliert\.'
-                $log | Should Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\. 1 fehlgeschlagen\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                $log | Should -Match 'Kaputt \(Kaputt\): fehlgeschlagen - Testfehler'
+                $log | Should -Match 'Gut: Gut deinstalliert\.'
+                $log | Should -Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 1 wurde deinstalliert\. 1 fehlgeschlagen\.'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
                     $EventId -eq 10706 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
@@ -161,8 +168,8 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 Remove-Bloatware -SkipElevation
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
-                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
+                $log | Should -Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
+                Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -216,7 +223,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 Remove-Bloatware -SkipElevation
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\. 1 Autostart-Eintrag wurde deaktiviert\.'
+                $log | Should -Match 'Bloatware: 2/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\. 1 Autostart-Eintrag wurde deaktiviert\.'
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -247,10 +254,10 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 Remove-Bloatware -SkipElevation -SkipAutostart
 
                 $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
-                $log | Should Match 'Autostart-Eintraege werden nicht deaktiviert \(Unteroption aus\)\.'
-                $log | Should Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
-                $log | Should Not Match 'Autostart-Eintrag wurde deaktiviert'
-                Assert-MockCalled Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter { $Installation.Type -eq 'Service' }
+                $log | Should -Match 'Autostart-Eintraege werden nicht deaktiviert \(Unteroption aus\)\.'
+                $log | Should -Match 'Bloatware: 1/1 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\. 1 Dienst wurde deaktiviert\.'
+                $log | Should -Not -Match 'Autostart-Eintrag wurde deaktiviert'
+                Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter { $Installation.Type -eq 'Service' }
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -266,7 +273,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
 
             try { Remove-Bloatware -Name 'gibt-es-nicht' -SkipElevation } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Unbekannte\ Bloatware-Namen'
+            $thrown | Should -Match 'Unbekannte\ Bloatware-Namen'
         }
 
         It 'erhoeht den Ablauf per UAC, wenn der Prozess nicht erhoeht ist' {
@@ -278,7 +285,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
 
             Remove-Bloatware
 
-            Assert-MockCalled Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
                 $FilePath -eq 'powershell.exe' -and ($ArgumentList -contains '-File')
             }
         }
@@ -305,9 +312,9 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].DisplayName | Should Be 'NVIDIA App 11.0.9'
-            $installations[0].Type | Should Be 'Registry'
+            $installations.Count | Should -Be 1
+            $installations[0].DisplayName | Should -Be 'NVIDIA App 11.0.9'
+            $installations[0].Type | Should -Be 'Registry'
         }
 
         It 'erkennt ein Appx-Paket' {
@@ -324,8 +331,8 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].PackageName | Should Be 'Microsoft.XboxGamingOverlay'
+            $installations.Count | Should -Be 1
+            $installations[0].PackageName | Should -Be 'Microsoft.XboxGamingOverlay'
         }
 
         It 'erkennt einen Dienst' {
@@ -342,8 +349,8 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].ServiceName | Should Be 'XboxService'
+            $installations.Count | Should -Be 1
+            $installations[0].ServiceName | Should -Be 'XboxService'
         }
 
         It 'erkennt einen Autostart-Eintrag anhand des Wertnamens' {
@@ -365,10 +372,10 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].Type | Should Be 'Autostart'
-            $installations[0].ValueName | Should Be 'SunJavaUpdateSched'
-            $installations[0].KeyPath | Should Match 'WOW6432Node'
+            $installations.Count | Should -Be 1
+            $installations[0].Type | Should -Be 'Autostart'
+            $installations[0].ValueName | Should -Be 'SunJavaUpdateSched'
+            $installations[0].KeyPath | Should -Match 'WOW6432Node'
         }
 
         It 'erkennt einen Autostart-Eintrag anhand des Befehls' {
@@ -390,9 +397,9 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].ValueName | Should Be 'JavaUpdate'
-            $installations[0].Command | Should Match 'jusched\.exe'
+            $installations.Count | Should -Be 1
+            $installations[0].ValueName | Should -Be 'JavaUpdate'
+            $installations[0].Command | Should -Match 'jusched\.exe'
         }
 
         It 'liefert einen Policy-only-Eintrag, wenn der Run-Wert fehlt, aber EnableJavaUpdate abweicht' {
@@ -422,8 +429,8 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             }
 
             $installations = @(Get-BloatwareInstallation -Definition $definition)
-            $installations.Count | Should Be 1
-            $installations[0].PolicyOnly | Should Be $true
+            $installations.Count | Should -Be 1
+            $installations[0].PolicyOnly | Should -Be $true
         }
 
         It 'liefert ein leeres Ergebnis, wenn nichts installiert ist' {
@@ -436,7 +443,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
                 Description = 'Test'
             }
 
-            @(Get-BloatwareInstallation -Definition $definition).Count | Should Be 0
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
         }
 
         It 'wirft bei einem unbekannten Typ' {
@@ -451,7 +458,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
 
             try { Get-BloatwareInstallation -Definition $definition } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Unbekannter\ Bloatware-Typ'
+            $thrown | Should -Match 'Unbekannter\ Bloatware-Typ'
         }
     }
 }
@@ -471,8 +478,8 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+            $result.Action | Should -Be 'deinstalliert'
+            Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                 $FilePath -like '*msiexec.exe' -and (($ArgumentList -join ' ') -match '/x \{81F706B1-AB0A-4D88-B2DB-E5BAF88C87C6\}') -and (($ArgumentList -join ' ') -match '/qn')
             }
         }
@@ -488,8 +495,8 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+            $result.Action | Should -Be 'deinstalliert'
+            Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                 $FilePath -like '*cmd.exe' -and
                 $ArgumentList[0] -eq '/c' -and
                 $ArgumentList[1].StartsWith('"') -and
@@ -509,8 +516,8 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+            $result.Action | Should -Be 'deinstalliert'
+            Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                 $FilePath -like '*RunDll32.EXE' -and
                 ($ArgumentList[0] -match 'NVI2\.DLL",UninstallPackage Display\.NvApp$') -and
                 ($ArgumentList -contains '-silent') -and
@@ -530,8 +537,8 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            $result.Message | Should Match 'Neustart erforderlich'
+            $result.Action | Should -Be 'deinstalliert'
+            $result.Message | Should -Match 'Neustart erforderlich'
         }
 
         It 'wertet Exit-Code 1 bei einem anderen Uninstall-Befehl weiterhin als Fehler' {
@@ -548,7 +555,7 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
 
             try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Exit-Code\ 1'
+            $thrown | Should -Match 'Exit-Code\ 1'
         }
 
         It 'meldet einen erforderlichen Neustart als Erfolg' {
@@ -562,8 +569,8 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            $result.Message | Should Match 'Neustart erforderlich'
+            $result.Action | Should -Be 'deinstalliert'
+            $result.Message | Should -Match 'Neustart erforderlich'
         }
 
         It 'wirft bei einem fehlgeschlagenen Uninstall-Befehl' {
@@ -580,7 +587,7 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
 
             try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Exit-Code\ 5'
+            $thrown | Should -Match 'Exit-Code\ 5'
         }
 
         It 'entfernt ein Appx-Paket und dessen Bereitstellung' {
@@ -598,11 +605,11 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deinstalliert'
-            Assert-MockCalled Remove-AppxPackage -Times 1 -Exactly -Scope It -ParameterFilter {
+            $result.Action | Should -Be 'deinstalliert'
+            Should -Invoke Remove-AppxPackage -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Package -eq 'Microsoft.GamingApp_1.0_x64__test'
             }
-            Assert-MockCalled Remove-AppxProvisionedPackage -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Remove-AppxProvisionedPackage -Times 1 -Exactly -Scope It -ParameterFilter {
                 $PackageName -eq 'Microsoft.GamingApp'
             }
         }
@@ -619,9 +626,9 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deaktiviert'
-            Assert-MockCalled Stop-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $Force } -Scope It
-            Assert-MockCalled Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $StartupType -eq 'Disabled' } -Scope It
+            $result.Action | Should -Be 'deaktiviert'
+            Should -Invoke Stop-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $Force } -Scope It
+            Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $StartupType -eq 'Disabled' } -Scope It
         }
 
         It 'entfernt einen Autostart-Eintrag und setzt EnableJavaUpdate=0' {
@@ -648,12 +655,12 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deaktiviert'
-            $result.Message | Should Match 'Autostart deaktiviert'
-            Assert-MockCalled Remove-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
+            $result.Action | Should -Be 'deaktiviert'
+            $result.Message | Should -Match 'Autostart deaktiviert'
+            Should -Invoke Remove-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' -and $Name -eq 'SunJavaUpdateSched'
             }
-            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -Scope It -ParameterFilter {
                 $Path -eq 'HKLM:\SOFTWARE\WOW6432Node\JavaSoft\Java Update\Policy' -and $Name -eq 'EnableJavaUpdate' -and $Value -eq 0 -and $PropertyType -eq 'DWord'
             }
         }
@@ -680,10 +687,10 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
 
             $result = Uninstall-BloatwareInstallation -Installation $installation
-            $result.Action | Should Be 'deaktiviert'
-            $result.Message | Should Match 'bereits nicht mehr'
-            Assert-MockCalled Remove-ItemProperty -Times 0 -Exactly -Scope It
-            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -Scope It
+            $result.Action | Should -Be 'deaktiviert'
+            $result.Message | Should -Match 'bereits nicht mehr'
+            Should -Invoke Remove-ItemProperty -Times 0 -Exactly -Scope It
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -Scope It
         }
     }
 }

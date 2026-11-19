@@ -97,6 +97,7 @@ function Initialize-DesktopModulePath {
         $modulePaths = @(
             [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
             [Environment]::GetEnvironmentVariable('PSModulePath', 'User')
+            Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules'
         ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
         if ($modulePaths.Count -gt 0) {
             $env:PSModulePath = ($modulePaths -join ';')
@@ -140,17 +141,19 @@ function Get-TestResultRecord {
         [string]$File,
         $Test
     )
+    $describe = if ($Test.Block) { $Test.Block.Name } else { '' }
     return ConvertTo-MeasurementRecord -Phase $Phase -Area 'test' -File $File `
-        -Test ('{0} > {1}' -f $Test.Describe, $Test.Name) `
-        -Seconds (ConvertTo-SecondValue $Test.Time) -Result $Test.Result
+        -Test ('{0} > {1}' -f $describe, $Test.Name) `
+        -Seconds ([TimeSpan]$Test.Duration).TotalSeconds -Result ([string]$Test.Result)
 }
 
 function Invoke-FileChild {
     Initialize-DesktopModulePath
     $script:engineName = if ($PSVersionTable.PSVersion.Major -eq 5) { 'PS51' } else { 'PS7' }
 
+    Import-Module Pester -MinimumVersion 6.0 -MaximumVersion 6.99.99 -ErrorAction Stop
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $result = Invoke-Pester -Path $TestFilePath -PassThru -Quiet
+    $result = Invoke-Pester -Path $TestFilePath -PassThru -Output None
     $watch.Stop()
 
     $records = New-Object System.Collections.Generic.List[object]
@@ -158,7 +161,7 @@ function Invoke-FileChild {
     if ($result.FailedCount -gt 0) { $status = ('{0} fehlgeschlagen' -f $result.FailedCount) }
     $records.Add((ConvertTo-MeasurementRecord -Phase 'pester-file' -Area 'test' -File (Split-Path -Leaf $TestFilePath) `
                 -Test ('{0} Tests' -f $result.TotalCount) -Seconds $watch.Elapsed.TotalSeconds -Result $status))
-    foreach ($test in @($result.TestResult)) {
+    foreach ($test in @($result.Tests)) {
         $records.Add((Get-TestResultRecord -Phase 'pester-test' -File (Split-Path -Leaf $TestFilePath) -Test $test))
     }
 
@@ -267,11 +270,12 @@ function Invoke-ChildMeasurement {
     # Vollstaendiger Lauf als Gegenprobe zur Summe der Einzeldateien.
     if (-not $SkipFullSuite) {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $full = Invoke-Pester -Path (Join-Path $repoRoot 'Tests') -PassThru -Quiet
+        Import-Module Pester -MinimumVersion 6.0 -MaximumVersion 6.99.99 -ErrorAction Stop
+        $full = Invoke-Pester -Path (Join-Path $repoRoot 'Tests') -PassThru -Output None
         $watch.Stop()
         $status = ('{0} bestanden, {1} fehlgeschlagen' -f $full.PassedCount, $full.FailedCount)
         $records.Add((ConvertTo-MeasurementRecord -Phase 'pester-full' -Area 'test' -File 'Tests' -Test ('{0} Tests' -f $full.TotalCount) -Seconds $watch.Elapsed.TotalSeconds -Result $status))
-        foreach ($test in @($full.TestResult)) {
+        foreach ($test in @($full.Tests)) {
             $records.Add((Get-TestResultRecord -Phase 'pester-full-test' -File 'Tests' -Test $test))
         }
     }

@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer Update-VirtualBox und die zugehoerigen Hilfsfunktionen.
-# Geschrieben fuer Pester 3.4 ("Should Be", "Assert-MockCalled ... -Scope It").
+# Geschrieben fuer Pester 6 ("Should -Be", "Should -Invoke ... -Scope It").
 #
 # Geprueft wird:
 # - Versionsabruf (LATEST.TXT) inkl. Fehlerfall
@@ -12,10 +12,17 @@
 # - Fehler von winget: EventID 11206
 # - -WhatIf fuehrt keine Aenderungen aus
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'VirtualBox-Hilfsfunktionen' {
 
@@ -27,14 +34,14 @@ Describe 'VirtualBox-Hilfsfunktionen' {
             }
 
             $version = Get-VirtualBoxLatestVersion
-            $version | Should Be '7.2.24'
+            $version | Should -Be '7.2.24'
         }
 
         It 'liefert keine Version, wenn LATEST.TXT nicht erreichbar ist' {
             Mock Invoke-WebRequest { throw 'Netzwerkfehler' }
 
             $version = Get-VirtualBoxLatestVersion
-            $version | Should Be $null
+            $version | Should -Be $null
         }
 
         It 'erkennt die Installation ueber die Registrierung' {
@@ -47,23 +54,23 @@ Describe 'VirtualBox-Hilfsfunktionen' {
             }
 
             $installation = Get-VirtualBoxInstallation
-            $installation.Version | Should Be '7.2.24'
-            $installation.InstallDir | Should Be 'C:\Program Files\Oracle\VirtualBox\'
-            $installation.VBoxManagePath | Should Match 'VBoxManage\.exe$'
+            $installation.Version | Should -Be '7.2.24'
+            $installation.InstallDir | Should -Be 'C:\Program Files\Oracle\VirtualBox\'
+            $installation.VBoxManagePath | Should -Match 'VBoxManage\.exe$'
         }
 
         It 'liefert nichts, wenn VirtualBox nicht installiert ist' {
             Mock Test-Path { $false }
 
             $installation = Get-VirtualBoxInstallation
-            $installation | Should Be $null
+            $installation | Should -Be $null
         }
 
         It 'meldet ein fehlendes Extension Pack ohne Absturz' {
             Mock Test-Path { $false }
 
             $extensionPack = Get-VirtualBoxExtensionPack -VBoxManagePath 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
-            $extensionPack | Should Be $null
+            $extensionPack | Should -Be $null
         }
     }
 }
@@ -82,12 +89,12 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 $state = Start-VirtualBoxService -LogPath $logFile
 
-                $state.Found | Should Be $true
-                $state.OriginalStartMode | Should Be 'Deaktiviert'
-                $state.StartModeChanged | Should Be $true
-                $state.Started | Should Be $true
-                Assert-MockCalled Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Manual' }
-                Assert-MockCalled Start-Service -Times 1 -Exactly -Scope It
+                $state.Found | Should -Be $true
+                $state.OriginalStartMode | Should -Be 'Deaktiviert'
+                $state.StartModeChanged | Should -Be $true
+                $state.Started | Should -Be $true
+                Should -Invoke Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Manual' }
+                Should -Invoke Start-Service -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -104,10 +111,10 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 $state = Start-VirtualBoxService -LogPath $logFile
 
-                $state.OriginalStartMode | Should Be 'Manuell'
-                $state.StartModeChanged | Should Be $false
-                $state.Started | Should Be $true
-                Assert-MockCalled Set-Service -Times 0 -Exactly -Scope It
+                $state.OriginalStartMode | Should -Be 'Manuell'
+                $state.StartModeChanged | Should -Be $false
+                $state.Started | Should -Be $true
+                Should -Invoke Set-Service -Times 0 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -124,10 +131,10 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 $state = Start-VirtualBoxService -LogPath $logFile
 
-                $state.OriginalStartMode | Should Be 'Automatisch'
-                $state.StartModeChanged | Should Be $false
-                $state.Started | Should Be $false
-                Assert-MockCalled Start-Service -Times 0 -Exactly -Scope It
+                $state.OriginalStartMode | Should -Be 'Automatisch'
+                $state.StartModeChanged | Should -Be $false
+                $state.Started | Should -Be $false
+                Should -Invoke Start-Service -Times 0 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -141,8 +148,8 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 $state = Start-VirtualBoxService -LogPath $logFile
 
-                $state.Found | Should Be $false
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match "Dienst 'VBoxSDS' nicht gefunden"
+                $state.Found | Should -Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match "Dienst 'VBoxSDS' nicht gefunden"
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -165,8 +172,8 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 Stop-VirtualBoxService -State $state -LogPath $logFile
 
-                Assert-MockCalled Stop-Service -Times 1 -Exactly -Scope It
-                Assert-MockCalled Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Disabled' }
+                Should -Invoke Stop-Service -Times 1 -Exactly -Scope It
+                Should -Invoke Set-Service -Times 1 -Exactly -Scope It -ParameterFilter { $StartupType -eq 'Disabled' }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -189,8 +196,8 @@ Describe 'VirtualBox-Dienst VBoxSDS' {
             try {
                 Stop-VirtualBoxService -State $state -LogPath $logFile
 
-                Assert-MockCalled Stop-Service -Times 0 -Exactly -Scope It
-                Assert-MockCalled Set-Service -Times 0 -Exactly -Scope It
+                Should -Invoke Stop-Service -Times 0 -Exactly -Scope It
+                Should -Invoke Set-Service -Times 0 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -206,39 +213,43 @@ Describe 'Update-VirtualBox' {
         # Der echte Dienst VBoxSDS darf durch Tests nicht angefasst werden.
         # Die Mocks gelten fuer alle Tests dieses Describe; die beiden
         # Verdrahtungstests weiter unten pruefen die Aufrufe.
-        Mock Start-VirtualBoxService {
-            [pscustomobject]@{
-                ServiceName = 'VBoxSDS'
-                Found = $true
-                OriginalStartMode = 'Manuell'
-                StartModeChanged = $false
-                Started = $false
+        BeforeAll {
+            Mock Start-VirtualBoxService {
+                [pscustomobject]@{
+                    ServiceName = 'VBoxSDS'
+                    Found = $true
+                    OriginalStartMode = 'Manuell'
+                    StartModeChanged = $false
+                    Started = $false
+                }
+            }
+
+            Mock Stop-VirtualBoxService { }
+
+            function winget {
+                param(
+                    [Parameter(ValueFromRemainingArguments = $true)]
+                    [string[]]$Arguments
+                )
+                Write-Output ('Mock winget: ' + ($Arguments -join ' '))
+            }
+
+            function New-TestVirtualBoxInstallation {
+                [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+                    Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
+                param(
+                    [string]$Version = '7.2.22'
+                )
+                [pscustomobject]@{
+                    Version = $Version
+                    InstallDir = 'C:\Program Files\Oracle\VirtualBox\'
+                    VBoxManagePath = 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
+                    Source = 'HKLM:\SOFTWARE\Oracle\VirtualBox'
+                }
             }
         }
-        Mock Stop-VirtualBoxService { }
 
         # Stub fuer das externe Kommando; der Mock steuert den Exit-Code.
-        function winget {
-            param(
-                [Parameter(ValueFromRemainingArguments = $true)]
-                [string[]]$Arguments
-            )
-            Write-Output ('Mock winget: ' + ($Arguments -join ' '))
-        }
-
-        function New-TestVirtualBoxInstallation {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-                Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
-            param(
-                [string]$Version = '7.2.22'
-            )
-            [pscustomobject]@{
-                Version = $Version
-                InstallDir = 'C:\Program Files\Oracle\VirtualBox\'
-                VBoxManagePath = 'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
-                Source = 'HKLM:\SOFTWARE\Oracle\VirtualBox'
-            }
-        }
 
         It 'ueberspringt den Schritt ohne VirtualBox-Installation' {
             Mock Write-EventLog { }
@@ -249,12 +260,12 @@ Describe 'Update-VirtualBox' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'VirtualBox ist nicht installiert'
-                $log | Should Match 'VirtualBox: nicht installiert\.'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                $log | Should -Match 'VirtualBox ist nicht installiert'
+                $log | Should -Match 'VirtualBox: nicht installiert\.'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -271,11 +282,11 @@ Describe 'Update-VirtualBox' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'winget nicht gefunden'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                $log | Should -Match 'winget nicht gefunden'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -298,10 +309,10 @@ Describe 'Update-VirtualBox' {
             try {
                 Update-VirtualBox -SkipElevation -LogPath $logFile
 
-                Assert-MockCalled winget -Times 0 -Exactly -Scope It
+                Should -Invoke winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'VirtualBox bereits aktuell \(7\.2\.24\)'
-                $log | Should Match 'Extension Pack 7\.2\.24 ist aktuell\.'
+                $log | Should -Match 'VirtualBox bereits aktuell \(7\.2\.24\)'
+                $log | Should -Match 'Extension Pack 7\.2\.24 ist aktuell\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -323,10 +334,10 @@ Describe 'Update-VirtualBox' {
             try {
                 Update-VirtualBox -SkipElevation -LogPath $logFile
 
-                Assert-MockCalled winget -Times 0 -Exactly -Scope It
+                Should -Invoke winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Laufende virtuelle Maschinen: TestVM'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                $log | Should -Match 'Laufende virtuelle Maschinen: TestVM'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -354,10 +365,10 @@ Describe 'Update-VirtualBox' {
             try {
                 Update-VirtualBox -SkipElevation -LogPath $logFile
 
-                Assert-MockCalled winget -Times 1 -Exactly -Scope It
+                Should -Invoke winget -Times 1 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'winget upgrade --id Oracle\.VirtualBox'
-                $log | Should Match 'VirtualBox 7\.2\.22 -> 7\.2\.24 \(winget\), Extension Pack 7\.2\.24 installiert\.'
+                $log | Should -Match 'winget upgrade --id Oracle\.VirtualBox'
+                $log | Should -Match 'VirtualBox 7\.2\.22 -> 7\.2\.24 \(winget\), Extension Pack 7\.2\.24 installiert\.'
             }
             finally {
                 $script:VirtualBoxUpdated = $false
@@ -379,11 +390,11 @@ Describe 'Update-VirtualBox' {
             $script:MaintenanceForceCurrentContext = $true
 
             try {
-                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should Not Throw
+                { Update-VirtualBox -SkipElevation -LogPath $logFile } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Extension Pack: Status nicht ermittelbar - uebersprungen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                $log | Should -Match 'Extension Pack: Status nicht ermittelbar - uebersprungen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -406,12 +417,12 @@ Describe 'Update-VirtualBox' {
                 $thrown = $null
                 try { Update-VirtualBox -SkipElevation -LogPath $logFile }
                 catch { $thrown = $_.Exception.Message }
-                $thrown | Should Not BeNullOrEmpty
-                $thrown | Should Match 'Exit-Code 1'
+                $thrown | Should -Not -BeNullOrEmpty
+                $thrown | Should -Match 'Exit-Code 1'
 
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11206 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11206 }
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'winget upgrade meldet Exit-Code 1\.'
+                $log | Should -Match 'winget upgrade meldet Exit-Code 1\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -434,8 +445,8 @@ Describe 'Update-VirtualBox' {
             try {
                 Update-VirtualBox -SkipElevation -LogPath $logFile
 
-                Assert-MockCalled Start-VirtualBoxService -Times 1 -Exactly -Scope It
-                Assert-MockCalled Stop-VirtualBoxService -Times 1 -Exactly -Scope It
+                Should -Invoke Start-VirtualBoxService -Times 1 -Exactly -Scope It
+                Should -Invoke Stop-VirtualBoxService -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -458,10 +469,10 @@ Describe 'Update-VirtualBox' {
                 $thrown = $null
                 try { Update-VirtualBox -SkipElevation -LogPath $logFile }
                 catch { $thrown = $_.Exception.Message }
-                $thrown | Should Not BeNullOrEmpty
+                $thrown | Should -Not -BeNullOrEmpty
 
-                Assert-MockCalled Start-VirtualBoxService -Times 1 -Exactly -Scope It
-                Assert-MockCalled Stop-VirtualBoxService -Times 1 -Exactly -Scope It
+                Should -Invoke Start-VirtualBoxService -Times 1 -Exactly -Scope It
+                Should -Invoke Stop-VirtualBoxService -Times 1 -Exactly -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -481,9 +492,9 @@ Describe 'Update-VirtualBox' {
             try {
                 Update-VirtualBox -SkipElevation -LogPath $logFile -WhatIf
 
-                Assert-MockCalled winget -Times 0 -Exactly -Scope It
+                Should -Invoke winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'abgebrochen'
+                $log | Should -Match 'abgebrochen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

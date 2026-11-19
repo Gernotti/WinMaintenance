@@ -6,10 +6,9 @@
 .DESCRIPTION
     Werkzeug ausserhalb des Moduls. Jede Testdatei laeuft in einem eigenen
     Prozess derselben Engine. Das kuerzt die Wandzeit des Gesamtlaufs und
-    isoliert die Dateien voneinander: Pester 3.4 traegt Mocks und Modulzustand
-    innerhalb einer Sitzung weiter, was einzelne Dateien messbar verlangsamen
-    kann. Das Ergebnis ist qualitativ gleichwertig, weil jede Datei weiterhin
-    vollstaendig und mit denselben Assertions laeuft.
+    isoliert die Dateien voneinander: Mocks und Modulzustand bleiben auf die
+    jeweilige Datei beschraenkt. Das Ergebnis ist qualitativ gleichwertig, weil
+    jede Datei vollstaendig und mit denselben Assertions laeuft.
 
     Die Zahl der gleichzeitig laufenden Prozesse begrenzt -Throttle
     (Standard: min(8, logische Prozessoren)).
@@ -65,17 +64,19 @@ function Invoke-TestFileChild {
     param([string]$File, [string]$JsonPath)
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $result = Invoke-Pester -Path $File -PassThru -Quiet
+    $result = Invoke-Pester -Path $File -PassThru -Output None
     $watch.Stop()
 
     $tests = @()
-    foreach ($test in @($result.TestResult)) {
+    foreach ($test in @($result.Tests)) {
+        $failure = ''
+        if ($test.ErrorRecord) { $failure = [string]$test.ErrorRecord[0].Exception.Message }
         $tests += [pscustomobject]@{
-            Describe = $test.Describe
+            Describe = if ($test.Block) { $test.Block.Name } else { '' }
             Name = $test.Name
-            Seconds = [Math]::Round(([TimeSpan]$test.Time).TotalSeconds, 3)
-            Result = $test.Result
-            FailureMessage = $test.FailureMessage
+            Seconds = [Math]::Round(([TimeSpan]$test.Duration).TotalSeconds, 3)
+            Result = [string]$test.Result
+            FailureMessage = $failure
         }
     }
 
@@ -107,11 +108,14 @@ if ($Child) {
         $modulePaths = @(
             [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
             [Environment]::GetEnvironmentVariable('PSModulePath', 'User')
+            Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules'
         ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
         if ($modulePaths.Count -gt 0) {
             $env:PSModulePath = ($modulePaths -join ';')
         }
     }
+
+    Import-Module Pester -MinimumVersion 6.0 -MaximumVersion 6.99.99 -ErrorAction Stop
 
     Invoke-TestFileChild -File $TestPath -JsonPath $ResultPath
 }

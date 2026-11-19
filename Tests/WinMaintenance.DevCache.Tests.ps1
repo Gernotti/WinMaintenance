@@ -1,15 +1,22 @@
 ﻿# Pester-Tests fuer Clear-DevCache (Cache-Bereinigung im Benutzerkontext).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Die Definitionen werden gemockt; ausgefuehrt werden nur harmlose
 # cmd.exe-Aufrufe (echo/exit), damit kein echter Cache geleert wird.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Clear-DevCache (Cache-Bereinigung)' {
 
@@ -33,11 +40,11 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 Clear-DevCache
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Entwickler-Caches leeren'
-                $log | Should Match 'Mock-pip-cache'
-                $log | Should Match 'Mock-nuget-cache'
-                $log | Should Match 'Caches: 2 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                $log | Should -Match 'Entwickler-Caches leeren'
+                $log | Should -Match 'Mock-pip-cache'
+                $log | Should -Match 'Mock-nuget-cache'
+                $log | Should -Match 'Caches: 2 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -or
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
@@ -64,13 +71,13 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             try {
                 $thrown = $null
                 try { Clear-DevCache } catch { $thrown = $_.Exception.Message }
-                $thrown | Should Match 'fehlgeschlagen'
+                $thrown | Should -Match 'fehlgeschlagen'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'kaputt fehlgeschlagen \(Exit-Code 3\)'
-                $log | Should Match 'Mock-pip-cache'
-                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 1 fehlgeschlagen'
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $log | Should -Match 'kaputt fehlgeschlagen \(Exit-Code 3\)'
+                $log | Should -Match 'Mock-pip-cache'
+                $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 1 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen*'
                 }
@@ -94,10 +101,10 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Clear-DevCache -WarningAction SilentlyContinue } | Should Not Throw
+                { Clear-DevCache -WarningAction SilentlyContinue } | Should -Not -Throw
 
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match "pip: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match "pip: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
@@ -124,9 +131,9 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 Clear-DevCache -Name 'pip'
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'Mock-pip-cache'
-                $log | Should Not Match 'Mock-nuget-cache'
-                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match 'Mock-pip-cache'
+                $log | Should -Not -Match 'Mock-nuget-cache'
+                $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -154,13 +161,13 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 # steht.
                 $thrown = $null
                 try { Clear-DevCache } catch { $thrown = $_.Exception.Message }
-                if ($null -ne $thrown) { $thrown | Should Match 'pip-Warnung' }
+                if ($null -ne $thrown) { $thrown | Should -Match 'pip-Warnung' }
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should Match 'pip-Warnung'
-                $log | Should Not Match 'NativeCommandError'
-                $thrown | Should BeNullOrEmpty
-                $log | Should Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match 'pip-Warnung'
+                $log | Should -Not -Match 'NativeCommandError'
+                $thrown | Should -BeNullOrEmpty
+                $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -182,7 +189,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
 
             try { Clear-DevCache -Name 'gibt-es-nicht' } catch { $thrown = $_.Exception.Message }
 
-            $thrown | Should Match 'Unbekannte\ Cache-Namen'
+            $thrown | Should -Match 'Unbekannte\ Cache-Namen'
         }
 
         It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
@@ -197,10 +204,10 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             try {
                 Clear-DevCache
 
-                Assert-MockCalled Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly -ParameterFilter {
                     $ScriptPath -like '*.ps1'
                 }
-                (Test-Path -LiteralPath $logFile) | Should Be $false
+                (Test-Path -LiteralPath $logFile) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

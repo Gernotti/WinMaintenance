@@ -1,14 +1,20 @@
 ﻿# Pester-Tests fuer Invoke-DiskCleanup (VolumeCaches/StateFlags0001).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Registry, cleanmgr und der Papierkorb-Kindprozess werden gemockt; es werden
 # keine echten StateFlags geschrieben und keine echte Bereinigung gestartet.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
@@ -46,28 +52,28 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
             Invoke-DiskCleanup
 
-            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1 -and $Path -like '*Temporary Files'
             }
-            Assert-MockCalled New-ItemProperty -Times 0 -Exactly -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 0 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1 -and $Path -like '*DownloadsFolder'
             }
-            Assert-MockCalled New-ItemProperty -Times 0 -Exactly -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 0 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1 -and $Path -like '*Recycle Bin'
             }
-            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*DownloadsFolder'
             }
-            Assert-MockCalled New-ItemProperty -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*Recycle Bin'
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
                 $InputObject -like 'VolumeCaches: 1 Handler aktiv; abgewaehlt: DownloadsFolder, Recycle Bin.*'
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
                 $InputObject -like '*Temporary Files*'
             }
-            Assert-MockCalled cleanmgr.exe -Times 1 -Exactly
+            Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }
 
         It 'protokolliert die aktiven Handler sortiert und ohne die Ausnahmen' {
@@ -92,13 +98,13 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
             Invoke-DiskCleanup
 
-            Assert-MockCalled New-ItemProperty -Times 2 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke New-ItemProperty -Times 2 -Exactly -Scope It -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like 'VolumeCaches: 2 Handler aktiv*'
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like '*Alpha, Zeta*'
             }
         }
@@ -117,8 +123,8 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
             Invoke-DiskCleanup
 
-            Assert-MockCalled Start-Process -Times 0 -Exactly -Scope It
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Start-Process -Times 0 -Exactly -Scope It
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like 'Papierkorb: bereits leer*'
             }
         }
@@ -151,10 +157,10 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             try {
                 Invoke-DiskCleanup
 
-                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                     $InputObject -like 'Papierkorb ist leer; Exit-Code 1 wird als Erfolg gewertet.*'
                 }
-                Assert-MockCalled Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
             }
             finally {
                 Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
@@ -177,12 +183,11 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
             Invoke-DiskCleanup
 
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like 'Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code 1).*'
             }
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
         }
-
 
         It 'leert den Papierkorb in einem eigenen PowerShell-Prozess' {
             Mock Write-EventLog { }
@@ -211,10 +216,10 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             try {
                 Invoke-DiskCleanup
 
-                Assert-MockCalled Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                     $FilePath -like '*powershell.exe' -and $ArgumentList -like '*Clear-RecycleBin*'
                 }
-                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                     $InputObject -like 'Papierkorb: 2 Eintraege, 100 MB freigegeben*Exit-Code 0*'
                 }
             }
@@ -232,10 +237,10 @@ Describe 'Get-RecycleBinState' {
         It 'liefert Anzahl und Groesse als Zahlen' {
             $state = Get-RecycleBinState -DriveRoot @($env:SystemDrive + '\')
 
-            ($state.ItemCount -is [long]) | Should Be $true
-            ($state.SizeBytes -is [long]) | Should Be $true
-            ($state.ItemCount -ge 0) | Should Be $true
-            ($state.SizeBytes -ge 0) | Should Be $true
+            ($state.ItemCount -is [long]) | Should -Be $true
+            ($state.SizeBytes -is [long]) | Should -Be $true
+            ($state.ItemCount -ge 0) | Should -Be $true
+            ($state.SizeBytes -ge 0) | Should -Be $true
         }
 
         It 'ueberspringt ein nicht vorhandenes Laufwerk' {
@@ -246,11 +251,11 @@ Describe 'Get-RecycleBinState' {
             $freeLetter = @('Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z') |
                 Where-Object { $usedLetters -notcontains $_ } |
                 Select-Object -First 1
-            ($null -ne $freeLetter) | Should Be $true
+            ($null -ne $freeLetter) | Should -Be $true
 
             $state = Get-RecycleBinState -DriveRoot @("${freeLetter}:\")
-            $state.ItemCount | Should Be 0
-            $state.SizeBytes | Should Be 0
+            $state.ItemCount | Should -Be 0
+            $state.SizeBytes | Should -Be 0
         }
     }
 }
@@ -284,8 +289,8 @@ Describe 'Invoke-DiskCleanup: Papierkorb ueber 2 GB' {
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
             try {
-                { Invoke-DiskCleanup } | Should Not Throw
-                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                { Invoke-DiskCleanup } | Should -Not -Throw
+                Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                     $InputObject -like 'Papierkorb: 2 Eintraege, 2458*MB freigegeben*Exit-Code 0*'
                 }
             }

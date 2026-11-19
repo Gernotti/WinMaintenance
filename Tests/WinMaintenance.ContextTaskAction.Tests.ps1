@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer den fensterlosen Start des Benutzerkontext-Laufs.
-# Geschrieben fuer Pester 3.4 ("Should Be", kein "Should -Be").
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Hintergrund (Messung 14.11.2026): Ist Windows Terminal als Standardterminal
 # eingerichtet, zeigt Windows fuer den Kindprozess einer Aufgabe trotz
@@ -7,10 +7,17 @@
 # lief dadurch 44 Sekunden mit sichtbarem Fenster. 'conhost.exe --headless'
 # startet dieselbe Konsole ohne Fenster.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-ContextTaskAction (fensterloser Benutzerkontext-Lauf)' {
 
@@ -26,8 +33,8 @@ Describe 'Get-ContextTaskAction (fensterloser Benutzerkontext-Lauf)' {
                     -ConHostPath $conhost `
                     -BuildNumber 22621
 
-                $action.Path | Should Be $conhost
-                $action.Arguments | Should Match '^--headless "C:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe" -NoProfile -ExecutionPolicy Bypass -File "C:\\Temp\\invoke\.ps1"$'
+                $action.Path | Should -Be $conhost
+                $action.Arguments | Should -Match '^--headless "C:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe" -NoProfile -ExecutionPolicy Bypass -File "C:\\Temp\\invoke\.ps1"$'
             }
             finally {
                 Remove-Item -LiteralPath $conhost -Force -ErrorAction SilentlyContinue
@@ -44,7 +51,7 @@ Describe 'Get-ContextTaskAction (fensterloser Benutzerkontext-Lauf)' {
                     -ConHostPath $conhost `
                     -BuildNumber 22621
 
-                $action.Arguments | Should Match '-File "C:\\Users\\Test User\\AppData\\Local\\Temp\\WinMaintenance_1\\invoke\.ps1"$'
+                $action.Arguments | Should -Match '-File "C:\\Users\\Test User\\AppData\\Local\\Temp\\WinMaintenance_1\\invoke\.ps1"$'
             }
             finally {
                 Remove-Item -LiteralPath $conhost -Force -ErrorAction SilentlyContinue
@@ -60,8 +67,8 @@ Describe 'Get-ContextTaskAction (fensterloser Benutzerkontext-Lauf)' {
                 -ConHostPath $missing `
                 -BuildNumber 22621
 
-            $action.Path | Should Be 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
-            $action.Arguments | Should Match '^-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\\Temp\\invoke\.ps1"$'
+            $action.Path | Should -Be 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+            $action.Arguments | Should -Match '^-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\\Temp\\invoke\.ps1"$'
         }
 
         It 'nutzt vor Windows 10 1809 kein conhost --headless' {
@@ -74,8 +81,8 @@ Describe 'Get-ContextTaskAction (fensterloser Benutzerkontext-Lauf)' {
                     -ConHostPath $conhost `
                     -BuildNumber 17134
 
-                $action.Path | Should Be 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
-                $action.Arguments | Should Match '^-NoProfile -WindowStyle Hidden'
+                $action.Path | Should -Be 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+                $action.Arguments | Should -Match '^-NoProfile -WindowStyle Hidden'
             }
             finally {
                 Remove-Item -LiteralPath $conhost -Force -ErrorAction SilentlyContinue

@@ -1,16 +1,23 @@
 ﻿# Pester-Tests fuer die privaten Hilfsfunktionen des Moduls WinMaintenance.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Die Hilfsfunktionen Write-MaintenanceEvent, Start-MaintenanceStep und
 # Complete-MaintenanceStep sind Private-Funktionen des Moduls. Sie werden
 # ueber InModuleScope im Modulkontext getestet; das Modul wird zuvor geladen.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
@@ -21,7 +28,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             Write-MaintenanceEvent -Message 'Standardtestmeldung'
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                 $LogName -eq 'Application' -and
                 $Source -eq 'FullMaintenanceScript' -and
                 $EventId -eq 1000 -and
@@ -35,7 +42,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             Write-MaintenanceEvent -Message 'Fehlermeldung' -EventID 42 -Type Error
 
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                 $EventId -eq 42 -and
                 $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                 $Message -eq 'Fehlermeldung'
@@ -47,9 +54,9 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             $sw = Start-MaintenanceStep -Name 'SFC' -StepId 2
 
-            ($sw -is [System.Diagnostics.Stopwatch]) | Should Be $true
-            $sw.IsRunning | Should Be $true
-            Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+            ($sw -is [System.Diagnostics.Stopwatch]) | Should -Be $true
+            $sw.IsRunning | Should -Be $true
+            Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                 $EventId -eq 10200 -and $Message -eq 'SFC gestartet.'
             }
         }
@@ -65,11 +72,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
                 Complete-MaintenanceStep -Name 'Defragmentierung' -StepId 5 -Stopwatch $sw
 
-                $sw.IsRunning | Should Be $false
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $sw.IsRunning | Should -Be $false
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 10501 -and $Message -like 'Defragmentierung abgeschlossen in *'
                 }
-                (Get-Content -LiteralPath $logFile -Raw) | Should Match '=== Defragmentierung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match '=== Defragmentierung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             }
             finally {
                 $script:MaintenanceLogFile = $originalLog
@@ -88,13 +95,13 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
                 Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen.'
 
-                $sw.IsRunning | Should Be $false
-                Assert-MockCalled Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                $sw.IsRunning | Should -Be $false
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 10202 -and $Message -eq 'SFC abgebrochen.'
                 }
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should Match 'Grund: Vom Benutzer abgebrochen\.'
-                $content | Should Match '=== SFC abgebrochen \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ==='
+                $content | Should -Match 'Grund: Vom Benutzer abgebrochen\.'
+                $content | Should -Match '=== SFC abgebrochen \| \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ==='
             }
             finally {
                 $script:MaintenanceLogFile = $originalLog
@@ -110,11 +117,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 "`n[== 10% ==]`n`n`nC" | Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
 
                 $content = [IO.File]::ReadAllText($logFile)
-                $content.Contains([char]0) | Should Be $false
-                $content | Should Not Match '\[== 10% ==\]'
-                $content | Should Match 'AB'
-                $content | Should Match 'C'
-                $content | Should Not Match "`r`n`r`n`r`n"
+                $content.Contains([char]0) | Should -Be $false
+                $content | Should -Not -Match '\[== 10% ==\]'
+                $content | Should -Match 'AB'
+                $content | Should -Match 'C'
+                $content | Should -Not -Match "`r`n`r`n`r`n"
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -135,14 +142,14 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                     Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
 
                 $content = [IO.File]::ReadAllText($logFile)
-                $content.Contains([char]27) | Should Be $false
-                $content | Should Match 'T  Upgrade'
-                $content | Should Match 'link'
-                $content | Should Match 'Progress: 100% - Saving 6.17 MB of 6.17 MB'
-                $content | Should Not Match 'Progress: 26%'
-                $content | Should Not Match 'Progress: 78%'
-                ([regex]::Matches($content, 'Progress:')).Count | Should Be 1
-                $content | Should Match 'Completed download of'
+                $content.Contains([char]27) | Should -Be $false
+                $content | Should -Match 'T  Upgrade'
+                $content | Should -Match 'link'
+                $content | Should -Match 'Progress: 100% - Saving 6.17 MB of 6.17 MB'
+                $content | Should -Not -Match 'Progress: 26%'
+                $content | Should -Not -Match 'Progress: 78%'
+                ([regex]::Matches($content, 'Progress:')).Count | Should -Be 1
+                $content | Should -Match 'Completed download of'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -160,10 +167,10 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                     Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
 
                 $content = [IO.File]::ReadAllText($logFile)
-                $content | Should Match 'Frame 3'
-                $content | Should Not Match 'Frame 1'
-                $content | Should Not Match 'Frame 2'
-                ([regex]::Matches($content, 'Frame')).Count | Should Be 1
+                $content | Should -Match 'Frame 3'
+                $content | Should -Not -Match 'Frame 1'
+                $content | Should -Not -Match 'Frame 2'
+                ([regex]::Matches($content, 'Frame')).Count | Should -Be 1
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -177,9 +184,9 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 "Alt`rMittel`rNeu" | Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
 
                 $content = [IO.File]::ReadAllText($logFile)
-                $content | Should Match 'Neu'
-                $content | Should Not Match 'Alt'
-                $content | Should Not Match 'Mittel'
+                $content | Should -Match 'Neu'
+                $content | Should -Not -Match 'Alt'
+                $content | Should -Not -Match 'Mittel'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -193,7 +200,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 "WARNUNG: bits wartet`nWARNUNG: bits wartet`nEnde" |
                     Write-MaintenanceLogOutput -LogPath $logFile | Out-Null
 
-                ([regex]::Matches([IO.File]::ReadAllText($logFile), 'WARNUNG: bits wartet')).Count | Should Be 2
+                ([regex]::Matches([IO.File]::ReadAllText($logFile), 'WARNUNG: bits wartet')).Count | Should -Be 2
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -210,7 +217,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                     Write-MaintenanceLogOutput -LogPath $logFile -CollapseConsecutiveDuplicates | Out-Null
 
                 $lines = @(Get-Content -LiteralPath $logFile | Where-Object { $_ -ne '' })
-                ($lines -join '|') | Should Be 'WARNUNG: bits wartet|Fund A|Fund B|Fund A'
+                ($lines -join '|') | Should -Be 'WARNUNG: bits wartet|Fund A|Fund B|Fund A'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -225,11 +232,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $basePath = Join-Path $archiveDir 'WinMaintenance_2026-10-26.log'
 
                 (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log')
 
                 Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log') -Value 'belegt' -Encoding Ascii
                 (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26b.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26b.log')
 
                 foreach ($letter in [char[]]'abcdefghijklmnopqrstuvwxyz') {
                     $occupied = Join-Path $archiveDir ("WinMaintenance_2026-10-26{0}.log" -f $letter)
@@ -239,11 +246,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 }
 
                 (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26aa.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26aa.log')
 
                 # Andere Tagesdateien belegen keinen Suffix der aktuellen Datei.
                 (Get-MaintenanceLogArchivePath -LogPath (Join-Path $archiveDir 'WinMaintenance_2026-10-27.log')) |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-10-27a.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-27a.log')
             }
             finally {
                 Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -260,16 +267,16 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 # Ohne Begleitendung ist 'a.log' frei, obwohl 'a.zip' belegt ist.
                 Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.zip') -Value 'zip' -Encoding Ascii
                 (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.log')
 
                 # Mit Begleitendung muss das Paar a.log/a.zip frei sein.
                 (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.log')
 
                 # Belegt auch b.zip, wandert die Paarung weiter.
                 Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.zip') -Value 'zip' -Encoding Ascii
                 (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
-                    Should Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17c.log')
+                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17c.log')
             }
             finally {
                 Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -284,31 +291,31 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             Wait-StoreScanCacheRefresh -Seconds 0
 
             # Genau ein Sleep, und zwar mit dem Standardwert 15.
-            Assert-MockCalled Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 15 }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 2 -Exactly
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Start-Sleep -Times 1 -Exactly -ParameterFilter { $Seconds -eq 15 }
+            Should -Invoke Write-MaintenanceLogOutput -Times 2 -Exactly
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
                 $InputObject -like 'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 15 Sekunden Wartezeit*'
             }
-            Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
                 $InputObject -like 'Store-Scan-Task (ScanForUpdatesAsUser) gestartet; 0 Sekunden Wartezeit*'
             }
         }
 
         It 'ConvertTo-ProcessArgumentString laesst Argumente ohne Sonderzeichen unveraendert' {
-            (ConvertTo-ProcessArgumentString -Argument 'C:\Windows\System32') | Should Be 'C:\Windows\System32'
-            (ConvertTo-ProcessArgumentString -Argument '/autoclean') | Should Be '/autoclean'
+            (ConvertTo-ProcessArgumentString -Argument 'C:\Windows\System32') | Should -Be 'C:\Windows\System32'
+            (ConvertTo-ProcessArgumentString -Argument '/autoclean') | Should -Be '/autoclean'
         }
 
         It 'ConvertTo-ProcessArgumentString quotet Leerzeichen und leere Argumente' {
             (ConvertTo-ProcessArgumentString -Argument 'C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml') |
-                Should Be '"C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml"'
-            (ConvertTo-ProcessArgumentString -Argument '') | Should Be '""'
+                Should -Be '"C:\Program Files (x86)\SpybotSD2\cleaningInstructions.xml"'
+            (ConvertTo-ProcessArgumentString -Argument '') | Should -Be '""'
         }
 
         It 'ConvertTo-ProcessArgumentString maskiert Anfuehrungszeichen und Backslashes' {
-            (ConvertTo-ProcessArgumentString -Argument 'a"b') | Should Be '"a\"b"'
+            (ConvertTo-ProcessArgumentString -Argument 'a"b') | Should -Be '"a\"b"'
             (ConvertTo-ProcessArgumentString -Argument 'C:\Ordner mit Leerzeichen\') |
-                Should Be '"C:\Ordner mit Leerzeichen\\"'
+                Should -Be '"C:\Ordner mit Leerzeichen\\"'
         }
     }
 }

@@ -1,16 +1,23 @@
 ﻿# Pester-Tests fuer die zentralen Helfer fuer externe Werkzeuge.
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Windows PowerShell 5.1 macht aus einer native stderr-Zeile bei
 # $ErrorActionPreference='Stop' eine abbrechende Ausnahme. Beide Helfer
 # muessen das verhindern und den Exit-Code erhalten.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Write-NativeCommandOutput' {
 
@@ -32,12 +39,12 @@ Describe 'Write-NativeCommandOutput' {
                     $thrown = $_.Exception.Message
                 }
 
-                $thrown | Should BeNullOrEmpty
+                $thrown | Should -BeNullOrEmpty
                 $text = Get-Content -LiteralPath $logFile -Raw
-                $text | Should Match 'out-line'
-                $text | Should Match 'err-line'
-                $text | Should Not Match 'NativeCommandError'
-                $ErrorActionPreference | Should Be 'Stop'
+                $text | Should -Match 'out-line'
+                $text | Should -Match 'err-line'
+                $text | Should -Not -Match 'NativeCommandError'
+                $ErrorActionPreference | Should -Be 'Stop'
             }
             finally {
                 $ErrorActionPreference = $previousErrorAction
@@ -67,12 +74,12 @@ Describe 'Get-NativeCommandOutput' {
                     $thrown = $_.Exception.Message
                 }
 
-                $thrown | Should BeNullOrEmpty
-                ($output -join [Environment]::NewLine) | Should Match 'out-line'
-                ($output -join [Environment]::NewLine) | Should Match 'err-line'
-                ($output[0] -is [string]) | Should Be $true
-                $LASTEXITCODE | Should Be 3
-                $ErrorActionPreference | Should Be 'Stop'
+                $thrown | Should -BeNullOrEmpty
+                ($output -join [Environment]::NewLine) | Should -Match 'out-line'
+                ($output -join [Environment]::NewLine) | Should -Match 'err-line'
+                ($output[0] -is [string]) | Should -Be $true
+                $LASTEXITCODE | Should -Be 3
+                $ErrorActionPreference | Should -Be 'Stop'
             }
             finally {
                 $ErrorActionPreference = $previousErrorAction
@@ -93,8 +100,8 @@ Describe 'Get-NativeCommandOutput' {
                     $thrown = $_.Exception.Message
                 }
 
-                $thrown | Should BeNullOrEmpty
-                ($output -join [Environment]::NewLine) | Should Match 'eingabe'
+                $thrown | Should -BeNullOrEmpty
+                ($output -join [Environment]::NewLine) | Should -Match 'eingabe'
             }
             finally {
                 $ErrorActionPreference = $previousErrorAction

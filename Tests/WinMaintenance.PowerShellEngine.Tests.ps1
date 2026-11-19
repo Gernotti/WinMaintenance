@@ -1,17 +1,24 @@
 ﻿# Pester-Tests fuer Get-PreferredPowerShellExecutable (Engine-Erkennung).
-# Geschrieben fuer Pester 3.4. Bei Umstieg auf Pester 5 muss die
-# Assertion-Syntax auf "Should -Be" angepasst werden.
+# Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Die Tests pruefen die Auswahl-Logik (PowerShell 7 bevorzugt, sonst 5.1),
 # den Cache und den Fallback. Wo echte Engines vorhanden sind, werden sie
 # tatsaechlich per Testaufruf gestartet; fuer die Fehlerszenarien werden
 # Get-Command und Test-Path gemockt.
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-$manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Import-Module $manifest -Force
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+
+}
 
 Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
 
@@ -22,12 +29,12 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
 
             $engine = Get-PreferredPowerShellExecutable -Force
 
-            $engine | Should Not BeNullOrEmpty
-            $engine.Path | Should Not BeNullOrEmpty
-            $engine.Version | Should Not BeNullOrEmpty
-            ($engine.MajorVersion -gt 0) | Should Be $true
-            ($engine.PSObject.Properties.Name -contains 'IsPowerShell7') | Should Be $true
-            ($engine.PSObject.Properties.Name -contains 'Engine') | Should Be $true
+            $engine | Should -Not -BeNullOrEmpty
+            $engine.Path | Should -Not -BeNullOrEmpty
+            $engine.Version | Should -Not -BeNullOrEmpty
+            ($engine.MajorVersion -gt 0) | Should -Be $true
+            ($engine.PSObject.Properties.Name -contains 'IsPowerShell7') | Should -Be $true
+            ($engine.PSObject.Properties.Name -contains 'Engine') | Should -Be $true
         }
 
         It 'bevorzugt PowerShell 7, wenn pwsh verfuegbar ist' {
@@ -37,12 +44,12 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
             $engine = Get-PreferredPowerShellExecutable -Force
 
             if ($null -ne $pwshCommand) {
-                $engine.IsPowerShell7 | Should Be $true
-                ($engine.MajorVersion -ge 7) | Should Be $true
+                $engine.IsPowerShell7 | Should -Be $true
+                ($engine.MajorVersion -ge 7) | Should -Be $true
             }
             else {
                 # Kein PowerShell 7 installiert: Windows PowerShell ist die beste Wahl.
-                $engine.IsPowerShell7 | Should Be $false
+                $engine.IsPowerShell7 | Should -Be $false
             }
         }
 
@@ -52,7 +59,7 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
             $first = Get-PreferredPowerShellExecutable -Force
             $second = Get-PreferredPowerShellExecutable
 
-            [object]::ReferenceEquals($first, $second) | Should Be $true
+            [object]::ReferenceEquals($first, $second) | Should -Be $true
         }
 
         It 'umgeht den Cache mit -Force' {
@@ -61,7 +68,7 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
             $first = Get-PreferredPowerShellExecutable -Force
             $second = Get-PreferredPowerShellExecutable -Force
 
-            [object]::ReferenceEquals($first, $second) | Should Be $false
+            [object]::ReferenceEquals($first, $second) | Should -Be $false
         }
 
         It 'liefert $null, wenn keine Engine gefunden wird' {
@@ -71,7 +78,7 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
 
             $engine = Get-PreferredPowerShellExecutable -Force
 
-            $engine | Should BeNullOrEmpty
+            $engine | Should -BeNullOrEmpty
         }
 
         It 'faellt auf Windows PowerShell zurueck, wenn PowerShell 7 fehlt' {
@@ -91,9 +98,9 @@ Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
 
             $engine = Get-PreferredPowerShellExecutable -Force
 
-            $engine | Should Not BeNullOrEmpty
-            $engine.IsPowerShell7 | Should Be $false
-            ($engine.MajorVersion -lt 7) | Should Be $true
+            $engine | Should -Not -BeNullOrEmpty
+            $engine.IsPowerShell7 | Should -Be $false
+            ($engine.MajorVersion -lt 7) | Should -Be $true
         }
     }
 }

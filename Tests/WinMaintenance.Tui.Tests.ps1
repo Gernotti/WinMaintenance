@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer die Zustands- und Tastenlogik der TUI.
-# Geschrieben fuer Pester 3.4 ("Should Be") und beide Engines (5.1 und 7).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
 # Geprueft wird:
 # - Standardliste der Schritte und ihre Reihenfolge
@@ -9,30 +9,33 @@
 # - Verhalten von Enter, F2, F5, Escape und unbekannten Tasten
 # - Lesen und Schreiben der JSON-Konfiguration
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-. (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+BeforeAll {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
 
-function New-TestKey {
-    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
-    param([string]$Name)
-    $character = [char]0
-    switch ($Name) {
-        'Enter' { $character = [char]13 }
-        'Tab' { $character = [char]9 }
-        'Spacebar' { $character = [char]32 }
-        'Escape' { $character = [char]27 }
-        'J' { $character = [char]74 }
+    . (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+
+    function global:New-TestKey {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
+        param([string]$Name)
+        $character = [char]0
+        switch ($Name) {
+            'Enter' { $character = [char]13 }
+            'Tab' { $character = [char]9 }
+            'Spacebar' { $character = [char]32 }
+            'Escape' { $character = [char]27 }
+            'J' { $character = [char]74 }
+        }
+        return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $false)
     }
-    return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $false)
 }
 
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'enthaelt 20 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should Be 20
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should Be 20
+        $steps.Count | Should -Be 20
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 20
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -42,63 +45,63 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
             ForEach-Object { $_.Groups[1].Value }
         $expected = @($displayNames) + 'Microsoft Store Updates'
         $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
-        ($names -join '|') | Should Be ($expected -join '|')
+        ($names -join '|') | Should -Be ($expected -join '|')
     }
 
     It 'verwendet die erwarteten Gruppennamen' {
         $groups = @(Get-TuiStepDefinition | ForEach-Object { $_.group } | Select-Object -Unique)
-        ($groups -join ',') | Should Be 'Reparatur,Updates,Bereinigung,Sicherheit'
+        ($groups -join ',') | Should -Be 'Reparatur,Updates,Bereinigung,Sicherheit'
     }
 
     It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor dem Store-Schritt' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'Java') | Should Be 8
-        [Array]::IndexOf($ids, 'ArtCraft') | Should Be 9
-        [Array]::IndexOf($ids, 'Games') | Should Be 10
-        [Array]::IndexOf($ids, 'VirtualBox') | Should Be 11
-        [Array]::IndexOf($ids, 'CliTools') | Should Be 12
-        [Array]::IndexOf($ids, 'Spybot') | Should Be 18
-        [Array]::IndexOf($ids, 'Store') | Should Be 19
+        [Array]::IndexOf($ids, 'Java') | Should -Be 8
+        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 9
+        [Array]::IndexOf($ids, 'Games') | Should -Be 10
+        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 11
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 12
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 18
+        [Array]::IndexOf($ids, 'Store') | Should -Be 19
     }
 
     It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
         $state = New-TuiState
 
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should Be 25
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should Be 40
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 5
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should -Be 25
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 40
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should Be '6,8,16,18,19'
+        ($rows -join ',') | Should -Be '6,8,16,18,19'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'Spybot'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
-        $descriptor.Id | Should Be 'Spybot'
-        $descriptor.Flag | Should Be 'spybotScan'
-        $descriptor.Label | Should Match 'System-Scan'
-        $descriptor.Enabled | Should Be $false
-        $descriptor.Usable | Should Be $true
+        $descriptor.Id | Should -Be 'Spybot'
+        $descriptor.Flag | Should -Be 'spybotScan'
+        $descriptor.Label | Should -Match 'System-Scan'
+        $descriptor.Enabled | Should -Be $false
+        $descriptor.Usable | Should -Be $true
     }
 
     It 'beschreibt die Store-Zeile als Unteroption' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'Store'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
-        $descriptor.Flag | Should Be 'storeExt'
-        $descriptor.Label | Should Match 'Store-fremde Apps'
+        $descriptor.Flag | Should -Be 'storeExt'
+        $descriptor.Label | Should -Match 'Store-fremde Apps'
     }
 
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
         $state = New-TuiState
-        Get-TuiOptionDescriptor -State $state -Index 0 | Should Be $null
-        Get-TuiOptionDescriptor -State $state -Index 99 | Should Be $null
+        Get-TuiOptionDescriptor -State $state -Index 0 | Should -Be $null
+        Get-TuiOptionDescriptor -State $state -Index 99 | Should -Be $null
     }
 }
 
@@ -106,24 +109,24 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'springt auf die naechste Zeile mit Unteroption' {
         $rows = @(6, 8, 16, 18, 19)
-        Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should Be 6
-        Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should Be 6
-        Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should Be 6
-        Get-NearestOptionRow -Cursor 7 -OptionRows $rows | Should Be 8
-        Get-NearestOptionRow -Cursor 13 -OptionRows $rows | Should Be 16
+        Get-NearestOptionRow -Cursor 0 -OptionRows $rows | Should -Be 6
+        Get-NearestOptionRow -Cursor 5 -OptionRows $rows | Should -Be 6
+        Get-NearestOptionRow -Cursor 6 -OptionRows $rows | Should -Be 6
+        Get-NearestOptionRow -Cursor 7 -OptionRows $rows | Should -Be 8
+        Get-NearestOptionRow -Cursor 13 -OptionRows $rows | Should -Be 16
     }
 
     It 'faellt hinter der letzten Zeile auf die letzte zurueck' {
-        Get-NearestOptionRow -Cursor 19 -OptionRows @(6, 8, 16, 18, 19) | Should Be 19
+        Get-NearestOptionRow -Cursor 19 -OptionRows @(6, 8, 16, 18, 19) | Should -Be 19
     }
 
     It 'wechselt mit Tab auf die naechste Zeile mit Unteroption' {
         $state = New-TuiState
         $state.cursor = 15
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should Be 'weiter'
-        $state.pane | Should Be 1
-        $state.cursor | Should Be 16
-        $state.prevCursor | Should Be 15
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
+        $state.pane | Should -Be 1
+        $state.cursor | Should -Be 16
+        $state.prevCursor | Should -Be 15
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
@@ -131,11 +134,11 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.pane = 1
         $state.cursor = 18
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
-        $state.cursor | Should Be 19
+        $state.cursor | Should -Be 19
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
-        $state.cursor | Should Be 6
+        $state.cursor | Should -Be 6
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should Be 19
+        $state.cursor | Should -Be 19
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -143,8 +146,8 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.cursor = 15
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Out-Null
-        $state.pane | Should Be 0
-        $state.cursor | Should Be 15
+        $state.pane | Should -Be 0
+        $state.cursor | Should -Be 15
     }
 
     It 'kehrt mit der linken Pfeiltaste aus der rechten Spalte zurueck' {
@@ -153,8 +156,8 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.prevCursor = 12
         $state.cursor = 13
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
-        $state.pane | Should Be 0
-        $state.cursor | Should Be 12
+        $state.pane | Should -Be 0
+        $state.cursor | Should -Be 12
     }
 }
 
@@ -165,9 +168,9 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.pane = 1
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should Be $true
+        $state.spybotScan | Should -Be $true
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should Be $false
+        $state.spybotScan | Should -Be $false
     }
 
     It 'schaltet die Store-Unteroption um (Rueckfall auf Zeile 19)' {
@@ -175,7 +178,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.pane = 1
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Store'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.storeExt | Should Be $true
+        $state.storeExt | Should -Be $true
     }
 
     It 'ignoriert eine Unteroption, wenn der Hauptpunkt abgewaehlt ist' {
@@ -185,7 +188,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.pane = 1
         $state.cursor = $spybot
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should Be $false
+        $state.spybotScan | Should -Be $false
     }
 
     It 'schaltet Bloatware-Autostarts unabhaengig vom Hauptpunkt um' {
@@ -195,7 +198,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.pane = 1
         $state.cursor = $bloat
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.bloatAutostart | Should Be $false
+        $state.bloatAutostart | Should -Be $false
     }
 
     It 'schaltet Unteroptionen ab, wenn der Hauptpunkt deaktiviert wird' {
@@ -211,10 +214,10 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         }
         Update-TuiDependency -State $state
 
-        $state.spybotScan | Should Be $false
-        $state.winUpdateCache | Should Be $false
-        $state.javaStop | Should Be $false
-        $state.storeExt | Should Be $false
+        $state.spybotScan | Should -Be $false
+        $state.winUpdateCache | Should -Be $false
+        $state.javaStop | Should -Be $false
+        $state.storeExt | Should -Be $false
     }
 
     It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
@@ -222,7 +225,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $dism = Find-TuiStepIndex -State $state -Id 'Dism'
         $state.steps[$dism].enabled = $false
         Update-TuiDependency -State $state
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc2')].enabled | Should Be $false
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc2')].enabled | Should -Be $false
     }
 
     It 'laesst den zweiten SFC-Lauf ohne SFC und DISM nicht einschalten' {
@@ -233,7 +236,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Sfc2'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.steps[$state.cursor].enabled | Should Be $false
+        $state.steps[$state.cursor].enabled | Should -Be $false
     }
 
     It 'passt den Timeout mit links und rechts an und bleibt bei 0 stehen' {
@@ -241,11 +244,11 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.cursor = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
         $state.steps[$state.cursor].timeout = 1
         Invoke-TuiKey -State $state -Key (New-TestKey 'RightArrow') | Out-Null
-        $state.steps[$state.cursor].timeout | Should Be 2
+        $state.steps[$state.cursor].timeout | Should -Be 2
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
-        $state.steps[$state.cursor].timeout | Should Be 0
+        $state.steps[$state.cursor].timeout | Should -Be 0
     }
 }
 
@@ -254,14 +257,14 @@ Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
     It 'erhoeht den Spybot-Timeout beim Einschalten des System-Scans um 35 Minuten' {
         $state = New-TuiState
         $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.steps[$spybot].timeout | Should Be 5
+        $state.steps[$spybot].timeout | Should -Be 5
 
         $state.pane = 1
         $state.cursor = $spybot
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
 
-        $state.spybotScan | Should Be $true
-        $state.steps[$spybot].timeout | Should Be 40
+        $state.spybotScan | Should -Be $true
+        $state.steps[$spybot].timeout | Should -Be 40
     }
 
     It 'nimmt den Zeitaufschlag beim Abwaehlen wieder zurueck' {
@@ -273,8 +276,8 @@ Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
 
-        $state.spybotScan | Should Be $false
-        $state.steps[$spybot].timeout | Should Be 5
+        $state.spybotScan | Should -Be $false
+        $state.steps[$spybot].timeout | Should -Be 5
     }
 
     It 'laesst einen manuell gesetzten Timeout beim Umschalten unveraendert' {
@@ -283,9 +286,9 @@ Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
         $state.steps[$spybot].timeout = 12
 
         Set-TuiSpybotScan -State $state -Enabled $true
-        $state.steps[$spybot].timeout | Should Be 47
+        $state.steps[$spybot].timeout | Should -Be 47
         Set-TuiSpybotScan -State $state -Enabled $false
-        $state.steps[$spybot].timeout | Should Be 12
+        $state.steps[$spybot].timeout | Should -Be 12
     }
 
     It 'senkt den Spybot-Timeout nicht unter den Standardwert' {
@@ -294,9 +297,9 @@ Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
         $state.steps[$spybot].timeout = 3
 
         Set-TuiSpybotScan -State $state -Enabled $true
-        $state.steps[$spybot].timeout | Should Be 38
+        $state.steps[$spybot].timeout | Should -Be 38
         Set-TuiSpybotScan -State $state -Enabled $false
-        $state.steps[$spybot].timeout | Should Be 5
+        $state.steps[$spybot].timeout | Should -Be 5
     }
 
     It 'entfernt den Zeitaufschlag, wenn Spybot abgewaehlt wird' {
@@ -308,8 +311,8 @@ Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
         $state.steps[$spybot].enabled = $false
         Update-TuiDependency -State $state
 
-        $state.spybotScan | Should Be $false
-        $state.steps[$spybot].timeout | Should Be 5
+        $state.spybotScan | Should -Be $false
+        $state.steps[$spybot].timeout | Should -Be 5
     }
 }
 
@@ -317,27 +320,27 @@ Describe 'TUI: Tastenaktionen' {
 
     It 'liefert start fuer Enter' {
         $state = New-TuiState
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Enter') | Should Be 'start'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Enter') | Should -Be 'start'
     }
 
     It 'liefert speichern fuer F2' {
         $state = New-TuiState
-        Invoke-TuiKey -State $state -Key (New-TestKey 'F2') | Should Be 'speichern'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F2') | Should -Be 'speichern'
     }
 
     It 'liefert abbrechen fuer Escape' {
         $state = New-TuiState
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Escape') | Should Be 'abbrechen'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Escape') | Should -Be 'abbrechen'
     }
 
     It 'liefert json fuer J' {
         $state = New-TuiState
-        Invoke-TuiKey -State $state -Key (New-TestKey 'J') | Should Be 'json'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'J') | Should -Be 'json'
     }
 
     It 'meldet unbekannte Tasten als unbehandelt' {
         $state = New-TuiState
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Q') | Should Be 'unbehandelt'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Q') | Should -Be 'unbehandelt'
     }
 
     It 'stellt mit F5 die Standardwerte wieder her' {
@@ -350,11 +353,11 @@ Describe 'TUI: Tastenaktionen' {
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
-        $state.steps[0].enabled | Should Be $true
-        $state.steps[0].timeout | Should Be 9
-        $state.spybotScan | Should Be $false
-        $state.storeExt | Should Be $false
-        $state.bloatAutostart | Should Be $true
+        $state.steps[0].enabled | Should -Be $true
+        $state.steps[0].timeout | Should -Be 9
+        $state.spybotScan | Should -Be $false
+        $state.storeExt | Should -Be $false
+        $state.bloatAutostart | Should -Be $true
     }
 }
 
@@ -373,18 +376,18 @@ Describe 'TUI: Konfigurationsdatei' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             Export-TuiConfig -State $state -Path $path
-            Test-Path -LiteralPath $path | Should Be $true
+            Test-Path -LiteralPath $path | Should -Be $true
 
             $gelesen = New-TuiState
             Import-TuiConfig -State $gelesen -Path $path
 
-            $gelesen.spybotScan | Should Be $true
-            $gelesen.storeExt | Should Be $true
-            $gelesen.javaStop | Should Be $true
-            $gelesen.winUpdateCache | Should Be $true
-            $gelesen.bloatAutostart | Should Be $false
-            $gelesen.steps[3].enabled | Should Be $false
-            $gelesen.steps[5].timeout | Should Be 42
+            $gelesen.spybotScan | Should -Be $true
+            $gelesen.storeExt | Should -Be $true
+            $gelesen.javaStop | Should -Be $true
+            $gelesen.winUpdateCache | Should -Be $true
+            $gelesen.bloatAutostart | Should -Be $false
+            $gelesen.steps[3].enabled | Should -Be $false
+            $gelesen.steps[5].timeout | Should -Be 42
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -400,10 +403,10 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should Be $false
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should Be 12
-            $state.steps[0].enabled | Should Be $true
-            $state.bloatAutostart | Should Be $true
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should -Be $false
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 12
+            $state.steps[0].enabled | Should -Be $true
+            $state.bloatAutostart | Should -Be $true
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -419,8 +422,8 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].enabled | Should Be $false
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should Be 17
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].enabled | Should -Be $false
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 17
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -436,8 +439,8 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps.Count | Should Be 20
-            ($state.steps | Where-Object { -not $_.enabled }).Count | Should Be 0
+            $state.steps.Count | Should -Be 20
+            ($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 0
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -450,9 +453,9 @@ Describe 'TUI: Konfigurationsdatei' {
             '{ das ist kein json' | Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
-            { Import-TuiConfig -State $state -Path $path } | Should Not Throw
-            $state.steps.Count | Should Be 20
-            $state.steps[0].enabled | Should Be $true
+            { Import-TuiConfig -State $state -Path $path } | Should -Not -Throw
+            $state.steps.Count | Should -Be 20
+            $state.steps[0].enabled | Should -Be $true
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -461,8 +464,8 @@ Describe 'TUI: Konfigurationsdatei' {
 
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
-        { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should Not Throw
-        $state.steps.Count | Should Be 20
+        { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should -Not -Throw
+        $state.steps.Count | Should -Be 20
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
@@ -470,11 +473,11 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.spybotScan = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should Be 20
-        $objekt.spybotScan | Should Be $true
-        $objekt.bloatwareAutostartDisable | Should Be $true
-        $objekt.storeExternalUpdates | Should Be $false
-        $objekt.windowsUpdateCacheClear | Should Be $false
-        $objekt.javaStopProcesses | Should Be $false
+        $objekt.steps.Count | Should -Be 20
+        $objekt.spybotScan | Should -Be $true
+        $objekt.bloatwareAutostartDisable | Should -Be $true
+        $objekt.storeExternalUpdates | Should -Be $false
+        $objekt.windowsUpdateCacheClear | Should -Be $false
+        $objekt.javaStopProcesses | Should -Be $false
     }
 }
