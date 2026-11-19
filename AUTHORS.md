@@ -59,3 +59,11 @@ aber an der Regel fest, dass KI-Agenten kein `Signed-off-by` setzen dürfen.
 Die transparente Nennung im Repository und im Commit bleibt davon unberührt.
 Quellen: [US Copyright Office zu KI](https://www.copyright.gov/ai/),
 [Apache Responsible AI: Attribution Tags](https://rai.apache.org/authored-by-tags.html).
+
+## Lizenz
+
+Der Inhalt des Repositories steht unter der Doppellizenz **MIT OR
+Apache-2.0**. Rechteinhaber ist Dr. Michael G. Erfurth. Die Texte liegen als
+[LICENSE-MIT](LICENSE-MIT) und [LICENSE-APACHE](LICENSE-APACHE) im
+Wurzelverzeichnis; Erläuterungen und der Hinweis zu fehlenden offiziellen
+deutschen Fassungen stehen im Abschnitt "Lizenz" der [README](README.md).

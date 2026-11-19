@@ -36,6 +36,8 @@ Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht voraus.
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
 ├── AUTHORS.md                 Autorenschaft und KI-Hilfsmittel (OpenCode)
+├── LICENSE-APACHE             Apache-Lizenz 2.0 (englisch, verbindlich)
+├── LICENSE-MIT                MIT-Lizenz (englisch, verbindlich)
 ├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
@@ -1221,3 +1223,28 @@ und werden in `FunctionsToExport` im Manifest eingetragen.
 **Encoding:** Alle `*.ps1`/`*.psm1`/`*.psd1` als UTF-8 **mit BOM** speichern. Windows
 PowerShell 5.1 interpretiert BOM-lose UTF-8-Dateien als ANSI; Sonderzeichen wie `→`
 führen dann zu Parse-Fehlern.
+
+## Lizenz
+
+Das Projekt steht unter einer Doppellizenz, wie bei Rust-Projekten üblich:
+**MIT OR Apache-2.0**. Nutzer können wählen, unter welcher der beiden
+Lizenzen sie es verwenden.
+
+- [LICENSE-MIT](LICENSE-MIT) – MIT-Lizenz, Copyright (c) 2026 Dr. Michael G. Erfurth
+- [LICENSE-APACHE](LICENSE-APACHE) – Apache-Lizenz, Version 2.0
+
+Die Lizenz gilt für den gesamten Inhalt des Repositories: Modul, Skripte,
+Tests, Konfiguration und Dokumentation. Nicht dazu gehören fremde Werke, die
+nur aufgerufen oder eingebunden werden (Pester, PSScriptAnalyzer, Chocolatey,
+winget, conda und die übrigen Wartungswerkzeuge); sie bleiben unter ihren
+eigenen Lizenzen.
+
+Offizielle deutsche Übersetzungen gibt es für keine der beiden Lizenzen: Die
+Apache Software Foundation lehnt Übersetzungen ausdrücklich als
+rechtsverbindlich ab, und auch für die MIT-Lizenz existiert keine amtliche
+Fassung. Maßgeblich ist deshalb allein der englische Text; die Lizenzdateien
+bleiben einsprachig.
+
+Wer Änderungen beiträgt, stellt sie – ohne ausdrückliche anderslautende
+Erklärung – unter dieselbe Doppellizenz, ohne zusätzliche Bedingungen
+(Abschnitt 5 der Apache-Lizenz 2.0).
