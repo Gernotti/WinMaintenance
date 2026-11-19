@@ -1,5 +1,5 @@
 ﻿# Pester-Tests fuer das Modul WinMaintenance.
-# Geschrieben fuer Pester 3.4 (im System vorinstalliert). Bei Umstieg auf Pester 5
+# Geschrieben fuer Pester 3.4 (manuell installiert). Bei Umstieg auf Pester 5
 # muss die Assertion-Syntax auf "Should -Be" angepasst werden.
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
