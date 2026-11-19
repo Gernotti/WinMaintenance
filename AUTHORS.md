@@ -32,12 +32,14 @@ Entwicklung; das Modul setzt sie zur Laufzeit nicht voraus.
 
 | Werkzeug | Version | Lizenz | Quelle |
 | --- | --- | --- | --- |
-| Pester | 3.4.0 | Apache 2.0 | Pester Team, <https://github.com/Pester/Pester>; auf diesem Rechner mit Windows ausgeliefert |
+| Pester | 3.4.0 | Apache 2.0 | Pester Team, <https://github.com/Pester/Pester>; manuell installiert, nicht Bestandteil von Windows |
 | PSScriptAnalyzer | 1.25.0 | MIT | Microsoft, <https://github.com/PowerShell/PSScriptAnalyzer>; über die PowerShell Gallery bezogen |
 
 - **Pester** führt die Tests unter `Tests/` aus, einzeln oder über
-  `Tools/Invoke-TestsParallel.ps1`. Die Version 3.4 ist bewusst festgelegt:
-  Die Tests nutzen `Should Be` statt `Should -Be`.
+  `Tools/Invoke-TestsParallel.ps1`. Derzeit läuft die Suite auf Pester 3.4,
+  weil die Tests die alte Assertion-Syntax `Should Be` nutzen. Die Umstellung
+  auf Pester 6.2 ist geplant (Details in `IDEAS.md`, Eintrag „Pester 3.4 auf
+  6.x migrieren“).
 - **PSScriptAnalyzer** prüft das Repository statisch, gesteuert über
   `Tools/Invoke-Lint.ps1` und `PSScriptAnalyzerSettings.psd1`. Beide Engines
   (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden.
