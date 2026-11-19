@@ -14,6 +14,10 @@ menschliche Autor. Commits tragen die Kennzeichnung `Assisted-by: OpenCode`;
 das konkrete Modell wird bewusst nicht genannt. Details und Begründung
 stehen in [AUTHORS.md](AUTHORS.md).
 
+Für Tests und statische Analyse werden außerdem **Pester** 3.4 (Apache 2.0)
+und **PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Beide sind reine
+Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht voraus.
+
 ## Struktur
 
 ```

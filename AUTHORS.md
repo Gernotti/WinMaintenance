@@ -24,6 +24,28 @@ Für Recherche, Codeentwurf, Tests, Dokumentation und Commit-Vorbereitung wird
   menschliche Autor bleibt Autor im Sinne des Urheberrechts und
   verantwortlich für Prüfung, Lizenz und Inhalt.
 
+## Verwendete Entwicklungswerkzeuge
+
+Neben OpenCode kommen bei Tests und statischer Analyse zwei freie
+Fremdwerkzeuge zum Einsatz. Beide laufen ausschließlich während der
+Entwicklung; das Modul setzt sie zur Laufzeit nicht voraus.
+
+| Werkzeug | Version | Lizenz | Quelle |
+| --- | --- | --- | --- |
+| Pester | 3.4.0 | Apache 2.0 | Pester Team, <https://github.com/Pester/Pester>; auf diesem Rechner mit Windows ausgeliefert |
+| PSScriptAnalyzer | 1.25.0 | MIT | Microsoft, <https://github.com/PowerShell/PSScriptAnalyzer>; über die PowerShell Gallery bezogen |
+
+- **Pester** führt die Tests unter `Tests/` aus, einzeln oder über
+  `Tools/Invoke-TestsParallel.ps1`. Die Version 3.4 ist bewusst festgelegt:
+  Die Tests nutzen `Should Be` statt `Should -Be`.
+- **PSScriptAnalyzer** prüft das Repository statisch, gesteuert über
+  `Tools/Invoke-Lint.ps1` und `PSScriptAnalyzerSettings.psd1`. Beide Engines
+  (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden.
+- Beide Lizenzen sind permissiv und enthalten kein Copyleft. Solange die
+  Werkzeuge nur lokal zum Entwickeln und Testen dienen, entstehen daraus
+  keine Pflichten für das Projekt. Würden sie später in einem
+  Übergabepaket mitgeliefert, müssten die Lizenztexte beiliegen.
+
 ## Warum nicht als Co-Autor?
 
 `Co-authored-by` ist eine GitHub-Konvention für Menschen und behauptet
