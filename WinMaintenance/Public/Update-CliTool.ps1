@@ -27,6 +27,9 @@
         Weitere Werkzeuge werden ausschliesslich in 'Get-CliToolDefinition'
         ergaenzt (ein Eintrag pro Befehl).
 
+        Ohne -Name wird zusaetzlich Pester innerhalb der Hauptversion 6 aktualisiert,
+        je Engine (Windows PowerShell 5.1 und PowerShell 7) im Benutzerkontext.
+
     .PARAMETER Name
         Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'opencode'.
         Ohne Angabe werden alle definierten Werkzeuge aktualisiert.
@@ -196,6 +199,20 @@
                 else {
                     $updatedCount++
                     "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
+        }
+
+        if (-not $Name) {
+            $pesterResults = @(Update-PesterModule) + @(Invoke-PesterModuleUpdateInOtherEngine)
+            foreach ($pesterResult in $pesterResults) {
+                if ($null -eq $pesterResult) { continue }
+                $detail = if ($pesterResult.Reason) { " - $($pesterResult.Reason)" } else { '' }
+                "Pester ($($pesterResult.Engine)): $($pesterResult.Status)$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                if ($pesterResult.Status -in 'nicht installiert', 'zurueckgerollt', 'fehlgeschlagen') {
+                    $message = "Pester-Aktualisierung ($($pesterResult.Engine)): $($pesterResult.Reason)"
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
+                    Write-Warning $message
                 }
             }
         }
