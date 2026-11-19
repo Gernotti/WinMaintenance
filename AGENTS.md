@@ -156,3 +156,11 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     `Assisted-by: OpenCode` geführt; der menschliche Autor bleibt
     Urheber und verantwortlich (DCO). Details in `AUTHORS.md`. Keine
     `Co-authored-by`-Zeile für Werkzeuge.
+17. **Pester-Backup-Zeitraum (befristet)**: Solange `PesterBackup/` existiert, führt
+    jeder Commit mit Codeänderungen eine Strichliste in `PesterBackup\Strichliste.txt`
+    (lokal, nicht im Repository). Ein Eintrag zählt nur, wenn die Gesamtsuite in
+    Windows PowerShell 5.1 und PowerShell 7 vollständig grün ist, Lint 0 Befunde
+    meldet und `git diff --check` sauber ist. Commits ohne Codeänderung oder mit
+    roten Tests zählen nicht. Nach dem dritten zählenden Eintrag fragt der Agent
+    den Nutzer, ob `PesterBackup/` gelöscht und der Eintrag in `.gitignore`
+    entfernt werden soll. Gelöscht wird nur auf ausdrücklichen Befehl des Nutzers.
