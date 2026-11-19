@@ -66,7 +66,7 @@
     $output = ''
     for ($attempt = 1; $attempt -le $attempts; $attempt++) {
         try {
-            $output = (& $VBoxManagePath @Arguments 2>&1 | Out-String)
+            $output = ((Get-NativeCommandOutput -FilePath $VBoxManagePath -ArgumentList $Arguments) -join [Environment]::NewLine)
             $exitCode = 0
             if (Test-Path -LiteralPath variable:LASTEXITCODE) { $exitCode = $LASTEXITCODE }
         }

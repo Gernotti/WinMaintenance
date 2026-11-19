@@ -116,7 +116,16 @@ mit vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
 (z. B. bei `-WhatIf`), Fehler als `gescheitert` mit `Fehler: …` – damit ist
 auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. Die Ausgaben von `winget`, `sfc`
 und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
-Rahmenzeichen bleiben lesbar). Die Vollwartung schreibt zusätzlich ins
+Rahmenzeichen bleiben lesbar).
+
+Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
+und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
+Helfer `Write-NativeCommandOutput` und `Get-NativeCommandOutput` setzen dafür
+`$ErrorActionPreference='Continue'` nur für die Dauer des Aufrufs. Ohne diese
+Behandlung wertet Windows PowerShell 5.1 die erste stderr-Zeile als
+abbrechende Ausnahme (beobachtet am 19.11.2026 bei `conda`).
+
+Die Vollwartung schreibt zusätzlich ins
 Windows-EventLog (Quelle `FullMaintenanceScript`): Start inklusive Version
 (EventID 1001), Schritte (EventIDs nach [`EVENTIDS.md`](EVENTIDS.md)) – auch für
 Temp-Verzeichnisse, Retrim je Laufwerk und die beiden Defender-Abschnitte –

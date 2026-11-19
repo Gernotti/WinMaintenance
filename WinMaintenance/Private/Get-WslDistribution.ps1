@@ -38,7 +38,7 @@
     try {
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $env:WSL_UTF8 = '1'
-        $lines = @(& wsl.exe -l -v 2>&1 | ForEach-Object { [string]$_ })
+        $lines = @(Get-NativeCommandOutput -FilePath 'wsl.exe' -ArgumentList @('-l', '-v') | ForEach-Object { [string]$_ })
     }
     catch {
         Write-Verbose "WSL-Distributionen konnten nicht ermittelt werden: $($_.Exception.Message)"

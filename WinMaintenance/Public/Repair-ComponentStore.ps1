@@ -21,7 +21,7 @@
         $proceed = $PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
-            DISM /Online /Cleanup-Image /RestoreHealth *>&1 | Write-MaintenanceLogOutput
+            Write-NativeCommandOutput -FilePath 'DISM' -ArgumentList @('/Online', '/Cleanup-Image', '/RestoreHealth')
         }
 
         if ($proceed) {

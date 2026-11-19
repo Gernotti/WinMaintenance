@@ -35,7 +35,7 @@
             Write-MaintenanceLogSection -Name 'Chocolatey Upgrade'
 
             if ($script:MaintenanceForceCurrentContext -or (Test-IsElevated)) {
-                choco upgrade all -y *>&1 | Write-MaintenanceLogOutput
+                Write-NativeCommandOutput -FilePath 'choco' -ArgumentList @('upgrade', 'all', '-y')
 
                 $chocoExitCode = 0
                 if (Test-Path -LiteralPath variable:LASTEXITCODE) {

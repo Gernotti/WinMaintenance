@@ -72,7 +72,7 @@
         # Fehlt die Version in der Registrierung, VBoxManage fragen.
         if ([string]::IsNullOrWhiteSpace($version) -and $null -ne $vboxManagePath) {
             try {
-                $rawVersion = (& $vboxManagePath --version 2>&1 | Out-String).Trim()
+                $rawVersion = ((Get-NativeCommandOutput -FilePath $vboxManagePath -ArgumentList @('--version')) -join [Environment]::NewLine).Trim()
                 if ($rawVersion -match '(\d+\.\d+\.\d+)') {
                     $version = $Matches[1]
                 }

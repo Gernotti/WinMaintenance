@@ -149,7 +149,7 @@
         }
 
         # Erster Aufruf: Lizenz-digest aus der Ausgabe lesen.
-        $probeOutput = (& $VBoxManagePath extpack install --replace $packagePath 2>&1 | Out-String)
+        $probeOutput = ((Get-NativeCommandOutput -FilePath $VBoxManagePath -ArgumentList @('extpack', 'install', '--replace', $packagePath)) -join [Environment]::NewLine)
         $probeExitCode = 0
         if (Test-Path -LiteralPath variable:LASTEXITCODE) {
             $probeExitCode = $LASTEXITCODE
@@ -177,7 +177,7 @@
 
         "Lizenz-digest: $licenseHash" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        $installOutput = (& $VBoxManagePath extpack install --replace "--accept-license=$licenseHash" $packagePath 2>&1 | Out-String)
+        $installOutput = ((Get-NativeCommandOutput -FilePath $VBoxManagePath -ArgumentList @('extpack', 'install', '--replace', "--accept-license=$licenseHash", $packagePath)) -join [Environment]::NewLine)
         $installExitCode = 0
         if (Test-Path -LiteralPath variable:LASTEXITCODE) {
             $installExitCode = $LASTEXITCODE

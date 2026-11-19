@@ -32,7 +32,7 @@
     try {
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $env:WSL_UTF8 = '1'
-        $aptPath = (& wsl.exe -d $Name -- bash -lc 'command -v apt-get' 2>&1 | Out-String).Trim()
+        $aptPath = ((Get-NativeCommandOutput -FilePath 'wsl.exe' -ArgumentList @('-d', $Name, '--', 'bash', '-lc', 'command -v apt-get')) -join [Environment]::NewLine).Trim()
         $exitCode = $LASTEXITCODE
     }
     catch {

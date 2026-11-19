@@ -97,7 +97,16 @@
 `$exitCode = 0
 `$failed = @()
 foreach (`$command in `$commands) {
-    & '$escapedCommand' @(`$command.Arguments) 2>&1 | Out-String | Write-Output
+    `$previousErrorAction = `$ErrorActionPreference
+    try {
+        `$ErrorActionPreference = 'Continue'
+        & '$escapedCommand' @(`$command.Arguments) 2>&1 | ForEach-Object {
+            if (`$_ -is [System.Management.Automation.ErrorRecord]) { `$_.ToString() } else { `$_ }
+        } | Out-String | Write-Output
+    }
+    finally {
+        `$ErrorActionPreference = `$previousErrorAction
+    }
     if (`$LASTEXITCODE -ne 0) {
         `$exitCode = `$exitCode -bor `$command.Bit
         `$failed += `$command.Name
@@ -148,7 +157,7 @@ exit 0
             $global:LASTEXITCODE = 0
 
             try {
-                & $mikTexCommand @arguments *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-NativeCommandOutput -FilePath $mikTexCommand -ArgumentList $arguments -LogPath $LogPath
             }
             catch {
                 $failedCommands += ($arguments -join ' ')

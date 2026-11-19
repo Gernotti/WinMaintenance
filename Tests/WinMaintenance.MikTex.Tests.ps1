@@ -73,6 +73,12 @@ Describe 'Update-MikTexPackage' {
                 $script:miktexChildText | Should Match 'Bit = 4'
                 $script:miktexChildText.Contains('exit $exitCode') | Should Be $true
                 $script:miktexChildText | Should Match 'update-package-database'
+
+                # Das erzeugte Kindskript muss ausfuehrbar sein; es wird hier
+                # nur auf Syntaxfehler geprueft.
+                $parseErrors = $null
+                [void][System.Management.Automation.Language.Parser]::ParseInput($script:miktexChildText, [ref]$null, [ref]$parseErrors)
+                $parseErrors.Count | Should Be 0
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
