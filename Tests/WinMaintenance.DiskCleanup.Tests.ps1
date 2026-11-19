@@ -238,17 +238,19 @@ Describe 'Get-RecycleBinState' {
             ($state.SizeBytes -ge 0) | Should Be $true
         }
 
-        It 'ignoriert Laufwerke ohne Papierkorb' {
-            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bin_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $root -Force | Out-Null
-            try {
-                $state = Get-RecycleBinState -DriveRoot @($root)
-                $state.ItemCount | Should Be 0
-                $state.SizeBytes | Should Be 0
-            }
-            finally {
-                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
-            }
+        It 'ueberspringt ein nicht vorhandenes Laufwerk' {
+            # Ein Verzeichnis ist kein Laufwerk ohne Papierkorb: SHQueryRecycleBin
+            # liefert dafuer den Papierkorb des zugehoerigen Volumes. Der Test
+            # braucht deshalb einen Laufwerksbuchstaben, den es nicht gibt.
+            $usedLetters = @([System.IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
+            $freeLetter = @('Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z') |
+                Where-Object { $usedLetters -notcontains $_ } |
+                Select-Object -First 1
+            ($null -ne $freeLetter) | Should Be $true
+
+            $state = Get-RecycleBinState -DriveRoot @("${freeLetter}:\")
+            $state.ItemCount | Should Be 0
+            $state.SizeBytes | Should Be 0
         }
     }
 }

@@ -41,7 +41,25 @@
     $name = Split-Path -Path $EnvironmentPath -Leaf
     Write-MaintenanceLogSection -Name "Conda Environment: $name ($EnvironmentPath)" -LogPath $LogPath | Out-Null
 
-    & $CondaPath update --all -y -p $EnvironmentPath *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+    $previousErrorAction = $ErrorActionPreference
+    try {
+        # Fehlerausgaben externer Werkzeuge kommen als ErrorRecord an.
+        # Windows PowerShell 5.1 macht aus einer native stderr-Zeile bei
+        # $ErrorActionPreference='Stop' eine abbrechende Ausnahme. Conda
+        # schreibt auch Fortschritt und Wiederholungshinweise nach stderr
+        # (z. B. urllib3-Retry bei einem Verbindungsabbruch); der Lauf wurde
+        # dadurch vorzeitig beendet, obwohl conda weiter versucht haette.
+        # Die Bewertung erfolgt deshalb ueber $LASTEXITCODE.
+        $ErrorActionPreference = 'Continue'
+        & $CondaPath update --all -y -p $EnvironmentPath *>&1 |
+            ForEach-Object {
+                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+            } |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
 
     $exitCode = 0
     if (Test-Path -LiteralPath variable:LASTEXITCODE) {

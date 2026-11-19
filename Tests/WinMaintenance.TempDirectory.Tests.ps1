@@ -116,6 +116,77 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             }
         }
 
+        It 'laesst die Kompatibilitaets-Proxy-Ordner von PowerShell 7 im Benutzer-Temp stehen' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $proxyName = 'remoteIpMoProxy_MicrosoftPowerShellManagement_3.1.0.0_localhost_1234'
+            $proxyDirectory = Join-Path $userTemp $proxyName
+            $proxyFile = Join-Path $proxyDirectory 'Microsoft.PowerShell.Management.format.ps1xml'
+            $normalFile = Join-Path $userTemp 'normal.tmp'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            New-Item -ItemType Directory -Path $proxyDirectory -Force | Out-Null
+            Set-Content -LiteralPath $proxyFile -Value '<Configuration/>'
+            Set-Content -LiteralPath $normalFile -Value 'x'
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath $proxyDirectory) | Should Be $true
+                (Test-Path -LiteralPath $proxyFile) | Should Be $true
+                (Test-Path -LiteralPath $normalFile) | Should Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 Dateien und 0 Verzeichnisse geloescht'
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'entfernt nur Proxy-Ordner frueherer Sitzungen' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $recentProxy = Join-Path $userTemp 'remoteIpMoProxy_MicrosoftPowerShellManagement_3.1.0.0_localhost_recent'
+            $staleProxy = Join-Path $userTemp 'remoteIpMoProxy_MicrosoftPowerShellManagement_3.1.0.0_localhost_stale'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            foreach ($proxy in @($recentProxy, $staleProxy)) {
+                New-Item -ItemType Directory -Path $proxy -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $proxy 'format.ps1xml') -Value '<Configuration/>'
+            }
+            (Get-Item -LiteralPath $staleProxy).LastWriteTime = (Get-Date).AddDays(-3)
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath $recentProxy) | Should Be $true
+                (Test-Path -LiteralPath $staleProxy) | Should Be $false
+                (Get-Content -LiteralPath $logFile -Raw) | Should Match '1 Dateien und 1 Verzeichnisse geloescht'
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'ueberspringt gesperrte Dateien ohne Fehler und ohne Fehler-EventID' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }

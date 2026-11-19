@@ -14,6 +14,12 @@
         ausgefuehrt. Faellt ein Environment aus, werden die uebrigen weiterhin
         versucht; der Schritt schlaegt am Ende fehl.
 
+        Fehlerausgaben von conda (auch Fortschritts- und Retry-Hinweise)
+        werden protokolliert und beenden den Aufruf nicht; bewertet wird der
+        Exit-Code. Unter Windows PowerShell 5.1 wuerde eine native
+        stderr-Zeile bei $ErrorActionPreference='Stop' sonst als abbrechende
+        Ausnahme wirken.
+
         Die Conda-Installation wird ueber CONDA_EXE, _CONDA_ROOT, den PATH
         und bekannte Anaconda-/Miniconda-Installationsorte ermittelt. Fehlt
         conda, wird der Schritt mit einer Warnung uebersprungen.
@@ -96,7 +102,22 @@
         $stopwatch = Start-MaintenanceStep -StepId 14 -Name 'Conda Update (Python)'
         Write-MaintenanceLogSection -Name 'Conda Update (Python)' -LogPath $LogPath | Out-Null
 
-        & $condaPath update conda -y *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        $previousErrorAction = $ErrorActionPreference
+        try {
+            # Native stderr-Zeilen duerfen unter Windows PowerShell 5.1 bei
+            # $ErrorActionPreference='Stop' nicht als Abbruch wirken; conda
+            # schreibt Fortschritt und Retry-Hinweise nach stderr. Die
+            # Bewertung erfolgt ueber $LASTEXITCODE.
+            $ErrorActionPreference = 'Continue'
+            & $condaPath update conda -y *>&1 |
+                ForEach-Object {
+                    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
+                } |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
 
         $condaExitCode = 0
         if (Test-Path -LiteralPath variable:LASTEXITCODE) {

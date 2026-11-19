@@ -22,7 +22,9 @@ function global:Write-CondaMockScript {
         [Parameter(Mandatory = $true)][string]$CallsPath,
         [Parameter(Mandatory = $true)][string]$BasePath,
         [string[]]$EnvironmentPaths = @(),
-        [string]$FailEnvironment = ''
+        [string]$FailEnvironment = '',
+        # Optionale Zeile auf stderr, z. B. ein urllib3-Retry-Hinweis.
+        [string]$StderrLine = ''
     )
 
     $baseJson = $BasePath.Replace('\', '\\')
@@ -41,6 +43,11 @@ exit /b 1
 "@
     }
 
+    $stderrBlock = ''
+    if ($StderrLine) {
+        $stderrBlock = "echo $StderrLine 1>&2"
+    }
+
     $content = @"
 @echo off
 echo %*>>"$CallsPath"
@@ -54,6 +61,7 @@ if not errorlevel 1 (
 echo $infoLine
 exit /b 0
 )
+$stderrBlock
 $failBlock
 echo Mock conda: %*
 exit /b 0
@@ -310,6 +318,48 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
                 Assert-MockCalled Invoke-UnelevatedScript -Times 0 -Exactly
             }
             finally {
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'verarbeitet stderr-Zeilen von conda ohne Abbruch' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-UnelevatedScript { 0 }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
+            $callsFile = Join-Path $workDir 'calls.txt'
+            $basePath = Join-Path $workDir 'conda_base'
+            $envA = Join-Path $basePath 'envs\EnvA'
+            $logFile = Join-Path $workDir 'log.txt'
+            $retryLine = 'Retrying after connection broken by ConnectTimeoutError'
+            Write-CondaMockScript -Path $condaMock -CallsPath $callsFile -BasePath $basePath -EnvironmentPaths @($envA) -StderrLine $retryLine
+            Mock Resolve-CondaExecutable { $condaMock }
+            $script:MaintenanceLogFile = $logFile
+
+            $previousErrorAction = $ErrorActionPreference
+            try {
+                # Kindprozesse laufen mit $ErrorActionPreference='Stop'; unter
+                # Windows PowerShell 5.1 wurde die erste stderr-Zeile dadurch
+                # zur abbrechenden Ausnahme.
+                $ErrorActionPreference = 'Stop'
+                $thrown = $null
+                try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
+
+                $thrown | Should BeNullOrEmpty
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should Match 'Retrying after connection broken by ConnectTimeoutError'
+                $log | Should Match 'Conda Environment: EnvA'
+
+                $callLines = @(Get-Content -LiteralPath $callsFile)
+                (@($callLines -match 'update conda -y')).Count | Should Be 1
+                (@($callLines -match [regex]::Escape("update --all -y -p $envA"))).Count | Should Be 1
+            }
+            finally {
+                $ErrorActionPreference = $previousErrorAction
                 Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }

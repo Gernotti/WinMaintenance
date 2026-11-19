@@ -19,8 +19,17 @@
     .PARAMETER Path
         Verzeichnis, dessen Inhalt geleert wird, oder zu loeschende Datei.
 
+    .PARAMETER ExcludeName
+        Optionale Namensmuster (Platzhalter wie remoteIpMoProxy_* sind
+        erlaubt). Passende Dateien und Verzeichnisse bleiben samt Inhalt
+        erhalten und werden nicht gezaehlt. Damit bleiben temporaere Ordner
+        des laufenden Prozesses unangetastet.
+
     .EXAMPLE
         Remove-TempDirectoryContent -Path 'C:\Windows\Temp'
+
+    .EXAMPLE
+        Remove-TempDirectoryContent -Path $env:TEMP -ExcludeName 'remoteIpMoProxy_*'
 
     .OUTPUTS
         PSCustomObject mit DeletedFiles, DeletedDirectories, SkippedItems und
@@ -32,7 +41,9 @@
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$Path
+        [string]$Path,
+
+        [string[]]$ExcludeName = @()
     )
 
     $stats = [pscustomobject]@{
@@ -43,6 +54,13 @@
     }
 
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $leafName = Split-Path -Path $Path -Leaf
+        foreach ($pattern in $ExcludeName) {
+            if ($leafName -like $pattern) {
+                return $stats
+            }
+        }
+
         try {
             $size = [long](Get-Item -LiteralPath $Path -Force -ErrorAction Stop).Length
             [IO.File]::SetAttributes($Path, [IO.FileAttributes]::Normal)
@@ -62,6 +80,17 @@
 
         $children = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)
         foreach ($child in $children) {
+            $excluded = $false
+            foreach ($pattern in $ExcludeName) {
+                if ($child.Name -like $pattern) {
+                    $excluded = $true
+                    break
+                }
+            }
+            if ($excluded) {
+                continue
+            }
+
             if ($child.PSIsContainer) {
                 $isReparsePoint = [bool]($child.Attributes -band [IO.FileAttributes]::ReparsePoint)
                 if (-not $isReparsePoint) {
