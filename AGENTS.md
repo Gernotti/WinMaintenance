@@ -53,9 +53,7 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```
 
-Installierte Pester-Version ist 3.4.0 (manuell installiert) -> Assertion-Syntax
-`Should Be`, `Should Not Throw` (kein `Should -Be`). Die Umstellung auf Pester 6.x
-ist in `IDEAS.md` geplant; bis dahin gilt die 3.4-Syntax, danach `Should -Be`.
+Testversion ist Pester 6.2.0 (Assertion-Syntax `Should -Be`). Installation im Benutzerkontext: `Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser`. Die alte Pester-3.4-Kopie unter `Program Files` wird nach dem Backup-Zeitraum entfernt (siehe `IDEAS.md`).
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht
@@ -137,9 +135,8 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     ablegen; der Ordner ist per `.gitignore` ausgeschlossen. Klartext nur im
     Speicher und nur so lange wie nötig.
 14. **Doppelte Engine-Unterstützung**: Alle Funktionen und Tests müssen sowohl unter
-    Windows PowerShell 5.1 als auch unter PowerShell 7 laufen. Pester 3.4 `Should Throw`
-    greift unter PowerShell 7 nicht; Ausnahmeprüfungen daher als `try/catch` mit
-    `Should Match` bzw. `Should Not BeNullOrEmpty` formulieren.
+    Windows PowerShell 5.1 als auch unter PowerShell 7 laufen. Pester 6 `Should -Throw` ist nicht geprueft; Ausnahmepruefungen daher als `try/catch` mit
+    `Should -Match` bzw. `Should -Not -BeNullOrEmpty` formulieren.
 15. **EventIDs und Exit-Codes zentral pflegen**: `EVENTIDS.md` ist die verbindliche
     Quelle für EventIDs, reguläre Exit-Codes und Teil-Exit-Codes. Neue oder
     umsortierte Schritte, neue Warnungen/Fehler und neue generische Ereignisse
