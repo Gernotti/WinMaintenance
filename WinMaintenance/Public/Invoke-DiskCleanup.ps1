@@ -121,7 +121,7 @@
                 finally {
                     $recycleStopwatch.Stop()
                     $recycleAfter = Get-RecycleBinState
-                    $freedMegabytes = [Math]::Round(([Math]::Max(0, $recycleBefore.SizeBytes - $recycleAfter.SizeBytes)) / 1MB, 1)
+                    $freedMegabytes = [Math]::Round(([Math]::Max([long]0, [long]$recycleBefore.SizeBytes - [long]$recycleAfter.SizeBytes)) / 1MB, 1)
                     $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
                     "Papierkorb: $($recycleBefore.ItemCount) Eintraege, $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
                         Write-MaintenanceLogOutput | Out-Null

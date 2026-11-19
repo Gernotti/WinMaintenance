@@ -254,3 +254,44 @@ Describe 'Get-RecycleBinState' {
         }
     }
 }
+
+Describe 'Invoke-DiskCleanup: Papierkorb ueber 2 GB' {
+
+    InModuleScope WinMaintenance {
+
+        It 'rechnet eine freigegebene Groesse ueber 2 GB ohne Int32-Ueberlauf' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            # Live-Fall 19.11.2026: 2577949128 Byte im Papierkorb.
+            $marker = Join-Path ([IO.Path]::GetTempPath()) ('wmint_recycle_' + [guid]::NewGuid().ToString('N'))
+            Mock Get-RecycleBinState {
+                if (Test-Path -LiteralPath $marker) {
+                    [pscustomobject]@{ ItemCount = 0; SizeBytes = [long]0 }
+                }
+                else {
+                    New-Item -ItemType File -Path $marker -Force | Out-Null
+                    [pscustomobject]@{ ItemCount = 2; SizeBytes = [long]2577949128 }
+                }
+            }
+            $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            Mock Start-Process { $fakeProcess }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+
+            try {
+                { Invoke-DiskCleanup } | Should Not Throw
+                Assert-MockCalled Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $InputObject -like 'Papierkorb: 2 Eintraege, 2458*MB freigegeben*Exit-Code 0*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
