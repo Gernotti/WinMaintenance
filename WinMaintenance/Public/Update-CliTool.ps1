@@ -152,8 +152,9 @@
             try {
                 # Ausgabe einsammeln, damit sie sowohl ins Log geht als auch
                 # fuer die Unterscheidung "aktualisiert"/"bereits aktuell"
-                # ausgewertet werden kann.
-                $toolOutput = @(& $definition.Command @commandArguments *>&1)
+                # ausgewertet werden kann. Native stderr-Zeilen werden als
+                # Text behandelt; bewertet wird der Exit-Code.
+                $toolOutput = @(Get-NativeCommandOutput -FilePath $definition.Command -ArgumentList $commandArguments)
                 $toolOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             catch {

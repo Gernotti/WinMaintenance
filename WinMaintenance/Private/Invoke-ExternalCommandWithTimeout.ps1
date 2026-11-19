@@ -90,7 +90,7 @@
             else {
                 $commandPath = $FilePath
             }
-            & $commandPath @ArgumentList *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-NativeCommandOutput -FilePath $commandPath -ArgumentList $ArgumentList -LogPath $LogPath
             $result.Completed = $true
         }
         finally {

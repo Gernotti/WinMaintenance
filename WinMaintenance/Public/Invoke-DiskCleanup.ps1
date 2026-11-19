@@ -154,7 +154,7 @@
                 }
             }
 
-            cleanmgr.exe /sagerun:1 *>&1 | Write-MaintenanceLogOutput
+            Write-NativeCommandOutput -FilePath 'cleanmgr.exe' -ArgumentList @('/sagerun:1')
         }
 
         if ($proceed) {

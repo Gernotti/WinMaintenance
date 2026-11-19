@@ -49,7 +49,7 @@
                 catch {
                     Write-Verbose "Konsolen-Codepage konnte nicht auf $ansiCodePage gesetzt werden: $($_.Exception.Message)"
                 }
-                sfc /scannow *>&1 | Write-MaintenanceLogOutput
+                Write-NativeCommandOutput -FilePath 'sfc' -ArgumentList @('/scannow')
             }
             finally {
                 [Console]::OutputEncoding = $previousEncoding

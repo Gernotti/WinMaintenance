@@ -209,8 +209,10 @@
             $global:LASTEXITCODE = 0
 
             try {
-                & $wingetCommand upgrade --id 'Oracle.VirtualBox' --silent --disable-interactivity --accept-package-agreements --accept-source-agreements *>&1 |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                    'upgrade', '--id', 'Oracle.VirtualBox', '--silent', '--disable-interactivity',
+                    '--accept-package-agreements', '--accept-source-agreements'
+                )
             }
             catch {
                 throw "winget-Aufruf fehlgeschlagen: $($_.Exception.Message)"

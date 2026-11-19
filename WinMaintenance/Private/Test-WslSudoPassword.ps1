@@ -48,7 +48,7 @@
         $env:WSL_UTF8 = '1'
         $OutputEncoding = New-Object Text.UTF8Encoding($false)
 
-        $plain | & wsl.exe -d $Distribution -- sudo -S -k -p '' -v 2>&1 | Out-Null
+        Get-NativeCommandOutput -FilePath 'wsl.exe' -ArgumentList @('-d', $Distribution, '--', 'sudo', '-S', '-k', '-p', '', '-v') -InputObject $plain | Out-Null
         $exitCode = $LASTEXITCODE
     }
     catch {

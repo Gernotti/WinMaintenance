@@ -248,8 +248,11 @@
             $global:LASTEXITCODE = 0
 
             try {
-                & $wingetCommand upgrade --id 'Oracle.JavaRuntimeEnvironment' --architecture $target.Architecture --silent --disable-interactivity --accept-package-agreements --accept-source-agreements --include-unknown *>&1 |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                    'upgrade', '--id', 'Oracle.JavaRuntimeEnvironment', '--architecture', $target.Architecture,
+                    '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements',
+                    '--include-unknown'
+                )
             }
             catch {
                 $failedArchitectures += $target.Architecture
@@ -317,8 +320,11 @@
                     # --force: winget betrachtet Oracle.JavaRuntimeEnvironment
                     # architekturuebergreifend als installiert und wuerde ohne
                     # --force nur "kein Upgrade" melden.
-                    & $wingetCommand install --id 'Oracle.JavaRuntimeEnvironment' --architecture $architecture --force --silent --disable-interactivity --accept-package-agreements --accept-source-agreements *>&1 |
-                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                        'install', '--id', 'Oracle.JavaRuntimeEnvironment', '--architecture', $architecture,
+                        '--force', '--silent', '--disable-interactivity', '--accept-package-agreements',
+                        '--accept-source-agreements'
+                    )
                 }
                 catch {
                     "Java ${architecture}: Wiederherstellung fehlgeschlagen: $($_.Exception.Message)" |
