@@ -164,3 +164,5 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     roten Tests zählen nicht. Nach dem dritten zählenden Eintrag fragt der Agent
     den Nutzer, ob `PesterBackup/` gelöscht und der Eintrag in `.gitignore`
     entfernt werden soll. Gelöscht wird nur auf ausdrücklichen Befehl des Nutzers.
+    Mit dem Löschen von `PesterBackup/` wird auch diese Regel 17 aus `AGENTS.md`
+    entfernt, zusammen mit `PesterBackup/` aus `.gitignore` und der Strichliste.
