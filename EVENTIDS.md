@@ -145,7 +145,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Keine Installation, MSI/NSIS, Download |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Steam, Ubisoft, Epic, Rai Pal, zurückgestellte Updates |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Keine Installation, winget, laufende VM, Extension Pack |
-| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung nicht moeglich (Warnung), Pester-Fehler (Fehler) |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | Conda fehlt, Environment-Update |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, Cache-Bereinigung |
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
