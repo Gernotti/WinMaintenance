@@ -264,6 +264,14 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains("TUI.Render.ps1") | Should -Be $true
     }
 
+    It 'bezieht die Versionsanzeige aus dem Modulmanifest' {
+        # Sonst driftet die Titelzeile beim Versionsbump (0.32.0 statt 0.36.0).
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('Import-PowerShellDataFile') | Should -Be $true
+        ([regex]::Matches($inhalt, 'TUI v\d+\.\d+\.\d+')).Count | Should -Be 0
+    }
+
     It 'loescht den Bildschirm vor dem ersten Bild' {
         # Sonst bleiben Zeilen des vorherigen Konsoleninhalts zwischen den
         # TUI-Zeilen stehen (Reste der Engine- und Passwortmeldungen).

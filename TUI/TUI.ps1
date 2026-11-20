@@ -25,6 +25,17 @@ if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mo
 . (Join-Path $PSScriptRoot 'TUI.State.ps1')
 . (Join-Path $PSScriptRoot 'TUI.Render.ps1')
 
+# Version aus dem Modulmanifest lesen, damit die Titelzeile nicht driftet.
+$scriptVersion = '0.0.0'
+$manifestPath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
+if (Test-Path -LiteralPath $manifestPath) {
+    try {
+        $scriptVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+    } catch {
+        Write-Verbose "Version konnte nicht aus dem Manifest gelesen werden: $($_.Exception.Message)"
+    }
+}
+
 $state = New-TuiState
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
@@ -106,7 +117,7 @@ while (-not $started -and -not $script:cancelled) {
 
     $rows = ConvertTo-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
-        -Title ("  WinMaintenance TUI v0.32.0   config: {0}" -f $ConfigPath) `
+        -Title ("  WinMaintenance TUI v{0}   config: {1}" -f $scriptVersion, $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -JsonLines $jsonLines -JsonProgress $jsonProgress
