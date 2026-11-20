@@ -198,10 +198,7 @@ function ConvertTo-TuiScreen {
         $statusText = 'Countdown abgebrochen.'
         $statusColor = 'DarkGray'
     }
-    elseif ($State.shutdownAfterRun) {
-        $statusText = 'Shutdown nach Abschluss aktiv (S zum Abwaehlen).'
-        $statusColor = 'Yellow'
-    }
+
     # Ohne Meldung bleibt es bei einer Leerzeile, damit die abschliessende
     # Legendenzeile im Fenster Platz hat.
     if ($statusText -ne '') {
@@ -209,8 +206,7 @@ function ConvertTo-TuiScreen {
         $rows += New-Row ''
     }
     $rows += New-Row $bar 'DarkCyan'
-    $shutdownMark = if ($State.shutdownAfterRun) { '[x]' } else { '[ ]' }
-    $rows += New-Row (" Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard S=Shutdown {0}" -f $shutdownMark) 'DarkCyan'
+    $rows += New-Row ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard' 'DarkCyan'
     $rows += New-Row ' ↑/↓ Auswahl Leertaste ←/→ Timeout J=JSON-Vorschau' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'
 

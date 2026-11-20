@@ -172,8 +172,10 @@ lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
 Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des
 laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
 Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
-vierte Stufe. Die Taste `s` in der TUI startet nach erfolgreicher Vollwartung
-einen Shutdown mit 60 Sekunden Vorlauf (`shutdown /a` bricht ihn ab).
+vierte Stufe. Die Taste `s` während des Laufs schaltet den Shutdown nach
+Wartungsende ein; ein zweites `s` nimmt ihn zurück. Ist er aktiv, wird auch bei
+einem Fehler-Exit-Code heruntergefahren. Der Shutdown läuft mit 60 Sekunden
+Vorlauf (`shutdown /a` bricht ihn ab).
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und

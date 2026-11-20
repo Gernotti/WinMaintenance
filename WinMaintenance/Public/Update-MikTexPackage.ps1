@@ -152,12 +152,14 @@ exit 0
         }
 
         $failedCommands = @()
+        $processedCommands = 0
         foreach ($arguments in $commands) {
             if (Test-MaintenanceAbortRequested) {
                 'MiKTeX: restliche Befehle wegen Benutzerabbruch uebersprungen.' |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 break
             }
+            $processedCommands++
             "--- miktex $($arguments -join ' ') ---" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $global:LASTEXITCODE = 0
 
@@ -181,7 +183,8 @@ exit 0
             }
         }
 
-        "MiKTeX/LaTeX: $($commands.Count - $failedCommands.Count) von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen." |
+        $skippedCommands = $commands.Count - $processedCommands
+        "MiKTeX/LaTeX: $($processedCommands - $failedCommands.Count) von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedCommands.Count -gt 0) {

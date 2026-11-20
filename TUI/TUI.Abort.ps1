@@ -87,6 +87,33 @@ function Update-TuiAbortState {
     return [int]$State.stage
 }
 
+function Update-TuiShutdownState {
+    <#
+    .SYNOPSIS
+        Schaltet die Shutdown-Option mit der Taste s um.
+
+    .DESCRIPTION
+        Ein 's' aktiviert den Shutdown nach Wartungsende, ein weiteres 's'
+        nimmt ihn wieder zurueck. Andere Tasten lassen den Zustand unveraendert.
+
+    .EXAMPLE
+        $enabled = Update-TuiShutdownState -Enabled $false -Key $key
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [bool]$Enabled = $false,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key
+    )
+
+    if ($Key.Key -eq 'S') { return -not $Enabled }
+    return $Enabled
+}
+
 function Get-TuiAbortMessage {
     <#
     .SYNOPSIS
@@ -102,10 +129,10 @@ function Get-TuiAbortMessage {
     )
 
     switch ($Stage) {
-        1 { return 'Abbruch Stufe 1 (1x c): aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte.' }
-        2 { return 'Abbruch Stufe 2 (2x c): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte.' }
-        3 { return 'Abbruch Stufe 3 (3x c): aktueller Schritt wird sanft beendet (30 s Karenz).' }
-        4 { return 'Abbruch Stufe 4 (4x c oder Strg+C): Prozessbaum wird sofort beendet.' }
+        1 { return "Abbruch Stufe 1 (1 x 'c'): aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte." }
+        2 { return "Abbruch Stufe 2 (2 x 'c'): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte." }
+        3 { return "Abbruch Stufe 3 (3 x 'c'): aktueller Schritt wird sanft beendet (30 s Karenz)." }
+        4 { return "Abbruch Stufe 4 (4 x 'c' oder Strg+C): Prozessbaum wird sofort beendet." }
         default { return '' }
     }
 }

@@ -69,6 +69,26 @@ $maintenanceModule = Get-Module -Name 'WinMaintenance'
 # Gestufte Abbruchlogik (Taste c / Strg+C) fuer den laufenden Durchlauf.
 . (Join-Path $PSScriptRoot '..\TUI\TUI.Abort.ps1')
 
+# Rechtekontext frueh bestimmen: Der Hinweis zum letzten Lauf erscheint nur
+# im Prozess, der die Wartung wirklich ausfuehrt (nicht vor dem UAC-Neustart).
+$isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+if ($isElevated -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
+    $lastRun = & $maintenanceModule {
+        param($directory)
+        Get-LastMaintenanceLogSummary -Directory $directory
+    } $env:USERPROFILE
+
+    if ($null -ne $lastRun) {
+        if ($lastRun.ExitCode -eq 0) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
+        }
+        else {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code $($lastRun.ExitCode) abgeschlossen." -ForegroundColor Yellow
+        }
+    }
+}
+
 # ------------------------------------------------------------
 # Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
 # (private Modulfunktion, daher ueber den Modulkontext aufrufen)
@@ -76,11 +96,11 @@ $maintenanceModule = Get-Module -Name 'WinMaintenance'
 $preferredPowerShell = & $maintenanceModule { Get-PreferredPowerShellExecutable }
 if ($null -ne $preferredPowerShell) {
     $powerShellPath = $preferredPowerShell.Path
-    $preferredEngineLabel = "$($preferredPowerShell.Engine) ($($preferredPowerShell.Version))"
+    $preferredEngineLabel = "$($preferredPowerShell.Engine)"
 }
 else {
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $preferredEngineLabel = 'Windows PowerShell 5.1 (Fallback)'
+    $preferredEngineLabel = 'Windows PowerShell (Fallback)'
 }
 
 if ($PSVersionTable.PSEdition -eq 'Core') {
@@ -94,8 +114,6 @@ Write-Host "PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineL
 # ------------------------------------------------------------
 # Rechtepruefung: bei Bedarf selbst erhoeht neu starten
 # ------------------------------------------------------------
-$isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-
 if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
     try {
@@ -323,7 +341,6 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
         if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
         if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
-        if ($null -ne $cfg.shutdownAfterRun) { $script:shutdownAfterRun = [bool]$cfg.shutdownAfterRun }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -658,12 +675,41 @@ function Read-MaintenanceAbortKey {
     [CmdletBinding()]
     param()
 
+    # Testhaken: Abbruchstufe ohne echte Tastatur setzen (Integrationstest).
+    $testStage = $env:WINMAINTENANCE_TEST_ABORT_STAGE
+    if (-not [string]::IsNullOrWhiteSpace($testStage)) {
+        $stage = [int]$testStage
+        if ($stage -gt [int]$script:abortState.stage) {
+            $script:abortState.stage = $stage
+            try { Set-Content -LiteralPath $script:abortSignalPath -Value $stage -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht schreibbar: $($_.Exception.Message)" }
+            $message = Get-TuiAbortMessage -Stage $stage
+            Write-Host $message -ForegroundColor Yellow
+            Write-MaintenanceStepEvent -Message $message -EventID 2006 -Type Warning
+        }
+        return
+    }
+
     try {
         if ([Console]::IsInputRedirected) { return }
         if (-not [Console]::KeyAvailable) { return }
         $key = [Console]::ReadKey($true)
     }
     catch {
+        return
+    }
+
+    # Shutdown-Option waehrend des Laufs mit s ein-/ausschalten.
+    if ($key.Key -eq 'S') {
+        $script:shutdownAfterRun = Update-TuiShutdownState -Enabled $script:shutdownAfterRun -Key $key
+        $shutdownMessage = if ($script:shutdownAfterRun) {
+            'Shutdown nach Wartungsende aktiviert (nochmal s nimmt das zurueck).'
+        }
+        else {
+            'Shutdown nach Wartungsende deaktiviert.'
+        }
+        Write-Host $shutdownMessage -ForegroundColor Yellow
+        $shutdownMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceStepEvent -Message $shutdownMessage -EventID 2007 -Type Information
         return
     }
 
@@ -912,8 +958,9 @@ catch {
             $abortStage = [int]$script:abortState.stage
             if ($abortStage -eq 3) {
                 $abortMessage = Get-TuiAbortMessage -Stage 3
-                Write-Host $abortMessage -ForegroundColor Yellow
-                Write-MaintenanceStepEvent -Message $abortMessage -EventID 2002 -Type Warning
+                $abortStepMessage = "Schritt '$DisplayName' wird wegen Abbruch Stufe 3 nach $gracePeriodSeconds Sekunden Karenz beendet."
+                Write-Host $abortStepMessage -ForegroundColor Yellow
+                Write-MaintenanceStepEvent -Message $abortStepMessage -EventID 2002 -Type Warning
 
                 $abortGraceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
                 while (-not $process.HasExited -and $abortGraceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
@@ -926,8 +973,9 @@ catch {
             }
             elseif ($abortStage -ge 4) {
                 $abortMessage = Get-TuiAbortMessage -Stage 4
-                Write-Host $abortMessage -ForegroundColor Red
-                Write-MaintenanceStepEvent -Message $abortMessage -EventID 2003 -Type Error
+                $abortStepMessage = "Schritt '$DisplayName' wird wegen Abbruch Stufe 4 sofort beendet."
+                Write-Host $abortStepMessage -ForegroundColor Red
+                Write-MaintenanceStepEvent -Message $abortStepMessage -EventID 2003 -Type Error
                 $killed = $true
             }
         }
@@ -1073,7 +1121,12 @@ catch {
             }
             Write-MaintenanceStepResult -Name $DisplayName -Status 'abgebrochen' -Reason $reason
             Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
-            Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
+            if (-not [string]::IsNullOrWhiteSpace($abortMessage)) {
+                Write-Host "$DisplayName durch Benutzerabbruch beendet nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
+            }
+            else {
+                Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
+            }
             Write-StepDiagnostic -StepName $DisplayName -Status 'abgebrochen' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             return $StepExitCode
@@ -1446,7 +1499,9 @@ $storeEnabled = [bool]$script:stepEnabled['Store']
 # Benutzerabbruch: uebergeordneter Exit-Code 97 (Bereich 97 abwaerts), und
 # der letzte Schritt (Store) entfaellt ebenfalls.
 if (Test-TuiAbortStopAfterStep -State $script:abortState) {
-    if ($ExitCode -eq 0) {
+    # Der Benutzerabbruch hat Vorrang vor einem Schritt-Exit-Code; die
+    # Details stehen im Log. 98 (Finalisierung) bleibt unberuehrt.
+    if ($ExitCode -ne 98) {
         $ExitCode = 97
         Write-Host 'Benutzerabbruch: Exit-Code 97.' -ForegroundColor Yellow
     }
@@ -1508,9 +1563,14 @@ if ($storeEnabled) {
     } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
 }
 else {
-    Write-Host "`nMicrosoft Store Updates uebersprungen (TUI)." -ForegroundColor Gray
-    'Microsoft Store Updates uebersprungen (TUI).' |
-        Write-MaintenanceStepLog -LogPath $session.LogPath
+    $storeSkipMessage = if (Test-TuiAbortStopAfterStep -State $script:abortState) {
+        'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.'
+    }
+    else {
+        'Microsoft Store Updates uebersprungen (TUI).'
+    }
+    Write-Host "`n$storeSkipMessage" -ForegroundColor Gray
+    $storeSkipMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
 }
 
 $summary = $null
@@ -1696,25 +1756,24 @@ if (-not [string]::IsNullOrWhiteSpace($diagnosticZip)) {
 # Shutdown nach erfolgreicher Vollwartung, wenn in der TUI mit 's' gewaehlt.
 # Bei einem Fehler bleibt das System an, damit der Befund geprueft werden kann.
 if ($script:shutdownAfterRun) {
-    if ($ExitCode -eq 0) {
-        Write-Host 'System wird in 60 Sekunden heruntergefahren. Abbrechen mit: shutdown /a' -ForegroundColor Yellow
-        & $maintenanceModule {
-            param($message, $eventId)
-            Write-MaintenanceEvent -Message $message -EventID $eventId
-        } 'Shutdown nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung).' 2007
-        try {
-            & shutdown.exe /s /t 60 /c 'WinMaintenance abgeschlossen.'
-        }
-        catch {
-            Write-Warning "Shutdown konnte nicht gestartet werden: $($_.Exception.Message)"
-        }
+    # Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum
+    # Feierabend; die Logdatei wird am naechsten Tag geprueft.
+    $shutdownMessage = if ($ExitCode -eq 0) {
+        'Shutdown nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung).'
     }
     else {
-        Write-Host "Shutdown nach Abschluss uebersprungen: Exit-Code $ExitCode." -ForegroundColor Yellow
-        & $maintenanceModule {
-            param($message, $eventId)
-            Write-MaintenanceEvent -Message $message -EventID $eventId -Type ([System.Diagnostics.EventLogEntryType]::Warning)
-        } "Shutdown nach Abschluss uebersprungen (Exit-Code $ExitCode)." 2007
+        "Shutdown nach Vollwartung mit Exit-Code $ExitCode angefordert (60 Sekunden Verzoegerung)."
+    }
+    Write-Host 'System wird in 60 Sekunden heruntergefahren. Abbrechen mit: shutdown /a' -ForegroundColor Yellow
+    & $maintenanceModule {
+        param($message, $eventId)
+        Write-MaintenanceEvent -Message $message -EventID $eventId
+    } $shutdownMessage 2007
+    try {
+        & shutdown.exe /s /t 60 /c 'WinMaintenance abgeschlossen.'
+    }
+    catch {
+        Write-Warning "Shutdown konnte nicht gestartet werden: $($_.Exception.Message)"
     }
 }
 
