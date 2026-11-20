@@ -24,8 +24,20 @@ Describe 'Deploy-Bundle' {
             $engine = (Get-Process -Id $PID).Path
             & $engine -NoProfile -ExecutionPolicy Bypass -File $bundleCopy
             $LASTEXITCODE | Should -Be 0
-            (Test-Path -LiteralPath (Join-Path $testDir '.module\WinMaintenance.psd1')) | Should -Be $true
-            (Test-Path -LiteralPath (Join-Path $testDir '.module\TUI\TUI.ps1')) | Should -Be $true
+            $manifestPath = Join-Path $testDir '.module\WinMaintenance.psd1'
+            (Test-Path -LiteralPath $manifestPath) | Should -Be $true
+            $tuiRoot = Join-Path $testDir '.module\TUI'
+            (Test-Path -LiteralPath (Join-Path $tuiRoot 'TUI.ps1')) | Should -Be $true
+
+            # Im Bundle muss die TUI die echte Version finden, nicht 0.0.0.
+            $sourceVersion = [string](Import-PowerShellDataFile -LiteralPath (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1')).ModuleVersion
+            $bundleVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+            $bundleVersion | Should -Be $sourceVersion
+
+            $tuiState = Join-Path $tuiRoot 'TUI.State.ps1'
+            $command = "& { . '$tuiState'; Resolve-TuiModuleManifest -TuiRoot '$tuiRoot' }"
+            $resolved = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
+            $resolved | Should -Be $manifestPath
         }
         finally {
             $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = $previousSmoke

@@ -14,6 +14,42 @@
     umschaltbar bzw. nicht mehr umschaltbar.
 #>
 
+function Resolve-TuiModuleManifest {
+    <#
+    .SYNOPSIS
+        Findet das Modulmanifest der TUI im Repository- und im Bundle-Layout.
+
+    .DESCRIPTION
+        Im Repository liegt das Manifest unter '..\WinMaintenance\WinMaintenance.psd1'.
+        Im Deploy-Bundle liegt der extrahierte Modulordner direkt neben 'TUI',
+        das Manifest also unter '..\WinMaintenance.psd1'. Ohne diese Suche zeigte
+        die TUI im Bundle die Ersatzversion 0.0.0 an.
+
+    .PARAMETER TuiRoot
+        Verzeichnis der TUI-Dateien (im Regelfall der eigene PSScriptRoot).
+
+    .OUTPUTS
+        System.String - vollstaendiger Pfad des Manifests oder $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$TuiRoot
+    )
+
+    $candidates = @(
+        (Join-Path $TuiRoot '..\WinMaintenance\WinMaintenance.psd1'),
+        (Join-Path $TuiRoot '..\WinMaintenance.psd1')
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+    return $null
+}
+
 function Get-TuiStepDefinition {
     <#
     .SYNOPSIS

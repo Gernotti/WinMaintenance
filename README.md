@@ -173,9 +173,12 @@ Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des
 laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
 Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
 vierte Stufe. Die Taste `s` während des Laufs schaltet den Shutdown nach
-Wartungsende ein; ein zweites `s` nimmt ihn zurück. Ist er aktiv, wird auch bei
-einem Fehler-Exit-Code heruntergefahren. Der Shutdown läuft mit 60 Sekunden
-Vorlauf (`shutdown /a` bricht ihn ab).
+Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
+stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
+zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion
+gilt. Ist eine Aktion aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren
+bzw. neu gestartet. Beide laufen mit 60 Sekunden Vorlauf (`shutdown /a` bricht
+sie ab).
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und

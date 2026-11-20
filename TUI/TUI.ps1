@@ -26,9 +26,10 @@ if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mo
 . (Join-Path $PSScriptRoot 'TUI.Render.ps1')
 
 # Version aus dem Modulmanifest lesen, damit die Titelzeile nicht driftet.
+# Resolve-TuiModuleManifest findet das Manifest im Repository und im Bundle.
 $scriptVersion = '0.0.0'
-$manifestPath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
-if (Test-Path -LiteralPath $manifestPath) {
+$manifestPath = Resolve-TuiModuleManifest -TuiRoot $PSScriptRoot
+if ($manifestPath) {
     try {
         $scriptVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
     } catch {
@@ -50,8 +51,8 @@ $wslStepEnabled = ($wslIndex -ge 0 -and [bool]$state.steps[$wslIndex].enabled)
 
 # WSL-Passwort vor dem TUI abfragen/speichern, falls erforderlich
 if ($WslPasswordRequired -and $wslStepEnabled) {
-    $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
-    if (Test-Path -LiteralPath $modulePath) {
+    $modulePath = $manifestPath
+    if ($modulePath -and (Test-Path -LiteralPath $modulePath)) {
         try {
             Import-Module $modulePath -Force -ErrorAction SilentlyContinue
             $null = Confirm-WslSudoCredential
@@ -187,6 +188,7 @@ if ($started) {
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
     Write-Host "Mit Taste 'c' kann der Wartungslauf abgebrochen werden." -ForegroundColor Yellow
     Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
+    Write-Host "Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden (auch bei Fehlern; nochmal 'r' nimmt das zurueck). s und r schliessen sich aus." -ForegroundColor Yellow
     exit 0
 } else {
     if ($configSaved) {
