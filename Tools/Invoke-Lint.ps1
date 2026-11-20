@@ -64,9 +64,8 @@ if ($Recurse) {
     $findings = @(Invoke-ScriptAnalyzer -Path $Path -Recurse -Settings $Settings)
 }
 else {
-    # PesterBackup ist lokal (siehe .gitignore) und wird wie .git ausgelassen.
     $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1' |
-            Where-Object { $_.FullName -notmatch '[\\/](\.git|PesterBackup)[\\/]' })
+            Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' })
 
     $patterns = @()
     foreach ($directory in @($files | Group-Object DirectoryName | ForEach-Object { $_.Name })) {

@@ -45,7 +45,6 @@ Reports/Programm-Update-Report-*
 .opencode/session/
 .opencode/cache/
 Scripts/WinMaintenance.json
-PesterBackup/
 
 # --- Werkzeug-Caches ---
 # PSScriptAnalyzer legt den Analyse-Cache im Arbeitsverzeichnis ab, wenn
