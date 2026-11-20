@@ -1,0 +1,68 @@
+# WinMaintenance – Deploy-Paket
+
+Dieses Verzeichnis enthält das lauffähige Einzelpaket der Windows-Wartung.
+Es ist für die Weitergabe gedacht; die Entwicklungsdateien liegen außerhalb.
+
+## Start
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1
+```
+
+Die Execution Policy `AllSigned` auf vielen Rechnern würde das unsignierte
+Skript blockieren. Deshalb ist der Start mit `-ExecutionPolicy Bypass`
+dokumentiert. Das Skript fordert bei Bedarf selbst Administratorrechte per UAC
+an.
+
+## Dateien
+
+| Datei | Bedeutung |
+|---|---|
+| `WinMaintenance.ps1` | Das gebündelte Wartungsskript (Single-File-Bundle). |
+| `WinMaintenance-<version>.zip` | Dasselbe Paket als ZIP zur Weitergabe. |
+| `SHA256SUMS.txt` | SHA256 des Bundles. |
+| `LICENSE-MIT`, `LICENSE-APACHE` | Lizenztexte (MIT OR Apache-2.0). |
+| `.module/` | Wird beim ersten Start aus dem Bundle extrahiert. |
+
+## Konfiguration und Secrets
+
+Beim Start legt das Skript im **Deploy-Verzeichnis** an:
+
+- `WinMaintenance.json` – die TUI-Konfiguration.
+- `.secrets\wsl-sudo.credential` – das DPAPI-verschlüsselte WSL-sudo-Passwort.
+
+Beide Dateien sind benutzer- und maschinengebunden und gehören **nicht** in ein
+Repository. Sie werden nicht mitgeliefert; jeder Empfänger legt sie beim ersten
+Lauf selbst an.
+
+## WSL-Passwort
+
+Ist das Ubuntu-Update (WSL) aktiv und noch kein Passwort gespeichert, fragt das
+Skript einmalig nach dem sudo-Passwort und legt es DPAPI-geschützt ab. Ein
+späterer Lauf verwendet es ohne Nachfrage. Das Passwort wird nie im Klartext
+gespeichert oder geloggt.
+
+## Shutdown nach Wartungsende
+
+Während des Laufs schaltet die Taste `s` den Shutdown nach Wartungsende ein und
+mit einem zweiten Druck wieder aus. Ist er aktiv, wird auch bei einem
+Fehler-Exit-Code heruntergefahren (60 Sekunden Vorlauf, `shutdown /a` bricht ab).
+
+## Abbruch
+
+Die Taste `c` bricht gestuft ab: einmal `c` beendet die Folgeschritte, zweimal
+`c` überspringt die restlichen Teilabschnitte, dreimal `c` beendet den laufenden
+Schritt nach 30 Sekunden Karenz, viermal `c` beendet den Prozessbaum sofort.
+`Strg+C` wirkt wie die vierte Stufe.
+
+## Systemanforderungen
+
+- Windows 10 oder Windows 11
+- Windows PowerShell 5.1 oder PowerShell 7
+- Für einzelne Schritte werden die jeweiligen Programme (Chocolatey, winget,
+  WSL, VirtualBox usw.) benötigt; fehlen sie, wird der Schritt übersprungen.
+
+## Lizenz
+
+Das Projekt steht unter der Doppellizenz **MIT OR Apache-2.0**. Maßgeblich sind
+die englischen Fassungen `LICENSE-MIT` und `LICENSE-APACHE`.

@@ -8,7 +8,6 @@ coverage*.xml
 /out/
 /bin/
 /obj/
-/build/
 /dist/
 /artifacts/
 
@@ -45,6 +44,11 @@ Reports/Programm-Update-Report-*
 .opencode/session/
 .opencode/cache/
 Scripts/WinMaintenance.json
+
+# --- Deploy (generierte/lokale Dateien) ---
+Deploy/WinMaintenance.json
+Deploy/.secrets/
+Deploy/.module/
 
 # --- Werkzeug-Caches ---
 # PSScriptAnalyzer legt den Analyse-Cache im Arbeitsverzeichnis ab, wenn

@@ -66,6 +66,13 @@ $moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1
 Import-Module $moduleManifest -Force
 $maintenanceModule = Get-Module -Name 'WinMaintenance'
 
+# Testhaken: Bundle-Smoke-Test nach Extraktion und Modulimport beenden.
+if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
+    $bundleTui = Join-Path $PSScriptRoot '.module\TUI\TUI.ps1'
+    if (-not (Test-Path -LiteralPath $bundleTui)) { exit 1 }
+    exit 0
+}
+
 # Gestufte Abbruchlogik (Taste c / Strg+C) fuer den laufenden Durchlauf.
 . (Join-Path $PSScriptRoot '..\TUI\TUI.Abort.ps1')
 

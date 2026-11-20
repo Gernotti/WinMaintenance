@@ -1,0 +1,217 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Erzeugt das Deploy-Bundle fuer WinMaintenance.
+
+.DESCRIPTION
+    Packt den Modulordner und die TUI in eine ZIP, bettet sie als Base64 in
+    Scripts/WinMaintenance.ps1 ein und schreibt Deploy/WinMaintenance.ps1.
+    Beim Start extrahiert das Bundle Modul und TUI nach Deploy/.module.
+
+    Erzeugt zusaetzlich Deploy/SHA256SUMS.txt und die ZIP
+    Deploy/WinMaintenance-<version>.zip mit Bundle, README und Lizenzen.
+
+.PARAMETER Check
+    Prueft nur, ob das vorhandene Bundle zum Quellstand passt (Drift-Check),
+    ohne Dateien zu schreiben. Exit-Code 1 bei Abweichung.
+
+.EXAMPLE
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+    .\Build\Build-Deploy.ps1
+
+.EXAMPLE
+    .\Build\Build-Deploy.ps1 -Check
+#>
+[CmdletBinding()]
+param(
+    [switch]$Check
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+$tuiRoot = Join-Path $repoRoot 'TUI'
+$scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+$manifestPath = Join-Path $moduleRoot 'WinMaintenance.psd1'
+$deployRoot = Join-Path $repoRoot 'Deploy'
+$deployScript = Join-Path $deployRoot 'WinMaintenance.ps1'
+$deployReadme = Join-Path $deployRoot 'README.md'
+$licenseMit = Join-Path $repoRoot 'LICENSE-MIT'
+$licenseApache = Join-Path $repoRoot 'LICENSE-APACHE'
+$deployLicenseMit = Join-Path $deployRoot 'LICENSE-MIT'
+$deployLicenseApache = Join-Path $deployRoot 'LICENSE-APACHE'
+$shaPath = Join-Path $deployRoot 'SHA256SUMS.txt'
+
+$version = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+
+function Get-DeploySourceHash {
+    <#
+    .SYNOPSIS
+        Berechnet einen stabilen SHA256 ueber alle Quelldateien.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Paths
+    )
+
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($path in ($Paths | Sort-Object)) {
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $null = $sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
+        }
+        $null = $sha.TransformFinalBlock([byte[]]@(), 0, 0)
+        return ([BitConverter]::ToString($sha.Hash)).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+function New-DeployBundleContent {
+    <#
+    .SYNOPSIS
+        Erzeugt den Text des Deploy-Bundles.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Erzeugt nur einen String, keinen Systemzustand.')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Base64,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Version,
+
+        [Parameter(Mandatory = $true)]
+        [string]$SourceHash,
+
+        [Parameter(Mandatory = $true)]
+        [string]$SourceText
+    )
+
+    $chunks = @()
+    for ($i = 0; $i -lt $Base64.Length; $i += 120) {
+        $chunks += $Base64.Substring($i, [Math]::Min(120, $Base64.Length - $i))
+    }
+    $base64Literal = $chunks -join "`r`n"
+
+    $header = @"
+<#
+    WinMaintenance Deploy-Bundle
+    Version: $Version
+    Quelle: https://github.com/Gernotti/WinMaintenance
+    Erzeugt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    Quell-Hash: $SourceHash
+    Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1
+#>
+
+"@
+
+    $extract = @"
+# --- Deploy-Bundle: eingebettetes Modul extrahieren ---
+`$deployVersion = '$Version'
+`$deployModuleRoot = Join-Path `$PSScriptRoot '.module'
+`$deployManifest = Join-Path `$deployModuleRoot 'WinMaintenance.psd1'
+`$deployNeedsExtract = -not (Test-Path -LiteralPath `$deployManifest)
+if (-not `$deployNeedsExtract) {
+    try {
+        `$deployInstalledVersion = [string](Import-PowerShellDataFile -LiteralPath `$deployManifest).ModuleVersion
+        if (`$deployInstalledVersion -ne `$deployVersion) { `$deployNeedsExtract = `$true }
+    }
+    catch {
+        `$deployNeedsExtract = `$true
+    }
+}
+if (`$deployNeedsExtract) {
+    `$deployBase64 = @'
+$base64Literal
+'@ -replace "`r?`n", ''
+    `$deployZip = Join-Path `$env:TEMP ('WinMaintenance_Deploy_' + [guid]::NewGuid().ToString('N') + '.zip')
+    try {
+        [IO.File]::WriteAllBytes(`$deployZip, [Convert]::FromBase64String(`$deployBase64))
+        New-Item -ItemType Directory -Path `$deployModuleRoot -Force | Out-Null
+        Expand-Archive -LiteralPath `$deployZip -DestinationPath `$deployModuleRoot -Force
+    }
+    finally {
+        Remove-Item -LiteralPath `$deployZip -Force -ErrorAction SilentlyContinue
+    }
+}
+
+"@
+
+    return $header + $extract + $SourceText
+}
+
+# Quell-Hash ueber Skript, Modul und TUI.
+$sourceFiles = @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File | ForEach-Object { $_.FullName })
+$sourceFiles += @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File | ForEach-Object { $_.FullName })
+$sourceFiles += $scriptPath
+$sourceHash = Get-DeploySourceHash -Paths $sourceFiles
+
+# Modul und TUI fuer die Einbettung sammeln.
+$staging = Join-Path $env:TEMP ('wmint_deploy_' + [guid]::NewGuid().ToString('N'))
+$zipPath = Join-Path $env:TEMP ('wmint_deploy_' + [guid]::NewGuid().ToString('N') + '.zip')
+try {
+    New-Item -ItemType Directory -Path $staging -Force | Out-Null
+    Copy-Item -Path (Join-Path $moduleRoot '*') -Destination $staging -Recurse -Force
+    Copy-Item -LiteralPath $tuiRoot -Destination (Join-Path $staging 'TUI') -Recurse -Force
+    Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
+    $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($zipPath))
+}
+finally {
+    Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+}
+
+# Quellskript lesen und Pfade auf .module umbiegen.
+$sourceText = [IO.File]::ReadAllText($scriptPath)
+$sourceText = $sourceText.Replace("Join-Path `$PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'", "Join-Path `$PSScriptRoot '.module\WinMaintenance.psd1'")
+$sourceText = $sourceText.Replace("Join-Path `$PSScriptRoot '..\TUI\TUI.Abort.ps1'", "Join-Path `$PSScriptRoot '.module\TUI\TUI.Abort.ps1'")
+$sourceText = $sourceText.Replace("Join-Path `$PSScriptRoot '..\TUI\TUI.ps1'", "Join-Path `$PSScriptRoot '.module\TUI\TUI.ps1'")
+
+if ($sourceText.Contains("Join-Path `$PSScriptRoot '..\WinMaintenance") -or $sourceText.Contains("Join-Path `$PSScriptRoot '..\TUI")) {
+    throw 'Pfadersetzung unvollstaendig: relativer Modul- oder TUI-Pfad im Bundle gefunden.'
+}
+
+$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -SourceHash $sourceHash -SourceText $sourceText
+
+if ($Check) {
+    if (-not (Test-Path -LiteralPath $deployScript)) {
+        throw 'Drift: Deploy/WinMaintenance.ps1 fehlt. Build ausfuehren.'
+    }
+    $existing = [IO.File]::ReadAllText($deployScript)
+    $match = [regex]::Match($existing, 'Quell-Hash:\s*([0-9a-f]{64})')
+    if (-not $match.Success) {
+        throw 'Drift: Deploy/WinMaintenance.ps1 hat keinen Quell-Hash. Build ausfuehren.'
+    }
+    if ($match.Groups[1].Value -ne $sourceHash) {
+        throw "Drift: Deploy/WinMaintenance.ps1 ist nicht aktuell (Quelle $sourceHash, Bundle $($match.Groups[1].Value)). Build ausfuehren."
+    }
+    Write-Host "Deploy-Bundle ist aktuell (Quell-Hash $sourceHash)." -ForegroundColor Green
+    exit 0
+}
+
+# Deploy-Verzeichnis und Pflichtdateien.
+if (-not (Test-Path -LiteralPath $deployRoot)) {
+    New-Item -ItemType Directory -Path $deployRoot -Force | Out-Null
+}
+[IO.File]::WriteAllText($deployScript, $bundle, (New-Object Text.UTF8Encoding $true))
+
+Copy-Item -LiteralPath $licenseMit -Destination $deployLicenseMit -Force
+Copy-Item -LiteralPath $licenseApache -Destination $deployLicenseApache -Force
+
+if (-not (Test-Path -LiteralPath $deployReadme)) {
+    throw "Deploy/README.md fehlt. Bitte zuerst anlegen."
+}
+
+# SHA256SUMS.
+$hash = (Get-FileHash -LiteralPath $deployScript -Algorithm SHA256).Hash
+"$hash  WinMaintenance.ps1" | Set-Content -LiteralPath $shaPath -Encoding ASCII
+
+# ZIP mit Bundle, README, Lizenzen und Hashes.
+$deployZip = Join-Path $deployRoot ("WinMaintenance-{0}.zip" -f $version)
+Compress-Archive -Path @($deployScript, $deployReadme, $deployLicenseMit, $deployLicenseApache, $shaPath) -DestinationPath $deployZip -Force
+
+Write-Host ("Deploy-Bundle erzeugt: {0}" -f $deployScript) -ForegroundColor Green
+Write-Host ("Version: {0}; Quell-Hash: {1}" -f $version, $sourceHash) -ForegroundColor Green
+Write-Host ("ZIP: {0}" -f $deployZip) -ForegroundColor Green

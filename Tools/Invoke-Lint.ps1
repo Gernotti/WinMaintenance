@@ -64,8 +64,9 @@ if ($Recurse) {
     $findings = @(Invoke-ScriptAnalyzer -Path $Path -Recurse -Settings $Settings)
 }
 else {
+    # Deploy/ enthaelt das generierte Single-File-Bundle; es wird nicht gelintet.
     $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Include '*.ps1', '*.psm1', '*.psd1' |
-            Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' })
+            Where-Object { $_.FullName -notmatch '[\\/](\.git|Deploy)[\\/]' })
 
     $patterns = @()
     foreach ($directory in @($files | Group-Object DirectoryName | ForEach-Object { $_.Name })) {

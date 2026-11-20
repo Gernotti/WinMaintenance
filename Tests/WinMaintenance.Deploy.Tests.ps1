@@ -1,0 +1,69 @@
+﻿# Pester-Tests fuer das Deploy-Bundle und den Drift-Check.
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
+
+Describe 'Deploy-Bundle' {
+
+    It 'ist aktuell (Drift-Check)' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $buildScript = Join-Path $repoRoot 'Build\Build-Deploy.ps1'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $buildScript -Check
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'startet als Bundle, extrahiert das Modul und findet die TUI' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $testDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bundle_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+        $bundleCopy = Join-Path $testDir 'WinMaintenance.ps1'
+        Copy-Item -LiteralPath $bundle -Destination $bundleCopy -Force
+        $previousSmoke = $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE
+        $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = '1'
+
+        try {
+            $engine = (Get-Process -Id $PID).Path
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $bundleCopy
+            $LASTEXITCODE | Should -Be 0
+            (Test-Path -LiteralPath (Join-Path $testDir '.module\WinMaintenance.psd1')) | Should -Be $true
+            (Test-Path -LiteralPath (Join-Path $testDir '.module\TUI\TUI.ps1')) | Should -Be $true
+        }
+        finally {
+            $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = $previousSmoke
+            Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'enthaelt die Modul- und TUI-Pfade' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $text = Get-Content -LiteralPath $bundle -Raw
+
+        $text.Contains('.module\WinMaintenance.psd1') | Should -Be $true
+        $text.Contains('.module\TUI\TUI.ps1') | Should -Be $true
+        $text.Contains('.module\TUI\TUI.Abort.ps1') | Should -Be $true
+        $text.Contains('Join-Path $PSScriptRoot ''..\WinMaintenance') | Should -Be $false
+        $text.Contains('Join-Path $PSScriptRoot ''..\TUI') | Should -Be $false
+    }
+
+    It 'hat eine ZIP mit Bundle, README und Lizenzen' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+        $version = [string](Import-PowerShellDataFile -LiteralPath $manifest).ModuleVersion
+        $zipPath = Join-Path $repoRoot ("Deploy\WinMaintenance-{0}.zip" -f $version)
+        (Test-Path -LiteralPath $zipPath) | Should -Be $true
+
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        try {
+            $names = @($zip.Entries | ForEach-Object { $_.FullName })
+            $names | Should -Contain 'WinMaintenance.ps1'
+            $names | Should -Contain 'README.md'
+            $names | Should -Contain 'LICENSE-MIT'
+            $names | Should -Contain 'LICENSE-APACHE'
+            $names | Should -Contain 'SHA256SUMS.txt'
+        }
+        finally {
+            $zip.Dispose()
+        }
+    }
+}
