@@ -493,3 +493,41 @@ Describe 'TUI: Konfigurationsdatei' {
         $objekt.javaStopProcesses | Should -Be $false
     }
 }
+
+Describe 'TUI: Modulmanifest finden' {
+
+    It 'findet das Manifest im Repository-Layout' {
+        $tuiRoot = Join-Path $repoRoot 'TUI'
+        $expected = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+        (Resolve-TuiModuleManifest -TuiRoot $tuiRoot) | Should -Be $expected
+    }
+
+    It 'findet das Manifest im Bundle-Layout (.module\TUI)' {
+        $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N'))
+        $tempModule = Join-Path $tempRoot '.module'
+        $tempTui = Join-Path $tempModule 'TUI'
+        New-Item -ItemType Directory -Path $tempTui -Force | Out-Null
+        $manifest = Join-Path $tempModule 'WinMaintenance.psd1'
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1') -Destination $manifest -Force
+
+        try {
+            (Resolve-TuiModuleManifest -TuiRoot $tempTui) | Should -Be $manifest
+        }
+        finally {
+            Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'liefert $null, wenn kein Manifest vorhanden ist' {
+        $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+
+        try {
+            (Resolve-TuiModuleManifest -TuiRoot $tempRoot) | Should -BeNullOrEmpty
+        }
+        finally {
+            Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

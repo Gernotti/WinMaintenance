@@ -294,7 +294,7 @@ $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
-$script:shutdownAfterRun = $false
+$script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
 
 # Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
@@ -705,18 +705,20 @@ function Read-MaintenanceAbortKey {
         return
     }
 
-    # Shutdown-Option waehrend des Laufs mit s ein-/ausschalten.
-    if ($key.Key -eq 'S') {
-        $script:shutdownAfterRun = Update-TuiShutdownState -Enabled $script:shutdownAfterRun -Key $key
-        $shutdownMessage = if ($script:shutdownAfterRun) {
-            'Shutdown nach Wartungsende aktiviert (nochmal s nimmt das zurueck).'
+    # Aktion nach Wartungsende mit s (Shutdown) oder r (Neustart) umschalten.
+    if ($key.Key -eq 'S' -or $key.Key -eq 'R') {
+        $script:powerAction = Update-TuiPowerActionState -Action $script:powerAction -Key $key
+        $powerMessage = switch ($script:powerAction) {
+            'Shutdown' { 'Shutdown nach Wartungsende aktiviert (nochmal s nimmt das zurueck).' }
+            'Reboot' { 'Neustart nach Wartungsende aktiviert (nochmal r nimmt das zurueck).' }
+            default {
+                if ($key.Key -eq 'S') { 'Shutdown nach Wartungsende deaktiviert.' }
+                else { 'Neustart nach Wartungsende deaktiviert.' }
+            }
         }
-        else {
-            'Shutdown nach Wartungsende deaktiviert.'
-        }
-        Write-Host $shutdownMessage -ForegroundColor Yellow
-        $shutdownMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
-        Write-MaintenanceStepEvent -Message $shutdownMessage -EventID 2007 -Type Information
+        Write-Host $powerMessage -ForegroundColor Yellow
+        $powerMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceStepEvent -Message $powerMessage -EventID 2007 -Type Information
         return
     }
 
@@ -1760,27 +1762,29 @@ if (-not [string]::IsNullOrWhiteSpace($diagnosticZip)) {
     Write-Host "Diagnose-Paket: $diagnosticZip" -ForegroundColor Yellow
 }
 
-# Shutdown nach erfolgreicher Vollwartung, wenn in der TUI mit 's' gewaehlt.
-# Bei einem Fehler bleibt das System an, damit der Befund geprueft werden kann.
-if ($script:shutdownAfterRun) {
-    # Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum
-    # Feierabend; die Logdatei wird am naechsten Tag geprueft.
-    $shutdownMessage = if ($ExitCode -eq 0) {
-        'Shutdown nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung).'
+# Shutdown oder Neustart nach der Vollwartung, wenn im Lauf mit s bzw. r gewaehlt.
+# Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum Feierabend;
+# die Logdatei wird am naechsten Tag geprueft.
+if ($script:powerAction -ne 'None') {
+    $shutdownArgs = if ($script:powerAction -eq 'Shutdown') { @('/s') } else { @('/r') }
+    $actionLabel = if ($script:powerAction -eq 'Shutdown') { 'Shutdown' } else { 'Neustart' }
+    $actionVerb = if ($script:powerAction -eq 'Shutdown') { 'heruntergefahren' } else { 'neu gestartet' }
+    $powerMessage = if ($ExitCode -eq 0) {
+        "$actionLabel nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung)."
     }
     else {
-        "Shutdown nach Vollwartung mit Exit-Code $ExitCode angefordert (60 Sekunden Verzoegerung)."
+        "$actionLabel nach Vollwartung mit Exit-Code $ExitCode angefordert (60 Sekunden Verzoegerung)."
     }
-    Write-Host 'System wird in 60 Sekunden heruntergefahren. Abbrechen mit: shutdown /a' -ForegroundColor Yellow
+    Write-Host "System wird in 60 Sekunden $actionVerb. Abbrechen mit: shutdown /a" -ForegroundColor Yellow
     & $maintenanceModule {
         param($message, $eventId)
         Write-MaintenanceEvent -Message $message -EventID $eventId
-    } $shutdownMessage 2007
+    } $powerMessage 2007
     try {
-        & shutdown.exe /s /t 60 /c 'WinMaintenance abgeschlossen.'
+        & shutdown.exe @shutdownArgs /t 60 /c 'WinMaintenance abgeschlossen.'
     }
     catch {
-        Write-Warning "Shutdown konnte nicht gestartet werden: $($_.Exception.Message)"
+        Write-Warning "$actionLabel konnte nicht gestartet werden: $($_.Exception.Message)"
     }
 }
 

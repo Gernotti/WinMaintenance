@@ -42,11 +42,13 @@ Skript einmalig nach dem sudo-Passwort und legt es DPAPI-geschützt ab. Ein
 späterer Lauf verwendet es ohne Nachfrage. Das Passwort wird nie im Klartext
 gespeichert oder geloggt.
 
-## Shutdown nach Wartungsende
+## Shutdown oder Neustart nach Wartungsende
 
-Während des Laufs schaltet die Taste `s` den Shutdown nach Wartungsende ein und
-mit einem zweiten Druck wieder aus. Ist er aktiv, wird auch bei einem
-Fehler-Exit-Code heruntergefahren (60 Sekunden Vorlauf, `shutdown /a` bricht ab).
+Während des Laufs schaltet die Taste `s` den Shutdown und die Taste `r` den
+Neustart nach Wartungsende ein; ein zweiter Druck auf dieselbe Taste nimmt die
+Aktion wieder zurück. Shutdown und Neustart schließen sich aus. Ist eine Aktion
+aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren bzw. neu gestartet
+(60 Sekunden Vorlauf, `shutdown /a` bricht ab).
 
 ## Abbruch
 

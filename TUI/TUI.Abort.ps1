@@ -87,31 +87,49 @@ function Update-TuiAbortState {
     return [int]$State.stage
 }
 
-function Update-TuiShutdownState {
+function Update-TuiPowerActionState {
     <#
     .SYNOPSIS
-        Schaltet die Shutdown-Option mit der Taste s um.
+        Schaltet die Aktion nach Wartungsende mit s (Shutdown) oder r (Neustart) um.
 
     .DESCRIPTION
-        Ein 's' aktiviert den Shutdown nach Wartungsende, ein weiteres 's'
-        nimmt ihn wieder zurueck. Andere Tasten lassen den Zustand unveraendert.
+        Ein 's' aktiviert den Shutdown, ein 'r' den Neustart. Ein erneutes
+        Druecken derselben Taste nimmt die Aktion wieder zurueck. Beide Aktionen
+        schliessen sich aus: Wird eine eingeschaltet, wird die andere
+        deaktiviert. Andere Tasten lassen den Zustand unveraendert.
+
+    .PARAMETER Action
+        Aktuelle Aktion: None, Shutdown oder Reboot.
+
+    .OUTPUTS
+        System.String - die neue Aktion (None, Shutdown oder Reboot).
 
     .EXAMPLE
-        $enabled = Update-TuiShutdownState -Enabled $false -Key $key
+        $action = Update-TuiPowerActionState -Action 'None' -Key $key
     #>
     # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
     [CmdletBinding()]
-    [OutputType([bool])]
+    [OutputType([string])]
     param(
-        [bool]$Enabled = $false,
+        [ValidateSet('None', 'Shutdown', 'Reboot')]
+        [string]$Action = 'None',
 
         [Parameter(Mandatory = $true)]
         [System.ConsoleKeyInfo]$Key
     )
 
-    if ($Key.Key -eq 'S') { return -not $Enabled }
-    return $Enabled
+    switch ($Key.Key) {
+        'S' {
+            if ($Action -eq 'Shutdown') { return 'None' }
+            return 'Shutdown'
+        }
+        'R' {
+            if ($Action -eq 'Reboot') { return 'None' }
+            return 'Reboot'
+        }
+        default { return $Action }
+    }
 }
 
 function Get-TuiAbortMessage {

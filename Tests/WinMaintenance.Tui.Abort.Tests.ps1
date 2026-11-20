@@ -12,6 +12,7 @@ BeforeAll {
         switch ($Name) {
             'C' { $character = [char]67 }
             'S' { $character = [char]83 }
+            'R' { $character = [char]82 }
             'X' { $character = [char]88 }
         }
         return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $Control.IsPresent)
@@ -59,13 +60,25 @@ Describe 'TUI: Gestufter Abbruch' {
 
     It 'schaltet den Shutdown mit s ein und wieder aus' {
         $key = New-AbortKey 'S'
-        (Update-TuiShutdownState -Enabled $false -Key $key) | Should -Be $true
-        (Update-TuiShutdownState -Enabled $true -Key $key) | Should -Be $false
+        (Update-TuiPowerActionState -Action 'None' -Key $key) | Should -Be 'Shutdown'
+        (Update-TuiPowerActionState -Action 'Shutdown' -Key $key) | Should -Be 'None'
     }
 
-    It 'laesst den Shutdown bei anderen Tasten unveraendert' {
-        (Update-TuiShutdownState -Enabled $true -Key (New-AbortKey 'X')) | Should -Be $true
-        (Update-TuiShutdownState -Enabled $false -Key (New-AbortKey 'X')) | Should -Be $false
+    It 'schaltet den Neustart mit r ein und wieder aus' {
+        $key = New-AbortKey 'R'
+        (Update-TuiPowerActionState -Action 'None' -Key $key) | Should -Be 'Reboot'
+        (Update-TuiPowerActionState -Action 'Reboot' -Key $key) | Should -Be 'None'
+    }
+
+    It 'laesst Shutdown und Neustart nicht gleichzeitig zu' {
+        (Update-TuiPowerActionState -Action 'Reboot' -Key (New-AbortKey 'S')) | Should -Be 'Shutdown'
+        (Update-TuiPowerActionState -Action 'Shutdown' -Key (New-AbortKey 'R')) | Should -Be 'Reboot'
+    }
+
+    It 'laesst die Aktion bei anderen Tasten unveraendert' {
+        (Update-TuiPowerActionState -Action 'Shutdown' -Key (New-AbortKey 'X')) | Should -Be 'Shutdown'
+        (Update-TuiPowerActionState -Action 'Reboot' -Key (New-AbortKey 'X')) | Should -Be 'Reboot'
+        (Update-TuiPowerActionState -Action 'None' -Key (New-AbortKey 'X')) | Should -Be 'None'
     }
 
     It 'liefert die Klartextmeldungen der Stufen' {
@@ -90,5 +103,17 @@ Describe 'TUI: Gestufter Abbruch' {
         $state.stage = 4
         (Test-TuiAbortSoftStop -State $state) | Should -Be $false
         (Test-TuiAbortHardStop -State $state) | Should -Be $true
+    }
+}
+
+Describe 'Wartungsskript: Aktion nach Wartungsende' {
+
+    It 'verdrahtet Shutdown und Neustart mit EventID 2007' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Update-TuiPowerActionState') | Should -Be $true
+        $scriptText.Contains("@('/s')") | Should -Be $true
+        $scriptText.Contains("@('/r')") | Should -Be $true
+        $scriptText.Contains('EventID 2007') | Should -Be $true
     }
 }

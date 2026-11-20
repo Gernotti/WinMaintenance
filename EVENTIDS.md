@@ -56,7 +56,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
 | 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
 | 2006 | Warning | Benutzerabbruch: neue Abbruchstufe (c oder Strg+C) | `Read-MaintenanceAbortKey` |
-| 2007 | Information | Shutdown-Option während des Laufs ein-/ausgeschaltet; Shutdown angefordert (auch bei Fehlern) | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
+| 2007 | Information | Shutdown- oder Neustart-Option während des Laufs ein-/ausgeschaltet; Shutdown/Neustart angefordert (auch bei Fehlern) | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
