@@ -167,6 +167,14 @@ weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
+Während des Laufs beendet die Taste `c` den Durchlauf gestuft: einmal `c`
+lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
+Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des
+laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
+Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
+vierte Stufe. Die Taste `s` in der TUI startet nach erfolgreicher Vollwartung
+einen Shutdown mit 60 Sekunden Vorlauf (`shutdown /a` bricht ihn ab).
+
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und
 den Fortschritt des aktuellen Schritts. Beide beziehen sich nur auf die in der
@@ -182,8 +190,8 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–20). Die
 Bereiche **90–99** sind für skripteigene Codes reserviert: **99** bedeutet
 UAC-Erhöhung abgebrochen oder fehlgeschlagen, **98** Fehler beim Finalisieren
-der Logdateien. Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines
-Schritts.
+der Logdateien, **97** Benutzerabbruch während des Laufs (`c` oder `Strg+C`).
+Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines Schritts.
 
 Die vollständige Übersicht – Schrittpositionen, reguläre Exit-Codes,
 Teil-Exit-Codes und alle EventIDs je Schritt – steht zentral in
@@ -197,7 +205,8 @@ gescheitert, Info, Warnung, Fehler).
 |---:|---|
 | 0 | Erfolg |
 | 1–20 | Position des Schritts im Ablauf |
-| 90–98 | reserviert; 98 = Finalisierung der Logdateien fehlgeschlagen |
+| 90–97 | reserviert; 97 = Benutzerabbruch während des Laufs |
+| 98 | Finalisierung der Logdateien fehlgeschlagen |
 | 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen |
 
 ### Diagnose-Paket

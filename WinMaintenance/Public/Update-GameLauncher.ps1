@@ -161,6 +161,13 @@
         "Zeitanteile: Steam $($plan.Steam) min, Ubisoft/Epic/Rai Pal je $($plan.Auxiliary) min, Reserve $($plan.Reserved) min." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
         try {
             Update-SteamClient -TimeoutMinutes $plan.Steam -LogPath $LogPath
             'Steam: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -169,6 +176,13 @@
             $failures += 'Steam'
             "Steam fehlgeschlagen: $($_.Exception.Message)" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
         }
 
         try {
@@ -181,6 +195,13 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
         try {
             Invoke-EpicGamesLauncherUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
             'Epic Games Launcher: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -189,6 +210,13 @@
             $failures += 'Epic Games Launcher'
             "Epic Games Launcher fehlgeschlagen: $($_.Exception.Message)" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
         }
 
         try {

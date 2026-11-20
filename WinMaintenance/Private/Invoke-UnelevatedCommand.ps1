@@ -109,6 +109,37 @@
         $timedOut = $false
 
         while (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
+            # Benutzerabbruch auch waehrend des de-elevierten Schritts lesen.
+            try {
+                if (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) {
+                    $abortKey = [Console]::ReadKey($true)
+                    $signalPath = $env:WINMAINTENANCE_ABORT_SIGNAL
+                    if (-not [string]::IsNullOrWhiteSpace($signalPath)) {
+                        $abortStage = 0
+                        if (Test-Path -LiteralPath $signalPath) {
+                            $abortStage = [int]((Get-Content -LiteralPath $signalPath -Raw).Trim())
+                        }
+                        if ($abortKey.Key -eq 'C' -and ($abortKey.Modifiers -band [ConsoleModifiers]::Control)) {
+                            $abortStage = 4
+                        }
+                        elseif ($abortKey.Key -eq 'C') {
+                            $abortStage = [Math]::Min(4, $abortStage + 1)
+                        }
+                        if ($abortStage -gt 0) {
+                            Set-Content -LiteralPath $signalPath -Value $abortStage -Encoding Ascii
+                        }
+                        if ($abortStage -ge 3) {
+                            $timedOut = $true
+                            throw "Benutzerabbruch Stufe ${abortStage}: Aufgabe im Benutzerkontext wird beendet."
+                        }
+                    }
+                }
+            }
+            catch {
+                if ($timedOut) { throw }
+                Write-Verbose "Tastaturabfrage im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
+            }
+
             if ($runningTask.State -eq 4) {
                 $started = $true
             }

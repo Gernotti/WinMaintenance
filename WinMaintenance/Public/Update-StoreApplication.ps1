@@ -147,6 +147,13 @@
             }
         }
 
+        if (Test-MaintenanceAbortRequested) {
+            'Store: Installation wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Installation uebersprungen.' -LogPath $LogPath
+            return
+        }
+
         $currentPart = 'Store-Installation'
         '--- store updates --apply (Installation) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $install = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates', '--apply') -Apply -TimeoutSeconds $installationTimeoutSeconds
@@ -154,6 +161,13 @@
         "Store-Installation Exit-Code: $($install.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         if ($install.ExitCode -ne 0) {
             throw "Store-Update-Installation fehlgeschlagen (Exit-Code $($install.ExitCode))."
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Store: Nachkontrolle wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Nachkontrolle uebersprungen.' -LogPath $LogPath
+            return
         }
 
         $currentPart = 'Store-Nachkontrolle'

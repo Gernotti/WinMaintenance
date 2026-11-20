@@ -180,10 +180,12 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'behaelt die Legende am unteren Rand' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
-        $text = Get-RowText $rows[$rows.Count - 2]
+        $legende1 = Get-RowText $rows[$rows.Count - 3]
+        $legende2 = Get-RowText $rows[$rows.Count - 2]
 
-        $text.Contains('Enter=Start') | Should -Be $true
-        $text.Contains('Esc=Abbruch') | Should -Be $true
+        $legende1.Contains('Enter=Start') | Should -Be $true
+        $legende1.Contains('Esc/C=Abbruch') | Should -Be $true
+        $legende2.Contains('Auswahl') | Should -Be $true
     }
 
     It 'haelt die Legende kurz genug fuer ein 100-Spalten-Fenster' {
@@ -197,6 +199,17 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $legend.Contains('Auswahl Leertaste') | Should -Be $true
         $legend.Contains('←/→ Timeout') | Should -Be $true
         $legend.Contains('J=JSON-Vorschau') | Should -Be $true
+    }
+
+    It 'zeigt die Shutdown-Option in der Legende und Statuszeile' {
+        $state = New-TuiState
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('S=Shutdown [ ]') | Should -Be $true
+
+        $state.shutdownAfterRun = $true
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('S=Shutdown [x]') | Should -Be $true
+        $text.Contains('Shutdown nach Abschluss aktiv') | Should -Be $true
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
@@ -323,10 +336,10 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         ($fehlend -join ', ') | Should -BeNullOrEmpty
     }
 
-    It 'holt das Fenster beim Erscheinen einmalig in den Vordergrund' {
+    It 'holt das Fenster vor und unmittelbar nach dem ersten Bild in den Vordergrund' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        ([regex]::Matches($inhalt, 'Set-TuiWindowActive')).Count | Should -Be 1
+        ([regex]::Matches($inhalt, 'Set-TuiWindowActive')).Count | Should -Be 2
     }
 
     It 'definiert die Fensteraktivierung in TUI.Render.ps1' {

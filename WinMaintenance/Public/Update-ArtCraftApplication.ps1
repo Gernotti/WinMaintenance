@@ -161,7 +161,9 @@
         $skippedCount = 0
         $failed = @()
 
+        $abortParts = Test-MaintenanceAbortRequested
         foreach ($installation in $installations) {
+            if ($abortParts) { break }
             "Installiert: $($installation.Name) $($installation.Version) ($($installation.Scope))" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
@@ -368,6 +370,13 @@
             finally {
                 Remove-Item -LiteralPath $workDirectory -Recurse -Force -ErrorAction SilentlyContinue
             }
+        }
+
+        if ($abortParts) {
+            'ArtCraft: restliche Anwendungen wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anwendungen uebersprungen.' -LogPath $LogPath
+            return
         }
 
         "ArtCraft: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failed.Count) fehlgeschlagen." |

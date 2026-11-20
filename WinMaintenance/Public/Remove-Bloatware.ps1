@@ -168,6 +168,11 @@
         $failedNames = @()
 
         foreach ($definition in $definitions) {
+            if (Test-MaintenanceAbortRequested) {
+                'Bloatware: restliche Programme wegen Benutzerabbruch uebersprungen.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                break
+            }
             try {
                 $installations = @(Get-BloatwareInstallation -Definition $definition)
             }

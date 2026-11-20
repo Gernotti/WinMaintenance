@@ -131,7 +131,9 @@
         $skippedCount = 0
         $failedTools = @()
 
+        $abortParts = Test-MaintenanceAbortRequested
         foreach ($definition in $definitions) {
+            if ($abortParts) { break }
             $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
             if (-not $foundCommand) {
                 $skippedCount++
@@ -201,6 +203,13 @@
                     "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
             }
+        }
+
+        if ($abortParts) {
+            'CLI-Tools: restliche Werkzeuge wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Werkzeuge uebersprungen.' -LogPath $LogPath
+            return
         }
 
         if (-not $Name) {

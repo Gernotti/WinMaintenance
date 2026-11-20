@@ -241,8 +241,10 @@
         }
 
         $failedArchitectures = @()
+        $abortParts = Test-MaintenanceAbortRequested
 
         foreach ($target in $targets) {
+            if ($abortParts) { break }
             "--- winget upgrade Oracle.JavaRuntimeEnvironment --architecture $($target.Architecture) ---" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $global:LASTEXITCODE = 0
@@ -405,6 +407,13 @@
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
             }
+        }
+
+        if ($abortParts) {
+            'Java: restliche Architekturen wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Architekturen uebersprungen.' -LogPath $LogPath
+            return
         }
 
         $summary = "Java: $($updatedArchitectures.Count) aktualisiert, $($currentArchitectures.Count) uebersprungen (bereits aktuell), $($staleArchitectures.Count) ohne Update, $($restoredArchitectures.Count) wiederhergestellt, $($failedArchitectures.Count) fehlgeschlagen."

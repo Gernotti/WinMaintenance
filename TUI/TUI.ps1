@@ -86,6 +86,9 @@ $started = $false
 try { [Console]::Clear() } catch { Clear-Host }
 Set-TuiWindowActive
 $script:prevRows = @()
+$focusApplied = $false
+# Strg+C als Tastatureingabe empfangen, damit es wie 'c' behandelt wird.
+try { [Console]::TreatControlCAsInput = $true } catch { Write-Verbose "Strg+C-Verhalten nicht umstellbar: $($_.Exception.Message)" }
 
 while (-not $started -and -not $script:cancelled) {
     $now = Get-Date
@@ -123,6 +126,14 @@ while (-not $started -and -not $script:cancelled) {
         -JsonLines $jsonLines -JsonProgress $jsonProgress
 
     Write-TuiScreen -Rows $rows
+
+    # Nach dem ersten gezeichneten Bild den Fokus erneut anfordern: Der
+    # erste Aufruf vor dem Zeichnen greift bei einem gerade erzeugten
+    # Fenster noch nicht immer.
+    if (-not $focusApplied) {
+        Set-TuiWindowActive
+        $focusApplied = $true
+    }
 
     # Input polling
     $waited = 0
@@ -165,6 +176,7 @@ while (-not $started -and -not $script:cancelled) {
     if ($script:cancelled) { break }
 }
 
+try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-Verhalten nicht zuruecksetzbar: $($_.Exception.Message)" }
 [Console]::CursorVisible = $true
 [Console]::Clear()
 if ($started) {

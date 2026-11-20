@@ -1,0 +1,156 @@
+﻿<#
+.SYNOPSIS
+    Gestufte Abbruchlogik fuer den laufenden Wartungsdurchlauf.
+
+.DESCRIPTION
+    Wird von 'Scripts/WinMaintenance.ps1' dot-sourced. Die Datei enthaelt
+    bewusst keine Konsolenzugriffe, damit die Zustandsuebergaenge in den
+    Pester-Tests ohne Terminal geprueft werden koennen.
+
+    Die Taste 'c' erhoeht die Abbruchstufe, solange der vorherige Tastendruck
+    hoechstens RepeatWindowSeconds zurueckliegt. Danach beginnt die Zaehlung
+    wieder bei Stufe 1. Strg+C setzt sofort Stufe 4.
+
+    Stufen:
+      1 - aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte
+      2 - wie 1; Teilabschnitte innerhalb des Schritts werden nicht separat
+          abgebrochen (der Kindprozess kennt den Abbruchzustand nicht)
+      3 - aktueller Schritt wird sanft beendet (30 s Karenz)
+      4 - Prozessbaum wird sofort beendet
+#>
+
+function New-TuiAbortState {
+    <#
+    .SYNOPSIS
+        Erzeugt einen frischen Abbruchzustand.
+
+    .EXAMPLE
+        $abort = New-TuiAbortState
+    #>
+    # Reine Zustandserzeugung im Speicher, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param()
+
+    return @{
+        stage = 0
+        lastKey = [DateTime]::MinValue
+    }
+}
+
+function Update-TuiAbortState {
+    <#
+    .SYNOPSIS
+        Verarbeitet eine Taste und liefert die neue Abbruchstufe.
+
+    .DESCRIPTION
+        Nur 'c' und Strg+C sind Abbruchtasten. Jedes 'c' innerhalb des
+        Wiederholungsfensters erhoeht die Stufe um eins, hoechstens bis 4.
+        Strg+C setzt sofort Stufe 4. Andere Tasten lassen den Zustand
+        unveraendert.
+
+    .EXAMPLE
+        $stage = Update-TuiAbortState -State $abort -Key $key
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key,
+
+        [datetime]$Now = (Get-Date),
+
+        [int]$RepeatWindowSeconds = 2
+    )
+
+    $isControlC = ($Key.Key -eq 'C' -and ($Key.Modifiers -band [ConsoleModifiers]::Control))
+    if ($isControlC) {
+        $State.stage = 4
+        $State.lastKey = $Now
+        return 4
+    }
+
+    if ($Key.Key -ne 'C') { return [int]$State.stage }
+
+    if (($Now - $State.lastKey).TotalSeconds -gt $RepeatWindowSeconds) {
+        $State.stage = 1
+    }
+    else {
+        $State.stage = [Math]::Min(4, [int]$State.stage + 1)
+    }
+    $State.lastKey = $Now
+    return [int]$State.stage
+}
+
+function Get-TuiAbortMessage {
+    <#
+    .SYNOPSIS
+        Liefert die Klartextmeldung zu einer Abbruchstufe.
+
+    .EXAMPLE
+        Get-TuiAbortMessage -Stage 2
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [int]$Stage = 0
+    )
+
+    switch ($Stage) {
+        1 { return 'Abbruch Stufe 1 (1x c): aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte.' }
+        2 { return 'Abbruch Stufe 2 (2x c): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte.' }
+        3 { return 'Abbruch Stufe 3 (3x c): aktueller Schritt wird sanft beendet (30 s Karenz).' }
+        4 { return 'Abbruch Stufe 4 (4x c oder Strg+C): Prozessbaum wird sofort beendet.' }
+        default { return '' }
+    }
+}
+
+function Test-TuiAbortStopAfterStep {
+    <#
+    .SYNOPSIS
+        Prueft, ob nach dem aktuellen Schritt keine weiteren folgen sollen.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -ge 1)
+}
+
+function Test-TuiAbortSoftStop {
+    <#
+    .SYNOPSIS
+        Prueft, ob der laufende Schritt sanft beendet werden soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -eq 3)
+}
+
+function Test-TuiAbortHardStop {
+    <#
+    .SYNOPSIS
+        Prueft, ob der Prozessbaum sofort beendet werden soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -ge 4)
+}

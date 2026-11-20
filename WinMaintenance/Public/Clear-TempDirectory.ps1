@@ -146,6 +146,11 @@
         $missingCount = 0
 
         foreach ($definition in $definitions) {
+            if (Test-MaintenanceAbortRequested) {
+                'Temp-Verzeichnisse: restliche Ziele wegen Benutzerabbruch uebersprungen.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                break
+            }
             $currentPart = $definition.Name
             $expandedPath = [Environment]::ExpandEnvironmentVariables($definition.Path)
             $targets = @(Get-Item -Path $expandedPath -Force -ErrorAction SilentlyContinue)

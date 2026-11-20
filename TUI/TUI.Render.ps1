@@ -198,6 +198,10 @@ function ConvertTo-TuiScreen {
         $statusText = 'Countdown abgebrochen.'
         $statusColor = 'DarkGray'
     }
+    elseif ($State.shutdownAfterRun) {
+        $statusText = 'Shutdown nach Abschluss aktiv (S zum Abwaehlen).'
+        $statusColor = 'Yellow'
+    }
     # Ohne Meldung bleibt es bei einer Leerzeile, damit die abschliessende
     # Legendenzeile im Fenster Platz hat.
     if ($statusText -ne '') {
@@ -205,7 +209,9 @@ function ConvertTo-TuiScreen {
         $rows += New-Row ''
     }
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ' Enter=Start Esc=Abbruch F2=Sichern F5=Standard | ↑/↓ Auswahl Leertaste ←/→ Timeout J=JSON-Vorschau' 'DarkCyan'
+    $shutdownMark = if ($State.shutdownAfterRun) { '[x]' } else { '[ ]' }
+    $rows += New-Row (" Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard S=Shutdown {0}" -f $shutdownMark) 'DarkCyan'
+    $rows += New-Row ' ↑/↓ Auswahl Leertaste ←/→ Timeout J=JSON-Vorschau' 'DarkCyan'
     $rows += New-Row $bar 'DarkCyan'
 
     # Keine Zeile darf breiter als das Fenster werden (kein Umbruch).
@@ -386,6 +392,8 @@ namespace WinMaintenance {
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
         [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
@@ -411,6 +419,12 @@ namespace WinMaintenance {
             $attached = [WinMaintenance.TuiWindow]::AttachThreadInput($currentThread, $foregroundThread, $true)
         }
 
+        # BringWindowToTop und SetWindowPos ergaenzen SetForegroundWindow:
+        # Windows verweigert den Fokuswechsel sonst gelegentlich, wenn das
+        # Fenster gerade erst erzeugt wurde oder der Aufrufer nicht im
+        # Vordergrund ist.
+        [void][WinMaintenance.TuiWindow]::BringWindowToTop($windowHandle)
+        [void][WinMaintenance.TuiWindow]::SetWindowPos($windowHandle, [IntPtr]::Zero, 0, 0, 0, 0, 0x0043)
         [void][WinMaintenance.TuiWindow]::SetForegroundWindow($windowHandle)
 
         if ($attached) {

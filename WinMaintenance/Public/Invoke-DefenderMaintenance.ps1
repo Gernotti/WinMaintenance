@@ -38,6 +38,12 @@
             }
             Complete-MaintenanceStep -StepId 18 -Name 'Defender Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
 
+            if (Test-MaintenanceAbortRequested) {
+                'Defender: Schnellscan wegen Benutzerabbruch uebersprungen.' | Write-MaintenanceLogOutput | Out-Null
+                Complete-MaintenanceStep -StepId 18 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Benutzerabbruch: Schnellscan uebersprungen.'
+                return
+            }
+
             $currentPart = 'Schnellscan'
             $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Schnellscan'
             Write-MaintenanceLogSection -Name 'Defender Schnellscan' | Out-Null
