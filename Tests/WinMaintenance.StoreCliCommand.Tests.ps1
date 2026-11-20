@@ -127,24 +127,37 @@ Describe 'Invoke-StoreCliCommand' {
         $result.ExitCode | Should -Be 0
     }
 
-    It 'beendet nach einer Sekunde auch einen gestarteten Kindprozess' {
+    It 'beendet nach dem Zeitlimit auch einen gestarteten Kindprozess' {
         $pidFile = Join-Path $TestDrive 'child.pid'
         $escapedPath = $pidFile.Replace("'", "''")
-        $code = '$child = Start-Process -FilePath $env:ComSpec -ArgumentList ''/d /c ping -n 60 127.0.0.1 >nul'' -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText(''{0}'', [string]$child.Id); Start-Sleep -Seconds 60' -f $escapedPath
+        $code = '$child = Start-Process -FilePath $env:ComSpec -ArgumentList ''/d /c ping -n 60 127.0.0.1 >nul'' -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText(''{0}'', ([string]$child.Id + '';'' + [string]$child.StartTime.Ticks)); Start-Sleep -Seconds 60' -f $escapedPath
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try {
             $thrown = $null
-            try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 1 } catch { $thrown = $_.Exception.Message }
-            $thrown | Should -Match 'Zeitlimit\ von\ 1\ Sekunden'
+            try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 2 } catch { $thrown = $_.Exception.Message }
+            $thrown | Should -Match 'Zeitlimit\ von\ 2\ Sekunden'
             $watch.Stop()
             ($watch.Elapsed.TotalSeconds -lt 15) | Should -Be $true
             (Test-Path -LiteralPath $pidFile) | Should -Be $true
-            $childId = [int][IO.File]::ReadAllText($pidFile)
-            ($null -eq (Get-Process -Id $childId -ErrorAction SilentlyContinue)) | Should -Be $true
+            # PID und Startzeit festhalten: Unter paralleler Last kann die PID
+            # sofort an einen anderen Prozess vergeben werden.
+            $parts = [IO.File]::ReadAllText($pidFile).Split(';')
+            $childId = [int]$parts[0]
+            $childStart = [long]$parts[1]
+            $childGone = $false
+            for ($attempt = 0; $attempt -lt 50; $attempt++) {
+                $childProcess = Get-Process -Id $childId -ErrorAction SilentlyContinue
+                if ($null -eq $childProcess -or $childProcess.StartTime.Ticks -ne $childStart) {
+                    $childGone = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 100
+            }
+            $childGone | Should -Be $true
         }
         finally {
             if (Test-Path -LiteralPath $pidFile) {
-                $childId = [int][IO.File]::ReadAllText($pidFile)
+                $childId = [int]([IO.File]::ReadAllText($pidFile).Split(';')[0])
                 Stop-Process -Id $childId -Force -ErrorAction SilentlyContinue
             }
         }

@@ -46,3 +46,8 @@ Reports/Programm-Update-Report-*
 .opencode/cache/
 Scripts/WinMaintenance.json
 PesterBackup/
+
+# --- Werkzeug-Caches ---
+# PSScriptAnalyzer legt den Analyse-Cache im Arbeitsverzeichnis ab, wenn
+# LOCALAPPDATA fehlt oder relativ ist.
+Microsoft/Windows/PowerShell/ModuleAnalysisCache

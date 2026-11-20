@@ -41,8 +41,8 @@
 .NOTES
     Author:   Dr. Michael G. Erfurth
     Created:  19.06.2026
-    Modified: 16.11.2026
-    Version:  0.34.0
+    Modified: 20.11.2026
+    Version:  siehe ModuleVersion in WinMaintenance.psd1
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
