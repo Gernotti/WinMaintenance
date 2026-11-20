@@ -180,12 +180,11 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'behaelt die Legende am unteren Rand' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
-        $legende1 = Get-RowText $rows[$rows.Count - 3]
-        $legende2 = Get-RowText $rows[$rows.Count - 2]
+        $legende = Get-RowText $rows[$rows.Count - 2]
 
-        $legende1.Contains('Enter=Start') | Should -Be $true
-        $legende1.Contains('Esc/C=Abbruch') | Should -Be $true
-        $legende2.Contains('Auswahl') | Should -Be $true
+        $legende.Contains('Enter=Start') | Should -Be $true
+        $legende.Contains('Esc/C=Abbruch') | Should -Be $true
+        $legende.Contains('↑/↓ Auswahl') | Should -Be $true
     }
 
     It 'haelt die Legende kurz genug fuer ein 100-Spalten-Fenster' {
@@ -198,7 +197,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $legend.Contains('↑/↓ Auswahl') | Should -Be $true
         $legend.Contains('Auswahl Leertaste') | Should -Be $true
         $legend.Contains('←/→ Timeout') | Should -Be $true
-        $legend.Contains('J=JSON-Vorschau') | Should -Be $true
+        $legend.Contains('J=JSON') | Should -Be $true
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
@@ -279,6 +278,14 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
 
         $inhalt.Contains("Mit Taste 'c' kann der Wartungslauf abgebrochen werden.") | Should -Be $true
         $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
+    }
+
+    It 'unterscheidet die Abbruchmeldung nach einem vorherigen F2' {
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('$configSaved = $true') | Should -Be $true
+        $inhalt.Contains('Abgebrochen (Konfiguration wurde gespeichert, kein Start).') | Should -Be $true
+        $inhalt.Contains('Abgebrochen (keine Aenderungen gespeichert, kein Start).') | Should -Be $true
     }
 
     It 'loescht den Bildschirm vor dem ersten Bild' {

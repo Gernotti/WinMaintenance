@@ -78,6 +78,7 @@ $showCancelled = $false
 $showSaved = $false
 $script:cancelled = $false
 $started = $false
+$configSaved = $false
 
 [Console]::CursorVisible = $false
 # Vor dem ersten Bild loeschen: Sonst bleiben Zeilen des vorherigen
@@ -162,11 +163,13 @@ while (-not $started -and -not $script:cancelled) {
         'json' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'speichern' {
             Export-TuiConfig -State $state -Path $ConfigPath
+            $configSaved = $true
             $showSaved = $true
             $showCancelled = $false
         }
         'start' {
             Export-TuiConfig -State $state -Path $ConfigPath
+            $configSaved = $true
             $showCancelled = $false
             $started = $true
         }
@@ -186,6 +189,11 @@ if ($started) {
     Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
     exit 0
 } else {
-    Write-Host "Abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow
+    if ($configSaved) {
+        Write-Host "Abgebrochen (Konfiguration wurde gespeichert, kein Start)." -ForegroundColor Yellow
+    }
+    else {
+        Write-Host "Abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow
+    }
     exit 1
 }
