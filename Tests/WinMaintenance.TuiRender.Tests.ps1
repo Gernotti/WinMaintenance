@@ -201,17 +201,6 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $legend.Contains('J=JSON-Vorschau') | Should -Be $true
     }
 
-    It 'zeigt die Shutdown-Option in der Legende und Statuszeile' {
-        $state = New-TuiState
-        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $text.Contains('S=Shutdown [ ]') | Should -Be $true
-
-        $state.shutdownAfterRun = $true
-        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $text.Contains('S=Shutdown [x]') | Should -Be $true
-        $text.Contains('Shutdown nach Abschluss aktiv') | Should -Be $true
-    }
-
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
@@ -283,6 +272,13 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
 
         $inhalt.Contains('Import-PowerShellDataFile') | Should -Be $true
         ([regex]::Matches($inhalt, 'TUI v\d+\.\d+\.\d+')).Count | Should -Be 0
+    }
+
+    It 'zeigt nach dem Start die Abbruch- und Shutdown-Hinweise' {
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains("Mit Taste 'c' kann der Wartungslauf abgebrochen werden.") | Should -Be $true
+        $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
     }
 
     It 'loescht den Bildschirm vor dem ersten Bild' {

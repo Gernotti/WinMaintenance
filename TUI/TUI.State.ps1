@@ -100,7 +100,6 @@ function New-TuiState {
         storeExt = $false
         winUpdateCache = $false
         spybotScan = $false
-        shutdownAfterRun = $false
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -382,7 +381,6 @@ function ConvertTo-TuiConfigObject {
         storeExternalUpdates = $State.storeExt
         windowsUpdateCacheClear = $State.winUpdateCache
         spybotScan = $State.spybotScan
-        shutdownAfterRun = $State.shutdownAfterRun
     }
 }
 
@@ -467,7 +465,6 @@ function Import-TuiConfig {
     if ($null -ne $config.storeExternalUpdates) { $State.storeExt = [bool]$config.storeExternalUpdates }
     if ($null -ne $config.windowsUpdateCacheClear) { $State.winUpdateCache = [bool]$config.windowsUpdateCacheClear }
     if ($null -ne $config.spybotScan) { $State.spybotScan = [bool]$config.spybotScan }
-    if ($null -ne $config.shutdownAfterRun) { $State.shutdownAfterRun = [bool]$config.shutdownAfterRun }
 }
 
 function Reset-TuiState {
@@ -507,7 +504,6 @@ function Invoke-TuiKey {
           'speichern' - F2: speichern, weiter anzeigen
           'start'     - Enter: speichern und Wartung starten
           'abbrechen' - Escape, c oder Strg+C: ohne Speichern beenden
-          S toggelt die Option 'Shutdown nach Abschluss' und liefert 'weiter'.
 
     .EXAMPLE
         $action = Invoke-TuiKey -State $state -Key ([ConsoleKeyInfo]::new([char]9, 'Tab', $false, $false, $false))
@@ -618,10 +614,6 @@ function Invoke-TuiKey {
         }
         'F5' {
             Reset-TuiState -State $State
-            return 'weiter'
-        }
-        'S' {
-            $State.shutdownAfterRun = -not $State.shutdownAfterRun
             return 'weiter'
         }
         'C' {

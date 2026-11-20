@@ -182,6 +182,8 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 if ($started) {
     Write-Host "Konfiguration gespeichert. Wartung wird gestartet." -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
+    Write-Host "Mit Taste 'c' kann der Wartungslauf abgebrochen werden." -ForegroundColor Yellow
+    Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
     exit 0
 } else {
     Write-Host "Abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow

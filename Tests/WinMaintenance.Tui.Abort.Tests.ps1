@@ -11,6 +11,7 @@ BeforeAll {
         $character = [char]0
         switch ($Name) {
             'C' { $character = [char]67 }
+            'S' { $character = [char]83 }
             'X' { $character = [char]88 }
         }
         return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $Control.IsPresent)
@@ -56,11 +57,22 @@ Describe 'TUI: Gestufter Abbruch' {
         $state.stage | Should -Be 0
     }
 
+    It 'schaltet den Shutdown mit s ein und wieder aus' {
+        $key = New-AbortKey 'S'
+        (Update-TuiShutdownState -Enabled $false -Key $key) | Should -Be $true
+        (Update-TuiShutdownState -Enabled $true -Key $key) | Should -Be $false
+    }
+
+    It 'laesst den Shutdown bei anderen Tasten unveraendert' {
+        (Update-TuiShutdownState -Enabled $true -Key (New-AbortKey 'X')) | Should -Be $true
+        (Update-TuiShutdownState -Enabled $false -Key (New-AbortKey 'X')) | Should -Be $false
+    }
+
     It 'liefert die Klartextmeldungen der Stufen' {
-        (Get-TuiAbortMessage -Stage 1) | Should -Match 'Stufe 1'
-        (Get-TuiAbortMessage -Stage 2) | Should -Match 'Stufe 2'
-        (Get-TuiAbortMessage -Stage 3) | Should -Match 'Stufe 3'
-        (Get-TuiAbortMessage -Stage 4) | Should -Match 'Stufe 4'
+        (Get-TuiAbortMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'c'\)"
+        (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c'\)"
+        (Get-TuiAbortMessage -Stage 3) | Should -Match "Stufe 3 \(3 x 'c'\)"
+        (Get-TuiAbortMessage -Stage 4) | Should -Match "Stufe 4 \(4 x 'c'"
         (Get-TuiAbortMessage -Stage 0) | Should -BeNullOrEmpty
     }
 

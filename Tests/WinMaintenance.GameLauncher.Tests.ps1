@@ -685,9 +685,12 @@ Describe 'Hide-GameLauncherWindow' {
             (Hide-GameLauncherWindow -ProcessName 'WinMaintenanceNichtGestartet') | Should -Be 0
         }
 
-        It 'laeuft fuer den eigenen Prozess ohne Fenster durch' {
+        It 'laeuft fuer den eigenen Prozess ohne Fehler durch' {
+            # Ob der Testprozess ein sichtbares Konsolenfenster hat, haengt
+            # vom Terminal ab; entscheidend ist, dass die Funktion nicht wirft.
             $name = (Get-Process -Id $PID).ProcessName
-            (Hide-GameLauncherWindow -ProcessName $name) | Should -Be 0
+            $hidden = Hide-GameLauncherWindow -ProcessName $name
+            ($hidden -ge 0) | Should -Be $true
         }
     }
 }
