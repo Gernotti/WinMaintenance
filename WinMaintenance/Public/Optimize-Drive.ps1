@@ -59,6 +59,11 @@
             $drives = Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem }
 
             foreach ($drive in $drives) {
+                if (Test-MaintenanceAbortRequested) {
+                    'Defragmentierung: restliche Laufwerke wegen Benutzerabbruch uebersprungen.' |
+                        Write-MaintenanceLogOutput | Out-Null
+                    break
+                }
                 if ($supportedFileSystems -notcontains $drive.FileSystem) {
                     $reason = "Laufwerk $($drive.DriveLetter): mit Dateisystem '$($drive.FileSystem)' wird nicht unterstuetzt - uebersprungen."
                     Write-Verbose $reason

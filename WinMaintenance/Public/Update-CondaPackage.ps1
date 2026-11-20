@@ -135,11 +135,20 @@
         }
         else {
             $failedEnvironments = @()
+            $abortParts = Test-MaintenanceAbortRequested
             foreach ($environmentPath in $environmentPaths) {
+                if ($abortParts) { break }
                 $result = Update-CondaEnvironment -CondaPath $condaPath -EnvironmentPath $environmentPath -LogPath $LogPath
                 if (-not $result.Success) {
                     $failedEnvironments += $result
                 }
+            }
+
+            if ($abortParts) {
+                'Conda: restliche Environments wegen Benutzerabbruch uebersprungen.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Environments uebersprungen.' -LogPath $LogPath
+                return
             }
 
             if ($failedEnvironments.Count -gt 0) {

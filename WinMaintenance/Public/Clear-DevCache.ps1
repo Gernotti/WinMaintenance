@@ -115,6 +115,11 @@
         $failedCaches = @()
 
         foreach ($definition in $definitions) {
+            if (Test-MaintenanceAbortRequested) {
+                'Entwickler-Caches: restliche Caches wegen Benutzerabbruch uebersprungen.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                break
+            }
             $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
             if (-not $foundCommand) {
                 $skippedCount++

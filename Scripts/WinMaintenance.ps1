@@ -66,6 +66,9 @@ $moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1
 Import-Module $moduleManifest -Force
 $maintenanceModule = Get-Module -Name 'WinMaintenance'
 
+# Gestufte Abbruchlogik (Taste c / Strg+C) fuer den laufenden Durchlauf.
+. (Join-Path $PSScriptRoot '..\TUI\TUI.Abort.ps1')
+
 # ------------------------------------------------------------
 # Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
 # (private Modulfunktion, daher ueber den Modulkontext aufrufen)
@@ -266,6 +269,16 @@ $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
+$script:shutdownAfterRun = $false
+$script:abortState = New-TuiAbortState
+
+# Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
+# in eine Datei; die Modulfunktionen lesen sie an den Teilabschnitt-Grenzen.
+Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Abort_*.txt' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+$script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]::NewGuid().ToString('N') + '.txt')
+Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
+$env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
 $wslPasswordRequired = $false
 if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
@@ -285,6 +298,10 @@ if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleH
         }
     }
 }
+
+# Strg+C waehrend des Laufs als Tasteneingabe empfangen, damit es den
+# gestuften Abbruch ausloest statt den Prozess unkontrolliert zu beenden.
+try { [Console]::TreatControlCAsInput = $true } catch { Write-Verbose "Strg+C-Verhalten nicht umstellbar: $($_.Exception.Message)" }
 
 # Konfiguration laden (falls vorhanden)
 if (Test-Path -LiteralPath $configPath) {
@@ -306,6 +323,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
         if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
         if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
+        if ($null -ne $cfg.shutdownAfterRun) { $script:shutdownAfterRun = [bool]$cfg.shutdownAfterRun }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -379,6 +397,32 @@ function Invoke-UserContextScript {
         try {
             while (-not $process.HasExited) {
                 if ($process.WaitForExit(1000)) { break }
+
+                Read-MaintenanceAbortKey
+                if (Test-TuiAbortHardStop -State $script:abortState) {
+                    try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                    if (-not $process.HasExited) {
+                        try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                    }
+                    $null = $process.WaitForExit(10000)
+                    throw (Get-TuiAbortMessage -Stage $script:abortState.stage)
+                }
+                if (Test-TuiAbortSoftStop -State $script:abortState) {
+                    $graceDeadline = (Get-Date).AddSeconds(30)
+                    while (-not $process.HasExited -and (Get-Date) -lt $graceDeadline) {
+                        Start-Sleep -Milliseconds 500
+                        Read-MaintenanceAbortKey
+                        if (Test-TuiAbortHardStop -State $script:abortState) { break }
+                    }
+                    if (-not $process.HasExited) {
+                        try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                        if (-not $process.HasExited) {
+                            try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                        }
+                        $null = $process.WaitForExit(10000)
+                    }
+                    throw (Get-TuiAbortMessage -Stage 3)
+                }
 
                 # Die Update-Anzahl wird genau einmal gelesen und verlaengert das
                 # Budget um drei Minuten je gefundenem Update (plus Grundbudget).
@@ -601,6 +645,63 @@ function Write-StepDiagnostic {
     }
 }
 
+function Read-MaintenanceAbortKey {
+    <#
+    .SYNOPSIS
+        Liest eine anstehende Taste und aktualisiert den Abbruchzustand.
+
+    .DESCRIPTION
+        Wird aus den Watchdog-Schleifen aufgerufen. Ohne Konsole oder bei
+        umgeleiteter Eingabe passiert nichts. Die Meldung jeder neuen Stufe
+        erscheint auf der Konsole und im Log.
+    #>
+    [CmdletBinding()]
+    param()
+
+    try {
+        if ([Console]::IsInputRedirected) { return }
+        if (-not [Console]::KeyAvailable) { return }
+        $key = [Console]::ReadKey($true)
+    }
+    catch {
+        return
+    }
+
+    $previousStage = [int]$script:abortState.stage
+    $stage = Update-TuiAbortState -State $script:abortState -Key $key
+    if ($stage -le $previousStage -or $stage -le 0) { return }
+
+    # Kindprozesse lesen die Stufe an ihren Teilabschnitt-Grenzen.
+    try { Set-Content -LiteralPath $script:abortSignalPath -Value $stage -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht schreibbar: $($_.Exception.Message)" }
+
+    $message = Get-TuiAbortMessage -Stage $stage
+    if ([string]::IsNullOrWhiteSpace($message)) { return }
+    Write-Host $message -ForegroundColor Yellow
+    Write-MaintenanceStepEvent -Message $message -EventID 2006 -Type Warning
+}
+
+function Remove-MaintenanceContextTask {
+    <#
+    .SYNOPSIS
+        Beendet und entfernt liegen gebliebene Kontext-Aufgaben des Laufs.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Low')]
+    param()
+
+    if (-not $PSCmdlet.ShouldProcess('WinMaintenance_Context_*', 'Kontext-Aufgaben beenden und entfernen')) { return }
+
+    try {
+        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'WinMaintenance_Context_*' })
+        foreach ($contextTask in $contextTasks) {
+            try { Stop-ScheduledTask -TaskName $contextTask.TaskName -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht stoppbar: $($_.Exception.Message)" }
+            try { Unregister-ScheduledTask -TaskName $contextTask.TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht entfernbar: $($_.Exception.Message)" }
+        }
+    }
+    catch {
+        Write-Verbose "Scheduled-Task-Bereinigung nicht moeglich: $($_.Exception.Message)"
+    }
+}
+
 # ------------------------------------------------------------
 # Hilfsfunktion: fuehrt einen Schritt aus und liefert den Schritt-Exit-Code
 # ------------------------------------------------------------
@@ -627,9 +728,24 @@ function Invoke-MaintenanceStep {
     )
 
     # Im Integrationstest keine separaten Prozesse starten, damit die global
-    # definierten Mocks im Kindprozess greifen.
-    if ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current') {
+    # definierten Mocks im Kindprozess greifen. Im echten Lauf laeuft jeder
+    # Schritt im Kindprozess, auch ohne Watchdog, damit c/Strg+C dort ankommen.
+    $useSynchronous = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')
+    if ($useSynchronous) {
         $WatchdogMinutes = 0
+    }
+
+    # Tasten, die waehrend eines Schritts ohne Watchdog gedrueckt wurden,
+    # vor der Entscheidung ueber den naechsten Schritt auswerten.
+    Read-MaintenanceAbortKey
+
+    # Nach einem Benutzerabbruch laufen keine weiteren Schritte.
+    if (Test-TuiAbortStopAfterStep -State $script:abortState) {
+        $abortReason = Get-TuiAbortMessage -Stage $script:abortState.stage
+        Write-Host "Schritt '$DisplayName' wegen Benutzerabbruch uebersprungen." -ForegroundColor Yellow
+        Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $abortReason
+        Write-MaintenanceStepEvent -Message "Schritt '$DisplayName' uebersprungen: $abortReason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+        return 0
     }
 
     Write-Host "`n>>> Starte: $DisplayName" -ForegroundColor Yellow
@@ -646,8 +762,8 @@ function Invoke-MaintenanceStep {
         Write-MaintenanceProgress -StepName $Name -ExpectedSeconds $Seconds -StepIndex $Index
     } $DisplayName ($expectedMinutes * 60) $script:stepCounter
 
-    if ($WatchdogMinutes -le 0) {
-        # Kein Watchdog: synchron ausfuehren wie bisher
+    if ($useSynchronous) {
+        # Testkontext: synchron ausfuehren, damit die Mocks greifen.
         try {
             & $Action | Out-Null
             $stepStopwatch.Stop()
@@ -674,7 +790,12 @@ function Invoke-MaintenanceStep {
     # -fehlerausgabe werden zusaetzlich aufgefangen. Die Ausfuehrung nutzt
     # bewusst System.Diagnostics.Process, weil Start-Process bei Umleitung
     # keinen zuverlaessigen ExitCode liefert.
-    $watchdogTimeoutMs = [int]([TimeSpan]::FromMinutes($WatchdogMinutes).TotalMilliseconds)
+    $watchdogTimeoutMs = if ($WatchdogMinutes -gt 0) {
+        [int]([TimeSpan]::FromMinutes($WatchdogMinutes).TotalMilliseconds)
+    }
+    else {
+        [int]::MaxValue
+    }
     $gracePeriodSeconds = 30
     $tempScriptPath = Join-Path $env:TEMP "WinMaintenanceStep_$([guid]::NewGuid().ToString('N')).ps1"
     $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
@@ -769,6 +890,10 @@ catch {
                 break
             }
 
+            Read-MaintenanceAbortKey
+            if (Test-TuiAbortHardStop -State $script:abortState) { break }
+            if (Test-TuiAbortSoftStop -State $script:abortState) { break }
+
             # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
             try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
 
@@ -779,6 +904,47 @@ catch {
         }
 
         $watchdogStopwatch.Stop()
+
+        # Benutzerabbruch waehrend des Schritts: Stufe 3 mit Karenz, Stufe 4
+        # sofort. Stufe 1/2 wirkt erst beim naechsten Schritt.
+        $abortMessage = $null
+        if (-not $completed) {
+            $abortStage = [int]$script:abortState.stage
+            if ($abortStage -eq 3) {
+                $abortMessage = Get-TuiAbortMessage -Stage 3
+                Write-Host $abortMessage -ForegroundColor Yellow
+                Write-MaintenanceStepEvent -Message $abortMessage -EventID 2002 -Type Warning
+
+                $abortGraceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                while (-not $process.HasExited -and $abortGraceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
+                    Start-Sleep -Milliseconds 500
+                    Read-MaintenanceAbortKey
+                    if (Test-TuiAbortHardStop -State $script:abortState) { break }
+                }
+                $abortGraceStopwatch.Stop()
+                if (-not $process.HasExited) { $killed = $true }
+            }
+            elseif ($abortStage -ge 4) {
+                $abortMessage = Get-TuiAbortMessage -Stage 4
+                Write-Host $abortMessage -ForegroundColor Red
+                Write-MaintenanceStepEvent -Message $abortMessage -EventID 2003 -Type Error
+                $killed = $true
+            }
+        }
+
+        if ($killed) {
+            try {
+                & taskkill.exe /PID $process.Id /T /F *> $null
+            }
+            catch {
+                Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)"
+            }
+            if (-not $process.HasExited) {
+                try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+            }
+            $null = $process.WaitForExit(10000)
+            Remove-MaintenanceContextTask -Confirm:$false
+        }
 
         if ($timedOut) {
             if ($process.HasExited) {
@@ -899,7 +1065,12 @@ catch {
         & $module { Write-MaintenanceProgress -CompleteStep }
 
         if ($killed) {
-            $reason = "Watchdog: Zeitlimit von $WatchdogMinutes Minuten ueberschritten. Abbruch durch Watchdog."
+            if (-not [string]::IsNullOrWhiteSpace($abortMessage)) {
+                $reason = $abortMessage
+            }
+            else {
+                $reason = "Watchdog: Zeitlimit von $WatchdogMinutes Minuten ueberschritten. Abbruch durch Watchdog."
+            }
             Write-MaintenanceStepResult -Name $DisplayName -Status 'abgebrochen' -Reason $reason
             Write-MaintenanceStepEvent -Message "$DisplayName abgebrochen: $reason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
             Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
@@ -1272,6 +1443,19 @@ $escapedExternalPlanFile = $userExternalPlanFile.Replace("'", "''")
 # der Fortschritt einen Schritt mitzaehlen, den der Nutzer abgewaehlt hat.
 $storeEnabled = [bool]$script:stepEnabled['Store']
 
+# Benutzerabbruch: uebergeordneter Exit-Code 97 (Bereich 97 abwaerts), und
+# der letzte Schritt (Store) entfaellt ebenfalls.
+if (Test-TuiAbortStopAfterStep -State $script:abortState) {
+    if ($ExitCode -eq 0) {
+        $ExitCode = 97
+        Write-Host 'Benutzerabbruch: Exit-Code 97.' -ForegroundColor Yellow
+    }
+    if ($storeEnabled) {
+        $storeEnabled = $false
+        Write-Host 'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.' -ForegroundColor Yellow
+    }
+}
+
 $storeExternalChildLine = ''
 $storeWatchdogMinutes = 4
 if ($script:storeExternalUpdates -and $storeEnabled) {
@@ -1416,7 +1600,8 @@ catch {
         Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
     }
 
-    $storeStatus = if ($isWatchdog) { 'abgebrochen' } else { 'gescheitert' }
+    $isAbort = Test-TuiAbortStopAfterStep -State $script:abortState
+    $storeStatus = if ($isWatchdog -or $isAbort) { 'abgebrochen' } else { 'gescheitert' }
     $storeOutput = ''
     if (Test-Path -LiteralPath $userChildLog) {
         $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
@@ -1425,7 +1610,7 @@ catch {
         -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
         -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
-    $ExitCode = 20
+    $ExitCode = if ($isAbort) { 97 } else { 20 }
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die
@@ -1507,5 +1692,37 @@ catch {
 if (-not [string]::IsNullOrWhiteSpace($diagnosticZip)) {
     Write-Host "Diagnose-Paket: $diagnosticZip" -ForegroundColor Yellow
 }
+
+# Shutdown nach erfolgreicher Vollwartung, wenn in der TUI mit 's' gewaehlt.
+# Bei einem Fehler bleibt das System an, damit der Befund geprueft werden kann.
+if ($script:shutdownAfterRun) {
+    if ($ExitCode -eq 0) {
+        Write-Host 'System wird in 60 Sekunden heruntergefahren. Abbrechen mit: shutdown /a' -ForegroundColor Yellow
+        & $maintenanceModule {
+            param($message, $eventId)
+            Write-MaintenanceEvent -Message $message -EventID $eventId
+        } 'Shutdown nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung).' 2007
+        try {
+            & shutdown.exe /s /t 60 /c 'WinMaintenance abgeschlossen.'
+        }
+        catch {
+            Write-Warning "Shutdown konnte nicht gestartet werden: $($_.Exception.Message)"
+        }
+    }
+    else {
+        Write-Host "Shutdown nach Abschluss uebersprungen: Exit-Code $ExitCode." -ForegroundColor Yellow
+        & $maintenanceModule {
+            param($message, $eventId)
+            Write-MaintenanceEvent -Message $message -EventID $eventId -Type ([System.Diagnostics.EventLogEntryType]::Warning)
+        } "Shutdown nach Abschluss uebersprungen (Exit-Code $ExitCode)." 2007
+    }
+}
+
+# Strg+C-Verhalten fuer nachfolgende Prozesse zuruecksetzen.
+try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-Verhalten nicht zuruecksetzbar: $($_.Exception.Message)" }
+
+# Abbruchsignal aufraeumen.
+Remove-Item -LiteralPath $script:abortSignalPath -Force -ErrorAction SilentlyContinue
+Remove-Item Env:\WINMAINTENANCE_ABORT_SIGNAL -ErrorAction SilentlyContinue
 
 exit $ExitCode

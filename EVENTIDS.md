@@ -55,6 +55,8 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2003 | Error | Watchdog beendet den Prozessbaum oder bricht ab | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout`, `Update-Spybot` |
 | 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
 | 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
+| 2006 | Warning | Benutzerabbruch: neue Abbruchstufe (c oder Strg+C) | `Read-MaintenanceAbortKey` |
+| 2007 | Information/Warning | Shutdown nach Abschluss angefordert oder übersprungen | `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -69,6 +71,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 |---:|---|
 | 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen; kein Schritt lief |
 | 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
+| 97 | Benutzerabbruch während des Laufs (Taste c oder Strg+C) |
 
 | Pos | Code | Schritt | Modulfunktion | EventID-Bereich |
 |---:|---:|---|---|---|

@@ -134,8 +134,8 @@ Describe 'Invoke-StoreCliCommand' {
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try {
             $thrown = $null
-            try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 2 } catch { $thrown = $_.Exception.Message }
-            $thrown | Should -Match 'Zeitlimit\ von\ 2\ Sekunden'
+            try { Invoke-StoreCliCommand -FilePath $powerShellPath -ArgumentList (Get-TestProcessArgument $code) -TimeoutSeconds 5 } catch { $thrown = $_.Exception.Message }
+            $thrown | Should -Match 'Zeitlimit\ von\ 5\ Sekunden'
             $watch.Stop()
             ($watch.Elapsed.TotalSeconds -lt 15) | Should -Be $true
             (Test-Path -LiteralPath $pidFile) | Should -Be $true

@@ -153,6 +153,11 @@ exit 0
 
         $failedCommands = @()
         foreach ($arguments in $commands) {
+            if (Test-MaintenanceAbortRequested) {
+                'MiKTeX: restliche Befehle wegen Benutzerabbruch uebersprungen.' |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                break
+            }
             "--- miktex $($arguments -join ' ') ---" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $global:LASTEXITCODE = 0
 

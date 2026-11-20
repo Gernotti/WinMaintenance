@@ -17,7 +17,7 @@ BeforeAll {
     function global:New-TestKey {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
             Justification = 'Testdaten-Factory; veraendert keinen Systemzustand.')]
-        param([string]$Name)
+        param([string]$Name, [switch]$Control)
         $character = [char]0
         switch ($Name) {
             'Enter' { $character = [char]13 }
@@ -25,8 +25,10 @@ BeforeAll {
             'Spacebar' { $character = [char]32 }
             'Escape' { $character = [char]27 }
             'J' { $character = [char]74 }
+            'S' { $character = [char]83 }
+            'C' { $character = [char]67 }
         }
-        return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $false)
+        return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $Control.IsPresent)
     }
 }
 
@@ -333,6 +335,24 @@ Describe 'TUI: Tastenaktionen' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'Escape') | Should -Be 'abbrechen'
     }
 
+    It 'liefert abbrechen fuer c' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'C') | Should -Be 'abbrechen'
+    }
+
+    It 'liefert abbrechen fuer Strg+C' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'C' -Control) | Should -Be 'abbrechen'
+    }
+
+    It 'schaltet mit S den Shutdown nach Abschluss um' {
+        $state = New-TuiState
+        Invoke-TuiKey -State $state -Key (New-TestKey 'S') | Should -Be 'weiter'
+        $state.shutdownAfterRun | Should -Be $true
+        Invoke-TuiKey -State $state -Key (New-TestKey 'S') | Should -Be 'weiter'
+        $state.shutdownAfterRun | Should -Be $false
+    }
+
     It 'liefert json fuer J' {
         $state = New-TuiState
         Invoke-TuiKey -State $state -Key (New-TestKey 'J') | Should -Be 'json'
@@ -372,6 +392,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.javaStop = $true
         $state.winUpdateCache = $true
         $state.bloatAutostart = $false
+        $state.shutdownAfterRun = $true
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
@@ -386,6 +407,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $gelesen.javaStop | Should -Be $true
             $gelesen.winUpdateCache | Should -Be $true
             $gelesen.bloatAutostart | Should -Be $false
+            $gelesen.shutdownAfterRun | Should -Be $true
             $gelesen.steps[3].enabled | Should -Be $false
             $gelesen.steps[5].timeout | Should -Be 42
         }
@@ -471,10 +493,12 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
         $state = New-TuiState
         $state.spybotScan = $true
+        $state.shutdownAfterRun = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
         $objekt.steps.Count | Should -Be 20
         $objekt.spybotScan | Should -Be $true
+        $objekt.shutdownAfterRun | Should -Be $true
         $objekt.bloatwareAutostartDisable | Should -Be $true
         $objekt.storeExternalUpdates | Should -Be $false
         $objekt.windowsUpdateCacheClear | Should -Be $false

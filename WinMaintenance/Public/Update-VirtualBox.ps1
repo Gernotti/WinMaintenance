@@ -257,6 +257,13 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
+        if (-not $SkipExtensionPack -and (Test-MaintenanceAbortRequested)) {
+            'VirtualBox: Extension Pack wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: Extension Pack uebersprungen.' -LogPath $LogPath
+            return
+        }
+
         # Extension Pack auf die Zielversion bringen.
         $currentPart = 'Extension Pack'
         $extensionPackText = 'Extension Pack: uebersprungen'

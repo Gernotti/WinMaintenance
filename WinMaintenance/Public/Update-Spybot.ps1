@@ -228,6 +228,13 @@
             "$updateText." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
+        if ($Scan -and (Test-MaintenanceAbortRequested)) {
+            $summary = "Spybot: $updateText, System-Scan wegen Benutzerabbruch uebersprungen."
+            $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: System-Scan uebersprungen.' -LogPath $LogPath
+            return
+        }
+
         # Schritt 2: optionaler System-Scan mit Bereinigung.
         if (-not $Scan) {
             $summary = "Spybot: $updateText, kein System-Scan (Unteroption aus)."

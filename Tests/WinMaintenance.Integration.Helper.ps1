@@ -47,6 +47,11 @@ function Export-MaintenanceTestWrapper {
     New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
     Copy-Item -LiteralPath $moduleSource -Destination $runDir -Recurse -Force
 
+    # Das Skript laedt die Abbruchlogik relativ aus ..\TUI\TUI.Abort.ps1.
+    $tuiTarget = Join-Path $runDir 'TUI'
+    New-Item -ItemType Directory -Force -Path $tuiTarget | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'TUI\TUI.Abort.ps1') -Destination $tuiTarget -Force
+
     # Conda-Mock: Die Modulfunktion ermittelt conda ueber CONDA_EXE. Damit im
     # Test nicht die echte Conda-Installation aktualisiert wird, zeigt
     # CONDA_EXE auf ein harmloses Cmdlet-Skript. Es beantwortet info/env list
