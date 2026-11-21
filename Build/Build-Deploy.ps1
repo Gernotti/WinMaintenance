@@ -57,10 +57,16 @@ function Get-DeploySourceHash {
         [string[]]$Paths
     )
 
+    # Zeilenenden und BOM gehen nicht in den Hash ein: Git checkt die Quellen
+    # per .gitattributes mit CRLF aus, lokal koennen sie mit LF liegen. Ohne
+    # Normalisierung meldet der Drift-Check im Release-Workflow einen
+    # Unterschied, obwohl der Inhalt gleich ist (Vorfall v0.36.8).
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         foreach ($path in ($Paths | Sort-Object)) {
-            $bytes = [IO.File]::ReadAllBytes($path)
+            $text = [IO.File]::ReadAllText($path)
+            $text = $text -replace "`r`n", "`n"
+            $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($text)
             $null = $sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
         }
         $null = $sha.TransformFinalBlock([byte[]]@(), 0, 0)
