@@ -34,11 +34,14 @@ $RECYCLE.BIN/
 # Passwords (DPAPI-encrypted)
 .secrets/
 
-# --- Nicht-oeffentliche Berichte (installierte Software/Systemdetails) ---
-# Das Programm-Inventar enthaelt die vollstaendige Softwareliste des Rechners
-# und bleibt lokal; die Hilfsskripte in Tools/ sind davon nicht betroffen.
-Reports/Programm-Inventar-*
-Reports/Programm-Update-Report-*
+# --- Nicht-oeffentliche Berichte und interne Notizen ---
+# Reports/ enthaelt Maschinendaten: installierte Software, Systemdetails,
+# lokale Benutzerpfade. Der Ordner bleibt vollstaendig lokal.
+# IDEAS.md ist die interne Backlog-Sammlung und ebenfalls nicht fuer die
+# Veroeffentlichung bestimmt.
+# Die Hilfsskripte in Tools/ sind davon nicht betroffen.
+Reports/
+IDEAS.md
 
 # --- OpenCode (local session state) ---
 .opencode/session/

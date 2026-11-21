@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+﻿﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Misst Linting und Tests unter Windows PowerShell 5.1 und PowerShell 7.
@@ -21,8 +21,8 @@
     einer CSV zusammen (Spalten Engine, Phase, Bereich, Datei, Test, Sekunden,
     Ergebnis) und legt eine Zusammenfassung als JSON daneben.
 
-    Die Messung ist fuer die Wiederholung gedacht; die Beschreibung steht in
-    IDEAS.md (Eintrag "Performance-Test von Linting und Fehlertests").
+    Die Messung ist fuer die Wiederholung gedacht; Hintergrund und Auswertung
+    stehen im lokalen Messbericht unter Reports\ (nicht im Repository).
 
 .PARAMETER Engine
     All (Standard), PS51 oder PS7.

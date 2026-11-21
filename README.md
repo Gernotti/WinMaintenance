@@ -31,14 +31,14 @@ Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht voraus.
 │   └── WinMaintenance.ps1     Vollwartung (diverse Einzelschritte, EventLog, Exit-Codes)
 ├── .secrets/                  Vertrauliche Credentials (nicht im Git-Repo)
 ├── Tests/                     Pester-Tests
-├── Reports/                   dauerhafte Berichte (Markdown/CSV als Quelle, ODT/ODS)
+├── Reports/                   dauerhafte Berichte – nur lokal, nicht im Repository
 ├── Tools/                     Hilfsskripte: Lint, parallele Tests, Performance-Messung, Berichtserzeugung
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
 ├── AUTHORS.md                 Autorenschaft und KI-Hilfsmittel (OpenCode)
 ├── LICENSE-APACHE             Apache-Lizenz 2.0 (englisch, verbindlich)
 ├── LICENSE-MIT                MIT-Lizenz (englisch, verbindlich)
-├── IDEAS.md                   Ideen & Backlog (noch nicht umgesetzt mit Status)
+├── IDEAS.md                   Ideen & Backlog – nur lokal, nicht im Repository
 ├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
 ```
@@ -147,8 +147,8 @@ und Fehler: `Vollwartung ohne Fehler abgeschlossen in <Dauer>.` bei Exit-Code 0,
 sonst `Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.`.
 Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
 
-Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe
-`IDEAS.md`). Schritte mit aktivem Watchdog laufen dafür in einem versteckten
+Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe lokale
+Backlog-Sammlung `IDEAS.md`).
 Wrapper-Prozess (`CreateNoWindow`, umgeleitete Ausgabe). Dieser Prozess besitzt
 kein Fenster, das auf `CloseMainWindow` reagieren könnte – ein sanfter Abbruch
 über das Fenster ist deshalb in keinem Schritt möglich. Überschreitet ein
@@ -1228,11 +1228,11 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
 
 ## Ideen & Backlog
 
-`IDEAS.md` ist das Sammelbecken für Ideen und ToDos mit noch ungeklärtem
-Status. Jeder Eintrag trägt einen Status (`Idee`, `Geplant`, `In Arbeit`,
-`Erledigt`, `Verworfen`); umgesetzte Einträge werden als erledigt gekennzeichnet
-und bleiben im Abschnitt `Erledigt` erhalten (Historie zusätzlich im
-Git-Verlauf), geklärte größere Themen wandern in ein GitHub-Issue.
+Die Backlog-Sammlung `IDEAS.md` ist bewusst nicht Teil des Repositories (per
+`.gitignore` ausgeschlossen) und bleibt lokal beim Maintainer. Jeder Eintrag
+trägt dort einen Status (`Idee`, `Geplant`, `In Arbeit`, `Erledigt`,
+`Verworfen`). Öffentliche Fehlerberichte und Wünsche gehören in den
+Issue-Bereich.
 
 ## Entwicklung
 

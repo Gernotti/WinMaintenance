@@ -183,6 +183,6 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 4. `Tests\WinMaintenance.EventIds.Tests.ps1` prüft, dass alle im Code
    verwendeten EventIDs hier dokumentiert sind und die Schrittbereiche
    zusammenpassen.
-5. `README.md`, `IDEAS.md` und `WinMaintenance.psd1` (Version/ReleaseNotes)
-   aktualisieren; Tests unter PowerShell 5.1 und 7 sowie PSScriptAnalyzer
-   ausführen.
+5. `README.md` und `WinMaintenance.psd1` (Version/ReleaseNotes) sowie die
+   lokale Backlog-Sammlung `IDEAS.md` aktualisieren; Tests unter PowerShell 5.1
+   und 7 sowie PSScriptAnalyzer ausführen.
