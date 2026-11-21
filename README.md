@@ -184,7 +184,12 @@ stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
 zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion
 gilt. Ist eine Aktion aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren
 bzw. neu gestartet. Beide laufen mit 60 Sekunden Vorlauf (`shutdown /a` bricht
-sie ab).
+sie ab). Der Aufruf läuft über `Invoke-MaintenancePowerAction`; im Tageslog
+steht vor der Zeile des Diagnose-Pakets zum Beispiel „Auf Benutzerwunsch wird
+der Rechner 1 Minute nach Wartungsabschluss heruntergefahren (shutdown /s /t 60
+/c "WinMaintenance abgeschlossen.").“ – beim Neustart analog mit `/r` und „neu
+gestartet“. Eine Ablehnung durch `shutdown.exe` erscheint zusätzlich als
+EventID 2008 im Anwendungsprotokoll.
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und

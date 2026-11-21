@@ -1748,6 +1748,65 @@ Write-Host "Zusammenfassung in $summaryRoundedSeconds Sekunden abgeschlossen, Ex
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
 
+# Shutdown oder Neustart nach der Vollwartung, wenn im Lauf mit s bzw. r gewaehlt.
+# Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum Feierabend;
+# die Logdatei wird am naechsten Tag geprueft. Die Aktion steht vor dem
+# Diagnose-Paket, damit sie im Tageslog und im Paket erscheint.
+if ($script:powerAction -ne 'None') {
+    $actionLabel = if ($script:powerAction -eq 'Shutdown') { 'Shutdown' } else { 'Neustart' }
+    $actionVerb = if ($script:powerAction -eq 'Shutdown') { 'heruntergefahren' } else { 'neu gestartet' }
+    $powerMessage = if ($ExitCode -eq 0) {
+        "$actionLabel nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung)."
+    }
+    else {
+        "$actionLabel nach Vollwartung mit Exit-Code $ExitCode angefordert (60 Sekunden Verzoegerung)."
+    }
+
+    $powerExitCode = $null
+    try {
+        # Die Option (/s oder /r) geht als einzelnes Argument in die
+        # Modulfunktion; sie darf nicht gesplattet werden, sonst uebergibt
+        # PowerShell '/s' zeichenweise und shutdown.exe zeigt nur die Hilfe.
+        $powerExitCode = & $maintenanceModule {
+            param($action)
+            Invoke-MaintenancePowerAction -Action $action -DelaySeconds 60
+        } $script:powerAction
+    }
+    catch {
+        Write-Warning "$actionLabel konnte nicht gestartet werden: $($_.Exception.Message)"
+    }
+
+    if ($null -ne $powerExitCode -and [int]$powerExitCode -eq 0) {
+        # Zweitletzte Logzeile vor dem Diagnose-Paket: Wunsch und Befehl im
+        # Klartext, damit der Lauf am naechsten Tag ohne Konsolenausgabe
+        # nachvollziehbar bleibt.
+        $powerLine = & $maintenanceModule {
+            param($action)
+            Format-MaintenancePowerActionLogLine -Action $action -DelaySeconds 60
+        } $script:powerAction
+        Write-Host "System wird in 60 Sekunden $actionVerb. Abbrechen mit: shutdown /a" -ForegroundColor Yellow
+        & $maintenanceModule {
+            param($message, $eventId, $logLine)
+            Write-MaintenanceEvent -Message $message -EventID $eventId
+            $logLine | Write-MaintenanceLogOutput | Out-Null
+        } $powerMessage 2007 $powerLine
+    }
+    else {
+        if ($null -eq $powerExitCode) {
+            $failureMessage = "$actionLabel nicht angefordert: Der Aufruf ist fehlgeschlagen."
+        }
+        else {
+            $failureMessage = "$actionLabel nicht angefordert: shutdown.exe meldet Exit-Code $powerExitCode."
+        }
+        Write-Warning $failureMessage
+        & $maintenanceModule {
+            param($message, $eventId)
+            Write-MaintenanceEvent -Message $message -EventID $eventId -Type Warning
+            $message | Write-MaintenanceLogOutput | Out-Null
+        } $failureMessage 2008
+    }
+}
+
 # Diagnose-Abschnitte des Laufs zu einer einzigen ZIP neben dem Tageslog
 # zusammenfassen; ohne Fehler entsteht keine ZIP.
 $diagnosticZip = $null
@@ -1762,32 +1821,6 @@ catch {
 }
 if (-not [string]::IsNullOrWhiteSpace($diagnosticZip)) {
     Write-Host "Diagnose-Paket: $diagnosticZip" -ForegroundColor Yellow
-}
-
-# Shutdown oder Neustart nach der Vollwartung, wenn im Lauf mit s bzw. r gewaehlt.
-# Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum Feierabend;
-# die Logdatei wird am naechsten Tag geprueft.
-if ($script:powerAction -ne 'None') {
-    $shutdownArgs = if ($script:powerAction -eq 'Shutdown') { @('/s') } else { @('/r') }
-    $actionLabel = if ($script:powerAction -eq 'Shutdown') { 'Shutdown' } else { 'Neustart' }
-    $actionVerb = if ($script:powerAction -eq 'Shutdown') { 'heruntergefahren' } else { 'neu gestartet' }
-    $powerMessage = if ($ExitCode -eq 0) {
-        "$actionLabel nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung)."
-    }
-    else {
-        "$actionLabel nach Vollwartung mit Exit-Code $ExitCode angefordert (60 Sekunden Verzoegerung)."
-    }
-    Write-Host "System wird in 60 Sekunden $actionVerb. Abbrechen mit: shutdown /a" -ForegroundColor Yellow
-    & $maintenanceModule {
-        param($message, $eventId)
-        Write-MaintenanceEvent -Message $message -EventID $eventId
-    } $powerMessage 2007
-    try {
-        & shutdown.exe @shutdownArgs /t 60 /c 'WinMaintenance abgeschlossen.'
-    }
-    catch {
-        Write-Warning "$actionLabel konnte nicht gestartet werden: $($_.Exception.Message)"
-    }
 }
 
 # Strg+C-Verhalten fuer nachfolgende Prozesse zuruecksetzen.

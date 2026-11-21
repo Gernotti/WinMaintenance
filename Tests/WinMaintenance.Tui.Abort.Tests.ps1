@@ -112,8 +112,26 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
         $scriptText.Contains('Update-TuiPowerActionState') | Should -Be $true
-        $scriptText.Contains("@('/s')") | Should -Be $true
-        $scriptText.Contains("@('/r')") | Should -Be $true
+        $scriptText.Contains('Invoke-MaintenancePowerAction -Action $action') | Should -Be $true
         $scriptText.Contains('EventID 2007') | Should -Be $true
+    }
+
+    It 'splattet die shutdown-Option nicht (0.36.7 uebergab / und s statt /s)' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains("@('/s')") | Should -Be $false
+        $scriptText.Contains("@('/r')") | Should -Be $false
+        $scriptText.Contains('@shutdownArgs') | Should -Be $false
+    }
+
+    It 'schreibt die Abschlussaktion vor dem Diagnose-Paket ins Log' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $powerIndex = $scriptText.IndexOf('Format-MaintenancePowerActionLogLine')
+        $diagnosticIndex = $scriptText.IndexOf('Complete-MaintenanceDiagnosticArchive')
+
+        $powerIndex | Should -BeGreaterThan 0
+        $diagnosticIndex | Should -BeGreaterThan 0
+        $powerIndex | Should -BeLessThan $diagnosticIndex
     }
 }
