@@ -21,6 +21,11 @@
         Klartextgrund, z. B. 'Die UAC-Abfrage wurde abgebrochen - die Wartung
         wurde nicht gestartet.'
 
+    .PARAMETER Directory
+        Zielordner; Standard ist das Benutzerprofil. Der Test uebergibt einen
+        eigenen Ordner, damit er keine prozessweite Umgebungsvariable aendern
+        muss.
+
     .OUTPUTS
         String mit dem vollstaendigen Pfad der geschriebenen Logdatei.
 
@@ -31,10 +36,15 @@
     [OutputType([string])]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$Reason
+        [string]$Reason,
+
+        [string]$Directory = $env:USERPROFILE
     )
 
-    $directory = $env:USERPROFILE
+    $directory = $Directory
+    if ([string]::IsNullOrWhiteSpace($directory)) {
+        $directory = $env:USERPROFILE
+    }
     $baseName = 'WinMaintenance_{0}' -f (Get-Date -Format 'yyyy-MM-dd')
     $logPath = Join-Path -Path $directory -ChildPath ($baseName + '.log')
 

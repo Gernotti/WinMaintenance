@@ -15,7 +15,7 @@ dokumentiert. Das Skript fordert bei Bedarf selbst Administratorrechte per UAC
 an.
 
 Das Bundle meldet sich in Log-Kopfzeile und TUI mit der Endung `sf`
-(z. B. `V0.36.6sf`); die Entwicklungsvariante bleibt ohne Endung. Damit sind
+(z. B. `V0.36.7sf`); die Entwicklungsvariante bleibt ohne Endung. Damit sind
 Logs beider Varianten eindeutig zuzuordnen.
 
 ## Dateien

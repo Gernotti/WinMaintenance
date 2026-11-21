@@ -11,10 +11,10 @@
     wird das Kopieren des Modulordners gemessen, weil der Integrationstest
     diesen Schritt je Kindprozess ausfuehrt.
 
-    Jede Testdatei laeuft in einem eigenen Prozess. Das entspricht der
-    isolierten Ausfuehrung, wie sie auch Tools\Invoke-TestsParallel.ps1 nutzt,
-    und verhindert, dass Pester-Mocks und Modulzustand aus vorherigen Dateien
-    die Messung verfaelschen.
+    Jede Testdatei laeuft in einem eigenen Prozess, damit die Einzelwerte
+    isoliert bleiben. Der normale Test-Runner nutzt dagegen Pester
+    'Run.Parallel' mit einem Runspace je Datei; die Summe der Einzeldateien
+    ist deshalb nur als Vergleich brauchbar.
 
     Das Skript startet sich fuer jede Engine selbst neu (Kindmodus -Child) und
     schreibt je Engine eine JSON-Datei. Der Elternlauf fasst die Ergebnisse zu

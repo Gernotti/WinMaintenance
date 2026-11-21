@@ -13,6 +13,11 @@
         Im Integrationstest (WINMAINTENANCE_TEST_GAME_LAUNCHERS=1) wird nichts
         geliefert, damit der Wartungslauf keinen Launcher startet.
 
+    .PARAMETER LocalAppData
+        Ordner fuer die Launcher-Einstellungen. Standard ist
+        '%LOCALAPPDATA%'; der Test uebergibt einen eigenen Ordner, damit er
+        keine prozessweite Umgebungsvariable aendern muss.
+
     .EXAMPLE
         Get-UbisoftConnectInstallation
 
@@ -22,7 +27,9 @@
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param(
+        [string]$LocalAppData = $env:LOCALAPPDATA
+    )
 
     if ($env:WINMAINTENANCE_TEST_GAME_LAUNCHERS -eq '1') {
         return
@@ -63,7 +70,10 @@
         $version = (Get-Item -LiteralPath $launcherPath).VersionInfo.ProductVersion
     }
 
-    $settingsPath = Join-Path $env:LOCALAPPDATA 'Ubisoft Game Launcher\settings.yaml'
+    $settingsPath = ''
+    if (-not [string]::IsNullOrWhiteSpace($LocalAppData)) {
+        $settingsPath = Join-Path $LocalAppData 'Ubisoft Game Launcher\settings.yaml'
+    }
     $autoPatching = $null
     if (Test-Path -LiteralPath $settingsPath) {
         $settingsText = Get-Content -LiteralPath $settingsPath -Raw -ErrorAction SilentlyContinue

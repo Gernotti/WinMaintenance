@@ -4,6 +4,7 @@
 
 BeforeAll {
 
+    $repoRoot = Split-Path -Parent $PSScriptRoot
     $script:scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
 }
 

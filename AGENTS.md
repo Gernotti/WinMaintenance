@@ -30,7 +30,7 @@ ihnen herstellen.
   Fassung (Erzeugung über die UNO-API, siehe `Tools/build-report.py` und
   `Tools/build-performance-report.py`).
 - `Tools/` - Hilfsskripte außerhalb des Moduls: `Invoke-Lint.ps1` (Lint),
-  `Invoke-TestsParallel.ps1` (Tests in eigenen Prozessen),
+  `Invoke-TestsParallel.ps1` (Tests parallel über Pester `Run.Parallel`),
   `measure-performance.ps1` (Zeitanalyse beider Engines),
   `build-report.py` und `build-performance-report.py` (LibreOffice-Pendants,
   mit dem Python von LibreOffice ausführen).
@@ -47,8 +47,9 @@ neuer Prozess, daher Skript-Aufrufe immer so einleiten:
 
 ```powershell
 Invoke-Pester -Path .\Tests                                               # Tests
-.\Tools\Invoke-TestsParallel.ps1                                          # Tests parallel (eigene Prozesse)
-.\Tools\Invoke-Lint.ps1                                                   # Lint (erster Lauf ~33 s, warm ~1-2 s)
+.\Tools\Invoke-TestsParallel.ps1                                          # Tests parallel (Pester Run.Parallel)
+.\Tools\Invoke-TestsParallel.ps1 -Engine All                              # PS 5.1 und 7 gleichzeitig (6 Runspaces je Engine)
+.\Tools\Invoke-Lint.ps1                                                   # Lint (erster Lauf ~35-48 s, warm ~2-3 s)
 Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Manifest prüfen
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```

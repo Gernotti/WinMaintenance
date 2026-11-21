@@ -5,6 +5,9 @@
 
 BeforeAll {
 
+    # Eigenstaendig definieren: Der parallele Pester-Lauf startet jede Datei in
+    # einem eigenen Runspace, in dem kein $repoRoot des Aufrufers sichtbar ist.
+    $repoRoot = Split-Path -Parent $PSScriptRoot
     $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
 
     $script:manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'

@@ -97,9 +97,7 @@ downloads:
   limitEnabled: true
 '@
 
-            $previousLocal = $env:LOCALAPPDATA
             try {
-                $env:LOCALAPPDATA = $local
                 Mock Get-ItemProperty {
                     [pscustomobject]@{
                         DisplayName = 'Ubisoft Connect'
@@ -109,7 +107,7 @@ downloads:
                 }
                 Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*Ubisoft\Launcher\Installs*' }
 
-                $result = Get-UbisoftConnectInstallation
+                $result = Get-UbisoftConnectInstallation -LocalAppData $local
 
                 $result.LauncherPath | Should -Be (Join-Path $install 'UbisoftConnect.exe')
                 $result.Version | Should -Be '170.2.13140'
@@ -117,7 +115,6 @@ downloads:
                 $result.AutoPatchingEnabled | Should -Be $false
             }
             finally {
-                $env:LOCALAPPDATA = $previousLocal
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }

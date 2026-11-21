@@ -1,6 +1,8 @@
 ﻿# Szenario: Benutzerabbruch ueber die Abbruchstufe (simuliertes Signal).
 # Der Testhaken WINMAINTENANCE_TEST_ABORT_STAGE ersetzt die Tastatureingabe,
-# weil [Console]::ReadKey im automatisierten Lauf nicht bedienbar ist.
+# weil [Console]::ReadKey im automatisierten Lauf nicht bedienbar ist. Die
+# Stufe wird nur im Kindprozess gesetzt (Wrapper-Parameter -AbortStage), damit
+# parallele Integrationstests sie nicht erben.
 # Gemeinsamer Wrapper: WinMaintenance.Integration.Helper.ps1.
 
 BeforeAll {
@@ -12,8 +14,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Abbruch)' {
     It 'ueberspringt bei gesetzter Abbruchstufe die Schritte und endet mit 97' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_abort_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
-        $previousStage = $env:WINMAINTENANCE_TEST_ABORT_STAGE
-        $env:WINMAINTENANCE_TEST_ABORT_STAGE = '1'
 
         try {
             $sandboxPath = Join-Path $runDir 'sandbox'
@@ -23,7 +23,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Abbruch)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
 
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath *> $stdoutFile
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -AbortStage 1 *> $stdoutFile
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should -Match "Abbruch Stufe 1 \(1 x 'c'\)"
@@ -38,7 +38,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Abbruch)' {
             $logContent | Should -Not -Match '=== SFC erledigt'
         }
         finally {
-            $env:WINMAINTENANCE_TEST_ABORT_STAGE = $previousStage
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
