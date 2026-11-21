@@ -78,7 +78,7 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics)
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics, [string]$AbortStage = '')
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
@@ -115,6 +115,11 @@ if ($SeedExistingLog) {
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
+# Abbruchstufe nur in diesem Kindprozess setzen, damit parallele Tests sie
+# nicht erben.
+if (-not [string]::IsNullOrWhiteSpace($AbortStage)) {
+    $env:WINMAINTENANCE_TEST_ABORT_STAGE = $AbortStage
+}
 # Pester-Aktualisierung im Schritt 13 nicht gegen die PowerShell Gallery ausfuehren.
 $env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
 # Store-Schritt laeuft in einem eigenen Kindprozess: dort weder den echten

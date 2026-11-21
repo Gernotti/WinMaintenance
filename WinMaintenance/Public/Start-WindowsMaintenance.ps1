@@ -44,7 +44,7 @@
     }
 
     # Single-File-Build kennzeichnen: Im Deploy-Bundle lautet die Anzeige
-    # z. B. '0.36.6sf', im Repository '0.36.6'.
+    # z. B. '0.36.7sf', im Repository '0.36.7'.
     if (-not [string]::IsNullOrWhiteSpace($moduleVersion)) {
         $moduleVersion = $moduleVersion + (Get-MaintenanceBuildSuffix)
     }

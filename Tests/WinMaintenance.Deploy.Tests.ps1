@@ -17,12 +17,23 @@ Describe 'Deploy-Bundle' {
         New-Item -ItemType Directory -Path $testDir -Force | Out-Null
         $bundleCopy = Join-Path $testDir 'WinMaintenance.ps1'
         Copy-Item -LiteralPath $bundle -Destination $bundleCopy -Force
-        $previousSmoke = $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE
-        $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = '1'
 
         try {
             $engine = (Get-Process -Id $PID).Path
-            & $engine -NoProfile -ExecutionPolicy Bypass -File $bundleCopy
+
+            # Die Smoke-Variable nur im Kindprozess setzen. Ein prozessweites
+            # Setzen wuerde bei paralleler Ausfuehrung auch die Kindprozesse
+            # anderer Testdateien treffen; diese beenden sich dann sofort mit 0.
+            $smokeWrapper = Join-Path $testDir 'smoke.ps1'
+            $engineLiteral = $engine.Replace("'", "''")
+            $bundleLiteral = $bundleCopy.Replace("'", "''")
+            $smokeText = @"
+`$env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = '1'
+& '$engineLiteral' -NoProfile -ExecutionPolicy Bypass -File '$bundleLiteral'
+exit `$LASTEXITCODE
+"@
+            Set-Content -LiteralPath $smokeWrapper -Value $smokeText -Encoding UTF8
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $smokeWrapper
             $LASTEXITCODE | Should -Be 0
             $manifestPath = Join-Path $testDir '.module\WinMaintenance.psd1'
             (Test-Path -LiteralPath $manifestPath) | Should -Be $true
@@ -49,7 +60,6 @@ Describe 'Deploy-Bundle' {
             $moduleSuffix | Should -Be 'sf'
         }
         finally {
-            $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = $previousSmoke
             Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }

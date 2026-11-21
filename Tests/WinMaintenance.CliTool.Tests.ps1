@@ -15,7 +15,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-    $env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
+
 }
 
 Describe 'Get-CliToolDefinition' {
@@ -65,6 +65,14 @@ Describe 'Get-CliToolDefinition' {
 Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
     InModuleScope WinMaintenance {
+
+        BeforeAll {
+            # Die Pester-Aktualisierung gehoert zu PesterUpdate.Tests.ps1; hier
+            # gemockt, damit der Test keine prozessweite Umgebungsvariable
+            # setzen muss und parallel zu anderen Testdateien laufen kann.
+            Mock Update-PesterModule { }
+            Mock Invoke-PesterModuleUpdateInOtherEngine { }
+        }
 
         It 'aktualisiert alle definierten Werkzeuge und protokolliert das Ergebnis' {
             Mock Write-EventLog { }

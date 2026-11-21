@@ -107,7 +107,7 @@ archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
 Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
 Läuft die Single-File-Variante aus dem Deploy-Ordner, trägt die Version die
-Endung `sf` (z. B. `V0.36.6sf`); die TUI zeigt sie ebenso an. Damit lassen sich
+Endung `sf` (z. B. `V0.36.7sf`); die TUI zeigt sie ebenso an. Damit lassen sich
 Logs beider Varianten eindeutig zuordnen.
 Wird die Erhöhung abgebrochen oder schlägt sie fehl (Exit-Code 99), entsteht
 keine Sitzung; die Meldung landet in der freien Tagesdatei oder, wenn diese
@@ -1230,11 +1230,14 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 # Tests (Pester 6.2.0; Installation: Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser)
 Invoke-Pester -Path .\Tests
 
-# Tests parallel in eigenen Prozessen (kuerzere Wandzeit, gleiche Pruefungen)
+# Tests parallel über Pester Run.Parallel (Runspace je Testdatei, kürzere Wandzeit)
 .\Tools\Invoke-TestsParallel.ps1
 
+# Beide Engines gleichzeitig (PS 5.1 + PS 7, 6 Runspaces je Engine)
+.\Tools\Invoke-TestsParallel.ps1 -Engine All
+
 # Statische Analyse (einmalig: Install-Module PSScriptAnalyzer -Scope CurrentUser)
-# Der erste Lauf kostet rund 33 s, weitere im selben Prozess rund 1-2 s.
+# Der erste Lauf kostet rund 35-48 s, weitere im selben Prozess rund 2-3 s.
 .\Tools\Invoke-Lint.ps1
 
 # Zeitanalyse von Linting und Tests (beide Engines)
