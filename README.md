@@ -177,9 +177,10 @@ Während des Laufs beendet die Taste `c` den Durchlauf gestuft: einmal `c`
 lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
 Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des
 laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
-Karenz; viermal `c` beendet den Prozessbaum sofort. `Esc` wirkt wie die
-zweite Stufe (sanft, ohne den laufenden Schritt zu beenden); `Strg+C` wirkt
-wie die vierte Stufe. Die Taste `s` während des Laufs schaltet den Shutdown nach
+Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
+vierte Stufe. `Esc` nimmt einen Abbruch der Stufen 1 bis 3 zurück, solange der
+laufende Schritt noch nicht beendet ist; bei Stufe 3 gilt das während der
+Karenz. Stufe 4 lässt sich nicht zurücknehmen. Die Taste `s` während des Laufs schaltet den Shutdown nach
 Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
 stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
 zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion
@@ -294,7 +295,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
-| `Update-CondaPackage`         | conda + alle Environments außer `base` (Benutzerkontext)     |
+| `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
@@ -331,6 +332,11 @@ Laufwerke vor dem Tool-Aufruf.
 
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
+Die TUI-Unteroption „Alle Environments vollständig aktualisieren“ (Standard:
+**an**) steuert, ob die Environments mitlaufen; ist sie aus, aktualisiert der
+Schritt nur `conda` selbst und schreibt eine Zeile ins Tageslog. Die
+Unteroption ist an den Hauptpunkt gekoppelt und wird abgeschaltet, sobald
+„Conda Update (Python)“ abgewählt ist.
 Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schritt
 schlägt am Ende fehl. Fehlerausgaben von conda – auch Fortschritts- und
 Wiederholungshinweise wie ein urllib3-Retry bei einem Verbindungsabbruch –
@@ -1132,7 +1138,8 @@ schon.
   `Start-Process -Verb RunAs` in einem erhöhten Prozess gestartet
   (UAC-Bestätigung erforderlich).
 - `Update-CondaPackage`: Aktualisiert zuerst `conda` selbst und danach alle
-  registrierten Environments außer `base`. Läuft der Aufrufer erhöht, wird der
+  registrierten Environments außer `base` (mit `-SkipEnvironments` nur `conda`
+  selbst). Läuft der Aufrufer erhöht, wird der
   gesamte Ablauf über eine temporäre geplante Aufgabe im Benutzerkontext
   ausgeführt. Die Aufgabe wird nach dem Lauf entfernt; Voraussetzung ist der
   laufende Task-Scheduler-Dienst. Der Installationsort wird über `CONDA_EXE`,

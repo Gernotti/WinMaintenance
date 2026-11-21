@@ -1,12 +1,13 @@
 ﻿function Update-CondaPackage {
     <#
     .SYNOPSIS
-        Aktualisiert Conda und alle eingerichteten Environments.
+        Aktualisiert Conda und optional alle eingerichteten Environments.
 
     .DESCRIPTION
         Aktualisiert zuerst das Conda-Paket selbst ('conda update conda -y')
         und danach alle registrierten Environments ausser 'base' mit
-        'conda update --all -y -p <Pfad>'. Die Ausgabe wird in die Tageslogdatei
+        'conda update --all -y -p <Pfad>'. Mit -SkipEnvironments bleibt es
+        beim Update von Conda selbst. Die Ausgabe wird in die Tageslogdatei
         'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
 
         Alle Conda-Aktionen laufen im Benutzerkontext. Ist der Aufrufer
@@ -35,6 +36,11 @@
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.
 
+    .PARAMETER SkipEnvironments
+        Aktualisiert nur Conda selbst und laesst die Environments aus.
+        Entspricht der TUI-Unteroption 'Alle Environments vollstaendig
+        aktualisieren' im ausgeschalteten Zustand.
+
     .EXAMPLE
         Update-CondaPackage
 
@@ -47,7 +53,9 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$SkipElevation
+        [switch]$SkipElevation,
+
+        [switch]$SkipEnvironments
     )
 
     $condaPath = Resolve-CondaExecutable -CondaRoot $CondaRoot
@@ -60,7 +68,13 @@
         return
     }
 
-    if (-not $PSCmdlet.ShouldProcess('Conda', 'conda update conda -y und alle Environments ausser base aktualisieren')) {
+    $shouldProcessTarget = if ($SkipEnvironments) {
+        'conda update conda -y (Environments ueberspringen)'
+    }
+    else {
+        'conda update conda -y und alle Environments ausser base aktualisieren'
+    }
+    if (-not $PSCmdlet.ShouldProcess('Conda', $shouldProcessTarget)) {
         Write-MaintenanceLogSection -Name 'Conda Update (Python)' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
@@ -82,7 +96,11 @@
             $condaRootArgument = "-CondaRoot '$escapedCondaRoot'"
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-CondaPackage -SkipElevation $condaRootArgument -LogPath '$escapedLogPath'"
+        $childArguments = @('-SkipElevation')
+        if ($SkipEnvironments) { $childArguments += '-SkipEnvironments' }
+        if ($condaRootArgument) { $childArguments += $condaRootArgument }
+
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-CondaPackage $($childArguments -join ' ') -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
@@ -127,33 +145,39 @@
             throw (New-MaintenanceFailureException -Message "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen." -Part @('Conda') -FailedPart @('Conda'))
         }
 
-        $environmentPaths = @(Get-CondaEnvironmentPath -CondaPath $condaPath)
-        $environmentNames = @($environmentPaths | ForEach-Object { Split-Path -Path $_ -Leaf })
-        $partNames = @('Conda') + $environmentNames
-        if ($environmentPaths.Count -eq 0) {
-            'Keine weiteren Conda-Environments vorhanden.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if ($SkipEnvironments) {
+            'Conda-Environments werden auf Wunsch nicht aktualisiert (Unteroption aus).' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         else {
-            $failedEnvironments = @()
-            $abortParts = Test-MaintenanceAbortRequested
-            foreach ($environmentPath in $environmentPaths) {
-                if ($abortParts) { break }
-                $result = Update-CondaEnvironment -CondaPath $condaPath -EnvironmentPath $environmentPath -LogPath $LogPath
-                if (-not $result.Success) {
-                    $failedEnvironments += $result
+            $environmentPaths = @(Get-CondaEnvironmentPath -CondaPath $condaPath)
+            $environmentNames = @($environmentPaths | ForEach-Object { Split-Path -Path $_ -Leaf })
+            $partNames = @('Conda') + $environmentNames
+            if ($environmentPaths.Count -eq 0) {
+                'Keine weiteren Conda-Environments vorhanden.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            else {
+                $failedEnvironments = @()
+                $abortParts = Test-MaintenanceAbortRequested
+                foreach ($environmentPath in $environmentPaths) {
+                    if ($abortParts) { break }
+                    $result = Update-CondaEnvironment -CondaPath $condaPath -EnvironmentPath $environmentPath -LogPath $LogPath
+                    if (-not $result.Success) {
+                        $failedEnvironments += $result
+                    }
                 }
-            }
 
-            if ($abortParts) {
-                'Conda: restliche Environments wegen Benutzerabbruch uebersprungen.' |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Environments uebersprungen.' -LogPath $LogPath
-                return
-            }
+                if ($abortParts) {
+                    'Conda: restliche Environments wegen Benutzerabbruch uebersprungen.' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Environments uebersprungen.' -LogPath $LogPath
+                    return
+                }
 
-            if ($failedEnvironments.Count -gt 0) {
-                $failedNames = @($failedEnvironments | ForEach-Object { $_.Name })
-                throw (New-MaintenanceFailureException -Message "Conda-Update fuer folgende Environments fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
+                if ($failedEnvironments.Count -gt 0) {
+                    $failedNames = @($failedEnvironments | ForEach-Object { $_.Name })
+                    throw (New-MaintenanceFailureException -Message "Conda-Update fuer folgende Environments fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
+                }
             }
         }
 

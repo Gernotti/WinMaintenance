@@ -147,6 +147,7 @@ function Get-TuiOptionDefinition {
     return @(
         @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false },
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true },
+        @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true },
         @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $true },
         @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true },
         @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true }
@@ -173,6 +174,7 @@ function New-TuiState {
         storeExt = $false
         winUpdateCache = $false
         spybotScan = $false
+        condaAllEnvironments = $true
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -454,6 +456,7 @@ function ConvertTo-TuiConfigObject {
         storeExternalUpdates = $State.storeExt
         windowsUpdateCacheClear = $State.winUpdateCache
         spybotScan = $State.spybotScan
+        condaAllEnvironments = $State.condaAllEnvironments
     }
 }
 
@@ -538,6 +541,7 @@ function Import-TuiConfig {
     if ($null -ne $config.storeExternalUpdates) { $State.storeExt = [bool]$config.storeExternalUpdates }
     if ($null -ne $config.windowsUpdateCacheClear) { $State.winUpdateCache = [bool]$config.windowsUpdateCacheClear }
     if ($null -ne $config.spybotScan) { $State.spybotScan = [bool]$config.spybotScan }
+    if ($null -ne $config.condaAllEnvironments) { $State.condaAllEnvironments = [bool]$config.condaAllEnvironments }
 }
 
 function Reset-TuiState {
