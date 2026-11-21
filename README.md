@@ -106,7 +106,13 @@ archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 `aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
 Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
-Die Datei wird als UTF-8
+Läuft die Single-File-Variante aus dem Deploy-Ordner, trägt die Version die
+Endung `sf` (z. B. `V0.36.6sf`); die TUI zeigt sie ebenso an. Damit lassen sich
+Logs beider Varianten eindeutig zuordnen.
+Wird die Erhöhung abgebrochen oder schlägt sie fehl (Exit-Code 99), entsteht
+keine Sitzung; die Meldung landet in der freien Tagesdatei oder, wenn diese
+bereits zu einem anderen Lauf gehört, in einer eigenen
+`WinMaintenance_YYYY-MM-DD_HHmmss_Startfehler.log`. Die Datei wird als UTF-8
 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
 Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
@@ -310,8 +316,12 @@ Retrim/TRIM; die Ausgabe wird mit einer Abschnittsüberschrift je Laufwerk in di
 Tageslogdatei geschrieben.
 
 Hinweis: Microsoft dokumentiert für `defrag` nur NTFS, ReFS, FAT und FAT32.
-exFAT ist bewusst in der Whitelist enthalten; scheitert `defrag` auf einem
-exFAT-Volume, steht die Meldung in der Tageslogdatei, der Schritt läuft weiter.
+exFAT ist für die Defragmentierung bewusst in der Whitelist enthalten; scheitert
+`defrag` auf einem exFAT-Volume, steht die Meldung in der Tageslogdatei, der
+Schritt läuft weiter. Ein Retrim ist dagegen nur auf NTFS und ReFS möglich: Auf
+FAT-, FAT32- und exFAT-SSDs bricht `defrag /L` mit `0x8900002F`
+(Dateisystemtyp nicht unterstützt) ab, deshalb überspringt der Schritt diese
+Laufwerke vor dem Tool-Aufruf.
 
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
@@ -758,12 +768,12 @@ unverändert zurückgeschrieben. Dadurch verarbeitet der Updater keine Downloads
 und keinen Linkgrabber, obwohl JDownloader gestartet wird. Gestartet wird
 `java -Djava.awt.headless=true -jar JDownloader.jar -forceupdate`; das Log
 nennt Revision und Build-Datum vorher/nachher sowie die Dauer. Ein
-Revisionswechsel gilt als Update. Lehnt der JDownloader-Server die
-Update-Anfrage ab (im Test 16.11.2026 HTTP 400), bleibt die Revision
-unverändert und der Schritt meldet das als Warnung (Warnung des Schritts 13),
-nicht als
-Fehler. Der Schritt läuft im Benutzerkontext; ein erhöhter Aufrufer wird
-de-eleviert.
+Revisionswechsel gilt als Update. Der Updater wiederholt abgelehnte Anfragen
+(HTTP 400/403/5xx) je nach Fehler über einen anderen Endpunkt; erst wenn keine
+abgeschlossene Prüfung folgt, meldet der Schritt die Ablehnung als Warnung
+(Warnung des Schritts 13). Eine erfolgreiche Prüfung ohne neue Revision gilt
+als „bereits aktuell“ und erzeugt keine Warnung. Der Schritt läuft im
+Benutzerkontext; ein erhöhter Aufrufer wird de-eleviert.
 
 ### BleachBit winapp2.ini
 

@@ -50,6 +50,43 @@ function Resolve-TuiModuleManifest {
     return $null
 }
 
+function Get-TuiBuildSuffix {
+    <#
+    .SYNOPSIS
+        Liefert die Build-Kennung der TUI-Variante.
+
+    .DESCRIPTION
+        Im Deploy-Bundle liegt das Modulmanifest im Ordner '.module'; dort
+        lautet die Anzeige 'sf' (Single-File). Im Repository liegt es unter
+        'WinMaintenance' und die Kennung bleibt leer. Die ModuleVersion selbst
+        bleibt unveraendert, weil sie ein gueltiger System.Version-Wert sein
+        muss.
+
+    .PARAMETER ModuleManifest
+        Aufgeloester Pfad des Modulmanifests (siehe
+        Resolve-TuiModuleManifest).
+
+    .OUTPUTS
+        System.String - 'sf' im Bundle, sonst ein leerer String.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ModuleManifest
+    )
+
+    $moduleRoot = Split-Path -Parent $ModuleManifest
+    if ([string]::IsNullOrWhiteSpace($moduleRoot)) {
+        return ''
+    }
+    $leaf = Split-Path -Leaf ($moduleRoot.TrimEnd([char[]]@('\', '/')))
+    if ($leaf -eq '.module') {
+        return 'sf'
+    }
+    return ''
+}
+
 function Get-TuiStepDefinition {
     <#
     .SYNOPSIS

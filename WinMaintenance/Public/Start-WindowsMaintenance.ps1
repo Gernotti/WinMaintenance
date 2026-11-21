@@ -43,6 +43,12 @@
         $moduleVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
     }
 
+    # Single-File-Build kennzeichnen: Im Deploy-Bundle lautet die Anzeige
+    # z. B. '0.36.6sf', im Repository '0.36.6'.
+    if (-not [string]::IsNullOrWhiteSpace($moduleVersion)) {
+        $moduleVersion = $moduleVersion + (Get-MaintenanceBuildSuffix)
+    }
+
     # Tagesdatei beim Sitzungsstart neu bestimmen (Datumswechsel).
     $script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
 

@@ -38,6 +38,15 @@ Describe 'Deploy-Bundle' {
             $command = "& { . '$tuiState'; Resolve-TuiModuleManifest -TuiRoot '$tuiRoot' }"
             $resolved = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
             $resolved | Should -Be $manifestPath
+
+            # TUI und Modul zeigen im Bundle die Endung 'sf'.
+            $command = "& { . '$tuiState'; Get-TuiBuildSuffix -ModuleManifest '$manifestPath' }"
+            $tuiSuffix = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
+            $tuiSuffix | Should -Be 'sf'
+
+            $command = "& { Import-Module '$manifestPath' -Force; & (Get-Module WinMaintenance) { Get-MaintenanceBuildSuffix } }"
+            $moduleSuffix = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
+            $moduleSuffix | Should -Be 'sf'
         }
         finally {
             $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = $previousSmoke
@@ -55,6 +64,11 @@ Describe 'Deploy-Bundle' {
         $text.Contains('.module\TUI\TUI.Abort.ps1') | Should -Be $true
         $text.Contains('Join-Path $PSScriptRoot ''..\WinMaintenance') | Should -Be $false
         $text.Contains('Join-Path $PSScriptRoot ''..\TUI') | Should -Be $false
+
+        # Die Anzeigeversion des Single-File-Builds traegt die Endung 'sf'.
+        $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+        $version = [string](Import-PowerShellDataFile -LiteralPath $manifest).ModuleVersion
+        $text.Contains("Version: $version`sf (Single-File)") | Should -Be $true
     }
 
     It 'hat eine ZIP mit Bundle, README und Lizenzen' {

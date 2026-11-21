@@ -19,6 +19,11 @@ Set-StrictMode -Version Latest
 $script:MaintenanceEventSource = 'FullMaintenanceScript'
 $script:MaintenanceEventLog = 'Application'
 
+# Wurzel des geladenen Moduls: im Repository '...\WinMaintenance', im
+# Deploy-Bundle '...\Deploy\.module'. Daran erkennt die Versionsanzeige den
+# Single-File-Build (Endung 'sf').
+$script:MaintenanceModuleRoot = $PSScriptRoot
+
 # Tageslog im Benutzerprofil: WinMaintenance_YYYY-MM-DD.log
 $script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
 

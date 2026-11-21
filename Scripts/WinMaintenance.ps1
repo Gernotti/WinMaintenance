@@ -152,11 +152,13 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
         Write-Host 'Exit-Code 99.' -ForegroundColor Red
 
         # Fruehe Logzeile, damit der Abbruch auch ohne gestartete Sitzung
-        # nachvollziehbar bleibt.
+        # nachvollziehbar bleibt. Existiert bereits ein Tageslog eines anderen
+        # Laufs, schreibt die Modulfunktion in eine eigene Startfehler-Datei.
         try {
-            $earlyLog = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
-            "=== Windows-Wartung nicht gestartet: $reason (Exit-Code 99) ===" |
-                Out-File -LiteralPath $earlyLog -Append -Encoding utf8
+            & $maintenanceModule {
+                param($reason)
+                Write-MaintenanceStartFailureLog -Reason $reason
+            } $reason | Out-Null
         }
         catch {
             # Ohne Logdatei bleibt die Konsolenmeldung.

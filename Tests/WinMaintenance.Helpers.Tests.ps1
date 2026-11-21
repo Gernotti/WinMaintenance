@@ -317,5 +317,56 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             (ConvertTo-ProcessArgumentString -Argument 'C:\Ordner mit Leerzeichen\') |
                 Should -Be '"C:\Ordner mit Leerzeichen\\"'
         }
+
+        It 'Get-MaintenanceBuildSuffix laesst die Repository-Version ohne Endung' {
+            (Get-MaintenanceBuildSuffix -ModuleRoot 'C:\repo\WinMaintenance') | Should -Be ''
+        }
+
+        It 'Get-MaintenanceBuildSuffix kennzeichnet das Deploy-Bundle mit sf' {
+            (Get-MaintenanceBuildSuffix -ModuleRoot 'C:\app\Deploy\.module') | Should -Be 'sf'
+            (Get-MaintenanceBuildSuffix -ModuleRoot 'C:\app\Deploy\.module\') | Should -Be 'sf'
+        }
+
+        It 'Write-MaintenanceStartFailureLog nutzt die freie Tageslogdatei' {
+            $originalProfile = $env:USERPROFILE
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $env:USERPROFILE = $root
+
+            try {
+                $path = Write-MaintenanceStartFailureLog -Reason 'Die UAC-Abfrage wurde abgebrochen.'
+
+                [IO.Path]::GetDirectoryName($path) | Should -Be $root
+                [IO.Path]::GetFileName($path) | Should -Match '^WinMaintenance_\d{4}-\d{2}-\d{2}\.log$'
+                (Get-Content -LiteralPath $path -Raw) | Should -Match 'nicht gestartet: Die UAC-Abfrage wurde abgebrochen\. \(Exit-Code 99\)'
+            }
+            finally {
+                $env:USERPROFILE = $originalProfile
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'Write-MaintenanceStartFailureLog laesst ein vorhandenes Tageslog unangetastet' {
+            $originalProfile = $env:USERPROFILE
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $env:USERPROFILE = $root
+            $daily = Join-Path $root ('WinMaintenance_{0}.log' -f (Get-Date -Format 'yyyy-MM-dd'))
+            Set-Content -LiteralPath $daily -Value '=== abgeschlossener Lauf ===' -Encoding UTF8
+
+            try {
+                $path = Write-MaintenanceStartFailureLog -Reason 'Die Erhoehung ist fehlgeschlagen.'
+
+                $path | Should -Not -Be $daily
+                [IO.Path]::GetFileName($path) | Should -Match '^WinMaintenance_\d{4}-\d{2}-\d{2}_\d{6}_Startfehler\.log$'
+                (Get-Content -LiteralPath $daily -Raw) | Should -Match 'abgeschlossener Lauf'
+                (Get-Content -LiteralPath $daily -Raw) | Should -Not -Match 'nicht gestartet'
+                (Get-Content -LiteralPath $path -Raw) | Should -Match 'nicht gestartet: Die Erhoehung ist fehlgeschlagen\.'
+            }
+            finally {
+                $env:USERPROFILE = $originalProfile
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
