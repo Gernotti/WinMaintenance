@@ -26,15 +26,17 @@ ihnen herstellen.
   Eine Funktion pro Datei, Dateiname == Funktionsname (`Verb-Noun.ps1`).
 - `Scripts/` – eigenständige, direkt ausführbare Wartungsskripte.
 - `Tests/` – Pester-Tests (`*.Tests.ps1`).
-- `Reports/` - dauerhafte Berichte: Markdown/CSV als Quelle, ODT/ODS als lesbare
-  Fassung (Erzeugung über die UNO-API, siehe `Tools/build-report.py` und
-  `Tools/build-performance-report.py`).
+- `Reports/` – **lokaler Ordner, nicht im Repository** (per `.gitignore`
+  ausgeschlossen): dauerhafte Berichte mit Maschinendaten, Markdown/CSV als
+  Quelle, ODT/ODS als lesbare Fassung (Erzeugung über die UNO-API, siehe
+  `Tools/build-report.py` und `Tools/build-performance-report.py`).
 - `Tools/` - Hilfsskripte außerhalb des Moduls: `Invoke-Lint.ps1` (Lint),
   `Invoke-TestsParallel.ps1` (Tests parallel über Pester `Run.Parallel`),
   `measure-performance.ps1` (Zeitanalyse beider Engines),
   `build-report.py` und `build-performance-report.py` (LibreOffice-Pendants,
   mit dem Python von LibreOffice ausführen).
-- `IDEAS.md` – Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
+- `IDEAS.md` – **nur lokal, nicht im Repository** (per `.gitignore`
+  ausgeschlossen): Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
   Exit-Codes und Teil-Exit-Codes. Wird bei jeder Schritt-/Ereignisänderung
   mitgepflegt.
@@ -54,7 +56,7 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```
 
-Testversion ist Pester 6.2.0 (Assertion-Syntax `Should -Be`). Installation im Benutzerkontext: `Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser`. Die alte Pester-3.4-Kopie unter `Program Files` wird nach dem Backup-Zeitraum entfernt (siehe `IDEAS.md`).
+Testversion ist Pester 6.2.0 (Assertion-Syntax `Should -Be`). Installation im Benutzerkontext: `Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser`. Die alte Pester-3.4-Kopie unter `Program Files` wird nach dem Backup-Zeitraum entfernt (siehe lokale Backlog-Sammlung `IDEAS.md`).
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht

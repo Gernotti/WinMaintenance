@@ -24,11 +24,12 @@ sie beim Start automatisch lädt – sie ersetzt sie nicht und wiederholt sie ni
   PowerShell 7 laufen. Die Tests laufen auf Pester 6.2.0
   (`Should -Be`); `Should -Throw` ist nicht geprueft, Ausnahmen daher per try/catch.
   Pester 3.4.0 liegt noch unter Program Files und wird nach dem Backup-Zeitraum
-  entfernt (siehe `IDEAS.md`).
+  entfernt (siehe lokale Backlog-Sammlung `IDEAS.md`).
 - **Erhöhte Tests bündeln:** eine UAC-Bestätigung für die ganze Testreihe
   (erhöhter Job-Host oder geplante Aufgabe in eigener Sitzung, mit Aufräumen).
 - **Dokumente für den Nutzer** (Berichte, Tabellen) entstehen als Markdown/CSV
   **und** als ODT/ODS über die UNO-API; siehe `Tools/build-report.py` und den
   Skill `libreoffice`.
 - **Nicht verwechseln:** `README.md` ist die Nutzerdokumentation, `IDEAS.md` das
-  Backlog, `Reports/` die Messberichte – keine davon ist Anweisungsquelle.
+  Backlog und `Reports/` die Messberichte; beide sind lokal und nicht im
+  Repository – keine davon ist Anweisungsquelle.
