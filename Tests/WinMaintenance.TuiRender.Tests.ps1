@@ -92,6 +92,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         ([regex]::Matches($text, [regex]::Escape('Bloatware-Autostarts deaktivieren'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Java zum Updaten forciert beenden'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Update-Cache vorher sicher leeren'))).Count | Should -Be 1
+        ([regex]::Matches($text, [regex]::Escape('Alle Environments vollstaendig aktualisieren'))).Count | Should -Be 1
     }
 
     It 'zeigt den Zustand der Unteroptionen' {
@@ -276,7 +277,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
     It 'zeigt nach dem Start die Abbruch-, Shutdown- und Neustart-Hinweise' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        $inhalt.Contains("Mit 'c' (gestuft) oder Esc (Stufe 2) kann der Wartungslauf abgebrochen werden.") | Should -Be $true
+        $inhalt.Contains("Mit 'c' (gestuft) oder Strg+C kann der Wartungslauf abgebrochen werden; Esc nimmt einen Abbruch zurueck.") | Should -Be $true
         $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
         $inhalt.Contains("Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden") | Should -Be $true
         $inhalt.Contains("'s' und 'r' schliessen sich aus.") | Should -Be $true

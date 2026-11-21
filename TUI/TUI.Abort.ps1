@@ -9,10 +9,13 @@
 
     Die Taste 'c' erhoeht die Abbruchstufe, solange der vorherige Tastendruck
     hoechstens RepeatWindowSeconds zurueckliegt. Danach beginnt die Zaehlung
-    wieder bei Stufe 1. Strg+C setzt sofort Stufe 4, Escape mindestens
-    Stufe 2 (sanfter Abbruch ohne den laufenden Schritt zu beenden).
+    wieder bei Stufe 1. Strg+C setzt sofort Stufe 4. Escape nimmt einen
+    Abbruch der Stufen 1 bis 3 zurueck, solange der laufende Schritt noch
+    nicht beendet wurde; Stufe 4 laesst sich nicht zuruecknehmen.
 
     Stufen:
+      0 - kein Abbruch; Escape nimmt eine Stufe 1 bis 3 zurueck, solange
+          der laufende Schritt noch nicht beendet wurde
       1 - aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte
       2 - wie 1; Teilabschnitte innerhalb des Schritts werden nicht separat
           abgebrochen (der Kindprozess kennt den Abbruchzustand nicht)
@@ -47,8 +50,8 @@ function Update-TuiAbortState {
     .DESCRIPTION
         Nur 'c', Escape und Strg+C sind Abbruchtasten. Jedes 'c' innerhalb des
         Wiederholungsfensters erhoeht die Stufe um eins, hoechstens bis 4.
-        Strg+C setzt sofort Stufe 4. Escape wirkt wie zwei schnelle 'c'
-        (Stufe 2), hebt aber eine bereits hoehere Stufe nicht auf. Andere
+        Strg+C setzt sofort Stufe 4. Escape setzt eine Stufe 1 bis 3 auf 0
+        zurueck (Abbruch zurueckgenommen); Stufe 4 bleibt bestehen. Andere
         Tasten lassen den Zustand unveraendert.
 
     .EXAMPLE
@@ -77,11 +80,13 @@ function Update-TuiAbortState {
         return 4
     }
 
-    # Escape ist die sanftere Variante: wie zwei schnelle 'c' (Stufe 2).
-    # Eine bereits hoehere Stufe bleibt erhalten, Escape stuft nie herunter.
+    # Escape nimmt einen Abbruch zurueck, solange er noch ohne Schaden
+    # moeglich ist (Stufen 1 bis 3). Stufe 4 beendet den Prozessbaum bereits.
     if ($Key.Key -eq 'Escape') {
-        if ([int]$State.stage -lt 2) { $State.stage = 2 }
-        $State.lastKey = $Now
+        if ([int]$State.stage -ge 1 -and [int]$State.stage -le 3) {
+            $State.stage = 0
+            $State.lastKey = $Now
+        }
         return [int]$State.stage
     }
 
@@ -158,7 +163,7 @@ function Get-TuiAbortMessage {
 
     switch ($Stage) {
         1 { return "Abbruch Stufe 1 (1 x 'c'): aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte." }
-        2 { return "Abbruch Stufe 2 (2 x 'c' oder Esc): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte." }
+        2 { return "Abbruch Stufe 2 (2 x 'c'): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte." }
         3 { return "Abbruch Stufe 3 (3 x 'c'): aktueller Schritt wird sanft beendet (30 s Karenz)." }
         4 { return "Abbruch Stufe 4 (4 x 'c' oder Strg+C): Prozessbaum wird sofort beendet." }
         default { return '' }

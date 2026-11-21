@@ -89,7 +89,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '6,8,16,18,19'
+        ($rows -join ',') | Should -Be '6,8,13,16,18,19'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -109,6 +109,17 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
         $descriptor.Flag | Should -Be 'storeExt'
         $descriptor.Label | Should -Match 'Store-fremde Apps'
+    }
+
+    It 'beschreibt die Conda-Zeile als Unteroption fuer die Environments' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Conda'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Flag | Should -Be 'condaAllEnvironments'
+        $descriptor.Label | Should -Be 'Alle Environments vollstaendig aktualisieren'
+        $descriptor.Enabled | Should -Be $true
+        $descriptor.Usable | Should -Be $true
+        $descriptor.Gated | Should -Be $true
     }
 
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
@@ -194,6 +205,17 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.storeExt | Should -Be $true
     }
 
+    It 'schaltet die Conda-Environments-Unteroption um' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Conda'
+        $state.condaAllEnvironments | Should -Be $true
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.condaAllEnvironments | Should -Be $false
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.condaAllEnvironments | Should -Be $true
+    }
+
     It 'ignoriert eine Unteroption, wenn der Hauptpunkt abgewaehlt ist' {
         $state = New-TuiState
         $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
@@ -220,8 +242,9 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.winUpdateCache = $true
         $state.javaStop = $true
         $state.storeExt = $true
+        $state.condaAllEnvironments = $true
 
-        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store')) {
+        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store', 'Conda')) {
             $index = Find-TuiStepIndex -State $state -Id $id
             $state.steps[$index].enabled = $false
         }
@@ -231,6 +254,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.winUpdateCache | Should -Be $false
         $state.javaStop | Should -Be $false
         $state.storeExt | Should -Be $false
+        $state.condaAllEnvironments | Should -Be $false
     }
 
     It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
@@ -373,6 +397,7 @@ Describe 'TUI: Tastenaktionen' {
         $state.spybotScan = $true
         $state.storeExt = $true
         $state.bloatAutostart = $false
+        $state.condaAllEnvironments = $false
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
@@ -381,6 +406,7 @@ Describe 'TUI: Tastenaktionen' {
         $state.spybotScan | Should -Be $false
         $state.storeExt | Should -Be $false
         $state.bloatAutostart | Should -Be $true
+        $state.condaAllEnvironments | Should -Be $true
     }
 }
 
@@ -395,6 +421,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.javaStop = $true
         $state.winUpdateCache = $true
         $state.bloatAutostart = $false
+        $state.condaAllEnvironments = $false
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
@@ -409,6 +436,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $gelesen.javaStop | Should -Be $true
             $gelesen.winUpdateCache | Should -Be $true
             $gelesen.bloatAutostart | Should -Be $false
+            $gelesen.condaAllEnvironments | Should -Be $false
             $gelesen.steps[3].enabled | Should -Be $false
             $gelesen.steps[5].timeout | Should -Be 42
         }
@@ -430,6 +458,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 12
             $state.steps[0].enabled | Should -Be $true
             $state.bloatAutostart | Should -Be $true
+            $state.condaAllEnvironments | Should -Be $true
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue

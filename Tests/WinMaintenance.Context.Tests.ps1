@@ -331,6 +331,66 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             }
         }
 
+        It 'aktualisiert mit -SkipEnvironments nur conda selbst' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-UnelevatedScript { 0 }
+            Mock Update-CondaEnvironment { [pscustomobject]@{ Name = 'EnvA'; Success = $true } }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
+            $callsFile = Join-Path $workDir 'calls.txt'
+            $basePath = Join-Path $workDir 'conda_base'
+            $envA = Join-Path $basePath 'envs\EnvA'
+            $envB = Join-Path $basePath 'envs\EnvB'
+            $logFile = Join-Path $workDir 'log.txt'
+            Write-CondaMockScript -Path $condaMock -CallsPath $callsFile -BasePath $basePath -EnvironmentPaths @($envA, $envB)
+            Mock Resolve-CondaExecutable { $condaMock }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CondaPackage -SkipEnvironments
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Conda-Environments werden auf Wunsch nicht aktualisiert'
+
+                $callLines = @(Get-Content -LiteralPath $callsFile)
+                (@($callLines -match 'update conda -y')).Count | Should -Be 1
+                (@($callLines -match 'update --all')).Count | Should -Be 0
+                Should -Invoke Update-CondaEnvironment -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'reicht -SkipEnvironments an den de-elevierten Kindprozess weiter' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Resolve-CondaExecutable { 'C:\fake\conda.exe' }
+            $script:condaChildText = $null
+            Mock Invoke-UnelevatedScript {
+                $script:condaChildText = Get-Content -LiteralPath $ScriptPath -Raw
+                0
+            }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            $script:condaChildText = $null
+
+            try {
+                Update-CondaPackage -SkipEnvironments
+
+                $script:condaChildText | Should -Match 'Update-CondaPackage -SkipElevation -SkipEnvironments'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'verarbeitet stderr-Zeilen von conda ohne Abbruch' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $false }

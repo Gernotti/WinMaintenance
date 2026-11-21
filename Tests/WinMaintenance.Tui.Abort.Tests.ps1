@@ -53,33 +53,28 @@ Describe 'TUI: Gestufter Abbruch' {
         (Test-TuiAbortHardStop -State $state) | Should -Be $true
     }
 
-    It 'setzt Escape auf Stufe 2 (sanfter Abbruch)' {
-        $state = New-TuiAbortState
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 2
-        (Test-TuiAbortStopAfterStep -State $state) | Should -Be $true
-        (Test-TuiAbortSoftStop -State $state) | Should -Be $false
-        (Test-TuiAbortHardStop -State $state) | Should -Be $false
+    It 'nimmt einen Abbruch mit Escape zurueck' {
+        foreach ($stage in 1, 2, 3) {
+            $state = New-TuiAbortState
+            $state.stage = $stage
+            (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 0
+            $state.stage | Should -Be 0
+        }
     }
 
-    It 'stuft mit Escape weder unter Stufe 2 noch herunter' {
+    It 'laesst Stufe 4 mit Escape bestehen' {
         $state = New-TuiAbortState
-        $t0 = [datetime]'2026-11-20T12:00:00'
-
-        $state.stage = 1
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0) | Should -Be 2
-        $state.stage = 3
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0.AddSeconds(1)) | Should -Be 3
         $state.stage = 4
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0.AddSeconds(2)) | Should -Be 4
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape')) | Should -Be 4
     }
 
-    It 'zaehlt nach Escape mit c weiter' {
+    It 'startet nach zurueckgenommenem Abbruch wieder bei Stufe 1' {
         $state = New-TuiAbortState
         $t0 = [datetime]'2026-11-20T12:00:00'
 
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0) | Should -Be 2
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1)) | Should -Be 3
-        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1.5)) | Should -Be 4
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0) | Should -Be 0
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1)) | Should -Be 1
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1.5)) | Should -Be 2
     }
 
     It 'ignoriert andere Tasten' {
@@ -113,7 +108,7 @@ Describe 'TUI: Gestufter Abbruch' {
 
     It 'liefert die Klartextmeldungen der Stufen' {
         (Get-TuiAbortMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'c'\)"
-        (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c' oder Esc\)"
+        (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c'\)"
         (Get-TuiAbortMessage -Stage 3) | Should -Match "Stufe 3 \(3 x 'c'\)"
         (Get-TuiAbortMessage -Stage 4) | Should -Match "Stufe 4 \(4 x 'c'"
         (Get-TuiAbortMessage -Stage 0) | Should -BeNullOrEmpty
@@ -163,5 +158,13 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $powerIndex | Should -BeGreaterThan 0
         $diagnosticIndex | Should -BeGreaterThan 0
         $powerIndex | Should -BeLessThan $diagnosticIndex
+    }
+
+    It 'nimmt einen Abbruch mit Esc zurueck (EventID 2009)' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Abbruch zurueckgenommen') | Should -Be $true
+        $scriptText.Contains('EventID 2009') | Should -Be $true
+        $scriptText.Contains('$abortWithdrawn') | Should -Be $true
     }
 }

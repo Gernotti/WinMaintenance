@@ -296,6 +296,7 @@ $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
+$script:condaAllEnvironments = $true
 $script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
 
@@ -350,6 +351,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
         if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
         if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
+        if ($null -ne $cfg.condaAllEnvironments) { $script:condaAllEnvironments = [bool]$cfg.condaAllEnvironments }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -726,10 +728,18 @@ function Read-MaintenanceAbortKey {
 
     $previousStage = [int]$script:abortState.stage
     $stage = Update-TuiAbortState -State $script:abortState -Key $key
-    if ($stage -le $previousStage -or $stage -le 0) { return }
+    if ($stage -eq $previousStage) { return }
 
     # Kindprozesse lesen die Stufe an ihren Teilabschnitt-Grenzen.
     try { Set-Content -LiteralPath $script:abortSignalPath -Value $stage -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht schreibbar: $($_.Exception.Message)" }
+
+    if ($stage -eq 0) {
+        # Escape hat den Abbruch zurueckgenommen (nur Stufen 1 bis 3).
+        $message = "Abbruch zurueckgenommen (vorherige Stufe $previousStage): der Lauf wird fortgesetzt."
+        Write-Host $message -ForegroundColor Green
+        Write-MaintenanceStepEvent -Message $message -EventID 2009 -Type Information
+        return
+    }
 
     $message = Get-TuiAbortMessage -Stage $stage
     if ([string]::IsNullOrWhiteSpace($message)) { return }
@@ -940,32 +950,35 @@ catch {
         $completed = $false
         $timedOut = $false
         $killed = $false
-
-        while (-not $completed) {
-            if ($process.WaitForExit(1000)) {
-                $completed = $true
-                break
-            }
-
-            Read-MaintenanceAbortKey
-            if (Test-TuiAbortHardStop -State $script:abortState) { break }
-            if (Test-TuiAbortSoftStop -State $script:abortState) { break }
-
-            # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
-            try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
-
-            if ($watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
-                $timedOut = $true
-                break
-            }
-        }
-
-        $watchdogStopwatch.Stop()
-
-        # Benutzerabbruch waehrend des Schritts: Stufe 3 mit Karenz, Stufe 4
-        # sofort. Stufe 1/2 wirkt erst beim naechsten Schritt.
         $abortMessage = $null
-        if (-not $completed) {
+
+        do {
+            $abortWithdrawn = $false
+
+            while (-not $completed) {
+                if ($process.WaitForExit(1000)) {
+                    $completed = $true
+                    break
+                }
+
+                Read-MaintenanceAbortKey
+                if (Test-TuiAbortHardStop -State $script:abortState) { break }
+                if (Test-TuiAbortSoftStop -State $script:abortState) { break }
+
+                # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
+                try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
+
+                if ($watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
+                    $timedOut = $true
+                    break
+                }
+            }
+
+            if ($completed) { break }
+
+            # Benutzerabbruch waehrend des Schritts: Stufe 3 mit Karenz, Stufe 4
+            # sofort. Stufe 1/2 wirkt erst beim naechsten Schritt. Nimmt Escape
+            # den Abbruch zurueck, wartet die Schleife normal weiter.
             $abortStage = [int]$script:abortState.stage
             if ($abortStage -eq 3) {
                 $abortMessage = Get-TuiAbortMessage -Stage 3
@@ -978,9 +991,16 @@ catch {
                     Start-Sleep -Milliseconds 500
                     Read-MaintenanceAbortKey
                     if (Test-TuiAbortHardStop -State $script:abortState) { break }
+                    if ([int]$script:abortState.stage -eq 0) { $abortWithdrawn = $true; break }
                 }
                 $abortGraceStopwatch.Stop()
-                if (-not $process.HasExited) { $killed = $true }
+                if ($abortWithdrawn) {
+                    # Der Abbruch wurde waehrend der Karenz zurueckgenommen.
+                    $abortMessage = $null
+                }
+                elseif (-not $process.HasExited) {
+                    $killed = $true
+                }
             }
             elseif ($abortStage -ge 4) {
                 $abortMessage = Get-TuiAbortMessage -Stage 4
@@ -989,7 +1009,9 @@ catch {
                 Write-MaintenanceStepEvent -Message $abortStepMessage -EventID 2003 -Type Error
                 $killed = $true
             }
-        }
+        } while ($abortWithdrawn -and -not $process.HasExited -and -not $timedOut)
+
+        $watchdogStopwatch.Stop()
 
         if ($killed) {
             try {
@@ -1378,11 +1400,12 @@ if ($script:stepEnabled['CliTools']) {
 }
 
 # ============================================================
-# 14. Conda - aktualisiert Conda selbst (laeuft im Benutzerkontext, Exit-Code 14)
+# 14. Conda - aktualisiert Conda selbst, optional alle Environments
+#     (laeuft im Benutzerkontext, Exit-Code 14)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
-        Update-CondaPackage
+        Update-CondaPackage -SkipEnvironments:(-not $script:condaAllEnvironments)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
