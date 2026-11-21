@@ -12,14 +12,14 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Deploy-Bundle pruefen
         shell: pwsh
         run: ./Build/Build-Deploy.ps1 -Check
 
       - name: Release mit ZIP-Asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: Deploy/WinMaintenance-*.zip
           generate_release_notes: true
