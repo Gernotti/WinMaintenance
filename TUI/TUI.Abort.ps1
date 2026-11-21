@@ -9,7 +9,8 @@
 
     Die Taste 'c' erhoeht die Abbruchstufe, solange der vorherige Tastendruck
     hoechstens RepeatWindowSeconds zurueckliegt. Danach beginnt die Zaehlung
-    wieder bei Stufe 1. Strg+C setzt sofort Stufe 4.
+    wieder bei Stufe 1. Strg+C setzt sofort Stufe 4, Escape mindestens
+    Stufe 2 (sanfter Abbruch ohne den laufenden Schritt zu beenden).
 
     Stufen:
       1 - aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte
@@ -44,10 +45,11 @@ function Update-TuiAbortState {
         Verarbeitet eine Taste und liefert die neue Abbruchstufe.
 
     .DESCRIPTION
-        Nur 'c' und Strg+C sind Abbruchtasten. Jedes 'c' innerhalb des
+        Nur 'c', Escape und Strg+C sind Abbruchtasten. Jedes 'c' innerhalb des
         Wiederholungsfensters erhoeht die Stufe um eins, hoechstens bis 4.
-        Strg+C setzt sofort Stufe 4. Andere Tasten lassen den Zustand
-        unveraendert.
+        Strg+C setzt sofort Stufe 4. Escape wirkt wie zwei schnelle 'c'
+        (Stufe 2), hebt aber eine bereits hoehere Stufe nicht auf. Andere
+        Tasten lassen den Zustand unveraendert.
 
     .EXAMPLE
         $stage = Update-TuiAbortState -State $abort -Key $key
@@ -73,6 +75,14 @@ function Update-TuiAbortState {
         $State.stage = 4
         $State.lastKey = $Now
         return 4
+    }
+
+    # Escape ist die sanftere Variante: wie zwei schnelle 'c' (Stufe 2).
+    # Eine bereits hoehere Stufe bleibt erhalten, Escape stuft nie herunter.
+    if ($Key.Key -eq 'Escape') {
+        if ([int]$State.stage -lt 2) { $State.stage = 2 }
+        $State.lastKey = $Now
+        return [int]$State.stage
     }
 
     if ($Key.Key -ne 'C') { return [int]$State.stage }
@@ -148,7 +158,7 @@ function Get-TuiAbortMessage {
 
     switch ($Stage) {
         1 { return "Abbruch Stufe 1 (1 x 'c'): aktueller Schritt laeuft zu Ende, danach keine weiteren Schritte." }
-        2 { return "Abbruch Stufe 2 (2 x 'c'): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte." }
+        2 { return "Abbruch Stufe 2 (2 x 'c' oder Esc): aktueller Schritt laeuft zu Ende, restliche Teilabschnitte werden uebersprungen, keine weiteren Schritte." }
         3 { return "Abbruch Stufe 3 (3 x 'c'): aktueller Schritt wird sanft beendet (30 s Karenz)." }
         4 { return "Abbruch Stufe 4 (4 x 'c' oder Strg+C): Prozessbaum wird sofort beendet." }
         default { return '' }

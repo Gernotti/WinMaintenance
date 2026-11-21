@@ -177,8 +177,9 @@ Während des Laufs beendet die Taste `c` den Durchlauf gestuft: einmal `c`
 lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
 Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des
 laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
-Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
-vierte Stufe. Die Taste `s` während des Laufs schaltet den Shutdown nach
+Karenz; viermal `c` beendet den Prozessbaum sofort. `Esc` wirkt wie die
+zweite Stufe (sanft, ohne den laufenden Schritt zu beenden); `Strg+C` wirkt
+wie die vierte Stufe. Die Taste `s` während des Laufs schaltet den Shutdown nach
 Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
 stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
 zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion
