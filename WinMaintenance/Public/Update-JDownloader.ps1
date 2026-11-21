@@ -13,9 +13,12 @@
 
         Laeuft JDownloader bereits, wird der Schritt uebersprungen, damit keine
         laufende Sitzung beendet wird. Fehlt die Installation, wird der Schritt
-        mit einer Warnung uebersprungen. Wird die Update-Anfrage vom
-        JDownloader-Server abgelehnt, bleibt die Revision unveraendert; das Log
-        nennt dann den HTTP-Code, der Schritt gilt nicht als Fehler.
+        mit einer Warnung uebersprungen. Lehnt der JDownloader-Server eine
+        Anfrage ab (HTTP 400/403/5xx), wiederholt der Updater sie je nach
+        Fehler ueber einen anderen Endpunkt. Eine Ablehnung gilt deshalb erst
+        dann als Warnung, wenn keine abgeschlossene Pruefung folgt; sonst
+        bleibt die Revision unveraendert und der Schritt meldet 'bereits
+        aktuell'.
 
         Der Ablauf laeuft im Benutzerkontext. Ist der Aufrufer erhoeht, wird
         der gesamte Schritt de-eleviert ausgefuehrt, damit die Konfiguration
@@ -151,6 +154,8 @@
         $process = $null
         $updated = $false
         $serverRejected = $null
+        $rejectSince = $null
+        $checkCompleted = $false
 
         try {
             [IO.File]::WriteAllText($settingsPath, $settingsDisabled, (New-Object Text.UTF8Encoding $false))
@@ -212,10 +217,26 @@
                         catch {
                             $logText = ''
                         }
-                        $rejectMatch = [regex]::Match($logText, 'Invalid Response Code:\s*(?:org[^\r\n]*?)?(400|403|5\d\d)\b')
-                        if ($rejectMatch.Success) {
-                            $serverRejected = $rejectMatch.Groups[1].Value
+                        $updateState = Get-JDownloaderUpdateLogState -Text $logText
+                        if ($updateState.Completed) {
+                            # Pruefung abgeschlossen: Ergebnis steht fest, auch
+                            # wenn keine neue Revision bereitsteht.
+                            $checkCompleted = $true
                             break
+                        }
+                        if ($null -ne $updateState.ServerRejected) {
+                            # Eine Ablehnung kann der Updater ueber einen
+                            # anderen Endpunkt wiederholen. Erst wenn binnen
+                            # 15 Sekunden keine abgeschlossene Pruefung folgt,
+                            # gilt sie als endgueltig.
+                            if ($null -eq $serverRejected) {
+                                $serverRejected = $updateState.ServerRejected
+                                $rejectSince = Get-Date
+                            }
+                            elseif ($null -ne $rejectSince -and
+                                ((Get-Date) - $rejectSince).TotalSeconds -ge 15) {
+                                break
+                            }
                         }
                     }
                 }
@@ -252,7 +273,7 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Write-MaintenanceEvent -Message "JDownloader aktualisiert: Revision $revisionBefore -> $revisionAfter." -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Info) -Type Information
         }
-        elseif ($null -ne $serverRejected) {
+        elseif ($null -ne $serverRejected -and -not $checkCompleted) {
             $message = "JDownloader: Update-Anfrage vom Server abgelehnt (HTTP $serverRejected); Revision bleibt $revisionBefore."
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning

@@ -43,6 +43,9 @@ $deployLicenseApache = Join-Path $deployRoot 'LICENSE-APACHE'
 $shaPath = Join-Path $deployRoot 'SHA256SUMS.txt'
 
 $version = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+# Anzeigeversion des Single-File-Builds; die ModuleVersion bleibt numerisch,
+# weil sie als Extraktionsschluessel dient.
+$versionLabel = $version + 'sf'
 
 function Get-DeploySourceHash {
     <#
@@ -83,6 +86,9 @@ function New-DeployBundleContent {
         [string]$Version,
 
         [Parameter(Mandatory = $true)]
+        [string]$VersionLabel,
+
+        [Parameter(Mandatory = $true)]
         [string]$SourceHash,
 
         [Parameter(Mandatory = $true)]
@@ -98,7 +104,7 @@ function New-DeployBundleContent {
     $header = @"
 <#
     WinMaintenance Deploy-Bundle
-    Version: $Version
+    Version: $VersionLabel (Single-File)
     Quelle: https://github.com/Gernotti/WinMaintenance
     Erzeugt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     Quell-Hash: $SourceHash
@@ -173,7 +179,7 @@ if ($sourceText.Contains("Join-Path `$PSScriptRoot '..\WinMaintenance") -or $sou
     throw 'Pfadersetzung unvollstaendig: relativer Modul- oder TUI-Pfad im Bundle gefunden.'
 }
 
-$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -SourceHash $sourceHash -SourceText $sourceText
+$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText
 
 if ($Check) {
     if (-not (Test-Path -LiteralPath $deployScript)) {
@@ -213,5 +219,5 @@ $deployZip = Join-Path $deployRoot ("WinMaintenance-{0}.zip" -f $version)
 Compress-Archive -Path @($deployScript, $deployReadme, $deployLicenseMit, $deployLicenseApache, $shaPath) -DestinationPath $deployZip -Force
 
 Write-Host ("Deploy-Bundle erzeugt: {0}" -f $deployScript) -ForegroundColor Green
-Write-Host ("Version: {0}; Quell-Hash: {1}" -f $version, $sourceHash) -ForegroundColor Green
+Write-Host ("Version: {0} (ModuleVersion {1}); Quell-Hash: {2}" -f $versionLabel, $version, $sourceHash) -ForegroundColor Green
 Write-Host ("ZIP: {0}" -f $deployZip) -ForegroundColor Green

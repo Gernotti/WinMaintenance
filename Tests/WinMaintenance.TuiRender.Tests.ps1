@@ -279,7 +279,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains("Mit Taste 'c' kann der Wartungslauf abgebrochen werden.") | Should -Be $true
         $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
         $inhalt.Contains("Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden") | Should -Be $true
-        $inhalt.Contains('s und r schliessen sich aus') | Should -Be $true
+        $inhalt.Contains("'s' und 'r' schliessen sich aus.") | Should -Be $true
     }
 
     It 'unterscheidet die Abbruchmeldung nach einem vorherigen F2' {

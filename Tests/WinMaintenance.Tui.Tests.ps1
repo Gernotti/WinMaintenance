@@ -32,6 +32,17 @@ BeforeAll {
     }
 }
 
+Describe 'TUI: Build-Kennung' {
+
+    It 'laesst die Repository-Version ohne Endung' {
+        (Get-TuiBuildSuffix -ModuleManifest 'C:\repo\WinMaintenance\WinMaintenance.psd1') | Should -Be ''
+    }
+
+    It 'kennzeichnet das Deploy-Bundle mit sf' {
+        (Get-TuiBuildSuffix -ModuleManifest 'C:\app\Deploy\.module\WinMaintenance.psd1') | Should -Be 'sf'
+    }
+}
+
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'enthaelt 20 Schritte mit eindeutigen Ids' {

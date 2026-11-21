@@ -10,9 +10,12 @@
         erhalten einen Retrim (TRIM). Alle anderen Medientypen werden
         uebersprungen.
 
-        Verarbeitet werden ausschliesslich Dateisysteme, die Windows fuer
-        diese Vorgaenge unterstuetzt: NTFS, ReFS, FAT, FAT32 und exFAT.
-        Andere Dateisysteme (z. B. ext4, btrfs, XFS, APFS) werden ohne
+        Defragmentiert werden ausschliesslich Dateisysteme, die Windows fuer
+        diesen Vorgang unterstuetzt: NTFS, ReFS, FAT, FAT32 und exFAT. Ein
+        Retrim ist nur auf NTFS und ReFS moeglich; FAT, FAT32 und exFAT werden
+        auf SSDs ohne Tool-Aufruf uebersprungen, weil defrag dort mit
+        'Dateisystemtyp nicht unterstuetzt' (0x8900002F) abbricht. Andere
+        Dateisysteme (z. B. ext4, btrfs, XFS, APFS) werden ebenfalls ohne
         Tool-Aufruf uebersprungen.
 
         Jedes Laufwerk hat einen eigenen Watchdog: HDDs (Defrag) mit
@@ -21,8 +24,9 @@
         abgebrochen; die uebrigen Laufwerke werden weiter verarbeitet. Der
         Schritt wird anschliessend als abgebrochen protokolliert.
 
-        Hinweis: exFAT ist bewusst enthalten, obwohl Microsoft es fuer defrag
-        nicht dokumentiert.
+        Hinweis: exFAT ist fuer die Defragmentierung bewusst enthalten, obwohl
+        Microsoft es fuer defrag nicht dokumentiert. Fuer den Retrim zaehlt es
+        nicht.
 
         Die Ausgabe wird mit einer Abschnittsueberschrift je Laufwerk in die
         Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
@@ -46,8 +50,12 @@
         [double]$SsdTimeoutMinutes = 4
     )
 
-    # Nur Dateisysteme, die Windows fuer defrag/Retrim eindeutig unterstuetzt.
-    $supportedFileSystems = @('NTFS', 'ReFS', 'FAT', 'FAT32', 'exFAT')
+    # Defrag unterstuetzt NTFS, ReFS, FAT, FAT32 und exFAT. Ein Retrim (TRIM)
+    # laeuft dagegen nur auf NTFS und ReFS; exFAT/FAT liefern dort
+    # 0x8900002F (Dateisystemtyp nicht unterstuetzt).
+    $defragFileSystems = @('NTFS', 'ReFS', 'FAT', 'FAT32', 'exFAT')
+    $retrimFileSystems = @('NTFS', 'ReFS')
+    $supportedFileSystems = @($defragFileSystems + $retrimFileSystems | Select-Object -Unique)
     $driveAborted = $false
     $abortedDrives = @()
 
@@ -96,6 +104,12 @@
                     $timeoutMinutes = $HddTimeoutMinutes
                 }
                 elseif ($isSsd) {
+                    if ($retrimFileSystems -notcontains $drive.FileSystem) {
+                        $reason = "Retrim fuer Laufwerk $($drive.DriveLetter): mit Dateisystem '$($drive.FileSystem)' nicht moeglich (nur NTFS/ReFS) - uebersprungen."
+                        Write-Verbose $reason
+                        $reason | Write-MaintenanceLogOutput | Out-Null
+                        continue
+                    }
                     $operation = '/L'
                     $sectionName = "Retrim: $($drive.DriveLetter): (SSD)"
                     $timeoutMinutes = $SsdTimeoutMinutes

@@ -5,7 +5,9 @@
 #
 # Geprueft wird:
 # - HDD (NTFS) wird mit '/D' defragmentiert, Abschnitt in der Tageslogdatei
-# - SSD (NTFS/exFAT) erhaelt einen Retrim mit '/L', Abschnitt in der Tageslogdatei
+# - SSD (NTFS) erhaelt einen Retrim mit '/L', Abschnitt in der Tageslogdatei
+# - exFAT wird auf HDDs defragmentiert, auf SSDs aber ohne Tool-Aufruf
+#   uebersprungen (Retrim nur NTFS/ReFS)
 # - fremde Dateisysteme (z. B. ext4) werden ohne Tool-Aufruf uebersprungen
 # - unklare Medientypen (z. B. Unspecified) werden uebersprungen
 #
@@ -89,7 +91,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             }
         }
 
-        It 'verarbeitet exFAT-Volumes (Whitelist) mit Retrim auf SSD' {
+        It 'ueberspringt den Retrim auf einem exFAT-Volume ohne Tool-Aufruf' {
             Mock Write-EventLog { }
             Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'D'; DriveType = 'Fixed'; FileSystem = 'exFAT' } }
             Mock Get-DiskMediaType { 'SSD' }
@@ -99,12 +101,34 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
+                { Optimize-Drive } | Should -Not -Throw
+
+                Should -Invoke defrag -Times 0 -Exactly -ParameterFilter { $Volume -eq 'D:' }
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match "Retrim fuer Laufwerk D:.*exFAT.*nur NTFS/ReFS"
+                $content | Should -Match '=== Defragmentierung erledigt nach'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'defragmentiert ein exFAT-Volume auf einer HDD weiterhin mit /D' {
+            Mock Write-EventLog { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'D'; DriveType = 'Fixed'; FileSystem = 'exFAT' } }
+            Mock Get-DiskMediaType { 'HDD' }
+            Mock defrag { 'Mock: defrag' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
                 Optimize-Drive
 
                 Should -Invoke defrag -Times 1 -Exactly -ParameterFilter {
-                    $Volume -eq 'D:' -and $Operation -eq '/L'
+                    $Volume -eq 'D:' -and $Operation -eq '/D'
                 }
-                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Retrim: D: \(SSD\)'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Defragmentierung: D: \(HDD\)'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

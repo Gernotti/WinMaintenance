@@ -96,6 +96,58 @@ Describe 'Update-JDownloader' {
     }
 }
 
+Describe 'Get-JDownloaderUpdateLogState' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt eine abgeschlossene Pruefung trotz zwischenzeitlicher 400-Antwort' {
+            $text = @'
+POST /jcgi/batch?jobs=SESSION_INIT HTTP/1.1
+HTTP/1.1 400 Bad Request
+Invalid Response Code: org.appwork.utils.net.BasicHTTP.InvalidResponseCode: Invalid ResponseCode: 400
+Session Init: Unsupported Server:update.jdownloader.org
+GET /jcgi/pkg?st=0 HTTP/1.1
+HTTP/1.1 200 OK
+ "status"       : "OK"
+[org.jdownloader.update.DefaultCallbackHandler(onResults)] -> Confirmed: false
+[org.jdownloader.update.DefaultCallbackHandler(onResults)] -> empty
+'@
+
+            $state = Get-JDownloaderUpdateLogState -Text $text
+
+            $state.Completed | Should -Be $true
+            $state.ServerRejected | Should -Be '400'
+        }
+
+        It 'meldet eine Ablehnung ohne abgeschlossene Pruefung' {
+            $text = @'
+POST /jcgi/batch?jobs=SESSION_INIT HTTP/1.1
+HTTP/1.1 503 Service Unavailable
+Invalid Response Code: org.appwork.utils.net.BasicHTTP.InvalidResponseCode: Invalid ResponseCode: 503
+'@
+
+            $state = Get-JDownloaderUpdateLogState -Text $text
+
+            $state.Completed | Should -Be $false
+            $state.ServerRejected | Should -Be '503'
+        }
+
+        It 'liefert ohne Treffer weder Abschluss noch Ablehnung' {
+            $state = Get-JDownloaderUpdateLogState -Text 'HTTP/1.1 200 OK'
+
+            $state.Completed | Should -Be $false
+            $state.ServerRejected | Should -BeNullOrEmpty
+        }
+
+        It 'wertet ein leeres Log ohne Fehler aus' {
+            $state = Get-JDownloaderUpdateLogState -Text ''
+
+            $state.Completed | Should -Be $false
+            $state.ServerRejected | Should -BeNullOrEmpty
+        }
+    }
+}
+
 Describe 'Get-BleachBitInstallation' {
 
     InModuleScope WinMaintenance {

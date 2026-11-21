@@ -32,6 +32,7 @@ $manifestPath = Resolve-TuiModuleManifest -TuiRoot $PSScriptRoot
 if ($manifestPath) {
     try {
         $scriptVersion = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
+        $scriptVersion += Get-TuiBuildSuffix -ModuleManifest $manifestPath
     } catch {
         Write-Verbose "Version konnte nicht aus dem Manifest gelesen werden: $($_.Exception.Message)"
     }
@@ -188,7 +189,8 @@ if ($started) {
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
     Write-Host "Mit Taste 'c' kann der Wartungslauf abgebrochen werden." -ForegroundColor Yellow
     Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
-    Write-Host "Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden (auch bei Fehlern; nochmal 'r' nimmt das zurueck). s und r schliessen sich aus." -ForegroundColor Yellow
+    Write-Host "Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden (auch bei Fehlern; nochmal 'r' nimmt das zurueck)." -ForegroundColor Yellow
+    Write-Host "'s' und 'r' schliessen sich aus." -ForegroundColor Yellow
     exit 0
 } else {
     if ($configSaved) {
