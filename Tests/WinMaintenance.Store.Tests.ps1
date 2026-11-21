@@ -16,10 +16,7 @@ BeforeAll {
 Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
     AfterEach {
         InModuleScope WinMaintenance {
-            BeforeAll {
-                Remove-Item -LiteralPath $script:StoreTestLog -Force -ErrorAction SilentlyContinue
-            }
-
+            Remove-Item -LiteralPath $script:StoreTestLog -Force -ErrorAction SilentlyContinue
         }
     }
 
