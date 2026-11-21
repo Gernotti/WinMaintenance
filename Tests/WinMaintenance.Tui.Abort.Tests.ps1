@@ -1,4 +1,4 @@
-﻿# Pester-Tests fuer die gestufte Abbruchlogik (Taste c / Strg+C).
+﻿# Pester-Tests fuer die gestufte Abbruchlogik (Taste c / Esc / Strg+C).
 # Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 
 BeforeAll {
@@ -14,6 +14,7 @@ BeforeAll {
             'S' { $character = [char]83 }
             'R' { $character = [char]82 }
             'X' { $character = [char]88 }
+            'Escape' { $character = [char]27 }
         }
         return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $Control.IsPresent)
     }
@@ -52,6 +53,35 @@ Describe 'TUI: Gestufter Abbruch' {
         (Test-TuiAbortHardStop -State $state) | Should -Be $true
     }
 
+    It 'setzt Escape auf Stufe 2 (sanfter Abbruch)' {
+        $state = New-TuiAbortState
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 2
+        (Test-TuiAbortStopAfterStep -State $state) | Should -Be $true
+        (Test-TuiAbortSoftStop -State $state) | Should -Be $false
+        (Test-TuiAbortHardStop -State $state) | Should -Be $false
+    }
+
+    It 'stuft mit Escape weder unter Stufe 2 noch herunter' {
+        $state = New-TuiAbortState
+        $t0 = [datetime]'2026-11-20T12:00:00'
+
+        $state.stage = 1
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0) | Should -Be 2
+        $state.stage = 3
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0.AddSeconds(1)) | Should -Be 3
+        $state.stage = 4
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0.AddSeconds(2)) | Should -Be 4
+    }
+
+    It 'zaehlt nach Escape mit c weiter' {
+        $state = New-TuiAbortState
+        $t0 = [datetime]'2026-11-20T12:00:00'
+
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'Escape') -Now $t0) | Should -Be 2
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1)) | Should -Be 3
+        (Update-TuiAbortState -State $state -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1.5)) | Should -Be 4
+    }
+
     It 'ignoriert andere Tasten' {
         $state = New-TuiAbortState
         (Update-TuiAbortState -State $state -Key (New-AbortKey 'X') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 0
@@ -83,7 +113,7 @@ Describe 'TUI: Gestufter Abbruch' {
 
     It 'liefert die Klartextmeldungen der Stufen' {
         (Get-TuiAbortMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'c'\)"
-        (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c'\)"
+        (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c' oder Esc\)"
         (Get-TuiAbortMessage -Stage 3) | Should -Match "Stufe 3 \(3 x 'c'\)"
         (Get-TuiAbortMessage -Stage 4) | Should -Match "Stufe 4 \(4 x 'c'"
         (Get-TuiAbortMessage -Stage 0) | Should -BeNullOrEmpty

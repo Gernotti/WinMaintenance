@@ -276,7 +276,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
     It 'zeigt nach dem Start die Abbruch-, Shutdown- und Neustart-Hinweise' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        $inhalt.Contains("Mit Taste 'c' kann der Wartungslauf abgebrochen werden.") | Should -Be $true
+        $inhalt.Contains("Mit 'c' (gestuft) oder Esc (Stufe 2) kann der Wartungslauf abgebrochen werden.") | Should -Be $true
         $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
         $inhalt.Contains("Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden") | Should -Be $true
         $inhalt.Contains("'s' und 'r' schliessen sich aus.") | Should -Be $true

@@ -59,7 +59,7 @@ aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren bzw. neu gestartet
 Die Taste `c` bricht gestuft ab: einmal `c` beendet die Folgeschritte, zweimal
 `c` überspringt die restlichen Teilabschnitte, dreimal `c` beendet den laufenden
 Schritt nach 30 Sekunden Karenz, viermal `c` beendet den Prozessbaum sofort.
-`Strg+C` wirkt wie die vierte Stufe.
+`Esc` wirkt wie die zweite Stufe, `Strg+C` wie die vierte Stufe.
 
 ## Systemanforderungen
 
