@@ -116,12 +116,8 @@ Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
 Describe 'Store-fremde Anwendungen (Plan und Ausfuehrung)' {
     AfterEach {
         InModuleScope WinMaintenance {
-            BeforeAll {
-                Remove-Item -LiteralPath $script:ExternalTestLog -Force -ErrorAction SilentlyContinue
-
-                Remove-Item -LiteralPath $script:ExternalPlanFile -Force -ErrorAction SilentlyContinue
-            }
-
+            Remove-Item -LiteralPath $script:ExternalTestLog -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $script:ExternalPlanFile -Force -ErrorAction SilentlyContinue
         }
     }
 
