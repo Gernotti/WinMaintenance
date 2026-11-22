@@ -1280,6 +1280,12 @@ Invoke-Pester -Path .\Tests
 Neue Funktionen kommen als eigene Datei nach `WinMaintenance\Public\<Verb-Noun>.ps1`
 und werden in `FunctionsToExport` im Manifest eingetragen.
 
+**Release:** Ändert ein Push die `ModuleVersion`, wird anschließend automatisch
+der Tag `v<Version>` gepusht. Er löst den Release-Workflow
+(`.github/workflows/release.yml`) aus, der das Deploy-Bundle prüft und
+`Deploy\WinMaintenance-<Version>.zip` als Release-Asset veröffentlicht. Reine
+Dokumentations- oder Teständerungen ohne Versionsbump erzeugen kein Release.
+
 **Encoding:** Alle `*.ps1`/`*.psm1`/`*.psd1` als UTF-8 **mit BOM** speichern. Windows
 PowerShell 5.1 interpretiert BOM-lose UTF-8-Dateien als ANSI; Sonderzeichen wie `→`
 führen dann zu Parse-Fehlern.
