@@ -89,7 +89,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '6,8,13,16,18,19'
+        ($rows -join ',') | Should -Be '0,6,8,13,16,18,19'
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -122,9 +122,21 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $descriptor.Gated | Should -Be $true
     }
 
+    It 'beschreibt die Datentraegerbereinigung als Unteroption fuer alte Logs' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Id | Should -Be 'DiskCleanup'
+        $descriptor.Flag | Should -Be 'cleanupOldLogs'
+        $descriptor.Label | Should -Match 'Alte WinMaintenance-Logs'
+        $descriptor.Enabled | Should -Be $false
+        $descriptor.Usable | Should -Be $true
+        $descriptor.Gated | Should -Be $true
+    }
+
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
         $state = New-TuiState
-        Get-TuiOptionDescriptor -State $state -Index 0 | Should -Be $null
+        Get-TuiOptionDescriptor -State $state -Index 1 | Should -Be $null
         Get-TuiOptionDescriptor -State $state -Index 99 | Should -Be $null
     }
 }
@@ -160,7 +172,7 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 19
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
-        $state.cursor | Should -Be 6
+        $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
         $state.cursor | Should -Be 19
     }
@@ -205,6 +217,15 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.storeExt | Should -Be $true
     }
 
+    It 'schaltet die Log-Aufraeum-Unteroption der Datentraegerbereinigung um' {
+        $state = New-TuiState
+        $state.pane = 1
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.cleanupOldLogs | Should -Be $false
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.cleanupOldLogs | Should -Be $true
+    }
+
     It 'schaltet die Conda-Environments-Unteroption um' {
         $state = New-TuiState
         $state.pane = 1
@@ -243,8 +264,9 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.javaStop = $true
         $state.storeExt = $true
         $state.condaAllEnvironments = $true
+        $state.cleanupOldLogs = $true
 
-        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store', 'Conda')) {
+        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store', 'Conda', 'DiskCleanup')) {
             $index = Find-TuiStepIndex -State $state -Id $id
             $state.steps[$index].enabled = $false
         }
@@ -255,6 +277,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.javaStop | Should -Be $false
         $state.storeExt | Should -Be $false
         $state.condaAllEnvironments | Should -Be $false
+        $state.cleanupOldLogs | Should -Be $false
     }
 
     It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
@@ -398,6 +421,7 @@ Describe 'TUI: Tastenaktionen' {
         $state.storeExt = $true
         $state.bloatAutostart = $false
         $state.condaAllEnvironments = $false
+        $state.cleanupOldLogs = $true
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
@@ -407,6 +431,7 @@ Describe 'TUI: Tastenaktionen' {
         $state.storeExt | Should -Be $false
         $state.bloatAutostart | Should -Be $true
         $state.condaAllEnvironments | Should -Be $true
+        $state.cleanupOldLogs | Should -Be $false
     }
 }
 
@@ -422,6 +447,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.winUpdateCache = $true
         $state.bloatAutostart = $false
         $state.condaAllEnvironments = $false
+        $state.cleanupOldLogs = $true
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
@@ -437,6 +463,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $gelesen.winUpdateCache | Should -Be $true
             $gelesen.bloatAutostart | Should -Be $false
             $gelesen.condaAllEnvironments | Should -Be $false
+            $gelesen.cleanupOldLogs | Should -Be $true
             $gelesen.steps[3].enabled | Should -Be $false
             $gelesen.steps[5].timeout | Should -Be 42
         }
@@ -523,6 +550,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
         $state = New-TuiState
         $state.spybotScan = $true
+        $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
         $objekt.steps.Count | Should -Be 20
@@ -531,6 +559,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $objekt.storeExternalUpdates | Should -Be $false
         $objekt.windowsUpdateCacheClear | Should -Be $false
         $objekt.javaStopProcesses | Should -Be $false
+        $objekt.cleanupOldLogs | Should -Be $true
     }
 }
 

@@ -121,10 +121,10 @@ verstecktes Hilfsfenster; `Get-TuiHostWindow` findet das sichtbare
 Terminal-Fenster über seinen Titel (`EnumWindows`) und aktiviert dieses. Ein
 Tastendruck beendet den Countdown damit ohne Mausklick.
 Wird die Erhöhung abgebrochen oder schlägt sie fehl (Exit-Code 99), entsteht
-keine Sitzung; die Meldung landet in der freien Tagesdatei oder, wenn diese
-bereits zu einem anderen Lauf gehört, in einer eigenen
-`WinMaintenance_YYYY-MM-DD_HHmmss_Startfehler.log`. Die Datei wird als UTF-8
-mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
+keine Sitzung; die Meldung landet in der Tagesdatei. Ist diese bereits belegt,
+wird sie nach dem üblichen Schema (`...a.log`, `...b.log`, …, samt Begleit-ZIP)
+archiviert und die Meldung in die neue Tagesdatei geschrieben. Die Datei wird
+als UTF-8 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
 Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
 reduziert. Meldet ein Werkzeug dieselbe Zeile direkt hintereinander doppelt
@@ -148,8 +148,9 @@ unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
 Error-Code 21 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
-und unvollständig. Startfehler-Protokolle (`*_Startfehler.log`) bleiben bei der
-Auswertung unberücksichtigt.
+und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
+99) hat weder Kopfzeile noch Zusammenfassung und wird daher wie jede
+unvollständige Tagesdatei bewertet.
 
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
@@ -780,6 +781,18 @@ Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, es
 verbleiben Z Eintraege in Benutzung, N MB freigegeben, M nicht vorhanden.` im
 Log.
+
+### Alte WinMaintenance-Logs löschen (Unteroption)
+
+Die TUI bietet unter „Datenträgerbereinigung“ die Unteroption **Alte
+WinMaintenance-Logs löschen** (Standard: **aus**). Ist sie aktiv, entfernt
+`Invoke-DiskCleanup -DeleteOldLogs` über `Remove-MaintenanceLogArchive` im
+Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` –
+ausgenommen die Logdatei des laufenden Laufs und ihre Begleit-ZIP. Fremde
+Dateien und Unterordner bleiben unberührt. Das Log nennt die Anzahl der
+gelöschten LOG- und ZIP-Dateien sowie die freigegebene Datenmenge. Nicht
+löschbare Dateien erscheinen als Warnung (EventID 10105), der Schritt läuft
+weiter.
 
 ### Windows-Update-Cache leeren (Unteroption)
 

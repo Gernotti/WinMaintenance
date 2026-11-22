@@ -5,9 +5,7 @@
 
     .DESCRIPTION
         Sucht im angegebenen Verzeichnis die neueste WinMaintenance_*.log
-        Datei und wertet sie aus. Startfehler-Protokolle
-        (*_Startfehler.log) bleiben unberuecksichtigt: Sie gehoeren zu keinem
-        Wartungslauf.
+        Datei und wertet sie aus.
 
         Ist der Lauf abgeschlossen (Zusammenfassung und Abschlusszeile
         vorhanden), liefert die Funktion Exit-Code und Abschlusszeit.
@@ -39,12 +37,9 @@
 
     if ([string]::IsNullOrWhiteSpace($Directory)) { return $null }
 
-    # Nur echte Wartungslaeufe bewerten. Eine Startfehler-Datei entsteht,
-    # wenn die Erhoehung abgebrochen oder fehlgeschlagen ist; sie hat weder
-    # Kopfzeile noch Zusammenfassung und wuerde sonst als "stark beschaedigt"
-    # gemeldet.
+    # Die neueste Tagesdatei bewerten; eine uebliche Archivierung hat schon
+    # beim Start stattgefunden.
     $logs = @(Get-ChildItem -LiteralPath $Directory -Filter 'WinMaintenance_*.log' -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notlike '*_Startfehler.log' } |
             Sort-Object LastWriteTime -Descending)
     if ($logs.Count -eq 0) { return $null }
 

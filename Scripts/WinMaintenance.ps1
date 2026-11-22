@@ -160,7 +160,8 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
 
         # Fruehe Logzeile, damit der Abbruch auch ohne gestartete Sitzung
         # nachvollziehbar bleibt. Existiert bereits ein Tageslog eines anderen
-        # Laufs, schreibt die Modulfunktion in eine eigene Startfehler-Datei.
+        # Laufs, wird es nach dem ueblichen Schema archiviert und die Meldung
+        # in die neue Tagesdatei geschrieben.
         try {
             & $maintenanceModule {
                 param($reason)
@@ -304,6 +305,7 @@ $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
 $script:condaAllEnvironments = $true
+$script:cleanupOldLogs = $false
 $script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
 
@@ -359,6 +361,7 @@ if (Test-Path -LiteralPath $configPath) {
         if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
         if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
         if ($null -ne $cfg.condaAllEnvironments) { $script:condaAllEnvironments = [bool]$cfg.condaAllEnvironments }
+        if ($null -ne $cfg.cleanupOldLogs) { $script:cleanupOldLogs = [bool]$cfg.cleanupOldLogs }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -1233,7 +1236,7 @@ if ($script:stepEnabled['DiskCleanup']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -Action {
         # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
         Clear-TempDirectory
-        Invoke-DiskCleanup
+        Invoke-DiskCleanup -DeleteOldLogs:$script:cleanupOldLogs
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

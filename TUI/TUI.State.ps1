@@ -145,6 +145,7 @@ function Get-TuiOptionDefinition {
     param()
 
     return @(
+        @{ StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Gated = $true },
         @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false },
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true },
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true },
@@ -175,6 +176,7 @@ function New-TuiState {
         winUpdateCache = $false
         spybotScan = $false
         condaAllEnvironments = $true
+        cleanupOldLogs = $false
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -457,6 +459,7 @@ function ConvertTo-TuiConfigObject {
         windowsUpdateCacheClear = $State.winUpdateCache
         spybotScan = $State.spybotScan
         condaAllEnvironments = $State.condaAllEnvironments
+        cleanupOldLogs = $State.cleanupOldLogs
     }
 }
 
@@ -542,6 +545,7 @@ function Import-TuiConfig {
     if ($null -ne $config.windowsUpdateCacheClear) { $State.winUpdateCache = [bool]$config.windowsUpdateCacheClear }
     if ($null -ne $config.spybotScan) { $State.spybotScan = [bool]$config.spybotScan }
     if ($null -ne $config.condaAllEnvironments) { $State.condaAllEnvironments = [bool]$config.condaAllEnvironments }
+    if ($null -ne $config.cleanupOldLogs) { $State.cleanupOldLogs = [bool]$config.cleanupOldLogs }
 }
 
 function Reset-TuiState {

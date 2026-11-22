@@ -343,20 +343,27 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
-        It 'Write-MaintenanceStartFailureLog laesst ein vorhandenes Tageslog unangetastet' {
+        It 'Write-MaintenanceStartFailureLog archiviert ein vorhandenes Tageslog nach dem ueblichen Schema' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $daily = Join-Path $root ('WinMaintenance_{0}.log' -f (Get-Date -Format 'yyyy-MM-dd'))
+            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
+            $daily = Join-Path $root ("WinMaintenance_{0}.log" -f $dateSuffix)
+            $dailyZip = Join-Path $root ("WinMaintenance_{0}.zip" -f $dateSuffix)
             Set-Content -LiteralPath $daily -Value '=== abgeschlossener Lauf ===' -Encoding UTF8
+            Set-Content -LiteralPath $dailyZip -Value 'zip' -Encoding Ascii
 
             try {
                 $path = Write-MaintenanceStartFailureLog -Reason 'Die Erhoehung ist fehlgeschlagen.' -Directory $root
 
-                $path | Should -Not -Be $daily
-                [IO.Path]::GetFileName($path) | Should -Match '^WinMaintenance_\d{4}-\d{2}-\d{2}_\d{6}_Startfehler\.log$'
-                (Get-Content -LiteralPath $daily -Raw) | Should -Match 'abgeschlossener Lauf'
-                (Get-Content -LiteralPath $daily -Raw) | Should -Not -Match 'nicht gestartet'
-                (Get-Content -LiteralPath $path -Raw) | Should -Match 'nicht gestartet: Die Erhoehung ist fehlgeschlagen\.'
+                $path | Should -Be $daily
+                $archiveLog = Join-Path $root ("WinMaintenance_{0}a.log" -f $dateSuffix)
+                $archiveZip = Join-Path $root ("WinMaintenance_{0}a.zip" -f $dateSuffix)
+                (Test-Path -LiteralPath $archiveLog) | Should -Be $true
+                (Test-Path -LiteralPath $archiveZip) | Should -Be $true
+                (Test-Path -LiteralPath $dailyZip) | Should -Be $false
+                (Get-Content -LiteralPath $archiveLog -Raw) | Should -Match 'abgeschlossener Lauf'
+                (Get-Content -LiteralPath $daily -Raw) | Should -Match 'nicht gestartet: Die Erhoehung ist fehlgeschlagen\.'
+                (Get-Content -LiteralPath $daily -Raw) | Should -Not -Match 'abgeschlossener Lauf'
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

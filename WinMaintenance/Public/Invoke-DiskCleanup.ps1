@@ -21,11 +21,26 @@
         freigegebene Datenmenge. Ist der Papierkorb laut Shell bereits leer,
         startet kein Prozess.
 
+        Mit -DeleteOldLogs entfernt der Schritt zusaetzlich alte
+        WinMaintenance-Logs und Diagnose-ZIPs im Benutzerprofil
+        (Remove-MaintenanceLogArchive). Die Logdatei des laufenden Laufs
+        bleibt erhalten.
+
+    .PARAMETER DeleteOldLogs
+        Loescht vor cleanmgr alle 'WinMaintenance_*.log' und
+        'WinMaintenance_*.zip' im Benutzerprofil ausser der laufenden
+        Logdatei. Standard ist aus.
+
     .EXAMPLE
         Invoke-DiskCleanup
+
+    .EXAMPLE
+        Invoke-DiskCleanup -DeleteOldLogs
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param()
+    param(
+        [switch]$DeleteOldLogs
+    )
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung'
@@ -74,6 +89,17 @@
             }
             if ($nameLine.Trim().Length -gt 0) {
                 $nameLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+            }
+
+            if ($DeleteOldLogs) {
+                $logCleanup = Remove-MaintenanceLogArchive
+                "Alte WinMaintenance-Logs: $($logCleanup.RemovedLog) LOG- und $($logCleanup.RemovedZip) ZIP-Datei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben." |
+                    Write-MaintenanceLogOutput | Out-Null
+                if ($logCleanup.Failed -gt 0) {
+                    $cleanupWarning = "Datentraegerbereinigung: $($logCleanup.Failed) alte WinMaintenance-Datei(en) konnten nicht geloescht werden."
+                    $cleanupWarning | Write-MaintenanceLogOutput | Out-Null
+                    Write-MaintenanceEvent -Message $cleanupWarning -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
+                }
             }
 
             # Papierkorb in eigenem Prozess leeren. Der Kindprozess laeuft im

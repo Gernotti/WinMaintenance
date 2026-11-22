@@ -27,6 +27,6 @@ Describe 'Bereinigungsblock der Vollwartung' {
 
     It 'leert Temp-Verzeichnisse vor dem Start von cleanmgr' {
         $cleanupBlock.Success | Should -Be $true
-        $cleanupBlock.Groups['Action'].Value | Should -Match '(?s)\r?\n\s*Clear-TempDirectory\s*\r?\n\s*Invoke-DiskCleanup\s*$'
+        $cleanupBlock.Groups['Action'].Value | Should -Match '(?s)\r?\n\s*Clear-TempDirectory\s*\r?\n\s*Invoke-DiskCleanup -DeleteOldLogs:\$script:cleanupOldLogs\s*$'
     }
 }

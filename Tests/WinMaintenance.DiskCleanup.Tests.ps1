@@ -129,6 +129,46 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             }
         }
 
+        It 'loescht mit -DeleteOldLogs alte Logs und protokolliert die Bilanz' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Remove-MaintenanceLogArchive {
+                [pscustomobject]@{ RemovedLog = 3; RemovedZip = 2; Failed = 0; FreedBytes = [long]1048576; FreedMegabytes = 1.0 }
+            }
+
+            Invoke-DiskCleanup -DeleteOldLogs
+
+            Should -Invoke Remove-MaintenanceLogArchive -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like 'Alte WinMaintenance-Logs: 3 LOG- und 2 ZIP-Datei(en) geloescht, 1 MB freigegeben.*'
+            }
+            Should -Invoke cleanmgr.exe -Times 1 -Exactly
+        }
+
+        It 'ruft die Log-Bereinigung ohne -DeleteOldLogs nicht auf' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Remove-MaintenanceLogArchive { throw 'darf ohne Schalter nicht laufen' }
+
+            Invoke-DiskCleanup
+
+            Should -Invoke Remove-MaintenanceLogArchive -Times 0 -Exactly
+        }
+
         It 'wertet Exit-Code 1 als Erfolg, wenn die Shell-Sicht danach leer ist' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }

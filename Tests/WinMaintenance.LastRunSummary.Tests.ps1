@@ -94,25 +94,6 @@ Describe 'Get-LastMaintenanceLogSummary' {
             $result.Damaged | Should -Be $true
         }
 
-        It 'ignoriert Startfehler-Protokolle bei der Auswertung' {
-            $run = Join-Path $script:tempDir 'WinMaintenance_2026-11-20.log'
-            @(
-                '=== Windows-Wartung V0.38.2 gestartet: 2026-11-20 18:00:00 ==='
-                '=== Zusammenfassung | 2026-11-20 18:05:00 ==='
-                'Vollwartung ohne Fehler abgeschlossen in 00:05:00.'
-            ) | Set-Content -LiteralPath $run -Encoding UTF8
-            $failure = Join-Path $script:tempDir 'WinMaintenance_2026-11-21_090000_Startfehler.log'
-            '2026-11-21 09:00:00 Startfehler: UAC-Erhoehung abgebrochen' |
-                Set-Content -LiteralPath $failure -Encoding UTF8
-            (Get-Item -LiteralPath $run).LastWriteTime = (Get-Date).AddHours(-2)
-            (Get-Item -LiteralPath $failure).LastWriteTime = (Get-Date).AddHours(-1)
-
-            $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
-
-            $result.LogPath | Should -Be $run
-            $result.ExitCode | Should -Be 0
-            $result.Complete | Should -Be $true
-        }
     }
 }
 
