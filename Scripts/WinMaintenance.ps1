@@ -38,6 +38,50 @@
     implementiert. Dieses Skript steuert nur die Reihenfolge, die
     Fehlerbehandlung und die Exit-Codes.
 
+.PARAMETER NoTui
+    Startet die Wartung ohne TUI mit der gespeicherten Konfiguration
+    (WinMaintenance.json). Fehlt die Datei, gelten die Standardwerte.
+
+.PARAMETER AllSteps
+    Startet ohne TUI alle Schritte und schaltet alle Unteroptionen aus.
+    Schliesst NoTui und AllStepsWithOptions aus.
+
+.PARAMETER AllStepsWithOptions
+    Startet ohne TUI alle Schritte und schaltet alle Unteroptionen ein
+    (inklusive Spybot-System-Scan und Bloatware-Autostarts; ohne UAC bleiben
+    sie aus). Schliesst NoTui und AllSteps aus.
+
+.PARAMETER NoElevation
+    Erzwingt den eingeschraenkten Benutzermodus ohne UAC-Abfrage. Erhoehte
+    Schritte bleiben aus, auch wenn der Prozess bereits erhoeht gestartet
+    wurde. Das TUI-Verhalten bleibt davon unberuehrt: Countdown, Auswahl und
+    die WSL-Passwortabfrage im TUI laufen wie ohne Parameter.
+
+.PARAMETER NoWSL
+    Deaktiviert das Ubuntu-Update dauerhaft fuer diesen Lauf. Es wird kein
+    WSL-sudo-Passwort geprueft und keines abgefragt. Frei mit allen anderen
+    Optionen kombinierbar.
+
+.PARAMETER NoPasswordQuery
+    Fragt nie nach dem WSL-sudo-Passwort. Fehlt es oder ist es ungueltig, wird
+    das Ubuntu-Update ohne weitere Nachfrage deaktiviert; automatisierte
+    Ablaeufe werden nicht durch eine Eingabe unterbrochen. Mit allen anderen
+    Optionen kombinierbar.
+
+.PARAMETER ResetConfig
+    Setzt die gespeicherte Konfiguration zurueck, indem
+    WinMaintenance.json geloescht wird (Verhalten wie eine fehlende Datei).
+    Die Aktion beendet das Skript und ist nicht mit einem Lauf kombinierbar.
+
+.PARAMETER BackupConfig
+    Kopiert WinMaintenance.json nach WinMaintenance.json-bak. Die Aktion
+    beendet das Skript und ist nicht mit einem Lauf kombinierbar.
+
+.PARAMETER SwapConfig
+    Tauscht WinMaintenance.json und WinMaintenance.json-bak. Beide Dateien
+    muessen vorhanden sein. Die Aktion beendet das Skript und ist nicht mit
+    einem Lauf kombinierbar.
+
 .NOTES
     Author:   Dr. Michael G. Erfurth
     Created:  19.06.2026
@@ -59,8 +103,56 @@
 #>
 #Requires -Version 5.1
 
+[CmdletBinding()]
+param(
+    [switch]$NoTui,
+    [switch]$AllSteps,
+    [switch]$AllStepsWithOptions,
+    [switch]$NoElevation,
+    [switch]$NoWSL,
+    [switch]$NoPasswordQuery,
+    [switch]$ResetConfig,
+    [switch]$BackupConfig,
+    [switch]$SwapConfig
+)
+
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
+
+# ------------------------------------------------------------
+# Kommandozeilenmodus: Ohne Parameter bleibt der Ablauf interaktiv
+# (Informationsausgabe, TUI, Countdown). Mit einem Parameter entfaellt die
+# zweite WSL-Passwortabfrage im TUI; das Passwort wird hoechstens einmal
+# geprueft bzw. eingegeben. -NoElevation allein unterbindet nur die
+# UAC-Abfrage und laesst das TUI-Verhalten unveraendert.
+# ------------------------------------------------------------
+$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'NoElevation' })
+$parameterMode = $modeParameterNames.Count -gt 0
+
+# Parameterkombinationen pruefen, bevor eine UAC-Abfrage erscheint.
+$selectionModeCount = @($NoTui.IsPresent, $AllSteps.IsPresent, $AllStepsWithOptions.IsPresent) |
+    Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
+$configActionCount = @($ResetConfig.IsPresent, $BackupConfig.IsPresent, $SwapConfig.IsPresent) |
+    Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
+
+$configPath = Join-Path $PSScriptRoot 'WinMaintenance.json'
+$configBackupPath = $configPath + '-bak'
+
+function Write-CommandLineError {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Message)
+
+    Write-Host "Parameterfehler: $Message" -ForegroundColor Red
+    try {
+        & $maintenanceModule {
+            param($m)
+            Write-MaintenanceEvent -Message $m -EventID 2012 -Type Warning
+        } $Message
+    }
+    catch {
+        Write-Verbose "EventLog-Eintrag nicht moeglich: $($_.Exception.Message)"
+    }
+}
 
 # ------------------------------------------------------------
 # Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
@@ -77,13 +169,95 @@ if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
     exit 0
 }
 
+# ------------------------------------------------------------
+# Parameterkombinationen pruefen (vor jeder UAC-Abfrage).
+# Konfigurationsaktionen laufen immer allein: weitere Parameter werden
+# ignoriert, damit sie ohne UAC, TUI und WSL-Abfrage durchlaufen.
+# ------------------------------------------------------------
+if ($configActionCount -gt 1) {
+    Write-CommandLineError 'ResetConfig, BackupConfig und SwapConfig schliessen sich aus.'
+    exit 96
+}
+if ($configActionCount -gt 0) {
+    $ignoredParameters = @($PSBoundParameters.Keys | Where-Object {
+            $_ -notin @('ResetConfig', 'BackupConfig', 'SwapConfig')
+        })
+    if ($ignoredParameters.Count -gt 0) {
+        $ignoredText = ($ignoredParameters | ForEach-Object { "-$_" }) -join ', '
+        Write-Host "Hinweis: $ignoredText wird bei einer Konfigurationsaktion ignoriert." -ForegroundColor Yellow
+    }
+}
+elseif ($selectionModeCount -gt 1) {
+    Write-CommandLineError 'NoTui, AllSteps und AllStepsWithOptions schliessen sich aus.'
+    exit 96
+}
+
+# ------------------------------------------------------------
+# Konfigurationsaktionen: nur die Aktion, danach Ende (kein UAC).
+# ------------------------------------------------------------
+if ($ResetConfig) {
+    if (Test-Path -LiteralPath $configPath) {
+        Remove-Item -LiteralPath $configPath -Force
+        Write-Host 'Konfiguration geloescht; beim naechsten Start gelten die Standardwerte.' -ForegroundColor Green
+    }
+    else {
+        Write-Host 'Keine Konfiguration vorhanden; die Standardwerte gelten bereits.' -ForegroundColor Gray
+    }
+    exit 0
+}
+if ($BackupConfig) {
+    if (-not (Test-Path -LiteralPath $configPath)) {
+        Write-CommandLineError "BackupConfig: '$configPath' ist nicht vorhanden."
+        exit 96
+    }
+    Copy-Item -LiteralPath $configPath -Destination $configBackupPath -Force
+    Write-Host "Konfiguration gesichert: $configBackupPath" -ForegroundColor Green
+    exit 0
+}
+if ($SwapConfig) {
+    foreach ($requiredPath in @($configPath, $configBackupPath)) {
+        if (-not (Test-Path -LiteralPath $requiredPath)) {
+            Write-CommandLineError "SwapConfig: '$requiredPath' ist nicht vorhanden."
+            exit 96
+        }
+    }
+    $swapPath = $configPath + '.swap'
+    Move-Item -LiteralPath $configPath -Destination $swapPath -Force
+    Move-Item -LiteralPath $configBackupPath -Destination $configPath -Force
+    Move-Item -LiteralPath $swapPath -Destination $configBackupPath -Force
+    Write-Host 'Konfiguration und Sicherung getauscht.' -ForegroundColor Green
+    exit 0
+}
+
+# Parameter fuer einen Neustart (UAC oder bevorzugte Engine) unveraendert
+# weitergeben, damit Auswahlmodi und -NoWSL erhalten bleiben.
+$relaunchArgumentList = @()
+foreach ($parameterName in @($PSBoundParameters.Keys)) {
+    $parameterValue = $PSBoundParameters[$parameterName]
+    if ($parameterValue -is [System.Management.Automation.SwitchParameter]) {
+        if ($parameterValue.IsPresent) { $relaunchArgumentList += "-$parameterName" }
+        continue
+    }
+    $parameterText = [string]$parameterValue
+    if ($parameterText -match '[\s"]') {
+        $parameterText = '"' + ($parameterText -replace '"', '\"') + '"'
+    }
+    $relaunchArgumentList += "-$parameterName $parameterText"
+}
+$relaunchArguments = if ($relaunchArgumentList.Count -gt 0) { ' ' + ($relaunchArgumentList -join ' ') } else { '' }
+
 # Gestufte Abbruchlogik (Taste c / Strg+C) fuer den laufenden Durchlauf.
 . (Join-Path $PSScriptRoot '..\TUI\TUI.Abort.ps1')
 
 # Rechtekontext frueh bestimmen: Der Hinweis zum letzten Lauf erscheint nur
 # im Prozess, der die Wartung wirklich ausfuehrt (nicht vor dem UAC-Neustart).
 $isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-$restrictedMode = $false
+# -NoElevation erzwingt den eingeschraenkten Modus ohne UAC-Abfrage, auch
+# wenn der Prozess bereits erhoeht laeuft.
+$restrictedMode = $NoElevation.IsPresent
+if ($restrictedMode) {
+    Write-Host 'Eingeschraenkter Benutzermodus erzwungen (-NoElevation); erhoehte Schritte bleiben aus.' -ForegroundColor Yellow
+}
 
 # ------------------------------------------------------------
 # Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
@@ -110,10 +284,10 @@ else {
 # UAC-Freigabe verweigert, laeuft die Wartung im eingeschraenkten
 # Benutzermodus weiter; die erhoehten Schritte werden deaktiviert.
 # ------------------------------------------------------------
-if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
+if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
     try {
-        $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+        $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments"
         $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru -ErrorAction Stop
         if ($null -eq $elevatedProcess) {
             throw 'Der erhoehte Prozess wurde nicht gestartet.'
@@ -182,7 +356,7 @@ if (-not $restrictedMode -and
     Write-Host "Starte mit $preferredEngineLabel neu (bereits erhoeht)..." -ForegroundColor Yellow
     try {
         $env:WINMAINTENANCE_ENGINE_RELAUNCH = '1'
-        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments"
         $engineProcess = Start-Process -FilePath $powerShellPath -ArgumentList $engineArguments -WorkingDirectory $PSScriptRoot -Wait -PassThru
         exit $engineProcess.ExitCode
     }
@@ -258,33 +432,53 @@ function Write-MaintenanceStepResult {
 }
 
 # ------------------------------------------------------------
-# WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt)
+# WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt).
+# -NoWSL prueft und fragt nichts ab. Mit einem beliebigen Parameter gibt es
+# hoechstens eine Abfrage; scheitert sie, wird der Schritt gesperrt, statt
+# im TUI ein zweites Mal zu fragen.
 # ------------------------------------------------------------
 $wslPasswordRequired = $false
 $wslUnavailable = $false
-try {
-    $wslCredential = Confirm-WslSudoCredential
-    if ($wslCredential.Success) {
-        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
-    }
-    elseif ($wslCredential.Source -in @('Unavailable', 'NoApt')) {
-        $wslUnavailable = $true
-        Write-Host 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.' -ForegroundColor Yellow
-    }
-    else {
-        $wslPasswordRequired = $true
-        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird im TUI deaktiviert." -ForegroundColor Yellow
-    }
+$wslBlockedReason = ''
+if ($NoWSL) {
+    $wslBlockedReason = 'Ubuntu-Update per -NoWSL deaktiviert.'
+    Write-Host $wslBlockedReason -ForegroundColor Yellow
 }
-catch {
-    $wslPasswordRequired = $true
-    Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+else {
+    try {
+        # -NoPasswordQuery: nur ein vorhandenes Passwort pruefen, nie fragen.
+        $wslCredential = Confirm-WslSudoCredential -NoPrompt:$NoPasswordQuery
+        if ($wslCredential.Success) {
+            Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
+        }
+        elseif ($wslCredential.Source -in @('Unavailable', 'NoApt')) {
+            $wslUnavailable = $true
+            $wslBlockedReason = 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+            Write-Host $wslBlockedReason -ForegroundColor Yellow
+        }
+        elseif ($parameterMode) {
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: $($wslCredential.Message)"
+            Write-Host $wslBlockedReason -ForegroundColor Yellow
+        }
+        else {
+            $wslPasswordRequired = $true
+            Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird im TUI deaktiviert." -ForegroundColor Yellow
+        }
+    }
+    catch {
+        if ($parameterMode) {
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich ($($_.Exception.Message))."
+        }
+        else {
+            $wslPasswordRequired = $true
+        }
+        Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
 }
 
 # ------------------------------------------------------------
 # TUI zur Schrittauswahl (optional, nur interaktiv)
 # ------------------------------------------------------------
-$configPath = Join-Path $PSScriptRoot 'WinMaintenance.json'
 
 # Standardkonfiguration (alle Schritte aktiv, Default-Timeouts)
 $script:stepEnabled = @{
@@ -322,14 +516,20 @@ Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
 $tuiLaunched = $false
-if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
+if (-not $NoTui -and -not $AllSteps -and -not $AllStepsWithOptions -and
+    $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
     try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
     if ($interactive) {
         $tuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
         if (Test-Path -LiteralPath $tuiScript) {
             $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
             if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
-            if ($wslUnavailable) { $tuiArgList += '-WslUnavailable' }
+            if ($wslBlockedReason) {
+                $tuiArgList += @('-WslBlockedReason', $wslBlockedReason)
+            }
+            elseif ($wslUnavailable) {
+                $tuiArgList += '-WslUnavailable'
+            }
             if ($restrictedMode) { $tuiArgList += '-NoElevation' }
             $tuiLaunched = $true
             & $powerShellPath @tuiArgList
@@ -373,6 +573,22 @@ if (Test-Path -LiteralPath $configPath) {
     }
 }
 
+# Auswahlmodi ohne TUI: Die Schrittauswahl ueberschreibt die gespeicherte
+# Konfiguration. Timeouts bleiben erhalten.
+if ($AllSteps -or $AllStepsWithOptions) {
+    foreach ($stepId in @($script:stepEnabled.Keys)) {
+        $script:stepEnabled[$stepId] = $true
+    }
+    $enableAllOptions = $AllStepsWithOptions.IsPresent
+    $script:javaStopProcesses = $enableAllOptions
+    $script:bloatAutostartDisable = $enableAllOptions
+    $script:storeExternalUpdates = $enableAllOptions
+    $script:windowsUpdateCacheClear = $enableAllOptions
+    $script:spybotScan = $enableAllOptions
+    $script:condaAllEnvironments = $enableAllOptions
+    $script:cleanupOldLogs = $enableAllOptions
+}
+
 # Ohne UAC-Freigabe bleiben alle Schritte aus, die erhoehte Rechte
 # benoetigen - unabhaengig davon, was die Konfiguration sagt.
 if ($restrictedMode) {
@@ -390,10 +606,10 @@ if ($restrictedMode) {
     $script:bloatAutostartDisable = $false
 }
 
-# WSL: ohne apt-Distribution in jedem Fall aus. Ohne Passwort bleibt der
-# Schritt aus, sofern nicht das TUI ihn nach erfolgreicher Abfrage aktiviert
-# hat (dann steht er in der JSON).
-if ($wslUnavailable) {
+# WSL: per -NoWSL oder ohne apt-Distribution in jedem Fall aus. Ohne Passwort
+# bleibt der Schritt aus, sofern nicht das TUI ihn nach erfolgreicher Abfrage
+# aktiviert hat (dann steht er in der JSON).
+if ($wslBlockedReason -or $wslUnavailable) {
     $script:stepEnabled['Wsl'] = $false
 }
 elseif ($wslPasswordRequired -and -not $tuiLaunched) {
@@ -592,7 +808,7 @@ $stepExpectedMinutes = @{
 
 # Zuordnung Schritt-Id -> Anzeigename des Fortschritts. Die erwarteten
 # Laufzeiten sind nach Anzeigenamen geschluesselt; ueber diese Zuordnung
-# zaehlen Gesamtbalken und Statuszeile nur die in der TUI aktiven Schritte.
+# zaehlen Gesamtbalken und Statuszeile nur die im TUI aktiven Schritte.
 $stepDisplayNames = @{
     'DiskCleanup' = 'Datentraegerbereinigung'
     'Sfc1' = 'SFC'
@@ -628,7 +844,7 @@ function Write-MaintenanceStepSkip {
         Meldet einen uebersprungenen Schritt mit dem passenden Grund.
 
     .DESCRIPTION
-        Grund ist entweder die Auswahl in der TUI oder - bei fehlender
+        Grund ist entweder die Auswahl im TUI oder - bei fehlender
         UAC-Freigabe - die fehlenden Administratorrechte.
     #>
     [CmdletBinding()]
@@ -1408,7 +1624,7 @@ if ($script:stepEnabled['Choco']) {
 # 7. Bloatware entfernen - nach Chocolatey, damit neu mitinstallierte
 #    unerwuenschte Programme direkt wieder verschwinden. Der Watchdog ist
 #    standardmaessig deaktiviert (Timeout 0): Deinstallationen duerfen nicht
-#    gewaltsam abgebrochen werden. Wird in der TUI ein Timeout gesetzt,
+#    gewaltsam abgebrochen werden. Wird im TUI ein Timeout gesetzt,
 #    greift er wie bei jedem anderen Schritt. Die TUI-Unteroption
 #    'Bloatware-Autostarts deaktivieren' steuert -SkipAutostart.
 # ============================================================
@@ -1653,7 +1869,7 @@ $escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 $userExternalPlanFile = Join-Path $userContextDirectory 'store-external-plan.txt'
 $escapedExternalPlanFile = $userExternalPlanFile.Replace("'", "''")
 
-# Der Store-Schritt laeuft nur, wenn er in der TUI aktiviert ist. Sonst wuerde
+# Der Store-Schritt laeuft nur, wenn er im TUI aktiviert ist. Sonst wuerde
 # der Fortschritt einen Schritt mitzaehlen, den der Nutzer abgewaehlt hat.
 $storeEnabled = [bool]$script:stepEnabled['Store']
 
