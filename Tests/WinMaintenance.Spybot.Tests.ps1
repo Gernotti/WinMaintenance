@@ -200,6 +200,50 @@ Describe 'Update-Spybot' {
             }
         }
 
+        It 'erhoeht ohne -Scan nicht, wenn der Prozess nicht erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Get-SpybotInstallation { New-TestSpybotInstallation }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-ElevatedCommand { throw 'Ohne -Scan darf keine Erhoehung starten.' }
+            Mock Invoke-ExternalCommandWithTimeout { New-TestExternalResult -ExitCode 0 }
+            Mock Get-SpybotScanReport { $null }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-Spybot -LogPath $logFile } | Should -Not -Throw
+                Should -Invoke Invoke-ElevatedCommand -Times 0 -Exactly -Scope It
+                Should -Invoke Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -Scope It -ParameterFilter { $FilePath -eq $updateCommand }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'erhoeht fuer den System-Scan, wenn der Prozess nicht erhoeht ist' {
+            Mock Write-EventLog { }
+            Mock Get-SpybotInstallation { New-TestSpybotInstallation }
+            Mock Test-IsElevated { $false }
+            Mock Get-PreferredPowerShellExecutable {
+                [pscustomobject]@{ Path = 'C:\fake\powershell.exe'; Engine = 'Windows PowerShell'; IsPowerShell7 = $false }
+            }
+            Mock Invoke-ElevatedCommand { 0 }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_spybot_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-Spybot -LogPath $logFile -Scan } | Should -Not -Throw
+                Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'scannt und bereinigt in einem Aufruf ueber SDScan.exe' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }

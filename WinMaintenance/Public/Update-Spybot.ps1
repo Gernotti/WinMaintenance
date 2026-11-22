@@ -55,9 +55,12 @@
           'Funde: 7 (bereinigt 7, Fehler 0) - Quelle: Cleaning\261113-1010.xml'
           '  - 7-Zip: Folder history (Registrierungswert, bereinigt)'
 
-        Der Schritt benoetigt Administratorrechte. Laeuft der Aufrufer nicht
-        erhoeht, wird der gesamte Ablauf ueber 'Invoke-ElevatedCommand' in
-        einem erhoehten Prozess ausgefuehrt (eine UAC-Abfrage).
+        Das Signatur-/Programmupdate laeuft ueber den Spybot-Dienst und
+        funktioniert auch ohne Administratorrechte. Nur der optionale
+        System-Scan mit Bereinigung (-Scan) benoetigt erhoehte Rechte; laeuft
+        der Aufrufer dann nicht erhoeht, wird der Ablauf ueber
+        'Invoke-ElevatedCommand' in einem erhoehten Prozess ausgefuehrt (eine
+        UAC-Abfrage).
 
     .PARAMETER Scan
         Fuehrt den System-Scan inklusive Bereinigung aus. Entspricht der
@@ -138,7 +141,10 @@
         return
     }
 
-    if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
+    # Nur der System-Scan mit Bereinigung braucht erhoehte Rechte; das
+    # Signatur-/Programmupdate laeuft ueber den Spybot-Dienst und funktioniert
+    # auch im Benutzerkontext.
+    if ($Scan -and -not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Spybot_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-spybot.ps1'

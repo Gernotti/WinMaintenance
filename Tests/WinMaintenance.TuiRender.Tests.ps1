@@ -144,6 +144,25 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $stepRows[1].segments[0].bg | Should -BeNullOrEmpty
     }
 
+    It 'zeigt ohne UAC den Hinweis und abgewaehlte erhoehte Schritte' {
+        $state = New-TuiState -ElevationAvailable $false
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $text = Get-ScreenText $rows
+
+        $text.Contains('Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.') | Should -Be $true
+
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+        (Get-RowText $stepRows[0]).Contains(' [ ]') | Should -Be $true
+        (Get-RowText $stepRows[10]).Contains(' [x]') | Should -Be $true
+    }
+
+    It 'blendet den UAC-Hinweis bei vorhandener Erhoehung aus' {
+        $state = New-TuiState
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+
+        $text.Contains('Ohne UAC (Admin-Freigabe)') | Should -Be $false
+    }
+
     It 'zeigt den Countdown nur bei aktiver Wartezeit' {
         $state = New-TuiState
         $mitCountdown = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -CountdownSeconds 7)
@@ -307,14 +326,13 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains('[Console]::Clear()') | Should -Be $true
     }
 
-    It 'haelt den Countdown nur bei fehlendem WSL-Passwort an' {
-        # Ab 0.27.6 entscheidet Test-TuiCountdownActive; TUI.ps1 darf den
-        # Countdown nicht mehr fest auf $true setzen.
+    It 'laesst den Countdown immer laufen' {
+        # Eine fehlende WSL-Freigabe haelt den Countdown nicht mehr an; der
+        # Schritt wird stattdessen deaktiviert.
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        $inhalt.Contains('Test-TuiCountdownActive -State $state -WslPasswordRequired:$WslPasswordRequired') | Should -Be $true
-        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should -Be 0
-        ([regex]::Matches($inhalt, '\$countdownActive = \$false')).Count | Should -Be 1
+        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should -Be 1
+        $inhalt.Contains('Test-TuiCountdownActive') | Should -Be $false
     }
 
     It 'ruft keine Funktion auf, die nirgends definiert ist' {
@@ -378,6 +396,19 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         ($aktiv -eq $true -or $aktiv -eq $false) | Should -Be $true
     }
 
+    It 'reicht -NoElevation an die TUI weiter und meldet den eingeschraenkten Modus' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains("'-NoElevation'") | Should -Be $true
+        $scriptText.Contains('Das Wartungsskript laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe.') | Should -Be $true
+        $scriptText.Contains('$restrictedMode = $true') | Should -Be $true
+        ([regex]::Matches($scriptText, 'exit 99')).Count | Should -Be 0
+
+        $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+        $tuiText.Contains('[switch]$NoElevation') | Should -Be $true
+        $tuiText.Contains('New-TuiState -ElevationAvailable:(-not $NoElevation)') | Should -Be $true
+    }
+
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
         foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'ConvertTo-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
             (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
@@ -385,36 +416,14 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
     }
 }
 
-Describe 'TUI-Countdown (WSL-Passwort)' {
+Describe 'TUI-Statuszeile' {
 
-    It 'laesst den Countdown laufen, wenn kein Passwort fehlt' {
+    It 'zeigt eine Statusmeldung statt des Countdowns' {
         $state = New-TuiState
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 `
+                -CountdownSeconds 5 -StatusMessage 'Ubuntu-Update deaktiviert: kein Passwort.' -StatusColor 'Yellow')
 
-        (Test-TuiCountdownActive -State $state) | Should -Be $true
-        $state.steps | ForEach-Object { $_.enabled = $false }
-        (Test-TuiCountdownActive -State $state) | Should -Be $true
-    }
-
-    It 'haelt den Countdown an, wenn Ubuntu-Update aktiv ist und das Passwort fehlt' {
-        $state = New-TuiState
-        $index = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$index].enabled = $true
-
-        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should -Be $false
-    }
-
-    It 'laesst den Countdown laufen, wenn das Passwort fehlt, aber Ubuntu-Update aus ist' {
-        $state = New-TuiState
-        $index = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$index].enabled = $false
-
-        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should -Be $true
-    }
-
-    It 'laesst den Countdown laufen, wenn die WSL-Schritt-Id fehlt' {
-        $state = New-TuiState
-        $state.steps = @($state.steps | Where-Object { $_.id -ne 'Wsl' })
-
-        (Test-TuiCountdownActive -State $state -WslPasswordRequired) | Should -Be $true
+        $text.Contains('Ubuntu-Update deaktiviert: kein Passwort.') | Should -Be $true
+        $text.Contains('Start der Wartung in') | Should -Be $false
     }
 }

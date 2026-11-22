@@ -59,6 +59,8 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2007 | Information | Shutdown- oder Neustart-Option während des Laufs ein-/ausgeschaltet; Shutdown/Neustart angefordert (auch bei Fehlern) | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2008 | Warning | Shutdown oder Neustart nicht angefordert: Aufruf fehlgeschlagen oder shutdown.exe meldet einen Exit-Code ungleich 0 | `Scripts/WinMaintenance.ps1` |
 | 2009 | Information | Benutzerabbruch zurückgenommen (Esc, Stufen 1 bis 3) | `Read-MaintenanceAbortKey` |
+| 2010 | Warning | UAC-Freigabe verweigert: Wartung läuft im eingeschränkten Benutzermodus, erhöhte Schritte bleiben aus | `Scripts/WinMaintenance.ps1` |
+| 2011 | Warning | Alte WinMaintenance-Logs: Datei nicht löschbar (Unteroption der Datenträgerbereinigung) | `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -77,7 +79,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 
 | Code | Bedeutung |
 |---:|---|
-| 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen; kein Schritt lief |
+| 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen; reserviert (seit 0.38.4 läuft die Wartung stattdessen im eingeschränkten Benutzermodus) |
 | 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
 | 97 | Benutzerabbruch während des Laufs (Taste c, Esc oder Strg+C) |
 

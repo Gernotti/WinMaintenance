@@ -1,0 +1,172 @@
+﻿# Pester-Tests fuer den eingeschraenkten Benutzermodus (ohne UAC-Freigabe).
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
+#
+# Geprueft wird: die zentrale Rechtebedarf-Tabelle des Moduls stimmt mit den
+# TUI-Schrittdefinitionen ueberein; ohne UAC sind erhoehte Schritte wirksam
+# aus und lassen sich nicht einschalten, Schritte im Benutzerkontext bleiben
+# bedienbar.
+
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1') -Force
+}
+
+BeforeAll {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+
+    function global:New-ElevationTestKey {
+        param([string]$Name)
+        $character = [char]0
+        if ($Name -eq 'Spacebar') { $character = [char]32 }
+        return New-Object System.ConsoleKeyInfo($character, $Name, $false, $false, $false)
+    }
+}
+
+Describe 'Rechtebedarf je Wartungsschritt' {
+
+    It 'stimmt mit den TUI-Schrittdefinitionen ueberein' {
+        $map = & (Get-Module WinMaintenance) { Get-MaintenanceStepElevation }
+
+        foreach ($step in (Get-TuiStepDefinition)) {
+            $map.ContainsKey($step.id) | Should -Be $true
+            [bool]$map[$step.id] | Should -Be ([bool]$step.requiresElevation)
+        }
+    }
+
+    InModuleScope WinMaintenance {
+
+        It 'kennzeichnet die erhoehten und die freien Schritte' {
+            $map = Get-MaintenanceStepElevation
+            $map['DiskCleanup'] | Should -Be $true
+            $map['Sfc1'] | Should -Be $true
+            $map['Dism'] | Should -Be $true
+            $map['Choco'] | Should -Be $true
+            $map['VirtualBox'] | Should -Be $true
+            $map['WinUpdate'] | Should -Be $true
+            $map['Games'] | Should -Be $false
+            $map['CliTools'] | Should -Be $false
+            $map['Conda'] | Should -Be $false
+            $map['DevCache'] | Should -Be $false
+            $map['Wsl'] | Should -Be $false
+            $map['Defender'] | Should -Be $false
+            $map['Spybot'] | Should -Be $false
+            $map['Store'] | Should -Be $false
+        }
+    }
+}
+
+Describe 'TUI ohne UAC-Freigabe' {
+
+    It 'meldet alle Schritte als verfuegbar, solange die Erhoehung da ist' {
+        $state = New-TuiState
+        foreach ($index in 0..($state.steps.Count - 1)) {
+            (Test-TuiStepAvailable -State $state -Index $index) | Should -Be $true
+        }
+    }
+
+    It 'macht erhoehte Schritte wirksam aus, ohne die Auswahl zu veraendern' {
+        $state = New-TuiState -ElevationAvailable $false
+        $sfc = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $games = Find-TuiStepIndex -State $state -Id 'Games'
+
+        (Test-TuiStepAvailable -State $state -Index $sfc) | Should -Be $false
+        (Test-TuiStepAvailable -State $state -Index $games) | Should -Be $true
+        # Gespeicherte Auswahl bleibt erhalten (gilt beim naechsten Lauf).
+        $state.steps[$sfc].enabled | Should -Be $true
+    }
+
+    It 'laesst einen erhoehten Schritt nicht mit der Leertaste einschalten' {
+        $state = New-TuiState -ElevationAvailable $false
+        $sfc = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $state.steps[$sfc].enabled = $false
+        $state.cursor = $sfc
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
+
+        $state.steps[$sfc].enabled | Should -Be $false
+    }
+
+    It 'schaltet Schritte ohne Rechtebedarf weiterhin um' {
+        $state = New-TuiState -ElevationAvailable $false
+        $games = Find-TuiStepIndex -State $state -Id 'Games'
+        $state.cursor = $games
+        $state.pane = 0
+        $state.steps[$games].enabled = $false
+
+        Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
+
+        $state.steps[$games].enabled | Should -Be $true
+    }
+
+    It 'markiert die Unteroption eines erhoehten Schritts als nicht bedienbar' {
+        $state = New-TuiState -ElevationAvailable $false
+        $index = Find-TuiStepIndex -State $state -Id 'Java'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Gated | Should -Be $true
+        $descriptor.Usable | Should -Be $false
+    }
+
+    It 'behaelt die fehlende Erhoehung bei F5' {
+        $state = New-TuiState -ElevationAvailable $false
+        Invoke-TuiKey -State $state -Key ([System.ConsoleKeyInfo]::new([char]0, 'F5', $false, $false, $false)) | Out-Null
+
+        $state.elevationAvailable | Should -Be $false
+    }
+
+    It 'sperrt den Spybot-System-Scan ohne UAC, laesst das Update aber zu' {
+        $state = New-TuiState -ElevationAvailable $false
+        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+
+        (Test-TuiStepAvailable -State $state -Index $spybot) | Should -Be $true
+
+        $state.spybotScan = $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $spybot
+        $descriptor.RequiresElevation | Should -Be $true
+        $descriptor.Usable | Should -Be $false
+        $descriptor.Effective | Should -Be $false
+        # Gespeicherte Auswahl bleibt erhalten.
+        $descriptor.Enabled | Should -Be $true
+    }
+
+    It 'laesst den Defender-Schritt ohne UAC verfuegbar' {
+        $state = New-TuiState -ElevationAvailable $false
+        $defender = Find-TuiStepIndex -State $state -Id 'Defender'
+        (Test-TuiStepAvailable -State $state -Index $defender) | Should -Be $true
+    }
+
+    It 'laesst die Log-Aufraeum-Unteroption unabhaengig von der Datentraegerbereinigung zu' {
+        $state = New-TuiState -ElevationAvailable $false
+        $disk = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+
+        # Der Schritt selbst braucht UAC ...
+        (Test-TuiStepAvailable -State $state -Index $disk) | Should -Be $false
+
+        # ... die entkoppelte Unteroption bleibt bedienbar.
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $disk
+        $descriptor.Gated | Should -Be $false
+        $descriptor.Usable | Should -Be $true
+        $descriptor.Effective | Should -Be $false
+
+        $state.pane = 1
+        $state.cursor = $disk
+        Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
+
+        $state.cleanupOldLogs | Should -Be $true
+        (Get-TuiOptionDescriptor -State $state -Index $disk).Effective | Should -Be $true
+    }
+
+    It 'sperrt die Bloatware-Autostart-Unteroption ohne UAC' {
+        $state = New-TuiState -ElevationAvailable $false
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.bloatAutostart = $true
+
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
+        $descriptor.RequiresElevation | Should -Be $true
+        $descriptor.Usable | Should -Be $false
+        $descriptor.Effective | Should -Be $false
+        # Gespeicherte Auswahl bleibt erhalten.
+        $descriptor.Enabled | Should -Be $true
+    }
+}

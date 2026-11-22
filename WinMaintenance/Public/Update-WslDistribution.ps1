@@ -33,6 +33,11 @@
     .PARAMETER TimeoutMinutes
         Maximale Laufzeit des Updates in Minuten (Standard 90).
 
+    .PARAMETER NoPrompt
+        Fragt kein sudo-Passwort ab; ohne gespeichertes Passwort wird der
+        Schritt uebersprungen. Im Wartungslauf ist die Abfrage bereits vor dem
+        TUI bzw. beim Aktivieren des Schritts erfolgt.
+
     .EXAMPLE
         Update-WslDistribution
 
@@ -49,7 +54,9 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [int]$TimeoutMinutes = 90
+        [int]$TimeoutMinutes = 90,
+
+        [switch]$NoPrompt
     )
 
     try {
@@ -88,7 +95,7 @@
             return
         }
 
-        $credential = Confirm-WslSudoCredential -Distribution $target.Name -PasswordFile $PasswordFile
+        $credential = Confirm-WslSudoCredential -Distribution $target.Name -PasswordFile $PasswordFile -NoPrompt:$NoPrompt
         "sudo-Passwort: $($credential.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $credential.Success) {

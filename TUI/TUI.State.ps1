@@ -105,26 +105,26 @@ function Get-TuiStepDefinition {
     param()
 
     return @(
-        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; timeout = 9 },
-        @{ id = 'Sfc1'; name = 'SFC'; group = 'Reparatur'; enabled = $true; timeout = 4 },
-        @{ id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'; enabled = $true; timeout = 16 },
-        @{ id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'; enabled = $true; timeout = 4 },
-        @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; timeout = 15 },
-        @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; timeout = 11 },
-        @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; timeout = 0 },
-        @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; timeout = 5 },
-        @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; timeout = 7 },
-        @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; timeout = 25 },
-        @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; timeout = 40 },
-        @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; timeout = 8 },
-        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; timeout = 8 },
-        @{ id = 'Conda'; name = 'Conda Update (Python)'; group = 'Updates'; enabled = $true; timeout = 7 },
-        @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'; enabled = $true; timeout = 2 },
-        @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; timeout = 5 },
-        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; timeout = 12 },
-        @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; timeout = 6 },
-        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
-        @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; timeout = 4 }
+        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 9 },
+        @{ id = 'Sfc1'; name = 'SFC'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 4 },
+        @{ id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 16 },
+        @{ id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 4 },
+        @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
+        @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 11 },
+        @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 0 },
+        @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 5 },
+        @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 7 },
+        @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 25 },
+        @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 40 },
+        @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 8 },
+        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 8 },
+        @{ id = 'Conda'; name = 'Conda Update (Python)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 7 },
+        @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'; enabled = $true; requiresElevation = $false; timeout = 2 },
+        @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
+        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 12 },
+        @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
+        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
+        @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 4 }
     )
 }
 
@@ -145,13 +145,13 @@ function Get-TuiOptionDefinition {
     param()
 
     return @(
-        @{ StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Gated = $true },
-        @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false },
-        @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true },
-        @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true },
-        @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $true },
-        @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true },
-        @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true }
+        @{ StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Gated = $false; RequiresElevation = $false },
+        @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false; RequiresElevation = $true },
+        @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
+        @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
+        @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $true; RequiresElevation = $false },
+        @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true; RequiresElevation = $true },
+        @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false }
     )
 }
 
@@ -166,7 +166,11 @@ function New-TuiState {
     # Reine Zustandserzeugung im Speicher, kein Systemzustand.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
     [CmdletBinding()]
-    param()
+    param(
+        [bool]$ElevationAvailable = $true,
+        [bool]$WslAvailable = $true,
+        [bool]$WslPasswordRequired = $false
+    )
 
     return @{
         steps = @(Get-TuiStepDefinition)
@@ -177,6 +181,9 @@ function New-TuiState {
         spybotScan = $false
         condaAllEnvironments = $true
         cleanupOldLogs = $false
+        elevationAvailable = $ElevationAvailable
+        wslAvailable = $WslAvailable
+        wslPasswordRequired = $WslPasswordRequired
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -256,30 +263,20 @@ function Set-TuiSpybotScan {
     $State.spybotScan = $Enabled
 }
 
-function Test-TuiCountdownActive {
+
+function Test-TuiStepAvailable {
     <#
     .SYNOPSIS
-        Entscheidet, ob der 10-Sekunden-Countdown der TUI laeuft.
+        Prueft, ob ein Schritt in diesem Lauf ausfuehrbar ist.
 
     .DESCRIPTION
-        Der Countdown startet die Wartung ohne Tastendruck. Er wird nur dann
-        angehalten, wenn der WSL-Schritt aktiv ist und dessen sudo-Passwort
-        fehlt: Dann muss der Nutzer ohnehin eine Eingabe machen und soll das
-        sofort merken, statt nach Ablauf des Countdowns erneut gefragt zu
-        werden. Fehlt das Passwort, obwohl der WSL-Schritt aus ist, stoert es
-        nicht und der Countdown laeuft weiter.
-
-    .PARAMETER State
-        TUI-Zustand aus 'New-TuiState'.
-
-    .PARAMETER WslPasswordRequired
-        Das WSL-sudo-Passwort fehlt bzw. ist nicht gespeichert.
+        Ohne UAC-Freigabe (State-Feld 'elevationAvailable' ist falsch) sind
+        Schritte mit 'requiresElevation' nicht verfuegbar. Sie werden in der
+        TUI als abgewaehlt dargestellt und lassen sich nicht einschalten; die
+        gespeicherte Auswahl bleibt aber erhalten.
 
     .EXAMPLE
-        Test-TuiCountdownActive -State $state -WslPasswordRequired
-
-    .OUTPUTS
-        System.Boolean - $true, wenn der Countdown laufen soll.
+        Test-TuiStepAvailable -State $state -Index 0
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -287,15 +284,13 @@ function Test-TuiCountdownActive {
         [Parameter(Mandatory = $true)]
         $State,
 
-        [switch]$WslPasswordRequired
+        [Parameter(Mandatory = $true)]
+        [int]$Index
     )
 
-    if (-not $WslPasswordRequired) { return $true }
-
-    $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
-    if ($wslIndex -lt 0) { return $true }
-
-    return -not [bool]$State.steps[$wslIndex].enabled
+    if ($Index -lt 0 -or $Index -ge $State.steps.Count) { return $false }
+    if ([bool]$State.elevationAvailable) { return $true }
+    return -not [bool]$State.steps[$Index].requiresElevation
 }
 
 function Get-TuiOptionRow {
@@ -375,8 +370,18 @@ function Get-TuiOptionDescriptor {
     foreach ($definition in (Get-TuiOptionDefinition)) {
         if ($definition.StepId -eq $id) {
             $enabled = [bool]$State[$definition.Flag]
-            $usable = $true
-            if ($definition.Gated) { $usable = [bool]$State.steps[$Index].enabled }
+            $optionRequiresElevation = [bool]$definition.RequiresElevation
+            $optionAvailable = -not ($optionRequiresElevation -and -not [bool]$State.elevationAvailable)
+            $stepAvailable = Test-TuiStepAvailable -State $State -Index $Index
+            $stepEnabled = [bool]$State.steps[$Index].enabled
+
+            $usable = $optionAvailable
+            $effective = $enabled -and $optionAvailable
+            if ($definition.Gated) {
+                $usable = $usable -and $stepEnabled -and $stepAvailable
+                $effective = $effective -and $stepEnabled -and $stepAvailable
+            }
+
             return [pscustomobject]@{
                 Id = $id
                 Flag = $definition.Flag
@@ -384,6 +389,8 @@ function Get-TuiOptionDescriptor {
                 Enabled = $enabled
                 Usable = $usable
                 Gated = [bool]$definition.Gated
+                RequiresElevation = $optionRequiresElevation
+                Effective = $effective
             }
         }
     }
@@ -564,9 +571,21 @@ function Reset-TuiState {
         $State
     )
 
+    $elevationAvailable = [bool]$State.elevationAvailable
+    $wslAvailable = [bool]$State.wslAvailable
+    $wslPasswordRequired = [bool]$State.wslPasswordRequired
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
+    }
+    # Die Verfuegbarkeit der Erhoehung und der WSL-Passwortstatus sind
+    # Eigenschaften des Laufs, keine Auswahl: F5 darf sie nicht zuruecksetzen.
+    $State.elevationAvailable = $elevationAvailable
+    $State.wslAvailable = $wslAvailable
+    $State.wslPasswordRequired = $wslPasswordRequired
+    if (-not $wslAvailable -or $wslPasswordRequired) {
+        $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
+        if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }
     }
     Update-TuiDependency -State $State
 }
@@ -646,6 +665,24 @@ function Invoke-TuiKey {
         }
         'Spacebar' {
             if ($State.pane -eq 0) {
+                # Ohne UAC nicht verfuegbare Schritte bleiben aus; die
+                # gespeicherte Auswahl wird nicht veraendert.
+                if (-not (Test-TuiStepAvailable -State $State -Index $State.cursor)) {
+                    return 'weiter'
+                }
+
+                # WSL: ohne apt-Distribution gesperrt; fehlt das Passwort,
+                # loest das Aktivieren die Abfrage im aufrufenden TUI aus.
+                $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
+                if ($State.cursor -eq $wslIndex) {
+                    if (-not [bool]$State.wslAvailable) {
+                        return 'wsl-unavailable'
+                    }
+                    if ([bool]$State.wslPasswordRequired -and -not [bool]$State.steps[$wslIndex].enabled) {
+                        return 'wsl-prompt'
+                    }
+                }
+
                 $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
                 $dism = Find-TuiStepIndex -State $State -Id 'Dism'
                 $sfc2 = Find-TuiStepIndex -State $State -Id 'Sfc2'

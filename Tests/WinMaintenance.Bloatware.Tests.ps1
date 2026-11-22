@@ -694,3 +694,50 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
         }
     }
 }
+
+Describe 'Disable-BloatwareAutostart (Unteroption entkoppelt)' {
+
+    InModuleScope WinMaintenance {
+
+        BeforeEach {
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Autostart-Test'; Type = 'Autostart'; Match = @('^Test$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Registry-Test'; Type = 'Registry'; Match = @('^Andere$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                if ($Definition.Type -eq 'Autostart') {
+                    [pscustomobject]@{ DefinitionName = 'Autostart-Test'; Type = 'Autostart'; DisplayName = 'Test'; ValueName = 'Test'; KeyPath = 'HKCU:\...' }
+                }
+            }
+        }
+
+        It 'deaktiviert ausschliesslich Autostart-Eintraege' {
+            Mock Uninstall-BloatwareInstallation { [pscustomobject]@{ Action = 'deaktiviert'; Message = 'Test deaktiviert.' } }
+
+            $result = Disable-BloatwareAutostart -LogPath 'C:\fake\step.log'
+
+            $result.Disabled | Should -Be 1
+            $result.Failed | Should -Be 0
+            Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Installation.Type -eq 'Autostart'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Bloatware-Autostarts: 1 deaktiviert, 0 fehlgeschlagen.*'
+            }
+        }
+
+        It 'wirft, wenn ein Autostart-Eintrag nicht deaktiviert werden kann' {
+            Mock Uninstall-BloatwareInstallation { throw 'Zugriff verweigert' }
+
+            $thrown = $null
+            try { Disable-BloatwareAutostart -LogPath 'C:\fake\step.log' } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should -Match 'Bloatware-Autostarts: 0 deaktiviert, 1 fehlgeschlagen'
+        }
+    }
+}
