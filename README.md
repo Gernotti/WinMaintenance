@@ -106,28 +106,26 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 
 | Option | Wirkung |
 |---|---|
-| `-NoTui` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
+| `-UseSavedConfig` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
 | `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. |
-| `-AllStepsWithOptions` | Startet ohne TUI alle Schritte; alle Unteroptionen an (ohne UAC bleiben die erhöhten aus). |
-| `-NoElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
-| `-NoWSL` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
-| `-NoPasswordQuery` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
-| `-ResetConfig` | Löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei) und beendet das Skript. |
-| `-BackupConfig` | Kopiert `WinMaintenance.json` nach `WinMaintenance.json-bak` und beendet das Skript. |
-| `-SwapConfig` | Tauscht `WinMaintenance.json` und `WinMaintenance.json-bak` und beendet das Skript. |
+| `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` alle Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
+| `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
+| `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
+| `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
+| `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
 
-`-NoTui`, `-AllSteps` und `-AllStepsWithOptions` schließen sich gegenseitig aus.
-Eine Konfigurationsaktion (`-ResetConfig`, `-BackupConfig`, `-SwapConfig`) läuft
-immer allein: Sie unterbindet UAC-Abfrage, TUI und jede WSL-Passwortprüfung;
-weitere angegebene Parameter werden ignoriert, und ein Hinweis nennt sie.
-Mehrere Konfigurationsaktionen schließen sich aus. Ungültige Kombinationen
-enden vor jeder UAC-Abfrage mit Exit-Code 96 und EventID 2012. Bei einem UAC-
-oder Engine-Neustart werden die Parameter unverändert weitergegeben.
+`-UseSavedConfig`, `-AllSteps` und `-ConfigAction` sind eigene ParameterSets und
+schließen sich dadurch gegenseitig aus; `-IncludeAllOptions` ist nur zusammen mit
+`-AllSteps` zulässig. `-ConfigAction` läuft immer allein: Es unterbindet
+UAC-Abfrage, TUI und jede WSL-Passwortprüfung. Fehlt beim `Backup` oder `Swap`
+eine benötigte Datei, endet das Skript vor jeder UAC-Abfrage mit Exit-Code 96
+und EventID 2012. Bei einem UAC- oder Engine-Neustart werden die Parameter
+unverändert weitergegeben.
 
-**WSL-Passwort:** Bei einem Start mit einem Parameter außer `-NoElevation` gibt
+**WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` gibt
 es höchstens eine Prüfung bzw. Abfrage. Liegt kein gültiges Passwort vor,
-bleibt das Ubuntu-Update aus; im TUI wird nicht erneut gefragt. `-NoWSL`
-überspringt die Prüfung vollständig. `-NoPasswordQuery` prüft nur ein
+bleibt das Ubuntu-Update aus; im TUI wird nicht erneut gefragt. `-SkipWslUpdate`
+überspringt die Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein
 vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede
 Eingabe – gedacht für automatisierte Abläufe.
 
@@ -260,7 +258,7 @@ Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
 Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM,
 Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
-Windows Update). `-NoElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
+Windows Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
 TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
 ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Unteroption) aus. Die
 TUI zeigt „Ohne UAC
@@ -701,7 +699,7 @@ enthaltene `RaiPal-Setup.exe` und installiert es still mit
 `/S /NS /D=<Installationsordner>`. Liegt die Installation unter `Program Files`,
 erledigt das im Wartungslauf der erhöhte Elternprozess (Abschnitt
 „Rai Pal (Update vorab)“ im Log); der de-elevierte Kindprozess erhält dafür
-`-NoElevationPrompt` und stellt nie eine UAC-Abfrage. Nur ein manuell ohne
+`-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Nur ein manuell ohne
 Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach startet
 Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und das
 Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Das Rai-Pal-Fenster
@@ -1133,7 +1131,7 @@ legt danach die Bereinigungsdatei `Cleaning\<Zeitstempel>.xml` ab.
 | `SDCleaner.exe /autoclean` (ohne Datei) | 0,7 s, Exit-Code 0, keine neue Bereinigungsdatei |
 | `SDScanCmd.exe /silent /taskbarhide /fixall` | nach 78 Minuten abgebrochen: kein Ergebnis, kein Report, keine Datei-E/A trotz voller CPU-Last |
 
-Der Scan läuft daher mit `-NoOutputRedirect` (eigenes, verstecktes Fenster).
+Der Scan läuft daher mit `-DirectOutput` (eigenes, verstecktes Fenster).
 Auf der Referenzversion 2.9.85.200 stürzt `SDScan.exe` **nach** dem Bereinigen in
 `BrowsAlyzer3Lib.dll` ab (Zugriffsverletzung `0xc0000005`, Delphi-Dialog
 „Runtime error 203“). Die Bereinigung ist zu diesem Zeitpunkt bereits
@@ -1238,7 +1236,7 @@ Updates dagegen schon.
 Im TUI läuft der Countdown unabhängig vom Passwortstatus. Fehlt das Passwort
 nach der Abfrage, ist „Ubuntu-Update (WSL)“ zunächst abgewählt; erst das
 Aktivieren im TUI löst eine erneute Abfrage aus, und nur bei Erfolg bleibt der
-Schritt an. Nach dem TUI fragt `Update-WslDistribution -NoPrompt` nicht mehr
+Schritt an. Nach dem TUI fragt `Update-WslDistribution -NoPasswordPrompt` nicht mehr
 nach. Meldet `Confirm-WslSudoCredential` „WSL nicht verfügbar“ oder „kein
 apt“, erfolgt keine Passwortprüfung und keine Abfrage; der Schritt ist
 gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist

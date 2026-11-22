@@ -44,7 +44,7 @@
 
     $names = @()
     $variableNodes = $ScriptBlock.Ast.FindAll(
-        { param($node) $node -is [System.Management.Automation.Language.VariableExpressionAst] },
+        { param($Node) $Node -is [System.Management.Automation.Language.VariableExpressionAst] },
         $true)
     foreach ($node in $variableNodes) {
         $path = $node.VariablePath.UserPath

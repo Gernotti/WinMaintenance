@@ -15,7 +15,7 @@
         Benutzerkontext des Kindprozesses keine Rueckfrage ausloest. Nur wenn
         der Aufrufer nicht erhoeht ist und die Installation unter
         'Program Files' liegt, wird das Setup per UAC erhoeht; mit
-        '-NoElevationPrompt' unterbleibt auch das und die Funktion meldet
+        '-SuppressElevationPrompt' unterbleibt auch das und die Funktion meldet
         'erhoeht-erforderlich'.
 
         Ein fehlendes Netz gilt als 'offline', eine nicht bestaetigte
@@ -24,7 +24,7 @@
     .PARAMETER Installation
         Ergebnis von Get-RaiPalInstallation.
 
-    .PARAMETER NoElevationPrompt
+    .PARAMETER SuppressElevationPrompt
         Keine UAC-Abfrage. Ist eine Erhoehung noetig, meldet die Funktion
         'erhoeht-erforderlich' statt das Setup zu starten.
 
@@ -46,7 +46,7 @@
         [Parameter(Mandatory = $true)]
         [pscustomobject]$Installation,
 
-        [switch]$NoElevationPrompt,
+        [switch]$SuppressElevationPrompt,
 
         [string]$LogPath = $script:MaintenanceLogFile
     )
@@ -94,7 +94,7 @@
 
         $elevate = $false
         if ((Test-IsUnderProgramFilesRoot -Path $Installation.InstallPath) -and -not (Test-IsElevated)) {
-            if ($NoElevationPrompt) {
+            if ($SuppressElevationPrompt) {
                 $message = 'Rai-Pal-Update erfordert Administratorrechte; die erhoehte Installation im Vorlauf war nicht moeglich.'
                 'Rai Pal: Installation unter Program Files, Update ohne Erhoehung nicht moeglich.' |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null

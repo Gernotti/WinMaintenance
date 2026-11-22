@@ -20,8 +20,8 @@ Describe 'Deploy-Bundle' {
         $errors.Count | Should -Be 0
         $ast.ParamBlock | Should -Not -BeNullOrEmpty
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-        foreach ($expected in @('NoTui', 'AllSteps', 'AllStepsWithOptions', 'NoElevation', 'NoWSL',
-                'NoPasswordQuery', 'ResetConfig', 'BackupConfig', 'SwapConfig')) {
+        foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
+                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction')) {
             $names | Should -Contain $expected
         }
     }

@@ -38,49 +38,40 @@
     implementiert. Dieses Skript steuert nur die Reihenfolge, die
     Fehlerbehandlung und die Exit-Codes.
 
-.PARAMETER NoTui
+.PARAMETER UseSavedConfig
     Startet die Wartung ohne TUI mit der gespeicherten Konfiguration
     (WinMaintenance.json). Fehlt die Datei, gelten die Standardwerte.
 
 .PARAMETER AllSteps
-    Startet ohne TUI alle Schritte und schaltet alle Unteroptionen aus.
-    Schliesst NoTui und AllStepsWithOptions aus.
+    Startet ohne TUI alle Schritte. Ohne IncludeAllOptions bleiben alle
+    Unteroptionen aus.
 
-.PARAMETER AllStepsWithOptions
-    Startet ohne TUI alle Schritte und schaltet alle Unteroptionen ein
-    (inklusive Spybot-System-Scan und Bloatware-Autostarts; ohne UAC bleiben
-    sie aus). Schliesst NoTui und AllSteps aus.
+.PARAMETER IncludeAllOptions
+    Schaltet bei AllSteps alle Unteroptionen ein (inklusive
+    Spybot-System-Scan und Bloatware-Autostarts; ohne UAC bleiben sie aus).
 
-.PARAMETER NoElevation
+.PARAMETER SkipElevation
     Erzwingt den eingeschraenkten Benutzermodus ohne UAC-Abfrage. Erhoehte
     Schritte bleiben aus, auch wenn der Prozess bereits erhoeht gestartet
     wurde. Das TUI-Verhalten bleibt davon unberuehrt: Countdown, Auswahl und
     die WSL-Passwortabfrage im TUI laufen wie ohne Parameter.
 
-.PARAMETER NoWSL
+.PARAMETER SkipWslUpdate
     Deaktiviert das Ubuntu-Update dauerhaft fuer diesen Lauf. Es wird kein
     WSL-sudo-Passwort geprueft und keines abgefragt. Frei mit allen anderen
-    Optionen kombinierbar.
+    Parametern kombinierbar.
 
-.PARAMETER NoPasswordQuery
+.PARAMETER NoPasswordPrompt
     Fragt nie nach dem WSL-sudo-Passwort. Fehlt es oder ist es ungueltig, wird
     das Ubuntu-Update ohne weitere Nachfrage deaktiviert; automatisierte
     Ablaeufe werden nicht durch eine Eingabe unterbrochen. Mit allen anderen
-    Optionen kombinierbar.
+    Parametern kombinierbar.
 
-.PARAMETER ResetConfig
-    Setzt die gespeicherte Konfiguration zurueck, indem
-    WinMaintenance.json geloescht wird (Verhalten wie eine fehlende Datei).
-    Die Aktion beendet das Skript und ist nicht mit einem Lauf kombinierbar.
-
-.PARAMETER BackupConfig
-    Kopiert WinMaintenance.json nach WinMaintenance.json-bak. Die Aktion
-    beendet das Skript und ist nicht mit einem Lauf kombinierbar.
-
-.PARAMETER SwapConfig
-    Tauscht WinMaintenance.json und WinMaintenance.json-bak. Beide Dateien
-    muessen vorhanden sein. Die Aktion beendet das Skript und ist nicht mit
-    einem Lauf kombinierbar.
+.PARAMETER ConfigAction
+    Fuehrt eine Konfigurationsaktion aus und beendet das Skript:
+    Reset loescht WinMaintenance.json, Backup kopiert sie nach
+    WinMaintenance.json-bak, Swap tauscht beide Dateien. Die Aktion laeuft
+    ohne UAC, TUI und WSL-Abfrage.
 
 .NOTES
     Author:   Dr. Michael G. Erfurth
@@ -103,17 +94,35 @@
 #>
 #Requires -Version 5.1
 
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Interactive')]
 param(
-    [switch]$NoTui,
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [switch]$UseSavedConfig,
+
+    [Parameter(ParameterSetName = 'AllSteps')]
     [switch]$AllSteps,
-    [switch]$AllStepsWithOptions,
-    [switch]$NoElevation,
-    [switch]$NoWSL,
-    [switch]$NoPasswordQuery,
-    [switch]$ResetConfig,
-    [switch]$BackupConfig,
-    [switch]$SwapConfig
+
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$IncludeAllOptions,
+
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$SkipElevation,
+
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$SkipWslUpdate,
+
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$NoPasswordPrompt,
+
+    [Parameter(ParameterSetName = 'ConfigAction', Mandatory = $true)]
+    [ValidateSet('Reset', 'Backup', 'Swap')]
+    [string]$ConfigAction
 )
 
 $ErrorActionPreference = "Stop"
@@ -123,17 +132,15 @@ $ExitCode = 0
 # Kommandozeilenmodus: Ohne Parameter bleibt der Ablauf interaktiv
 # (Informationsausgabe, TUI, Countdown). Mit einem Parameter entfaellt die
 # zweite WSL-Passwortabfrage im TUI; das Passwort wird hoechstens einmal
-# geprueft bzw. eingegeben. -NoElevation allein unterbindet nur die
+# geprueft bzw. eingegeben. -SkipElevation allein unterbindet nur die
 # UAC-Abfrage und laesst das TUI-Verhalten unveraendert.
 # ------------------------------------------------------------
-$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'NoElevation' })
+$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'SkipElevation' })
 $parameterMode = $modeParameterNames.Count -gt 0
 
-# Parameterkombinationen pruefen, bevor eine UAC-Abfrage erscheint.
-$selectionModeCount = @($NoTui.IsPresent, $AllSteps.IsPresent, $AllStepsWithOptions.IsPresent) |
-    Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
-$configActionCount = @($ResetConfig.IsPresent, $BackupConfig.IsPresent, $SwapConfig.IsPresent) |
-    Where-Object { $_ } | Measure-Object | Select-Object -ExpandProperty Count
+# ConfigAction laeuft allein (eigener ParameterSet). Andere ParameterSets
+# machen Auswahlmodi durch Bindung gegenseitig exklusiv.
+$configActionName = [string]$ConfigAction
 
 $configPath = Join-Path $PSScriptRoot 'WinMaintenance.json'
 $configBackupPath = $configPath + '-bak'
@@ -145,8 +152,8 @@ function Write-CommandLineError {
     Write-Host "Parameterfehler: $Message" -ForegroundColor Red
     try {
         & $maintenanceModule {
-            param($m)
-            Write-MaintenanceEvent -Message $m -EventID 2012 -Type Warning
+            param($Message)
+            Write-MaintenanceEvent -Message $Message -EventID 2012 -Type Warning
         } $Message
     }
     catch {
@@ -169,70 +176,64 @@ if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
     exit 0
 }
 
-# ------------------------------------------------------------
-# Parameterkombinationen pruefen (vor jeder UAC-Abfrage).
-# Konfigurationsaktionen laufen immer allein: weitere Parameter werden
-# ignoriert, damit sie ohne UAC, TUI und WSL-Abfrage durchlaufen.
-# ------------------------------------------------------------
-if ($configActionCount -gt 1) {
-    Write-CommandLineError 'ResetConfig, BackupConfig und SwapConfig schliessen sich aus.'
-    exit 96
-}
-if ($configActionCount -gt 0) {
-    $ignoredParameters = @($PSBoundParameters.Keys | Where-Object {
-            $_ -notin @('ResetConfig', 'BackupConfig', 'SwapConfig')
-        })
-    if ($ignoredParameters.Count -gt 0) {
-        $ignoredText = ($ignoredParameters | ForEach-Object { "-$_" }) -join ', '
-        Write-Host "Hinweis: $ignoredText wird bei einer Konfigurationsaktion ignoriert." -ForegroundColor Yellow
-    }
-}
-elseif ($selectionModeCount -gt 1) {
-    Write-CommandLineError 'NoTui, AllSteps und AllStepsWithOptions schliessen sich aus.'
+# -IncludeAllOptions ist nur zusammen mit -AllSteps zulaessig. Diese
+# Abhaengigkeit kann die Parameterbindung nicht ausdruecken, weil ein
+# optionaler Switch den Parametersatz bereits auswaehlt.
+if ($IncludeAllOptions -and -not $AllSteps) {
+    Write-CommandLineError '-IncludeAllOptions erfordert -AllSteps.'
     exit 96
 }
 
 # ------------------------------------------------------------
 # Konfigurationsaktionen: nur die Aktion, danach Ende (kein UAC).
 # ------------------------------------------------------------
-if ($ResetConfig) {
-    if (Test-Path -LiteralPath $configPath) {
-        Remove-Item -LiteralPath $configPath -Force
-        Write-Host 'Konfiguration geloescht; beim naechsten Start gelten die Standardwerte.' -ForegroundColor Green
-    }
-    else {
-        Write-Host 'Keine Konfiguration vorhanden; die Standardwerte gelten bereits.' -ForegroundColor Gray
-    }
-    exit 0
-}
-if ($BackupConfig) {
-    if (-not (Test-Path -LiteralPath $configPath)) {
-        Write-CommandLineError "BackupConfig: '$configPath' ist nicht vorhanden."
-        exit 96
-    }
-    Copy-Item -LiteralPath $configPath -Destination $configBackupPath -Force
-    Write-Host "Konfiguration gesichert: $configBackupPath" -ForegroundColor Green
-    exit 0
-}
-if ($SwapConfig) {
-    foreach ($requiredPath in @($configPath, $configBackupPath)) {
-        if (-not (Test-Path -LiteralPath $requiredPath)) {
-            Write-CommandLineError "SwapConfig: '$requiredPath' ist nicht vorhanden."
-            exit 96
+if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
+    switch ($configActionName) {
+        'Reset' {
+            if (Test-Path -LiteralPath $configPath) {
+                Remove-Item -LiteralPath $configPath -Force
+                Write-Host 'Konfiguration geloescht; beim naechsten Start gelten die Standardwerte.' -ForegroundColor Green
+            }
+            else {
+                Write-Host 'Keine Konfiguration vorhanden; die Standardwerte gelten bereits.' -ForegroundColor Gray
+            }
+            exit 0
+        }
+        'Backup' {
+            if (-not (Test-Path -LiteralPath $configPath)) {
+                Write-CommandLineError "ConfigAction Backup: '$configPath' ist nicht vorhanden."
+                exit 96
+            }
+            Copy-Item -LiteralPath $configPath -Destination $configBackupPath -Force
+            Write-Host "Konfiguration gesichert: $configBackupPath" -ForegroundColor Green
+            exit 0
+        }
+        'Swap' {
+            foreach ($requiredPath in @($configPath, $configBackupPath)) {
+                if (-not (Test-Path -LiteralPath $requiredPath)) {
+                    Write-CommandLineError "ConfigAction Swap: '$requiredPath' ist nicht vorhanden."
+                    exit 96
+                }
+            }
+            $swapTempPath = $configPath + '.swap'
+            Move-Item -LiteralPath $configPath -Destination $swapTempPath -Force
+            Move-Item -LiteralPath $configBackupPath -Destination $configPath -Force
+            Move-Item -LiteralPath $swapTempPath -Destination $configBackupPath -Force
+            Write-Host 'Konfiguration und Sicherung getauscht.' -ForegroundColor Green
+            exit 0
         }
     }
-    $swapPath = $configPath + '.swap'
-    Move-Item -LiteralPath $configPath -Destination $swapPath -Force
-    Move-Item -LiteralPath $configBackupPath -Destination $configPath -Force
-    Move-Item -LiteralPath $swapPath -Destination $configBackupPath -Force
-    Write-Host 'Konfiguration und Sicherung getauscht.' -ForegroundColor Green
-    exit 0
 }
 
 # Parameter fuer einen Neustart (UAC oder bevorzugte Engine) unveraendert
-# weitergeben, damit Auswahlmodi und -NoWSL erhalten bleiben.
+# weitergeben.
+$forwardedParameterNames = @(
+    'UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
+    'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction'
+)
 $relaunchArgumentList = @()
-foreach ($parameterName in @($PSBoundParameters.Keys)) {
+foreach ($parameterName in $forwardedParameterNames) {
+    if (-not $PSBoundParameters.ContainsKey($parameterName)) { continue }
     $parameterValue = $PSBoundParameters[$parameterName]
     if ($parameterValue -is [System.Management.Automation.SwitchParameter]) {
         if ($parameterValue.IsPresent) { $relaunchArgumentList += "-$parameterName" }
@@ -252,11 +253,11 @@ $relaunchArguments = if ($relaunchArgumentList.Count -gt 0) { ' ' + ($relaunchAr
 # Rechtekontext frueh bestimmen: Der Hinweis zum letzten Lauf erscheint nur
 # im Prozess, der die Wartung wirklich ausfuehrt (nicht vor dem UAC-Neustart).
 $isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-# -NoElevation erzwingt den eingeschraenkten Modus ohne UAC-Abfrage, auch
+# -SkipElevation erzwingt den eingeschraenkten Modus ohne UAC-Abfrage, auch
 # wenn der Prozess bereits erhoeht laeuft.
-$restrictedMode = $NoElevation.IsPresent
+$restrictedMode = $SkipElevation.IsPresent
 if ($restrictedMode) {
-    Write-Host 'Eingeschraenkter Benutzermodus erzwungen (-NoElevation); erhoehte Schritte bleiben aus.' -ForegroundColor Yellow
+    Write-Host 'Eingeschraenkter Benutzermodus erzwungen (-SkipElevation); erhoehte Schritte bleiben aus.' -ForegroundColor Yellow
 }
 
 # ------------------------------------------------------------
@@ -301,8 +302,8 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
         # Start-Process verpackt den Abbruch je nach Engine in eine innere
         # Ausnahme; die Modulfunktion prueft die ganze Kette.
         $userCancelled = & $maintenanceModule {
-            param($exception)
-            Test-IsUserCancellationException -Exception $exception
+            param($Exception)
+            Test-IsUserCancellationException -Exception $Exception
         } $_.Exception
 
         if ($userCancelled) {
@@ -321,8 +322,8 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
 # eingeschraenkt oder im Testkontext), nicht vor einem UAC-Neustart.
 if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
     $lastRun = & $maintenanceModule {
-        param($directory)
-        Get-LastMaintenanceLogSummary -Directory $directory
+        param($Directory)
+        Get-LastMaintenanceLogSummary -Directory $Directory
     } $env:USERPROFILE
 
     if ($null -ne $lastRun) {
@@ -378,8 +379,8 @@ function Write-MaintenanceStepEvent {
         [System.Diagnostics.EventLogEntryType]$Type = [System.Diagnostics.EventLogEntryType]::Information
     )
     & $maintenanceModule {
-        param($m, $i, $t)
-        Write-MaintenanceEvent -Message $m -EventID $i -Type $t
+        param($Message, $EventId, $EventType)
+        Write-MaintenanceEvent -Message $Message -EventID $EventId -Type $EventType
     } $Message $EventID $Type
 }
 
@@ -392,8 +393,8 @@ function Get-StepEventId {
         [Parameter(Mandatory = $true)][string]$Kind
     )
     & $maintenanceModule {
-        param($id, $eventKind)
-        Get-MaintenanceStepEventId -StepId $id -Kind $eventKind
+        param($StepId, $EventKind)
+        Get-MaintenanceStepEventId -StepId $StepId -Kind $EventKind
     } $StepId $Kind
 }
 
@@ -406,8 +407,8 @@ function Write-MaintenanceStepLog {
     )
     process {
         & $maintenanceModule {
-            param($o, $l, $c)
-            $o | Write-MaintenanceLogOutput -LogPath $l -CollapseConsecutiveDuplicates:$c | Out-Null
+            param($InputObject, $LogPath, $CollapseDuplicates)
+            $InputObject | Write-MaintenanceLogOutput -LogPath $LogPath -CollapseConsecutiveDuplicates:$CollapseDuplicates | Out-Null
         } $InputObject $LogPath $CollapseConsecutiveDuplicates.IsPresent
     }
 }
@@ -421,33 +422,33 @@ function Write-MaintenanceStepResult {
         [double]$ElapsedSeconds = -1
     )
     & $maintenanceModule {
-        param($n, $s, $r, $e)
-        if ($e -ge 0) {
-            Write-MaintenanceStepOutcome -Name $n -Status $s -Reason $r -ElapsedSeconds $e
+        param($Name, $Status, $Reason, $ElapsedSeconds)
+        if ($ElapsedSeconds -ge 0) {
+            Write-MaintenanceStepOutcome -Name $Name -Status $Status -Reason $Reason -ElapsedSeconds $ElapsedSeconds
         }
         else {
-            Write-MaintenanceStepOutcome -Name $n -Status $s -Reason $r
+            Write-MaintenanceStepOutcome -Name $Name -Status $Status -Reason $Reason
         }
     } $Name $Status $Reason $ElapsedSeconds
 }
 
 # ------------------------------------------------------------
 # WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt).
-# -NoWSL prueft und fragt nichts ab. Mit einem beliebigen Parameter gibt es
-# hoechstens eine Abfrage; scheitert sie, wird der Schritt gesperrt, statt
-# im TUI ein zweites Mal zu fragen.
+# -SkipWslUpdate prueft und fragt nichts ab. Mit einem beliebigen Parameter
+# ausser -SkipElevation gibt es hoechstens eine Abfrage; scheitert sie, wird der
+# Schritt gesperrt, statt im TUI ein zweites Mal zu fragen.
 # ------------------------------------------------------------
 $wslPasswordRequired = $false
 $wslUnavailable = $false
 $wslBlockedReason = ''
-if ($NoWSL) {
-    $wslBlockedReason = 'Ubuntu-Update per -NoWSL deaktiviert.'
+if ($SkipWslUpdate) {
+    $wslBlockedReason = 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
     Write-Host $wslBlockedReason -ForegroundColor Yellow
 }
 else {
     try {
-        # -NoPasswordQuery: nur ein vorhandenes Passwort pruefen, nie fragen.
-        $wslCredential = Confirm-WslSudoCredential -NoPrompt:$NoPasswordQuery
+        # -NoPasswordPrompt: nur ein vorhandenes Passwort pruefen, nie fragen.
+        $wslCredential = Confirm-WslSudoCredential -NoPasswordPrompt:$NoPasswordPrompt
         if ($wslCredential.Success) {
             Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
         }
@@ -516,7 +517,7 @@ Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
 $tuiLaunched = $false
-if (-not $NoTui -and -not $AllSteps -and -not $AllStepsWithOptions -and
+if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
     $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
     try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
     if ($interactive) {
@@ -530,7 +531,7 @@ if (-not $NoTui -and -not $AllSteps -and -not $AllStepsWithOptions -and
             elseif ($wslUnavailable) {
                 $tuiArgList += '-WslUnavailable'
             }
-            if ($restrictedMode) { $tuiArgList += '-NoElevation' }
+            if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
             $tuiLaunched = $true
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
@@ -575,11 +576,11 @@ if (Test-Path -LiteralPath $configPath) {
 
 # Auswahlmodi ohne TUI: Die Schrittauswahl ueberschreibt die gespeicherte
 # Konfiguration. Timeouts bleiben erhalten.
-if ($AllSteps -or $AllStepsWithOptions) {
+if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     foreach ($stepId in @($script:stepEnabled.Keys)) {
         $script:stepEnabled[$stepId] = $true
     }
-    $enableAllOptions = $AllStepsWithOptions.IsPresent
+    $enableAllOptions = $IncludeAllOptions.IsPresent
     $script:javaStopProcesses = $enableAllOptions
     $script:bloatAutostartDisable = $enableAllOptions
     $script:storeExternalUpdates = $enableAllOptions
@@ -606,9 +607,9 @@ if ($restrictedMode) {
     $script:bloatAutostartDisable = $false
 }
 
-# WSL: per -NoWSL oder ohne apt-Distribution in jedem Fall aus. Ohne Passwort
-# bleibt der Schritt aus, sofern nicht das TUI ihn nach erfolgreicher Abfrage
-# aktiviert hat (dann steht er in der JSON).
+# WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Ohne
+# Passwort bleibt der Schritt aus, sofern nicht das TUI ihn nach erfolgreicher
+# Abfrage aktiviert hat (dann steht er in der JSON).
 if ($wslBlockedReason -or $wslUnavailable) {
     $script:stepEnabled['Wsl'] = $false
 }
@@ -714,8 +715,8 @@ function Invoke-UserContextScript {
                 # Budget um drei Minuten je gefundenem Update (plus Grundbudget).
                 if (-not $watchdogExtended -and -not [string]::IsNullOrWhiteSpace($WatchdogStatusPath) -and (Test-Path -LiteralPath $WatchdogStatusPath)) {
                     $dynamicSeconds = & $maintenanceModule {
-                        param($statePath, $baseSeconds)
-                        Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $statePath -BaseTimeoutSeconds $baseSeconds
+                        param($WatchdogStatePath, $BaseTimeoutSeconds)
+                        Get-StoreWatchdogTimeoutSeconds -WatchdogStatePath $WatchdogStatePath -BaseTimeoutSeconds $BaseTimeoutSeconds
                     } $WatchdogStatusPath ($effectiveTimeoutMinutes * 60)
                     $deadline = $startedAt.AddSeconds($dynamicSeconds)
                     $watchdogExtended = $true
@@ -883,8 +884,8 @@ if ($restrictedMode) {
 # Datentraegerbereinigung; betrifft nur Dateien im Benutzerprofil.
 if ($script:cleanupOldLogs) {
     $logCleanup = & $maintenanceModule {
-        param($directory, $logPath)
-        Remove-MaintenanceLogArchive -Directory $directory -KeepPath $logPath
+        param($Directory, $LogPath)
+        Remove-MaintenanceLogArchive -Directory $Directory -KeepPath $LogPath
     } (Split-Path -Parent $session.LogPath) $session.LogPath
 
     $cleanupText = "Alte WinMaintenance-Logs: $($logCleanup.RemovedLog) LOG- und $($logCleanup.RemovedZip) ZIP-Datei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben."
@@ -975,18 +976,18 @@ function Write-StepDiagnostic {
     try {
         $zipPath = [IO.Path]::ChangeExtension($session.LogPath, '.zip')
         $sectionPath = & $maintenanceModule {
-            param($name, $state, $stepCode, $processCode, $text, $output, $action, $duration, $log)
-            New-MaintenanceDiagnosticSection -StepName $name -Status $state -StepExitCode $stepCode `
-                -ProcessExitCode $processCode -Message $text -Output $output -ActionText $action `
-                -DurationSeconds $duration -LogPath $log -StagingRoot (Get-MaintenanceDiagnosticStagingRoot)
+            param($Name, $State, $StepCode, $ProcessCode, $Text, $OutputText, $ActionText, $Duration, $LogPath)
+            New-MaintenanceDiagnosticSection -StepName $Name -Status $State -StepExitCode $StepCode `
+                -ProcessExitCode $ProcessCode -Message $Text -Output $OutputText -ActionText $ActionText `
+                -DurationSeconds $Duration -LogPath $LogPath -StagingRoot (Get-MaintenanceDiagnosticStagingRoot)
         } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath
 
         if (-not [string]::IsNullOrWhiteSpace($sectionPath)) {
             # Pro Abschnitt genau eine Logzeile; das gemeinsame Paket und
             # EventID 2004 entstehen erst am Laufende.
             & $maintenanceModule {
-                param($logPath, $line)
-                $line | Write-MaintenanceLogOutput -LogPath $logPath | Out-Null
+                param($LogPath, $Line)
+                $Line | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             } $session.LogPath "Diagnose: $StepName ($Status) gesammelt in $zipPath"
             Write-Host "  Diagnose: $StepName wird im Paket gesammelt ($zipPath)" -ForegroundColor Yellow
         }
@@ -1204,8 +1205,8 @@ function Invoke-MaintenanceStep {
         $scriptValues[$variable.Name] = $variable.Value
     }
     $preludeEntries = & $maintenanceModule {
-        param($block, $values)
-        Get-MaintenanceActionPrelude -ScriptBlock $block -Values $values
+        param($Block, $Values)
+        Get-MaintenanceActionPrelude -ScriptBlock $Block -Values $Values
     } $Action $scriptValues
     $preludeLines = @()
     foreach ($entry in $preludeEntries) {
@@ -1436,8 +1437,8 @@ catch {
         $failureSummary = $null
         if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
             $failureSummary = & $maintenanceModule {
-                param($text)
-                Get-MaintenanceFailureSummary -Text $text
+                param($Text)
+                Get-MaintenanceFailureSummary -Text $Text
             } $capturedErr
 
             $capturedErr = (@($capturedErr -split "`r?`n" |
@@ -1643,8 +1644,8 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
     Write-Host "`n>>> Starte: Bloatware-Autostarts deaktivieren" -ForegroundColor Yellow
     try {
         & $maintenanceModule {
-            param($logPath)
-            Disable-BloatwareAutostart -LogPath $logPath
+            param($LogPath)
+            Disable-BloatwareAutostart -LogPath $LogPath
         } $session.LogPath
         Write-Host 'Bloatware-Autostarts deaktiviert.' -ForegroundColor Green
     }
@@ -1772,7 +1773,7 @@ if ($script:stepEnabled['DevCache']) {
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
-        Update-WslDistribution -NoPrompt
+        Update-WslDistribution -NoPasswordPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -2134,8 +2135,8 @@ if ($script:powerAction -ne 'None') {
         # Modulfunktion; sie darf nicht gesplattet werden, sonst uebergibt
         # PowerShell '/s' zeichenweise und shutdown.exe zeigt nur die Hilfe.
         $powerExitCode = & $maintenanceModule {
-            param($action)
-            Invoke-MaintenancePowerAction -Action $action -DelaySeconds 60
+            param($Action)
+            Invoke-MaintenancePowerAction -Action $Action -DelaySeconds 60
         } $script:powerAction
     }
     catch {
@@ -2147,14 +2148,14 @@ if ($script:powerAction -ne 'None') {
         # Klartext, damit der Lauf am naechsten Tag ohne Konsolenausgabe
         # nachvollziehbar bleibt.
         $powerLine = & $maintenanceModule {
-            param($action)
-            Format-MaintenancePowerActionLogLine -Action $action -DelaySeconds 60
+            param($Action)
+            Format-MaintenancePowerActionLogLine -Action $Action -DelaySeconds 60
         } $script:powerAction
         Write-Host "System wird in 60 Sekunden $actionVerb. Abbrechen mit: shutdown /a" -ForegroundColor Yellow
         & $maintenanceModule {
-            param($message, $eventId, $logLine)
-            Write-MaintenanceEvent -Message $message -EventID $eventId
-            $logLine | Write-MaintenanceLogOutput | Out-Null
+            param($Message, $EventId, $LogLine)
+            Write-MaintenanceEvent -Message $Message -EventID $EventId
+            $LogLine | Write-MaintenanceLogOutput | Out-Null
         } $powerMessage 2007 $powerLine
     }
     else {
@@ -2166,9 +2167,9 @@ if ($script:powerAction -ne 'None') {
         }
         Write-Warning $failureMessage
         & $maintenanceModule {
-            param($message, $eventId)
-            Write-MaintenanceEvent -Message $message -EventID $eventId -Type Warning
-            $message | Write-MaintenanceLogOutput | Out-Null
+            param($Message, $EventId)
+            Write-MaintenanceEvent -Message $Message -EventID $EventId -Type Warning
+            $Message | Write-MaintenanceLogOutput | Out-Null
         } $failureMessage 2008
     }
 }
@@ -2178,8 +2179,8 @@ if ($script:powerAction -ne 'None') {
 $diagnosticZip = $null
 try {
     $diagnosticZip = & $maintenanceModule {
-        param($logPath)
-        Complete-MaintenanceDiagnosticArchive -LogPath $logPath
+        param($LogPath)
+        Complete-MaintenanceDiagnosticArchive -LogPath $LogPath
     } $session.LogPath
 }
 catch {

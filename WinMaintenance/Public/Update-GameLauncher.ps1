@@ -43,7 +43,7 @@
     .PARAMETER SkipContextSwitch
         Intern: verhindert einen erneuten Wechsel in den Benutzerkontext.
 
-    .PARAMETER NoElevationPrompt
+    .PARAMETER SuppressElevationPrompt
         Intern: reicht an Rai Pal weiter, dass keine UAC-Abfrage erscheinen
         darf. Der erhoehte Elternprozess installiert das Rai-Pal-Update
         vorab; im Benutzerkontext noetige Erhoehungen gelten dann als
@@ -63,7 +63,7 @@
 
         [switch]$SkipContextSwitch,
 
-        [switch]$NoElevationPrompt
+        [switch]$SuppressElevationPrompt
     )
 
     $stepName = 'Spiele aktualisieren'
@@ -134,7 +134,7 @@
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
         $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-GameLauncher -SkipContextSwitch -NoElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-GameLauncher -SkipContextSwitch -SuppressElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'"
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
@@ -220,7 +220,7 @@
         }
 
         try {
-            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -NoElevationPrompt:$NoElevationPrompt -LogPath $LogPath
+            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:$SuppressElevationPrompt -LogPath $LogPath
             'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         catch {

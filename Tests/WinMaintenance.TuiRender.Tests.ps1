@@ -342,14 +342,14 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot $datei), [ref]$tokens, [ref]$errors)
-            $defined += @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
+            $defined += @($ast.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
                     ForEach-Object { $_.Name })
         }
 
         $tokens = $null
         $errors = $null
         $tuiAst = [System.Management.Automation.Language.Parser]::ParseFile($tuiPath, [ref]$tokens, [ref]$errors)
-        $aufrufe = @($tuiAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true) |
+        $aufrufe = @($tuiAst.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.CommandAst] }, $true) |
                 ForEach-Object { $_.GetCommandName() } |
                 Where-Object { $_ } |
                 Select-Object -Unique)
@@ -396,17 +396,17 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         ($aktiv -eq $true -or $aktiv -eq $false) | Should -Be $true
     }
 
-    It 'reicht -NoElevation an die TUI weiter und meldet den eingeschraenkten Modus' {
+    It 'reicht -SkipElevation an die TUI weiter und meldet den eingeschraenkten Modus' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $scriptText.Contains("'-NoElevation'") | Should -Be $true
+        $scriptText.Contains("'-SkipElevation'") | Should -Be $true
         $scriptText.Contains('Das Wartungsskript laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe.') | Should -Be $true
         $scriptText.Contains('$restrictedMode = $true') | Should -Be $true
         ([regex]::Matches($scriptText, 'exit 99')).Count | Should -Be 0
 
         $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
-        $tuiText.Contains('[switch]$NoElevation') | Should -Be $true
-        $tuiText.Contains('New-TuiState -ElevationAvailable:(-not $NoElevation)') | Should -Be $true
+        $tuiText.Contains('[switch]$SkipElevation') | Should -Be $true
+        $tuiText.Contains('New-TuiState -ElevationAvailable:(-not $SkipElevation)') | Should -Be $true
     }
 
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {

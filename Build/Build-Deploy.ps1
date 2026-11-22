@@ -214,7 +214,7 @@ if ($sourceText.Contains("Join-Path `$PSScriptRoot '..\WinMaintenance") -or $sou
 # Der Param-Block muss im Bundle vor der Extraktion stehen. Innerhalb des
 # try-Blocks waere 'param' ein Syntaxfehler, deshalb wird er hier
 # herausgeloest und in den Bundle-Kopf gesetzt.
-$paramMatch = [regex]::Match($sourceText, '(?ms)^\[CmdletBinding\(\)\][ \t]*\r?\n^param[ \t]*\([ \t]*\r?\n.*?^\)[ \t]*\r?\n')
+$paramMatch = [regex]::Match($sourceText, '(?ms)^\[CmdletBinding\([^\)]*\)\][ \t]*\r?\n^param[ \t]*\([ \t]*\r?\n.*?^\)[ \t]*\r?\n')
 if (-not $paramMatch.Success) {
     throw 'Param-Block des Skripts nicht gefunden. Build-Deploy pruefen.'
 }
@@ -245,7 +245,7 @@ if ($Check) {
 if (-not (Test-Path -LiteralPath $deployRoot)) {
     New-Item -ItemType Directory -Path $deployRoot -Force | Out-Null
 }
-[IO.File]::WriteAllText($deployScript, $bundle, (New-Object Text.UTF8Encoding $true))
+[IO.File]::WriteAllText($deployScript, ([regex]::Replace($bundle, "`r`n|`n|`r", "`r`n")), (New-Object Text.UTF8Encoding $true))
 
 Copy-Item -LiteralPath $licenseMit -Destination $deployLicenseMit -Force
 Copy-Item -LiteralPath $licenseApache -Destination $deployLicenseApache -Force

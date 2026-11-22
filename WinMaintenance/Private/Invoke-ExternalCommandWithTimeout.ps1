@@ -36,7 +36,7 @@
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei des Moduls.
 
-    .PARAMETER NoOutputRedirect
+    .PARAMETER DirectOutput
         Startet die Anwendung ohne umgeleitete Standardausgabe in einem
         eigenen, versteckten Fenster. Noetig fuer Werkzeuge, die bei
         umgeleiteter Ausgabe haengen (gemessen bei Spybots SDScanCmd.exe:
@@ -66,7 +66,7 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$NoOutputRedirect
+        [switch]$DirectOutput
     )
 
     $result = [pscustomobject]@{
@@ -118,7 +118,7 @@
     $startInfo.CreateNoWindow = $true
     $startInfo.WorkingDirectory = $env:USERPROFILE
 
-    if ($NoOutputRedirect) {
+    if ($DirectOutput) {
         # Eigenes (verstecktes) Konsolenfenster statt umgeleiteter Ausgabe.
         $startInfo.UseShellExecute = $true
         $startInfo.RedirectStandardOutput = $false
@@ -140,7 +140,7 @@
         $process = New-Object System.Diagnostics.Process
         $process.StartInfo = $startInfo
         $null = $process.Start()
-        if (-not $NoOutputRedirect) {
+        if (-not $DirectOutput) {
             try { $process.StandardInput.Close() } catch { Write-Verbose "Standardeingabe nicht schliessbar: $($_.Exception.Message)" }
 
             $outTask = $process.StandardOutput.ReadToEndAsync()

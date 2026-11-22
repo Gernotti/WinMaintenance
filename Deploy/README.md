@@ -31,25 +31,25 @@ Logs beider Varianten eindeutig zuzuordnen.
 ## Kommandozeilenoptionen
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -NoTui
-powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -AllStepsWithOptions -NoWSL
-powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -NoElevation
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -UseSavedConfig
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -AllSteps -IncludeAllOptions -SkipWslUpdate
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -SkipElevation
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -ConfigAction Backup
 ```
 
-- `-NoTui` startet mit der gespeicherten `WinMaintenance.json` ohne TUI.
-- `-AllSteps` / `-AllStepsWithOptions` starten ohne TUI alle Schritte mit
-  allen Unteroptionen aus bzw. an.
-- `-NoElevation` unterbindet die UAC-Abfrage; das TUI erscheint normal, aber
+- `-UseSavedConfig` startet mit der gespeicherten `WinMaintenance.json` ohne TUI.
+- `-AllSteps` startet ohne TUI alle Schritte; `-IncludeAllOptions` schaltet
+  zusätzlich alle Unteroptionen ein.
+- `-SkipElevation` unterbindet die UAC-Abfrage; das TUI erscheint normal, aber
   im nicht-erhöhten Modus.
-- `-NoWSL` sperrt das Ubuntu-Update, ohne das sudo-Passwort zu prüfen.
-- `-NoPasswordQuery` prüft nur ein vorhandenes sudo-Passwort und deaktiviert
+- `-SkipWslUpdate` sperrt das Ubuntu-Update, ohne das sudo-Passwort zu prüfen.
+- `-NoPasswordPrompt` prüft nur ein vorhandenes sudo-Passwort und deaktiviert
   das Ubuntu-Update sonst ohne Abfrage (für automatisierte Abläufe).
-- `-ResetConfig`, `-BackupConfig`, `-SwapConfig` verwalten die
-  `WinMaintenance.json` und beenden das Skript. Sie laufen immer allein, ohne
-  UAC, TUI oder WSL-Abfrage; weitere Parameter werden ignoriert und genannt.
+- `-ConfigAction <Reset|Backup|Swap>` verwaltet die `WinMaintenance.json` und
+  beendet das Skript. Die Aktion läuft immer allein, ohne UAC, TUI oder
+  WSL-Abfrage.
 
-Ungültige Kombinationen enden mit Exit-Code 96, bevor eine UAC-Abfrage
-erscheint.
+Ungültige Parameterkombinationen weist bereits die Parameterbindung ab.
 
 ## Konfiguration und Secrets
 

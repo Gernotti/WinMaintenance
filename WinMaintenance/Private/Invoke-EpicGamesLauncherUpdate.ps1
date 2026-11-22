@@ -116,7 +116,7 @@
     }
     finally {
         $stopped = Stop-StartedProcess -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
-            -StartedAfter $started -NoForce:$waitTimedOut
+            -StartedAfter $started -GracefulOnly:$waitTimedOut
         if ($waitTimedOut) {
             $stillRunning = @(Get-Process -Name 'EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater' -ErrorAction SilentlyContinue)
             if ($stillRunning.Count -gt 0) {

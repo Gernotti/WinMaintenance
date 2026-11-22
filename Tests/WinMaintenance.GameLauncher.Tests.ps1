@@ -421,7 +421,7 @@ Describe 'Update-GameLauncher' {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
 
                 Should -Invoke Update-RaiPalInstallation -Times 1 -Exactly
-                $script:childText.Contains('-NoElevationPrompt') | Should -Be $true
+                $script:childText.Contains('-SuppressElevationPrompt') | Should -Be $true
                 $script:childText.Contains('MaintenanceExitCode') | Should -Be $true
             }
             finally {
@@ -443,9 +443,9 @@ Describe 'Update-GameLauncher' {
             Mock Complete-MaintenanceStep { }
             Mock Write-MaintenanceStepOutcome { }
 
-            Update-GameLauncher -TimeoutMinutes 40 -NoElevationPrompt -LogPath ([IO.Path]::GetTempPath())
+            Update-GameLauncher -TimeoutMinutes 40 -SuppressElevationPrompt -LogPath ([IO.Path]::GetTempPath())
 
-            Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $NoElevationPrompt -eq $true }
+            Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $SuppressElevationPrompt -eq $true }
         }
     }
 }
@@ -500,7 +500,7 @@ Describe 'Update-RaiPalInstallation' {
 
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
-                $result = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt -LogPath $log
+                $result = Update-RaiPalInstallation -Installation $installation -SuppressElevationPrompt -LogPath $log
 
                 $result.Status | Should -Be 'erhoeht-erforderlich'
                 Should -Invoke Start-Process -Times 0 -Exactly

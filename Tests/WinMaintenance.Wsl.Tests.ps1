@@ -172,17 +172,17 @@ Describe 'Confirm-WslSudoCredential' {
             $result.Source | Should -Be 'Invalid'
         }
 
-        It 'fragt mit -NoPrompt nicht nach einem Passwort' {
+        It 'fragt mit -NoPasswordPrompt nicht nach einem Passwort' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
             Mock Get-WslSudoPassword { $null }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -NoPrompt
+            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -NoPasswordPrompt
 
             $result.Success | Should -Be $false
-            $result.Source | Should -Be 'NoPrompt'
+            $result.Source | Should -Be 'NoPasswordPrompt'
             Should -Invoke Read-Host -Times 0 -Exactly -Scope It
         }
 
@@ -254,7 +254,7 @@ Describe 'Update-WslDistribution' {
             }
         }
 
-        It 'fragt mit -NoPrompt nicht nach einem Passwort' {
+        It 'fragt mit -NoPasswordPrompt nicht nach einem Passwort' {
             $script:WslSudoPasswordCache = $null
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
@@ -266,7 +266,7 @@ Describe 'Update-WslDistribution' {
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N') + '.log')
 
             try {
-                Update-WslDistribution -LogPath $logFile -NoPrompt
+                Update-WslDistribution -LogPath $logFile -NoPasswordPrompt
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Kein gespeichertes sudo-Passwort'
                 Should -Invoke Read-Host -Times 0 -Exactly -Scope It
@@ -338,11 +338,11 @@ Describe 'Update-WslDistribution' {
 
 Describe 'Wartungsskript: WSL ohne Nachfrage' {
 
-    It 'ruft Update-WslDistribution mit -NoPrompt auf' {
+    It 'ruft Update-WslDistribution mit -NoPasswordPrompt auf' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $text = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $text.Contains('Update-WslDistribution -NoPrompt') | Should -Be $true
+        $text.Contains('Update-WslDistribution -NoPasswordPrompt') | Should -Be $true
     }
 
     It 'nennt den Hinweis fuer fehlendes WSL/apt vor dem TUI' {
