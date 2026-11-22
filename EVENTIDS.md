@@ -67,6 +67,12 @@ Schritt 20 = 20. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezogen.
 
+Die Zusammenfassung ist Position **21**. Der Code **21** bedeutet: Der Lauf
+endete vor der Zusammenfassung (harter, unkontrollierter Abbruch, z. B.
+Konsolenfenster geschlossen oder Prozess beendet). Ein kontrollierter Abbruch
+(Code 97) schreibt die Zusammenfassung dagegen noch und hinterlässt eine
+vollständige Logdatei.
+
 Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 
 | Code | Bedeutung |
@@ -97,7 +103,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 18 | 18 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11800–11806 |
 | 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
 | 20 | 20 | Microsoft Store Updates | `Update-StoreApplication` | 12000–12006 |
-| 21 | – | Zusammenfassung | `Stop-WindowsMaintenance` | 1999 (generisch) |
+| 21 | 21 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
 
 ## 3. Teil-Exit-Codes (Exit-Subcodes)
 

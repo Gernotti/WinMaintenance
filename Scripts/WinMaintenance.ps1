@@ -48,7 +48,8 @@
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
     Exit-Code des erhoehten Laufs.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 20). Die Codes 90 bis 99 sind skripteigene
+    Schritts (aktuell 1 bis 20; 21 = Zusammenfassung nicht erreicht, harter
+    Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen,
     98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
@@ -87,7 +88,13 @@ if ($isElevated -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
     } $env:USERPROFILE
 
     if ($null -ne $lastRun) {
-        if ($lastRun.ExitCode -eq 0) {
+        if ($lastRun.Incomplete -and $lastRun.Damaged) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig." -ForegroundColor Yellow
+        }
+        elseif ($lastRun.Incomplete) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+        }
+        elseif ($lastRun.ExitCode -eq 0) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
         }
         else {

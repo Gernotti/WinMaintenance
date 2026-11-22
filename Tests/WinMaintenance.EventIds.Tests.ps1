@@ -214,6 +214,12 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         $doc | Should -Match '\|\s*98\s*\|'
     }
 
+    It 'dokumentiert den Code 21 fuer eine nicht erreichte Zusammenfassung' {
+        $doc | Should -Match '\|\s*21\s*\|\s*21\s*\|'
+        $doc.Contains('Die Zusammenfassung ist Position **21**') | Should -Be $true
+        $doc.Contains('unkontrollierter Abbruch') | Should -Be $true
+    }
+
     It 'nennt bei jedem Start- und Abschlussaufruf die StepId' {
         $missing = @()
         foreach ($file in Get-TestSourceFile) {

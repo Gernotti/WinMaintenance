@@ -141,6 +141,16 @@ auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. 
 und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
 Rahmenzeichen bleiben lesbar).
 
+Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
+(nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
+Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
+unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
+Error-Code 21 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
+als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
+und unvollständig. Startfehler-Protokolle (`*_Startfehler.log`) bleiben bei der
+Auswertung unberücksichtigt.
+
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
 Helfer `Write-NativeCommandOutput` und `Get-NativeCommandOutput` setzen dafür
@@ -216,10 +226,14 @@ Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 
 ### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–20). Die
-Bereiche **90–99** sind für skripteigene Codes reserviert: **99** bedeutet
-UAC-Erhöhung abgebrochen oder fehlgeschlagen, **98** Fehler beim Finalisieren
-der Logdateien, **97** Benutzerabbruch während des Laufs (`c` oder `Strg+C`).
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Position
+21 ist die Zusammenfassung). **21** bedeutet: Der Lauf endete vor der
+Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
+geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
+noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
+für skripteigene Codes reserviert: **99** bedeutet UAC-Erhöhung abgebrochen
+oder fehlgeschlagen, **98** Fehler beim Finalisieren der Logdateien, **97**
+Benutzerabbruch während des Laufs (`c` oder `Strg+C`).
 Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines Schritts.
 
 Die vollständige Übersicht – Schrittpositionen, reguläre Exit-Codes,

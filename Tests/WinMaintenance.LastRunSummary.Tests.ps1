@@ -38,6 +38,9 @@ Describe 'Get-LastMaintenanceLogSummary' {
             $result.ExitCode | Should -Be 97
             $result.CompletedAt | Should -Be ([datetime]'2026-11-20 18:15:45')
             $result.ElapsedText | Should -Not -BeNullOrEmpty
+            $result.Complete | Should -Be $true
+            $result.Incomplete | Should -Be $false
+            $result.Damaged | Should -Be $false
         }
 
         It 'erkennt einen erfolgreichen Lauf als Exit-Code 0' {
@@ -50,20 +53,65 @@ Describe 'Get-LastMaintenanceLogSummary' {
             (Get-LastMaintenanceLogSummary -Directory $script:tempDir).ExitCode | Should -Be 0
         }
 
-        It 'ueberspringt eine neuere Datei ohne Zusammenfassung' {
+        It 'meldet die neueste unvollstaendige Logdatei als Error-Code 21' {
             $old = Join-Path $script:tempDir 'WinMaintenance_2026-11-19.log'
             @(
                 '=== Zusammenfassung | 2026-11-19 12:00:00 ==='
                 'Vollwartung ohne Fehler abgeschlossen in 00:10:00.'
             ) | Set-Content -LiteralPath $old -Encoding UTF8
             $new = Join-Path $script:tempDir 'WinMaintenance_2026-11-20.log'
-            '=== Windows-Wartung V0.36.3 gestartet: 2026-11-20 18:00:00 ===' | Set-Content -LiteralPath $new -Encoding UTF8
-            (Get-Item -LiteralPath $new).LastWriteTime = (Get-Date)
+            @(
+                '=== Windows-Wartung V0.38.2 gestartet: 2026-11-20 18:00:00 ==='
+                ''
+                '=== SFC | 2026-11-20 18:01:00 ==='
+            ) | Set-Content -LiteralPath $new -Encoding UTF8
+            (Get-Item -LiteralPath $old).LastWriteTime = (Get-Date).AddHours(-3)
+            (Get-Item -LiteralPath $new).LastWriteTime = (Get-Date).AddHours(-1)
 
             $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
 
-            $result.LogPath | Should -Be $old
+            $result.LogPath | Should -Be $new
+            $result.ExitCode | Should -Be 21
+            $result.CompletedAt | Should -Be ([datetime]'2026-11-20 18:00:00')
+            $result.Complete | Should -Be $false
+            $result.Incomplete | Should -Be $true
+            $result.Damaged | Should -Be $false
+        }
+
+        It 'nutzt bei fehlender Kopfzeile das Erstellungsdatum der Datei' {
+            $path = Join-Path $script:tempDir 'WinMaintenance_2026-11-21.log'
+            'abgebrochene Zeile ohne Kopf und Zusammenfassung' | Set-Content -LiteralPath $path -Encoding UTF8
+            $created = [datetime]'2026-11-21 07:30:00'
+            [IO.File]::SetCreationTime($path, $created)
+            (Get-Item -LiteralPath $path).LastWriteTime = (Get-Date)
+
+            $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
+
+            $result.ExitCode | Should -Be 21
+            $result.CompletedAt | Should -Be $created
+            $result.Complete | Should -Be $false
+            $result.Incomplete | Should -Be $true
+            $result.Damaged | Should -Be $true
+        }
+
+        It 'ignoriert Startfehler-Protokolle bei der Auswertung' {
+            $run = Join-Path $script:tempDir 'WinMaintenance_2026-11-20.log'
+            @(
+                '=== Windows-Wartung V0.38.2 gestartet: 2026-11-20 18:00:00 ==='
+                '=== Zusammenfassung | 2026-11-20 18:05:00 ==='
+                'Vollwartung ohne Fehler abgeschlossen in 00:05:00.'
+            ) | Set-Content -LiteralPath $run -Encoding UTF8
+            $failure = Join-Path $script:tempDir 'WinMaintenance_2026-11-21_090000_Startfehler.log'
+            '2026-11-21 09:00:00 Startfehler: UAC-Erhoehung abgebrochen' |
+                Set-Content -LiteralPath $failure -Encoding UTF8
+            (Get-Item -LiteralPath $run).LastWriteTime = (Get-Date).AddHours(-2)
+            (Get-Item -LiteralPath $failure).LastWriteTime = (Get-Date).AddHours(-1)
+
+            $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
+
+            $result.LogPath | Should -Be $run
             $result.ExitCode | Should -Be 0
+            $result.Complete | Should -Be $true
         }
     }
 }
@@ -100,5 +148,13 @@ Describe 'Startsequenz: Hinweis vor der Engine-Zeile' {
 
         $hintPos | Should -BeGreaterOrEqual 0
         $enginePos | Should -BeGreaterThan $hintPos
+    }
+
+    It 'nennt bei unvollstaendiger Logdatei den Code 21 und den Abbruchhinweis' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)') | Should -Be $true
+        $scriptText.Contains('war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig') | Should -Be $true
     }
 }
