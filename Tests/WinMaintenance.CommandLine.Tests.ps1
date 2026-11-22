@@ -32,6 +32,18 @@ BeforeAll {
         & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Directory 'Scripts\WinMaintenance.ps1') @Arguments | Out-Null
         return $LASTEXITCODE
     }
+
+    function Invoke-CommandLineSandboxCapture {
+        param(
+            [Parameter(Mandatory = $true)][string]$Directory,
+            [Parameter(Mandatory = $true)][string[]]$Arguments
+        )
+        $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Directory 'Scripts\WinMaintenance.ps1') @Arguments 2>&1 | Out-String
+        return [pscustomobject]@{
+            ExitCode = $LASTEXITCODE
+            Output = $output
+        }
+    }
 }
 
 Describe 'Kommandozeilenoptionen: Deklaration' {
@@ -43,7 +55,7 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
 
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction')) {
+                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
             $names | Should -Contain $expected
         }
         $errors.Count | Should -Be 0
@@ -80,6 +92,90 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
     It 'laesst das TUI-Verhalten bei SkipElevation allein unveraendert' {
         $text = [IO.File]::ReadAllText($scriptPath)
         $text | Should -Match ([regex]::Escape("Where-Object { `$_ -ne 'SkipElevation' }"))
+    }
+}
+
+Describe 'Kommandozeilenoptionen: Hilfe' {
+
+    It 'zeigt Syntax und alle Startparameter mit -Help an und endet mit Exit-Code 0' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $result = Invoke-CommandLineSandboxCapture -Directory $sandbox -Arguments @('-Help')
+            $text = [string]$result.Output
+
+            $result.ExitCode | Should -Be 0
+            $text | Should -Match ([regex]::Escape('Vollautomatisches Windows-Wartungsframework.'))
+            foreach ($name in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
+                    'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
+                $text | Should -Match ([regex]::Escape("-$name"))
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'liefert Beispiele und die gueltigen ConfigAction-Werte' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $result = Invoke-CommandLineSandboxCapture -Directory $sandbox -Arguments @('-Help')
+            $text = [string]$result.Output
+
+            $result.ExitCode | Should -Be 0
+            $text | Should -Match ([regex]::Escape('-ConfigAction Backup'))
+            $text | Should -Match ([regex]::Escape('Reset loescht WinMaintenance.json'))
+            $text | Should -Match ([regex]::Escape('WinMaintenance.json-bak'))
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'hat Vorrang vor einem Laufmodus' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $result = Invoke-CommandLineSandboxCapture -Directory $sandbox -Arguments @('-Help', '-AllSteps')
+            $text = [string]$result.Output
+
+            $result.ExitCode | Should -Be 0
+            $text | Should -Match ([regex]::Escape('Vollautomatisches Windows-Wartungsframework.'))
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'kennt die Kurzform -h' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $result = Invoke-CommandLineSandboxCapture -Directory $sandbox -Arguments @('-h')
+            $text = [string]$result.Output
+
+            $result.ExitCode | Should -Be 0
+            $text | Should -Match ([regex]::Escape('-UseSavedConfig'))
+            $text | Should -Match ([regex]::Escape('-ConfigAction'))
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'beantwortet -? mit der kurzen Standardhilfe von PowerShell' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $script = Join-Path $sandbox 'Scripts\WinMaintenance.ps1'
+            $command = "& '$script' -?"
+            $output = & $powershell -NoProfile -ExecutionPolicy Bypass -Command $command 2>&1 | Out-String
+            $exitCode = $LASTEXITCODE
+            $text = [string]$output
+
+            $exitCode | Should -Be 0
+            $text | Should -Match ([regex]::Escape('Vollautomatisches Windows-Wartungsframework.'))
+            $text | Should -Match ([regex]::Escape('-Help'))
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

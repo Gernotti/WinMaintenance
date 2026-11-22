@@ -113,6 +113,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
 | `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
 | `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
+| `-Help` | Zeigt die vollständige Hilfe mit Syntax, Parameterbeschreibungen, Beispielen und Exit-Codes und beendet das Skript mit Exit-Code 0 - ohne TUI, UAC oder Wartung. Kurzform: `-h`; `--help` bindet ebenfalls auf denselben Schalter. |
 
 `-UseSavedConfig`, `-AllSteps` und `-ConfigAction` sind eigene ParameterSets und
 schließen sich dadurch gegenseitig aus; `-IncludeAllOptions` ist nur zusammen mit
@@ -121,6 +122,13 @@ UAC-Abfrage, TUI und jede WSL-Passwortprüfung. Fehlt beim `Backup` oder `Swap`
 eine benötigte Datei, endet das Skript vor jeder UAC-Abfrage mit Exit-Code 96
 und EventID 2012. Bei einem UAC- oder Engine-Neustart werden die Parameter
 unverändert weitergegeben.
+
+`-Help` (Kurzform `-h`, auch `--help`) ist in allen ParameterSets erlaubt und hat
+Vorrang: Das Skript gibt die Hilfe aus und endet, bevor Modul, Konfiguration, UAC
+oder TUI angefasst werden. Dieselbe vollständige Ausgabe liefert
+`Get-Help .\Scripts\WinMaintenance.ps1 -Full`. `-?` beantwortet PowerShell selbst
+mit der kurzen Standardansicht (Synopsis, Syntax, Beschreibung, Link); dieser
+Schalter lässt sich nicht auf die vollständige Hilfe umbiegen.
 
 **WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` gibt
 es höchstens eine Prüfung bzw. Abfrage. Liegt kein gültiges Passwort vor,

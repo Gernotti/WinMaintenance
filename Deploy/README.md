@@ -35,6 +35,7 @@ powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -UseSavedConfig
 powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -AllSteps -IncludeAllOptions -SkipWslUpdate
 powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -SkipElevation
 powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -ConfigAction Backup
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -Help
 ```
 
 - `-UseSavedConfig` startet mit der gespeicherten `WinMaintenance.json` ohne TUI.
@@ -48,6 +49,10 @@ powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -ConfigAction Back
 - `-ConfigAction <Reset|Backup|Swap>` verwaltet die `WinMaintenance.json` und
   beendet das Skript. Die Aktion läuft immer allein, ohne UAC, TUI oder
   WSL-Abfrage.
+- `-Help` (Kurzform `-h`) zeigt Syntax, Parameterbeschreibungen, Beispiele und
+  Exit-Codes und beendet das Skript mit Exit-Code 0. Dieselbe Ausgabe liefert
+  `Get-Help .\WinMaintenance.ps1 -Full`. `-?` beantwortet PowerShell selbst mit
+  der kurzen Standardansicht.
 
 Ungültige Parameterkombinationen weist bereits die Parameterbindung ab.
 
