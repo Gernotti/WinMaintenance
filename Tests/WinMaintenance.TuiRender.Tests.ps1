@@ -93,6 +93,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         ([regex]::Matches($text, [regex]::Escape('Java zum Updaten forciert beenden'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Update-Cache vorher sicher leeren'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Alle Environments vollstaendig aktualisieren'))).Count | Should -Be 1
+        ([regex]::Matches($text, [regex]::Escape('Alte WinMaintenance-Logs löschen'))).Count | Should -Be 1
     }
 
     It 'zeigt den Zustand der Unteroptionen' {
@@ -135,12 +136,12 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'blendet die Zeile ohne Unteroption in der rechten Spalte nicht hervor' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 0
+        $state.cursor = 1
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[0].segments.Count | Should -Be 1
-        $stepRows[0].segments[0].bg | Should -BeNullOrEmpty
+        $stepRows[1].segments.Count | Should -Be 1
+        $stepRows[1].segments[0].bg | Should -BeNullOrEmpty
     }
 
     It 'zeigt den Countdown nur bei aktiver Wartezeit' {

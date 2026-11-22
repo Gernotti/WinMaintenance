@@ -173,7 +173,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
             # Conda, Spybot und Spiele.
             foreach ($referenz in $referenzen) {
-                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|condaAllEnvironments|spybotScan|gamesTimeoutMinutes)$'
+                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatAutostartDisable|javaStopProcesses|windowsUpdateCacheClear|condaAllEnvironments|spybotScan|gamesTimeoutMinutes|cleanupOldLogs)$'
             }
         }
     }
