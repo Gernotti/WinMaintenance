@@ -1,4 +1,4 @@
-﻿﻿#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Misst Linting und Tests unter Windows PowerShell 5.1 und PowerShell 7.
@@ -81,6 +81,9 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $manifestPath = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 $analyzerSettings = Join-Path $repoRoot 'PSScriptAnalyzerSettings.psd1'
+
+. (Join-Path $PSScriptRoot 'ToolEnvironment.ps1')
+Initialize-ToolEnvironment -RepositoryRoot $repoRoot
 
 function ConvertTo-SecondValue {
     param($Value)
@@ -296,12 +299,14 @@ if ($FileChild) {
         throw 'TestFilePath und TestFileJson sind im Dateimodus erforderlich.'
     }
     Invoke-FileChild
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     return
 }
 
 if ($Child) {
     if ([string]::IsNullOrWhiteSpace($ChildOutputJson)) { throw 'ChildOutputJson fehlt.' }
     Invoke-ChildMeasurement -JsonPath $ChildOutputJson
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     return
 }
 
@@ -415,3 +420,4 @@ $exportRows |
 Write-Host ''
 Write-Host ("CSV:  {0}" -f $csvPath)
 Write-Host ("JSON: {0}" -f $jsonSummaryPath)
+Remove-ToolCacheLeftover -RepositoryRoot $repoRoot

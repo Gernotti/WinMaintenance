@@ -1369,6 +1369,14 @@ Invoke-Pester -Path .\Tests
 .\Tools\measure-performance.ps1
 ```
 
+**Werkzeug-Caches:** PowerShell legt seinen `ModuleAnalysisCache` unter
+`%LOCALAPPDATA%\Microsoft\Windows\PowerShell` ab (PowerShell 7:
+`%LOCALAPPDATA%\Microsoft\PowerShell`). Fehlt `LOCALAPPDATA` oder ist der Wert
+relativ, entsteht der Pfad im Arbeitsverzeichnis. Die Skripte unter `Tools\`
+normalisieren `LOCALAPPDATA`, binden den Cache für Kindprozesse an den
+Benutzerordner und entfernen Reste im Repository; die `.gitignore`-Regel bleibt
+als Sicherheitsnetz.
+
 Neue Funktionen kommen als eigene Datei nach `WinMaintenance\Public\<Verb-Noun>.ps1`
 und werden in `FunctionsToExport` im Manifest eingetragen.
 
