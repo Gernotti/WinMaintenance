@@ -26,7 +26,30 @@ Logs beider Varianten eindeutig zuzuordnen.
 | `WinMaintenance-<version>.zip` | Dasselbe Paket als ZIP zur Weitergabe. |
 | `SHA256SUMS.txt` | SHA256 des Bundles. |
 | `LICENSE-MIT`, `LICENSE-APACHE` | Lizenztexte (MIT OR Apache-2.0). |
-| `.module/` | Wird beim ersten Start aus dem Bundle extrahiert. |
+| `.module/` | Wird bei Bedarf aus dem Bundle extrahiert und nach dem Lauf wieder entfernt. |
+
+## Kommandozeilenoptionen
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -NoTui
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -AllStepsWithOptions -NoWSL
+powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -NoElevation
+```
+
+- `-NoTui` startet mit der gespeicherten `WinMaintenance.json` ohne TUI.
+- `-AllSteps` / `-AllStepsWithOptions` starten ohne TUI alle Schritte mit
+  allen Unteroptionen aus bzw. an.
+- `-NoElevation` unterbindet die UAC-Abfrage; das TUI erscheint normal, aber
+  im nicht-erhöhten Modus.
+- `-NoWSL` sperrt das Ubuntu-Update, ohne das sudo-Passwort zu prüfen.
+- `-NoPasswordQuery` prüft nur ein vorhandenes sudo-Passwort und deaktiviert
+  das Ubuntu-Update sonst ohne Abfrage (für automatisierte Abläufe).
+- `-ResetConfig`, `-BackupConfig`, `-SwapConfig` verwalten die
+  `WinMaintenance.json` und beenden das Skript. Sie laufen immer allein, ohne
+  UAC, TUI oder WSL-Abfrage; weitere Parameter werden ignoriert und genannt.
+
+Ungültige Kombinationen enden mit Exit-Code 96, bevor eine UAC-Abfrage
+erscheint.
 
 ## Konfiguration und Secrets
 

@@ -19,9 +19,13 @@ param(
     [string]$ConfigPath,
     [switch]$WslPasswordRequired,
     [switch]$WslUnavailable,
+    [string]$WslBlockedReason,
     [switch]$NoElevation
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
+if (-not $WslBlockedReason -and $WslUnavailable) {
+    $WslBlockedReason = 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+}
 
 . (Join-Path $PSScriptRoot 'TUI.State.ps1')
 . (Join-Path $PSScriptRoot 'TUI.Render.ps1')
@@ -39,7 +43,7 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $NoElevation) -WslAvailable:(-not $WslUnavailable) -WslPasswordRequired:$WslPasswordRequired
+$state = New-TuiState -ElevationAvailable:(-not $NoElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
@@ -217,7 +221,12 @@ while (-not $started -and -not $script:cancelled) {
             $script:prevRows = @()
         }
         'wsl-unavailable' {
-            $statusMessage = 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+            $statusMessage = if (-not [string]::IsNullOrWhiteSpace($state.wslBlockedReason)) {
+                $state.wslBlockedReason
+            }
+            else {
+                'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+            }
             $statusColor = 'Yellow'
             $showCancelled = $false
         }

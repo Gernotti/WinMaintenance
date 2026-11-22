@@ -61,6 +61,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2009 | Information | Benutzerabbruch zurückgenommen (Esc, Stufen 1 bis 3) | `Read-MaintenanceAbortKey` |
 | 2010 | Warning | UAC-Freigabe verweigert: Wartung läuft im eingeschränkten Benutzermodus, erhöhte Schritte bleiben aus | `Scripts/WinMaintenance.ps1` |
 | 2011 | Warning | Alte WinMaintenance-Logs: Datei nicht löschbar (Unteroption der Datenträgerbereinigung) | `Scripts/WinMaintenance.ps1` |
+| 2012 | Warning | Kommandozeilen-Parameter ungültig oder Konfigurationsaktion fehlgeschlagen (Exit-Code 96) | `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -82,6 +83,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen; reserviert (seit 0.38.4 läuft die Wartung stattdessen im eingeschränkten Benutzermodus) |
 | 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
 | 97 | Benutzerabbruch während des Laufs (Taste c, Esc oder Strg+C) |
+| 96 | Parameter- oder Konfigurationsfehler vor dem Lauf (ungültige Optionskombination, fehlende Konfigurationsdatei für Backup/Swap) |
 
 | Pos | Code | Schritt | Modulfunktion | EventID-Bereich |
 |---:|---:|---|---|---|

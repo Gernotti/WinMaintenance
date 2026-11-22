@@ -99,6 +99,38 @@ Confirm-WslSudoCredential
 Update-WslDistribution
 ```
 
+### Kommandozeilenoptionen
+
+Ohne Parameter startet das Skript ein TUI mit 10-Sekunden-Countdown.
+Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
+
+| Option | Wirkung |
+|---|---|
+| `-NoTui` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
+| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. |
+| `-AllStepsWithOptions` | Startet ohne TUI alle Schritte; alle Unteroptionen an (ohne UAC bleiben die erhöhten aus). |
+| `-NoElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
+| `-NoWSL` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
+| `-NoPasswordQuery` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
+| `-ResetConfig` | Löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei) und beendet das Skript. |
+| `-BackupConfig` | Kopiert `WinMaintenance.json` nach `WinMaintenance.json-bak` und beendet das Skript. |
+| `-SwapConfig` | Tauscht `WinMaintenance.json` und `WinMaintenance.json-bak` und beendet das Skript. |
+
+`-NoTui`, `-AllSteps` und `-AllStepsWithOptions` schließen sich gegenseitig aus.
+Eine Konfigurationsaktion (`-ResetConfig`, `-BackupConfig`, `-SwapConfig`) läuft
+immer allein: Sie unterbindet UAC-Abfrage, TUI und jede WSL-Passwortprüfung;
+weitere angegebene Parameter werden ignoriert, und ein Hinweis nennt sie.
+Mehrere Konfigurationsaktionen schließen sich aus. Ungültige Kombinationen
+enden vor jeder UAC-Abfrage mit Exit-Code 96 und EventID 2012. Bei einem UAC-
+oder Engine-Neustart werden die Parameter unverändert weitergegeben.
+
+**WSL-Passwort:** Bei einem Start mit einem Parameter außer `-NoElevation` gibt
+es höchstens eine Prüfung bzw. Abfrage. Liegt kein gültiges Passwort vor,
+bleibt das Ubuntu-Update aus; im TUI wird nicht erneut gefragt. `-NoWSL`
+überspringt die Prüfung vollständig. `-NoPasswordQuery` prüft nur ein
+vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede
+Eingabe – gedacht für automatisierte Abläufe.
+
 Alle Ausgaben werden in die Tageslogdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben. Pro Lauf entsteht
 eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
@@ -107,9 +139,9 @@ archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
 Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
 Läuft die Single-File-Variante aus dem Deploy-Ordner, trägt die Version die
-Endung `sf` (z. B. `V0.36.7sf`); die TUI zeigt sie ebenso an. Damit lassen sich
+Endung `sf` (z. B. `V0.36.7sf`); das TUI zeigt sie ebenso an. Damit lassen sich
 Logs beider Varianten eindeutig zuordnen. Nach dem Start des Laufs bestätigt
-die TUI ihn mit einer Zeile, die dieselbe Version nennt, z. B.
+das TUI ihn mit einer Zeile, die dieselbe Version nennt, z. B.
 `Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v0.38.1`
 (im Bundle `… v0.38.1sf`). Das TUI-Fenster holt sich dafür den Vordergrund und
 setzt dazu einen eigenen Fenstertitel `WinMaintenance v<Version>`. Nach dem
@@ -228,8 +260,10 @@ Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
 Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM,
 Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
-Windows Update). Defender-Update und Spybot-Update laufen ohne Erhöhung; beim
-Spybot bleibt nur der System-Scan (Unteroption) aus. Die TUI zeigt „Ohne UAC
+Windows Update). `-NoElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
+TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
+ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Unteroption) aus. Die
+TUI zeigt „Ohne UAC
 (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
 betroffenen Zeilen abgewählt dar; die gespeicherte Auswahl bleibt erhalten und
 gilt beim nächsten erhöhten Lauf wieder. Nach dem Start meldet die Konsole „Das
@@ -266,7 +300,7 @@ gescheitert, Info, Warnung, Fehler).
 | 0 | Erfolg |
 | 1–20 | Position des Schritts im Ablauf |
 | 21 | Zusammenfassung nicht erreicht (harter Abbruch) |
-| 90–97 | reserviert; 97 = Benutzerabbruch während des Laufs |
+| 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
 | 99 | reserviert (UAC-Erhöhung abgebrochen; Wartung läuft eingeschränkt) |
 
@@ -804,7 +838,7 @@ Log.
 
 ### Alte WinMaintenance-Logs löschen (Unteroption)
 
-Die TUI bietet unter „Datenträgerbereinigung“ die Unteroption **Alte
+das TUI bietet unter „Datenträgerbereinigung“ die Unteroption **Alte
 WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
 aktivieren. Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
@@ -818,7 +852,7 @@ weiter.
 
 ### Windows-Update-Cache leeren (Unteroption)
 
-Die TUI bietet unter dem Schritt „Windows Update“ die Unteroption
+das TUI bietet unter dem Schritt „Windows Update“ die Unteroption
 „Update-Cache vorher sicher leeren“ an (Standard: **aus**). Ist sie aktiviert,
 führt die Vollwartung vor `Install-PendingWindowsUpdate` die Funktion
 `Clear-WindowsUpdateCache` aus.
@@ -879,7 +913,7 @@ Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
 Warnung des Schritts 20 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
-Der Schritt läuft nur, wenn er in der TUI aktiviert ist. Ist er abgewählt,
+Der Schritt läuft nur, wenn er im TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
 zählt ihn nicht mit.
 
@@ -930,7 +964,7 @@ vorbehalten (keine Updates, nur externe Anwendungen, Store-CLI fehlt).
 
 #### Unteroption: Store-fremde Anwendungen selbst aktualisieren
 
-Die TUI bietet unter dem Schritt „Microsoft Store Updates“ die Unteroption
+das TUI bietet unter dem Schritt „Microsoft Store Updates“ die Unteroption
 „Store-fremde Apps (z. B. KeePassXC) selbst aktualisieren“ an (Standard: aus).
 Sie ist nur aktivierbar, wenn der Store-Schritt aktiviert ist, und wird
 gemeinsam mit ihm in der Konfiguration gespeichert (`storeExternalUpdates`).
@@ -1067,7 +1101,7 @@ Unteroption lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
-Das Zeitlimit des Schritts steht in der TUI und bleibt mit Cursor ←/→
+Das Zeitlimit des Schritts steht im TUI und bleibt mit Cursor ←/→
 frei editierbar. Vorgabe sind **5 Minuten**; die Unteroption „Vollständigen
 System-Scan durchführen“ erhöht es automatisch um **35 Minuten** auf 40 und nimmt
 den Aufschlag beim Abwählen wieder zurück (Untergrenze: der Standardwert von

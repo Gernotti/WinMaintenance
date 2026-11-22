@@ -10,6 +10,22 @@ Describe 'Deploy-Bundle' {
         $LASTEXITCODE | Should -Be 0
     }
 
+    It 'uebernimmt den Parameterblock in das Bundle' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($bundle, [ref]$tokens, [ref]$errors)
+
+        $errors.Count | Should -Be 0
+        $ast.ParamBlock | Should -Not -BeNullOrEmpty
+        $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+        foreach ($expected in @('NoTui', 'AllSteps', 'AllStepsWithOptions', 'NoElevation', 'NoWSL',
+                'NoPasswordQuery', 'ResetConfig', 'BackupConfig', 'SwapConfig')) {
+            $names | Should -Contain $expected
+        }
+    }
+
     It 'startet als Bundle, extrahiert das Modul und findet die TUI' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'

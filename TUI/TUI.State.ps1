@@ -169,7 +169,8 @@ function New-TuiState {
     param(
         [bool]$ElevationAvailable = $true,
         [bool]$WslAvailable = $true,
-        [bool]$WslPasswordRequired = $false
+        [bool]$WslPasswordRequired = $false,
+        [string]$WslBlockedReason = ''
     )
 
     return @{
@@ -184,6 +185,7 @@ function New-TuiState {
         elevationAvailable = $ElevationAvailable
         wslAvailable = $WslAvailable
         wslPasswordRequired = $WslPasswordRequired
+        wslBlockedReason = $WslBlockedReason
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -574,15 +576,17 @@ function Reset-TuiState {
     $elevationAvailable = [bool]$State.elevationAvailable
     $wslAvailable = [bool]$State.wslAvailable
     $wslPasswordRequired = [bool]$State.wslPasswordRequired
+    $wslBlockedReason = [string]$State.wslBlockedReason
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
     }
-    # Die Verfuegbarkeit der Erhoehung und der WSL-Passwortstatus sind
+    # Die Verfuegbarkeit der Erhoehung und der WSL-Status sind
     # Eigenschaften des Laufs, keine Auswahl: F5 darf sie nicht zuruecksetzen.
     $State.elevationAvailable = $elevationAvailable
     $State.wslAvailable = $wslAvailable
     $State.wslPasswordRequired = $wslPasswordRequired
+    $State.wslBlockedReason = $wslBlockedReason
     if (-not $wslAvailable -or $wslPasswordRequired) {
         $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
         if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }

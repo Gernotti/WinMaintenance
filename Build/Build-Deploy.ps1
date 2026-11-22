@@ -98,7 +98,12 @@ function New-DeployBundleContent {
         [string]$SourceHash,
 
         [Parameter(Mandatory = $true)]
-        [string]$SourceText
+        [string]$SourceText,
+
+        # Param-Block des Skripts. Er muss im Bundle vor der Extraktion
+        # stehen; innerhalb des try-Blocks waere 'param' nicht erlaubt.
+        [Parameter(Mandatory = $true)]
+        [string]$ParamBlock
     )
 
     $chunks = @()
@@ -116,6 +121,9 @@ function New-DeployBundleContent {
     Quell-Hash: $SourceHash
     Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1
 #>
+#Requires -Version 5.1
+
+$ParamBlock
 
 "@
 
@@ -203,7 +211,19 @@ if ($sourceText.Contains("Join-Path `$PSScriptRoot '..\WinMaintenance") -or $sou
     throw 'Pfadersetzung unvollstaendig: relativer Modul- oder TUI-Pfad im Bundle gefunden.'
 }
 
-$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText
+# Der Param-Block muss im Bundle vor der Extraktion stehen. Innerhalb des
+# try-Blocks waere 'param' ein Syntaxfehler, deshalb wird er hier
+# herausgeloest und in den Bundle-Kopf gesetzt.
+$paramMatch = [regex]::Match($sourceText, '(?ms)^\[CmdletBinding\(\)\][ \t]*\r?\n^param[ \t]*\([ \t]*\r?\n.*?^\)[ \t]*\r?\n')
+if (-not $paramMatch.Success) {
+    throw 'Param-Block des Skripts nicht gefunden. Build-Deploy pruefen.'
+}
+$paramBlock = $paramMatch.Value
+$sourceText = $sourceText.Remove($paramMatch.Index, $paramMatch.Length)
+$sourceText = $sourceText.Replace("#Requires -Version 5.1`r`n", '')
+$sourceText = $sourceText.Replace("#Requires -Version 5.1`n", '')
+
+$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText -ParamBlock $paramBlock
 
 if ($Check) {
     if (-not (Test-Path -LiteralPath $deployScript)) {

@@ -615,6 +615,30 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.wslPasswordRequired | Should -Be $true
         $state.steps[$wsl].enabled | Should -Be $false
     }
+
+    It 'sperrt WSL mit BlockedReason und behaelt den Grund' {
+        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -NoWSL deaktiviert.'
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+        $state.cursor = $wsl
+        $state.pane = 0
+
+        $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -NoWSL deaktiviert.'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
+        $state.steps[$wsl].enabled | Should -Be $false
+    }
+
+    It 'behaelt den WSL-Grund bei F5' {
+        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'gesperrt'
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
+
+        $state.wslAvailable | Should -Be $false
+        $state.wslBlockedReason | Should -Be 'gesperrt'
+        $state.steps[$wsl].enabled | Should -Be $false
+    }
 }
 
 Describe 'TUI: Modulmanifest finden' {
