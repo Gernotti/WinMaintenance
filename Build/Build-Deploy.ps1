@@ -103,7 +103,12 @@ function New-DeployBundleContent {
         # Param-Block des Skripts. Er muss im Bundle vor der Extraktion
         # stehen; innerhalb des try-Blocks waere 'param' nicht erlaubt.
         [Parameter(Mandatory = $true)]
-        [string]$ParamBlock
+        [string]$ParamBlock,
+
+        # Kommentarbasierte Hilfe des Skripts. Sie muss im Bundle die erste
+        # Anweisung sein, damit Get-Help und -Help sie finden.
+        [Parameter(Mandatory = $true)]
+        [string]$HelpBlock
     )
 
     $chunks = @()
@@ -112,15 +117,26 @@ function New-DeployBundleContent {
     }
     $base64Literal = $chunks -join "`r`n"
 
+    # Bundle-Metadaten gehoeren in den Hilfe-Block (Hinweise). Stehen sie
+    # zwischen '#>' und '#Requires', ordnet Get-Help sie den Beispielen zu.
+    $metadata = @(
+        '    WinMaintenance Deploy-Bundle',
+        "    Version: $VersionLabel (Single-File)",
+        '    Quelle: https://github.com/Gernotti/WinMaintenance',
+        "    Erzeugt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
+        "    Quell-Hash: $SourceHash",
+        '    Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1'
+    ) -join "`r`n"
+    $helpText = $HelpBlock.TrimEnd()
+    $helpEnd = $helpText.LastIndexOf('#>')
+    if ($helpEnd -lt 0) {
+        throw "Hilfe-Block ohne '#>' kann nicht in das Bundle uebernommen werden."
+    }
+    $helpText = $helpText.Insert($helpEnd, "`r`n$metadata`r`n")
+
     $header = @"
-<#
-    WinMaintenance Deploy-Bundle
-    Version: $VersionLabel (Single-File)
-    Quelle: https://github.com/Gernotti/WinMaintenance
-    Erzeugt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-    Quell-Hash: $SourceHash
-    Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1
-#>
+$helpText
+
 #Requires -Version 5.1
 
 $ParamBlock
@@ -211,6 +227,16 @@ if ($sourceText.Contains("Join-Path `$PSScriptRoot '..\WinMaintenance") -or $sou
     throw 'Pfadersetzung unvollstaendig: relativer Modul- oder TUI-Pfad im Bundle gefunden.'
 }
 
+# Die kommentarbasierte Hilfe muss im Bundle die erste Anweisung sein;
+# sonst findet Get-Help sie nicht. Sie wird deshalb aus dem Rumpf entfernt
+# und in den Bundle-Kopf gesetzt.
+$helpMatch = [regex]::Match($sourceText, '(?s)^<#.*?#>')
+if (-not $helpMatch.Success) {
+    throw 'Kommentarbasierte Hilfe des Skripts nicht gefunden. Build-Deploy pruefen.'
+}
+$helpBlock = $helpMatch.Value
+$sourceText = $sourceText.Remove($helpMatch.Index, $helpMatch.Length)
+
 # Der Param-Block muss im Bundle vor der Extraktion stehen. Innerhalb des
 # try-Blocks waere 'param' ein Syntaxfehler, deshalb wird er hier
 # herausgeloest und in den Bundle-Kopf gesetzt.
@@ -223,7 +249,7 @@ $sourceText = $sourceText.Remove($paramMatch.Index, $paramMatch.Length)
 $sourceText = $sourceText.Replace("#Requires -Version 5.1`r`n", '')
 $sourceText = $sourceText.Replace("#Requires -Version 5.1`n", '')
 
-$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText -ParamBlock $paramBlock
+$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText -ParamBlock $paramBlock -HelpBlock $helpBlock
 
 if ($Check) {
     if (-not (Test-Path -LiteralPath $deployScript)) {

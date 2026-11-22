@@ -21,9 +21,22 @@ Describe 'Deploy-Bundle' {
         $ast.ParamBlock | Should -Not -BeNullOrEmpty
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction')) {
+                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
             $names | Should -Contain $expected
         }
+    }
+
+    It 'uebernimmt die kommentarbasierte Hilfe an den Anfang des Bundles' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $text = Get-Content -LiteralPath $bundle -Raw
+
+        # Die Hilfe muss die erste Anweisung sein, sonst findet Get-Help sie nicht.
+        $text.TrimStart().StartsWith('<#') | Should -Be $true
+        $text.Contains('Vollautomatisches Windows-Wartungsframework.') | Should -Be $true
+        $text.Contains('.PARAMETER Help') | Should -Be $true
+        $text.Contains('WinMaintenance Deploy-Bundle') | Should -Be $true
+        $text.Contains('Quell-Hash: ') | Should -Be $true
     }
 
     It 'startet als Bundle, extrahiert das Modul und findet die TUI' {

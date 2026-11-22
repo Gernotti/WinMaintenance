@@ -38,6 +38,11 @@
     implementiert. Dieses Skript steuert nur die Reihenfolge, die
     Fehlerbehandlung und die Exit-Codes.
 
+    Hilfe: -Help (oder -h) zeigt Syntax, alle gueltigen Startparameter,
+    Beispiele und Exit-Codes. -? zeigt die kurze Standardansicht von
+    Get-Help; Get-Help .\WinMaintenance.ps1 -Full liefert dieselbe
+    vollstaendige Ausgabe wie -Help.
+
 .PARAMETER UseSavedConfig
     Startet die Wartung ohne TUI mit der gespeicherten Konfiguration
     (WinMaintenance.json). Fehlt die Datei, gelten die Standardwerte.
@@ -73,10 +78,41 @@
     WinMaintenance.json-bak, Swap tauscht beide Dateien. Die Aktion laeuft
     ohne UAC, TUI und WSL-Abfrage.
 
+.PARAMETER Help
+    Zeigt diese Hilfe mit Syntax, Parameterbeschreibungen, Beispielen und
+    Hinweisen an und beendet das Skript mit Exit-Code 0, ohne Wartung, TUI
+    oder UAC. Kurzform: -h. Entspricht Get-Help .\WinMaintenance.ps1 -Full.
+    PowerShell selbst beantwortet -? mit der kurzen Standardansicht.
+
+.EXAMPLE
+    .\WinMaintenance.ps1
+    Startet das TUI mit Countdown und gespeicherter Auswahl.
+
+.EXAMPLE
+    .\WinMaintenance.ps1 -UseSavedConfig
+    Startet die Wartung ohne TUI mit der gespeicherten Konfiguration.
+
+.EXAMPLE
+    .\WinMaintenance.ps1 -AllSteps -IncludeAllOptions -SkipWslUpdate
+    Fuehrt alle Schritte mit allen Unteroptionen aus und laesst das
+    Ubuntu-Update aus.
+
+.EXAMPLE
+    .\WinMaintenance.ps1 -ConfigAction Backup
+    Sichert die Konfiguration nach WinMaintenance.json-bak und beendet das
+    Skript.
+
+.EXAMPLE
+    .\WinMaintenance.ps1 -Help
+    Zeigt diese Hilfe an.
+
+.LINK
+    https://github.com/Gernotti/WinMaintenance#kommandozeilenoptionen
+
 .NOTES
     Author:   Dr. Michael G. Erfurth
     Created:  19.06.2026
-    Modified: 20.11.2026
+    Modified: 22.11.2026
     Version:  siehe ModuleVersion in WinMaintenance.psd1
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
@@ -92,6 +128,7 @@
     98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
 #>
+
 #Requires -Version 5.1
 
 [CmdletBinding(DefaultParameterSetName = 'Interactive')]
@@ -122,11 +159,33 @@ param(
 
     [Parameter(ParameterSetName = 'ConfigAction', Mandatory = $true)]
     [ValidateSet('Reset', 'Backup', 'Swap')]
-    [string]$ConfigAction
+    [string]$ConfigAction,
+
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [Parameter(ParameterSetName = 'ConfigAction')]
+    [Alias('h')]
+    [switch]$Help
 )
 
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
+
+# ------------------------------------------------------------
+# Hilfe: Kommentarbasierte Hilfe ausgeben und beenden, bevor Modul,
+# UAC, TUI oder Konfiguration angefasst werden. Get-Help liefert
+# Syntax (erlaubte Startparameter), Beschreibungen, Beispiele und
+# Hinweise in der Sprache der PowerShell-Installation.
+# ------------------------------------------------------------
+if ($Help) {
+    $helpText = Get-Help -Name $PSCommandPath -Full -ErrorAction SilentlyContinue | Out-String -Width 120
+    if ([string]::IsNullOrWhiteSpace($helpText)) {
+        $helpText = 'Hilfe nicht verfuegbar. Aufruf: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -Help'
+    }
+    Write-Host $helpText
+    exit 0
+}
 
 # ------------------------------------------------------------
 # Kommandozeilenmodus: Ohne Parameter bleibt der Ablauf interaktiv
