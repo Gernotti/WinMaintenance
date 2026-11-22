@@ -572,7 +572,7 @@ Describe 'Invoke-UbisoftConnectUpdate' {
             Mock Get-Process { @() }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 60; TimedOut = $false; SawProcess = $true } }
-            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Complete-MaintenanceStep { }
             Mock Write-MaintenanceLogSection { }
@@ -612,7 +612,7 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
             Mock Get-EpicInstalledApplication { @() }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
-            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Complete-MaintenanceStep { }
             Mock Write-MaintenanceLogSection { }
@@ -654,7 +654,7 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
             Mock Get-Process { @() }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 40; TimedOut = $false; SawProcess = $true } }
-            Mock Stop-GameLauncherProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Complete-MaintenanceStep { }
             Mock Write-MaintenanceLogSection { }

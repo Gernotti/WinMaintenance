@@ -108,7 +108,18 @@ den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
 Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
 Läuft die Single-File-Variante aus dem Deploy-Ordner, trägt die Version die
 Endung `sf` (z. B. `V0.36.7sf`); die TUI zeigt sie ebenso an. Damit lassen sich
-Logs beider Varianten eindeutig zuordnen.
+Logs beider Varianten eindeutig zuordnen. Nach dem Start des Laufs bestätigt
+die TUI ihn mit einer Zeile, die dieselbe Version nennt, z. B.
+`Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v0.38.1`
+(im Bundle `… v0.38.1sf`). Das TUI-Fenster holt sich dafür den Vordergrund und
+setzt dazu einen eigenen Fenstertitel `WinMaintenance v<Version>`. Nach dem
+ersten gezeichneten Bild prüft `Test-TuiWindowActive` den Fokus und fordert ihn
+in den ersten zehn Sekunden erneut an, solange er fehlt (Rückfall auf
+`SwitchToThisWindow`, wenn Windows den Wechsel verweigert). Läuft die Konsole in
+einer Pseudokonsole (Windows Terminal), liefert `GetConsoleWindow` nur ein
+verstecktes Hilfsfenster; `Get-TuiHostWindow` findet das sichtbare
+Terminal-Fenster über seinen Titel (`EnumWindows`) und aktiviert dieses. Ein
+Tastendruck beendet den Countdown damit ohne Mausklick.
 Wird die Erhöhung abgebrochen oder schlägt sie fehl (Exit-Code 99), entsteht
 keine Sitzung; die Meldung landet in der freien Tagesdatei oder, wenn diese
 bereits zu einem anderen Lauf gehört, in einer eigenen
@@ -310,6 +321,15 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
+
+`Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
+selbst startet, sofern sie nicht schon vor dem Upgrade liefen. Betroffen ist
+derzeit **Ollama** (Tray-App `ollama app` und Server `ollama`): Der Installer
+startet beide nach dem Update, ohne dass der Benutzer sie angefordert hat. Die
+Liste steht in `Get-InstallerStartedApplication`; die Bereinigung läuft auch
+nach einem fehlgeschlagenen Upgrade und schreibt eine Zeile ins Tageslog
+(`Ollama: vom Installer gestartet und wieder beendet …` bzw.
+`Ollama: lief bereits vor dem Update - nicht beendet.`).
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt

@@ -11,6 +11,12 @@
         (UAC-Bestaetigung erforderlich). Fehlt choco, wird der Schritt mit
         einer Warnung uebersprungen.
 
+        Manche Setups starten nach dem Upgrade ihre Anwendung selbst (z. B.
+        Ollama mit Tray-App und Server). Solche Programme beendet der Schritt
+        wieder, sofern sie nicht schon vor dem Upgrade liefen
+        (Get-InstallerStartedApplication, Stop-InstallerStartedApplication).
+        Das Log nennt jede beendete Anwendung.
+
     .EXAMPLE
         Update-ChocolateyPackage
     #>
@@ -34,27 +40,47 @@
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'Chocolatey Upgrade'
 
-            if ($script:MaintenanceForceCurrentContext -or (Test-IsElevated)) {
-                Write-NativeCommandOutput -FilePath 'choco' -ArgumentList @('upgrade', 'all', '-y')
+            # Welche Anwendungen schon vorher liefen, entscheidet nach dem
+            # Upgrade, ob ein vom Setup gestartetes Programm wieder beendet
+            # wird. Eine bestehende Sitzung des Benutzers bleibt unangetastet.
+            $installerApplications = @(Get-InstallerStartedApplication)
+            $installerProcessNames = @($installerApplications | ForEach-Object { $_.ProcessName })
+            $installerRunningBefore = @()
+            if ($installerProcessNames.Count -gt 0) {
+                $installerRunningBefore = @(Get-Process -Name $installerProcessNames -ErrorAction SilentlyContinue |
+                        ForEach-Object { $_.ProcessName })
+            }
+            $upgradeStartedAt = Get-Date
 
-                $chocoExitCode = 0
-                if (Test-Path -LiteralPath variable:LASTEXITCODE) {
-                    $chocoExitCode = $LASTEXITCODE
+            try {
+                if ($script:MaintenanceForceCurrentContext -or (Test-IsElevated)) {
+                    Write-NativeCommandOutput -FilePath 'choco' -ArgumentList @('upgrade', 'all', '-y')
+
+                    $chocoExitCode = 0
+                    if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                        $chocoExitCode = $LASTEXITCODE
+                    }
+
+                    if ($chocoExitCode -ne 0) {
+                        throw "choco upgrade all -y ist mit Exit-Code $chocoExitCode fehlgeschlagen."
+                    }
                 }
+                else {
+                    if ($chocoCommand.CommandType -ne 'Application') {
+                        throw "choco ist keine ausfuehrbare Datei ('$($chocoCommand.CommandType)') und kann nicht erhoeht gestartet werden."
+                    }
 
-                if ($chocoExitCode -ne 0) {
-                    throw "choco upgrade all -y ist mit Exit-Code $chocoExitCode fehlgeschlagen."
+                    $exitCode = Invoke-ElevatedCommand -FilePath $chocoCommand.Source -ArgumentList @('upgrade', 'all', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE
+                    if ($exitCode -ne 0) {
+                        throw "choco upgrade all -y ist mit Exit-Code $exitCode fehlgeschlagen."
+                    }
                 }
             }
-            else {
-                if ($chocoCommand.CommandType -ne 'Application') {
-                    throw "choco ist keine ausfuehrbare Datei ('$($chocoCommand.CommandType)') und kann nicht erhoeht gestartet werden."
-                }
-
-                $exitCode = Invoke-ElevatedCommand -FilePath $chocoCommand.Source -ArgumentList @('upgrade', 'all', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE
-                if ($exitCode -ne 0) {
-                    throw "choco upgrade all -y ist mit Exit-Code $exitCode fehlgeschlagen."
-                }
+            finally {
+                # Ein fehlgeschlagenes Upgrade kann die Anwendung trotzdem
+                # gestartet haben; die Bereinigung laeuft daher immer.
+                Stop-InstallerStartedApplication -StartedAfter $upgradeStartedAt `
+                    -RunningBefore $installerRunningBefore -LogPath $script:MaintenanceLogFile
             }
         }
 

@@ -129,7 +129,7 @@
         throw
     }
     finally {
-        $stopped = Stop-GameLauncherProcess -ProcessName @('Rai-Pal', 'RaiPal') -StartedAfter $started
+        $stopped = Stop-StartedProcess -ProcessName @('Rai-Pal', 'RaiPal') -StartedAfter $started
         if (($stopped.Closed + $stopped.Forced) -gt 0) {
             'Rai Pal beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }

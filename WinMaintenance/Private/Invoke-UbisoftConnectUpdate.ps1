@@ -124,7 +124,7 @@
         throw
     }
     finally {
-        $stopped = Stop-GameLauncherProcess -ProcessName @('UbisoftConnect', 'upc', 'UplayWebCore') -StartedAfter $started
+        $stopped = Stop-StartedProcess -ProcessName @('UbisoftConnect', 'upc', 'UplayWebCore') -StartedAfter $started
         if (($stopped.Closed + $stopped.Forced) -gt 0) {
             'Ubisoft Connect beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
