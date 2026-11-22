@@ -36,38 +36,38 @@ BeforeAll {
 
 Describe 'Kommandozeilenoptionen: Deklaration' {
 
-    It 'deklariert alle Schalter im Parameterblock' {
+    It 'deklariert alle Parameter im Parameterblock' {
         $tokens = $null
         $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors)
 
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-        foreach ($expected in @('NoTui', 'AllSteps', 'AllStepsWithOptions', 'NoElevation', 'NoWSL',
-                'NoPasswordQuery', 'ResetConfig', 'BackupConfig', 'SwapConfig')) {
+        foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
+                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction')) {
             $names | Should -Contain $expected
         }
         $errors.Count | Should -Be 0
     }
 
-    It 'prueft NoWSL ohne Passwortpruefung' {
+    It 'prueft SkipWslUpdate ohne Passwortpruefung' {
         $tokens = $null
         $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors)
 
-        $noWslBranch = $ast.FindAll({
-                param($node)
-                $node -is [System.Management.Automation.Language.IfStatementAst] -and
-                $node.Clauses.Count -gt 0 -and
-                $node.Clauses[0].Item1.Extent.Text -match '\$NoWSL'
+        $skipWslBranch = $ast.FindAll({
+                param($Node)
+                $Node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $Node.Clauses.Count -gt 0 -and
+                $Node.Clauses[0].Item1.Extent.Text -match '\$SkipWslUpdate'
             }, $true) | Select-Object -First 1
 
-        $noWslBranch | Should -Not -BeNullOrEmpty
-        $noWslBranch.Clauses[0].Item2.Extent.Text | Should -Not -Match 'Confirm-WslSudoCredential'
+        $skipWslBranch | Should -Not -BeNullOrEmpty
+        $skipWslBranch.Clauses[0].Item2.Extent.Text | Should -Not -Match 'Confirm-WslSudoCredential'
     }
 
-    It 'prueft NoPasswordQuery ohne Passwortabfrage' {
+    It 'prueft NoPasswordPrompt ohne Passwortabfrage' {
         $text = [IO.File]::ReadAllText($scriptPath)
-        $text | Should -Match ([regex]::Escape('Confirm-WslSudoCredential -NoPrompt:$NoPasswordQuery'))
+        $text | Should -Match ([regex]::Escape('Confirm-WslSudoCredential -NoPasswordPrompt:$NoPasswordPrompt'))
     }
 
     It 'gibt die Parameter beim UAC- und Engine-Neustart weiter' {
@@ -77,18 +77,40 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
         $text | Should -Match ([regex]::Escape('$relaunchArguments'))
     }
 
-    It 'laesst das TUI-Verhalten bei NoElevation allein unveraendert' {
+    It 'laesst das TUI-Verhalten bei SkipElevation allein unveraendert' {
         $text = [IO.File]::ReadAllText($scriptPath)
-        $text | Should -Match ([regex]::Escape("Where-Object { `$_ -ne 'NoElevation' }"))
+        $text | Should -Match ([regex]::Escape("Where-Object { `$_ -ne 'SkipElevation' }"))
     }
 }
 
-Describe 'Kommandozeilenoptionen: Fehlerkombinationen' {
+Describe 'Kommandozeilenoptionen: Parameterbindung' {
 
-    It 'lehnt NoTui zusammen mit AllSteps mit Exit-Code 96 ab' {
+    It 'weist UseSavedConfig zusammen mit AllSteps ab' {
         $sandbox = New-CommandLineSandbox
         try {
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-NoTui', '-AllSteps')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-UseSavedConfig', '-AllSteps')
+            $exitCode | Should -Not -Be 0
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'weist ConfigAction zusammen mit einem Laufmodus ab' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Backup', '-AllSteps')
+            $exitCode | Should -Not -Be 0
+        }
+        finally {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'weist IncludeAllOptions ohne AllSteps mit Exit-Code 96 ab' {
+        $sandbox = New-CommandLineSandbox
+        try {
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-IncludeAllOptions')
             $exitCode | Should -Be 96
         }
         finally {
@@ -96,27 +118,22 @@ Describe 'Kommandozeilenoptionen: Fehlerkombinationen' {
         }
     }
 
-    It 'lehnt zwei Konfigurationsaktionen mit Exit-Code 96 ab' {
+    It 'weist einen unbekannten ConfigAction-Wert ab' {
         $sandbox = New-CommandLineSandbox
         try {
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ResetConfig', '-BackupConfig')
-            $exitCode | Should -Be 96
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Bogus')
+            $exitCode | Should -Not -Be 0
         }
         finally {
             Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 
-    It 'ignoriert bei einer Konfigurationsaktion die anderen Parameter' {
+    It 'weist den frueheren Namen AllStepsWithOptions ab' {
         $sandbox = New-CommandLineSandbox
         try {
-            $configPath = Join-Path $sandbox 'Scripts\WinMaintenance.json'
-            Set-Content -LiteralPath $configPath -Value '{"steps":[]}' -Encoding UTF8
-
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-BackupConfig', '-AllSteps', '-NoWSL')
-            $exitCode | Should -Be 0
-
-            (Test-Path -LiteralPath ($configPath + '-bak')) | Should -Be $true
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-AllStepsWithOptions')
+            $exitCode | Should -Not -Be 0
         }
         finally {
             Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
@@ -132,7 +149,7 @@ Describe 'Kommandozeilenoptionen: Konfigurationsaktionen' {
             $configPath = Join-Path $sandbox 'Scripts\WinMaintenance.json'
             Set-Content -LiteralPath $configPath -Value '{"steps":[]}' -Encoding UTF8
 
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-BackupConfig')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Backup')
             $exitCode | Should -Be 0
 
             $backupPath = $configPath + '-bak'
@@ -147,7 +164,7 @@ Describe 'Kommandozeilenoptionen: Konfigurationsaktionen' {
     It 'meldet ein fehlendes Backup mit Exit-Code 96' {
         $sandbox = New-CommandLineSandbox
         try {
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-BackupConfig')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Backup')
             $exitCode | Should -Be 96
         }
         finally {
@@ -163,7 +180,7 @@ Describe 'Kommandozeilenoptionen: Konfigurationsaktionen' {
             Set-Content -LiteralPath $configPath -Value 'AKTUELL' -Encoding ASCII
             Set-Content -LiteralPath $backupPath -Value 'SICHERUNG' -Encoding ASCII
 
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-SwapConfig')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Swap')
             $exitCode | Should -Be 0
 
             (Get-Content -LiteralPath $configPath -Raw).Trim() | Should -Be 'SICHERUNG'
@@ -180,7 +197,7 @@ Describe 'Kommandozeilenoptionen: Konfigurationsaktionen' {
             $configPath = Join-Path $sandbox 'Scripts\WinMaintenance.json'
             Set-Content -LiteralPath $configPath -Value '{"steps":[]}' -Encoding UTF8
 
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ResetConfig')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Reset')
             $exitCode | Should -Be 0
             (Test-Path -LiteralPath $configPath) | Should -Be $false
         }
@@ -192,7 +209,7 @@ Describe 'Kommandozeilenoptionen: Konfigurationsaktionen' {
     It 'behandelt ein fehlendes Zuruecksetzen ohne Fehler' {
         $sandbox = New-CommandLineSandbox
         try {
-            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ResetConfig')
+            $exitCode = Invoke-CommandLineSandbox -Directory $sandbox -Arguments @('-ConfigAction', 'Reset')
             $exitCode | Should -Be 0
         }
         finally {

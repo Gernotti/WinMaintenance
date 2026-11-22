@@ -25,7 +25,7 @@
     .PARAMETER GraceSeconds
         Wartezeit nach CloseMainWindow, bevor hart beendet wird.
 
-    .PARAMETER NoForce
+    .PARAMETER GracefulOnly
         Versucht nur ein normales Fensterschliessen. Bleibt der Prozess
         stehen, laeuft er weiter (z. B. waehrend eines laufenden Downloads).
 
@@ -48,7 +48,7 @@
 
         [int]$GraceSeconds = 10,
 
-        [switch]$NoForce
+        [switch]$GracefulOnly
     )
 
     $threshold = $StartedAfter.AddSeconds(-5)
@@ -92,7 +92,7 @@
         Start-Sleep -Milliseconds 500
     }
 
-    if (-not $NoForce) {
+    if (-not $GracefulOnly) {
         foreach ($process in $targets) {
             try {
                 if ($null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) {
@@ -108,7 +108,7 @@
     else {
         foreach ($process in $targets) {
             if ($null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) {
-                Write-Verbose "Prozess $($process.ProcessName) ($($process.Id)) laeuft weiter (NoForce)."
+                Write-Verbose "Prozess $($process.ProcessName) ($($process.Id)) laeuft weiter (GracefulOnly)."
             }
         }
     }

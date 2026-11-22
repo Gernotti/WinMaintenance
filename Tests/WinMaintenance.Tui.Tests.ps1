@@ -617,13 +617,13 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
     }
 
     It 'sperrt WSL mit BlockedReason und behaelt den Grund' {
-        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -NoWSL deaktiviert.'
+        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
         $state.cursor = $wsl
         $state.pane = 0
 
-        $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -NoWSL deaktiviert.'
+        $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
         $state.steps[$wsl].enabled | Should -Be $false
     }

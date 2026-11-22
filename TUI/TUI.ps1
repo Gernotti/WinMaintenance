@@ -20,7 +20,7 @@ param(
     [switch]$WslPasswordRequired,
     [switch]$WslUnavailable,
     [string]$WslBlockedReason,
-    [switch]$NoElevation
+    [switch]$SkipElevation
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
@@ -43,7 +43,7 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $NoElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state

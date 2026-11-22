@@ -30,7 +30,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock cleanmgr.exe { }
             Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
-            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Test-Path { $true } -ParameterFilter { $LiteralPath -like '*DownloadsFolder' -or $LiteralPath -like '*Recycle Bin' }
             Mock Get-ChildItem {
@@ -190,7 +190,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 }
             }
             $fakeProcess = [pscustomobject]@{ ExitCode = 1; Id = 4711; HasExited = $true }
-            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
@@ -217,7 +217,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock cleanmgr.exe { }
             Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 2; SizeBytes = 104857 } }
             $fakeProcess = [pscustomobject]@{ ExitCode = 1; Id = 4711; HasExited = $true }
-            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
@@ -249,7 +249,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 }
             }
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
-            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
@@ -324,7 +324,7 @@ Describe 'Invoke-DiskCleanup: Papierkorb ueber 2 GB' {
                 }
             }
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
-            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($milliseconds) return [bool]($milliseconds -ge 0) }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 

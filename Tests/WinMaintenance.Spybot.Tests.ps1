@@ -266,7 +266,7 @@ Describe 'Update-Spybot' {
                     ($ArgumentList -contains '/scan') -and
                     ($ArgumentList -contains '/autoclean') -and
                     ($ArgumentList -contains '/autoclose') -and
-                    $NoOutputRedirect
+                    $DirectOutput
                 }
                 Should -Invoke Invoke-ExternalCommandWithTimeout -Times 2 -Exactly -Scope It
 

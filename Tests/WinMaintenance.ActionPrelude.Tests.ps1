@@ -106,7 +106,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($datei.FullName, [ref]$tokens, [ref]$errors)
-            $privateNamen += @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
+            $privateNamen += @($ast.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) |
                     ForEach-Object { $_.Name })
         }
         $nurPrivat = @($privateNamen | Where-Object { $exportiert -notcontains $_ } | Select-Object -Unique)
@@ -117,7 +117,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
         $skriptAst = [System.Management.Automation.Language.Parser]::ParseFile($skriptPfad, [ref]$tokens, [ref]$errors)
 
         $verstoesse = @()
-        foreach ($befehl in $skriptAst.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        foreach ($befehl in $skriptAst.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
             $name = $befehl.GetCommandName()
             if (-not $name -or $nurPrivat -notcontains $name) { continue }
 
@@ -151,9 +151,9 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($skriptPfad, [ref]$tokens, [ref]$errors)
 
         $aktionen = @($ast.FindAll({
-                    param($node)
-                    $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'Invoke-MaintenanceStep'
+                    param($Node)
+                    $Node -is [System.Management.Automation.Language.CommandAst] -and
+                    $Node.GetCommandName() -eq 'Invoke-MaintenanceStep'
                 }, $true))
 
         $aktionen.Count | Should -BeGreaterThan 0
@@ -166,9 +166,9 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             if ($actionIndex -lt 0 -or ($actionIndex + 1) -ge $elements.Count) { continue }
             $scriptBlock = $elements[$actionIndex + 1]
             $referenzen = @($scriptBlock.FindAll({
-                        param($node)
-                        $node -is [System.Management.Automation.Language.VariableExpressionAst] -and
-                        $node.VariablePath.UserPath -like 'script:*'
+                        param($Node)
+                        $Node -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                        $Node.VariablePath.UserPath -like 'script:*'
                     }, $true))
             # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
             # Conda, Spybot und Spiele.

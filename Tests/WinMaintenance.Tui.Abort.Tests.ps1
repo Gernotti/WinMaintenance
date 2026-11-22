@@ -137,7 +137,7 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
         $scriptText.Contains('Update-TuiPowerActionState') | Should -Be $true
-        $scriptText.Contains('Invoke-MaintenancePowerAction -Action $action') | Should -Be $true
+        $scriptText.Contains('Invoke-MaintenancePowerAction -Action $Action') | Should -Be $true
         $scriptText.Contains('EventID 2007') | Should -Be $true
     }
 

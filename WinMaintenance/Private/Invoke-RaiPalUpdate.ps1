@@ -15,7 +15,7 @@
 
         Liegt die Installation unter 'Program Files' und laeuft der Aufrufer
         nicht erhoeht, wird nur das Setup ueber eine UAC-Abfrage gestartet -
-        ausser 'NoElevationPrompt' ist gesetzt. Im Wartungslauf installiert
+        ausser 'SuppressElevationPrompt' ist gesetzt. Im Wartungslauf installiert
         der erhoehte Elternprozess das Update vorab, sodass im
         Benutzerkontext keine Rueckfrage mehr anfaellt.
 
@@ -25,7 +25,7 @@
     .PARAMETER TimeoutMinutes
         Hoechste Wartezeit fuer Update und Scan in Minuten.
 
-    .PARAMETER NoElevationPrompt
+    .PARAMETER SuppressElevationPrompt
         Keine UAC-Abfrage. Ein noetiges Update, das Administratorrechte
         verlangt, gilt dann als fehlgeschlagen statt still zu warten.
 
@@ -39,7 +39,7 @@
     param(
         [int]$TimeoutMinutes = 5,
 
-        [switch]$NoElevationPrompt,
+        [switch]$SuppressElevationPrompt,
 
         [string]$LogPath = $script:MaintenanceLogFile
     )
@@ -80,7 +80,7 @@
     $started = Get-Date
 
     try {
-        $install = Update-RaiPalInstallation -Installation $installation -NoElevationPrompt:$NoElevationPrompt -LogPath $LogPath
+        $install = Update-RaiPalInstallation -Installation $installation -SuppressElevationPrompt:$SuppressElevationPrompt -LogPath $LogPath
 
         if ($install.Status -eq 'offline' -or $install.Status -eq 'abgebrochen') {
             Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $install.Message -LogPath $LogPath

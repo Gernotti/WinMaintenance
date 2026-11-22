@@ -220,7 +220,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
             try {
                 $result = Invoke-ExternalCommandWithTimeout -FilePath 'cmd.exe' `
-                    -ArgumentList @('/c', 'exit 3') -TimeoutMinutes 1 -StepName 'Test' -NoOutputRedirect
+                    -ArgumentList @('/c', 'exit 3') -TimeoutMinutes 1 -StepName 'Test' -DirectOutput
 
                 $result.Completed | Should -Be $true
                 $result.TimedOut | Should -Be $false

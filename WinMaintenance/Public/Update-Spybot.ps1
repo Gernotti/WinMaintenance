@@ -278,7 +278,7 @@
         # 'SDScan.exe /scan /autoclean' ohne jedes Ergebnis haengen (gemessen
         # ueber 30 Minuten, keine Datei). Mit eigenem Fenster lief derselbe
         # Aufruf in 15 Minuten durch und bereinigte.
-        $scanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.ScanCommand -ArgumentList $scanArguments -TimeoutMinutes $ScanTimeoutMinutes -StepName 'Spybot: Scan' -LogPath $LogPath -NoOutputRedirect
+        $scanResult = Invoke-ExternalCommandWithTimeout -FilePath $installation.ScanCommand -ArgumentList $scanArguments -TimeoutMinutes $ScanTimeoutMinutes -StepName 'Spybot: Scan' -LogPath $LogPath -DirectOutput
 
         if ($scanResult.Killed -or $scanResult.TimedOut) {
             throw (New-MaintenanceFailureException -Message "Spybot-Scan hat das Zeitlimit von $ScanTimeoutMinutes Minuten ueberschritten und wurde abgebrochen." -Part @('Signaturupdate', 'Scan') -FailedPart @('Scan'))

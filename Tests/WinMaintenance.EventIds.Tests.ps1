@@ -68,7 +68,7 @@ BeforeAll {
 
         $ast = Get-TestAst -FilePath $FilePath
         $result = @()
-        foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        foreach ($command in $ast.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
             $name = $command.GetCommandName()
             if (@('Write-MaintenanceEvent', 'Write-MaintenanceStepEvent') -notcontains $name) { continue }
             $argument = Get-TestCommandArgument -CommandAst $command -ParameterName 'EventID'
@@ -85,9 +85,9 @@ BeforeAll {
 
             if ($argument -is [System.Management.Automation.Language.ParenExpressionAst]) {
                 $inner = $argument.Find({
-                        param($node)
-                        $node -is [System.Management.Automation.Language.CommandAst] -and
-                        $node.GetCommandName() -eq 'Get-MaintenanceStepEventId'
+                        param($Node)
+                        $Node -is [System.Management.Automation.Language.CommandAst] -and
+                        $Node.GetCommandName() -eq 'Get-MaintenanceStepEventId'
                     }, $true) | Select-Object -First 1
                 if ($null -ne $inner) {
                     $stepArgument = Get-TestCommandArgument -CommandAst $inner -ParameterName 'StepId'
@@ -182,9 +182,9 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         $ast = Get-TestAst -FilePath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1')
         $stepIds = @()
         foreach ($command in $ast.FindAll({
-                    param($node)
-                    $node -is [System.Management.Automation.Language.CommandAst] -and
-                    $node.GetCommandName() -eq 'Invoke-MaintenanceStep'
+                    param($Node)
+                    $Node -is [System.Management.Automation.Language.CommandAst] -and
+                    $Node.GetCommandName() -eq 'Invoke-MaintenanceStep'
                 }, $true)) {
             $argument = Get-TestCommandArgument -CommandAst $command -ParameterName 'StepExitCode'
             if ($argument -is [System.Management.Automation.Language.ConstantExpressionAst] -or
@@ -225,7 +225,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         foreach ($file in Get-TestSourceFile) {
             if ((Split-Path -Leaf $file.FullName) -in @('Start-MaintenanceStep.ps1', 'Complete-MaintenanceStep.ps1')) { continue }
             $ast = Get-TestAst -FilePath $file.FullName
-            foreach ($command in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            foreach ($command in $ast.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
                 $name = $command.GetCommandName()
                 if (@('Start-MaintenanceStep', 'Complete-MaintenanceStep') -notcontains $name) { continue }
                 if ($null -eq (Get-TestCommandArgument -CommandAst $command -ParameterName 'StepId')) {

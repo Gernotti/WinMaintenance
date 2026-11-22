@@ -23,9 +23,9 @@
         Pfad der Passwortdatei. Ohne Angabe wird der Standardpfad des Moduls
         verwendet (.secrets\wsl-sudo.credential).
 
-    .PARAMETER NoPrompt
+    .PARAMETER NoPasswordPrompt
         Fragt kein Passwort ab. Ist kein gueltiges gespeichertes Passwort
-        vorhanden, liefert die Funktion Success = $false (Source 'NoPrompt').
+        vorhanden, liefert die Funktion Success = $false (Source 'NoPasswordPrompt').
         Fuer den Wartungsschritt nach dem TUI: Die Abfrage ist dort bereits
         erfolgt.
 
@@ -45,7 +45,7 @@
 
         [string]$PasswordFile = $script:WslSudoCredentialFile,
 
-        [switch]$NoPrompt
+        [switch]$NoPasswordPrompt
     )
 
     if ($script:WslSudoPasswordCache) {
@@ -107,10 +107,10 @@
         }
     }
 
-    if ($NoPrompt) {
+    if ($NoPasswordPrompt) {
         return [pscustomobject]@{
             Success = $false
-            Source = 'NoPrompt'
+            Source = 'NoPasswordPrompt'
             Distribution = $target.Name
             Message = 'Kein gespeichertes sudo-Passwort vorhanden.'
         }
