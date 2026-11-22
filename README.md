@@ -120,11 +120,8 @@ einer Pseudokonsole (Windows Terminal), liefert `GetConsoleWindow` nur ein
 verstecktes Hilfsfenster; `Get-TuiHostWindow` findet das sichtbare
 Terminal-Fenster über seinen Titel (`EnumWindows`) und aktiviert dieses. Ein
 Tastendruck beendet den Countdown damit ohne Mausklick.
-Wird die Erhöhung abgebrochen oder schlägt sie fehl (Exit-Code 99), entsteht
-keine Sitzung; die Meldung landet in der Tagesdatei. Ist diese bereits belegt,
-wird sie nach dem üblichen Schema (`...a.log`, `...b.log`, …, samt Begleit-ZIP)
-archiviert und die Meldung in die neue Tagesdatei geschrieben. Die Datei wird
-als UTF-8 mit BOM geschrieben. ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
+
+ANSI-Farbsequenzen, NUL-Zeichen, Fortschrittsbalken und
 mehrfache Leerzeilen werden beim Schreiben bereinigt; mehrzeilige
 Fortschrittsausgaben (Chocolatey, SFC, DISM) werden auf den höchsten Stand
 reduziert. Meldet ein Werkzeug dieselbe Zeile direkt hintereinander doppelt
@@ -225,6 +222,24 @@ dieser live übernommen; sonst schätzt der Balken anhand der erwarteten Dauer.
 Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
 `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
+### Eingeschränkter Benutzermodus (ohne UAC)
+
+Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
+nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
+Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM,
+Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
+Windows Update). Defender-Update und Spybot-Update laufen ohne Erhöhung; beim
+Spybot bleibt nur der System-Scan (Unteroption) aus. Die TUI zeigt „Ohne UAC
+(Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
+betroffenen Zeilen abgewählt dar; die gespeicherte Auswahl bleibt erhalten und
+gilt beim nächsten erhöhten Lauf wieder. Nach dem Start meldet die Konsole „Das
+Wartungsskript läuft im eingeschränkten Benutzermodus ohne UAC-Freigabe.“, das
+Tageslog nennt zusätzlich die nicht verfügbaren Schritte (EventID 2010).
+Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
+JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
+und die Abschlussmeldung. Einen eigenen Exit-Code gibt es dafür nicht; **99**
+bleibt für eine abgebrochene Erhöhung reserviert.
+
 ### Exit-Codes und EventIDs
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Position
@@ -232,9 +247,10 @@ Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Positi
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
-für skripteigene Codes reserviert: **99** bedeutet UAC-Erhöhung abgebrochen
-oder fehlgeschlagen, **98** Fehler beim Finalisieren der Logdateien, **97**
-Benutzerabbruch während des Laufs (`c` oder `Strg+C`).
+für skripteigene Codes reserviert: **99** ist für eine abgebrochene
+UAC-Erhöhung reserviert (die Wartung läuft stattdessen eingeschränkt), **98**
+Fehler beim Finalisieren der Logdateien, **97** Benutzerabbruch während des
+Laufs (`c` oder `Strg+C`).
 Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines Schritts.
 
 Die vollständige Übersicht – Schrittpositionen, reguläre Exit-Codes,
@@ -249,9 +265,10 @@ gescheitert, Info, Warnung, Fehler).
 |---:|---|
 | 0 | Erfolg |
 | 1–20 | Position des Schritts im Ablauf |
+| 21 | Zusammenfassung nicht erreicht (harter Abbruch) |
 | 90–97 | reserviert; 97 = Benutzerabbruch während des Laufs |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
-| 99 | UAC-Erhöhung abgebrochen oder fehlgeschlagen |
+| 99 | reserviert (UAC-Erhöhung abgebrochen; Wartung läuft eingeschränkt) |
 
 ### Diagnose-Paket
 
@@ -715,7 +732,10 @@ Die TUI-Unteroption „Bloatware-Autostarts deaktivieren“ (Standard: **an**)
 steuert, ob Autostart-Einträge (Typ `Autostart`, z. B. Java Auto Updater)
 angefasst werden. Ausgeschaltet entfernt der Schritt nur noch Programme und
 Dienste; im Log steht dann `Autostart-Eintraege werden nicht deaktiviert
-(Unteroption aus).`
+(Unteroption aus).` Ist der Schritt „Bloatware deinstallieren“ abgewählt, die
+Unteroption aber aktiv, deaktiviert `Disable-BloatwareAutostart` die
+Autostart-Einträge unabhängig davon (eigener Abschnitt `Bloatware-Autostarts`
+im Log). Das erfordert weiterhin Administratorrechte.
 
 ### Temporäre Verzeichnisse
 
@@ -785,13 +805,15 @@ Log.
 ### Alte WinMaintenance-Logs löschen (Unteroption)
 
 Die TUI bietet unter „Datenträgerbereinigung“ die Unteroption **Alte
-WinMaintenance-Logs löschen** (Standard: **aus**). Ist sie aktiv, entfernt
-`Invoke-DiskCleanup -DeleteOldLogs` über `Remove-MaintenanceLogArchive` im
-Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` –
+WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
+Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
+aktivieren. Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
+auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
+im Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` –
 ausgenommen die Logdatei des laufenden Laufs und ihre Begleit-ZIP. Fremde
 Dateien und Unterordner bleiben unberührt. Das Log nennt die Anzahl der
 gelöschten LOG- und ZIP-Dateien sowie die freigegebene Datenmenge. Nicht
-löschbare Dateien erscheinen als Warnung (EventID 10105), der Schritt läuft
+löschbare Dateien erscheinen als Warnung (EventID 2011), der Lauf läuft
 weiter.
 
 ### Windows-Update-Cache leeren (Unteroption)
@@ -1174,10 +1196,19 @@ gebunden) in `.secrets/wsl-sudo.credential`. Der Ordner ist per `.gitignore`
 ausgeschlossen; die Datei erhält eine auf den aktuellen Benutzer beschränkte
 ACL. Weicht das gespeicherte Passwort ab oder fehlt die Datei, fragt
 `Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe und überschreibt
-die Datei. Die Abfrage erfolgt direkt nach der Erhöhung, also in derselben
-UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe an `sudo`
-übergeben und erscheint niemals im Log – die Unix-Ausgabe des Updates dagegen
-schon.
+die Datei. Die erste Abfrage erfolgt direkt nach der Erhöhung, also in
+derselben UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe
+an `sudo` übergeben und erscheint niemals im Log – die Unix-Ausgabe des
+Updates dagegen schon.
+
+Im TUI läuft der Countdown unabhängig vom Passwortstatus. Fehlt das Passwort
+nach der Abfrage, ist „Ubuntu-Update (WSL)“ zunächst abgewählt; erst das
+Aktivieren im TUI löst eine erneute Abfrage aus, und nur bei Erfolg bleibt der
+Schritt an. Nach dem TUI fragt `Update-WslDistribution -NoPrompt` nicht mehr
+nach. Meldet `Confirm-WslSudoCredential` „WSL nicht verfügbar“ oder „kein
+apt“, erfolgt keine Passwortprüfung und keine Abfrage; der Schritt ist
+gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist
+nicht verfügbar.“
 
 ### Rechtekontexte
 

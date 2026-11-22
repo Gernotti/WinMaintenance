@@ -54,7 +54,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
         $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
         $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-        $displayNames = [regex]::Matches($scriptText, "-DisplayName '([^']+)'") |
+        $displayNames = [regex]::Matches($scriptText, "Invoke-MaintenanceStep -DisplayName '([^']+)'") |
             ForEach-Object { $_.Groups[1].Value }
         $expected = @($displayNames) + 'Microsoft Store Updates'
         $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
@@ -131,7 +131,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $descriptor.Label | Should -Match 'Alte WinMaintenance-Logs'
         $descriptor.Enabled | Should -Be $false
         $descriptor.Usable | Should -Be $true
-        $descriptor.Gated | Should -Be $true
+        $descriptor.Gated | Should -Be $false
     }
 
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
@@ -277,7 +277,8 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.javaStop | Should -Be $false
         $state.storeExt | Should -Be $false
         $state.condaAllEnvironments | Should -Be $false
-        $state.cleanupOldLogs | Should -Be $false
+        # Entkoppelte Unteroption bleibt auch bei abgewaehltem Hauptpunkt erhalten.
+        $state.cleanupOldLogs | Should -Be $true
     }
 
     It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
@@ -560,6 +561,59 @@ Describe 'TUI: Konfigurationsdatei' {
         $objekt.windowsUpdateCacheClear | Should -Be $false
         $objekt.javaStopProcesses | Should -Be $false
         $objekt.cleanupOldLogs | Should -Be $true
+    }
+}
+
+Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
+
+    It 'setzt WSL standardmaessig auf verfuegbar ohne Passwortbedarf' {
+        $state = New-TuiState
+        $state.wslAvailable | Should -Be $true
+        $state.wslPasswordRequired | Should -Be $false
+    }
+
+    It 'sperrt WSL ohne apt-Distribution und meldet wsl-unavailable' {
+        $state = New-TuiState -WslAvailable $false
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+        $state.cursor = $wsl
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
+        $state.steps[$wsl].enabled | Should -Be $false
+    }
+
+    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an' {
+        $state = New-TuiState -WslPasswordRequired $true
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+        $state.cursor = $wsl
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-prompt'
+        $state.steps[$wsl].enabled | Should -Be $false
+    }
+
+    It 'schaltet WSL ohne Passwortbedarf normal um' {
+        $state = New-TuiState
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+        $state.cursor = $wsl
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'weiter'
+        $state.steps[$wsl].enabled | Should -Be $true
+    }
+
+    It 'behaelt WSL bei F5 aus, wenn das Passwort fehlt' {
+        $state = New-TuiState -WslPasswordRequired $true
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
+
+        $state.wslPasswordRequired | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 }
 

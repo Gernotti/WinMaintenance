@@ -122,13 +122,17 @@ function New-DeployBundleContent {
     $extract = @"
 # --- Deploy-Bundle: eingebettetes Modul extrahieren ---
 `$deployVersion = '$Version'
+`$deploySourceHash = '$SourceHash'
 `$deployModuleRoot = Join-Path `$PSScriptRoot '.module'
 `$deployManifest = Join-Path `$deployModuleRoot 'WinMaintenance.psd1'
+`$deployHashFile = Join-Path `$deployModuleRoot 'bundle-source-hash.txt'
 `$deployNeedsExtract = -not (Test-Path -LiteralPath `$deployManifest)
 if (-not `$deployNeedsExtract) {
     try {
         `$deployInstalledVersion = [string](Import-PowerShellDataFile -LiteralPath `$deployManifest).ModuleVersion
         if (`$deployInstalledVersion -ne `$deployVersion) { `$deployNeedsExtract = `$true }
+        elseif (-not (Test-Path -LiteralPath `$deployHashFile)) { `$deployNeedsExtract = `$true }
+        elseif (((Get-Content -LiteralPath `$deployHashFile -Raw -ErrorAction Stop) -as [string]).Trim() -ne `$deploySourceHash) { `$deployNeedsExtract = `$true }
     }
     catch {
         `$deployNeedsExtract = `$true
@@ -143,6 +147,7 @@ $base64Literal
         [IO.File]::WriteAllBytes(`$deployZip, [Convert]::FromBase64String(`$deployBase64))
         New-Item -ItemType Directory -Path `$deployModuleRoot -Force | Out-Null
         Expand-Archive -LiteralPath `$deployZip -DestinationPath `$deployModuleRoot -Force
+        Set-Content -LiteralPath `$deployHashFile -Value `$deploySourceHash -Encoding Ascii
     }
     finally {
         Remove-Item -LiteralPath `$deployZip -Force -ErrorAction SilentlyContinue
@@ -151,7 +156,20 @@ $base64Literal
 
 "@
 
-    return $header + $extract + $SourceText
+    $cleanup = @"
+}
+finally {
+    # Das extrahierte Modul wird nach dem Lauf entfernt. Nur der
+    # Bundle-Smoke-Test laesst es fuer die Pruefung liegen.
+    if (`$env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -ne '1' -and (Test-Path -LiteralPath `$deployModuleRoot)) {
+        Remove-Item -LiteralPath `$deployModuleRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+"@
+
+    $body = "try {`r`n" + "if (`$env:WINMAINTENANCE_TEST_BUNDLE_CLEANUP -eq '1') { exit 0 }`r`n" + $SourceText + "`r`n" + $cleanup
+    return $header + $extract + $body
 }
 
 # Quell-Hash ueber Skript, Modul und TUI.

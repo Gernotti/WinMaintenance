@@ -108,3 +108,13 @@ Describe 'Remove-MaintenanceLogArchive' {
         }
     }
 }
+
+Describe 'Aufruf im Wartungsskript' {
+
+    It 'uebergibt Directory und KeepPath an Remove-MaintenanceLogArchive' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $text = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $text | Should -Match 'Remove-MaintenanceLogArchive -Directory \$directory -KeepPath \$logPath'
+    }
+}

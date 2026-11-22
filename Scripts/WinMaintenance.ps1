@@ -46,11 +46,14 @@
 
     Das Skript kann ohne oder mit erhoehten Rechten gestartet werden. Fehlt
     die Erhoehung, startet es sich selbst per UAC neu und uebernimmt den
-    Exit-Code des erhoehten Laufs.
+    Exit-Code des erhoehten Laufs. Wird die UAC-Freigabe verweigert, laeuft
+    es im eingeschraenkten Benutzermodus weiter; Schritte mit erhoehten
+    Rechten bleiben dann aus.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
     Schritts (aktuell 1 bis 20; 21 = Zusammenfassung nicht erreicht, harter
     Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
-    uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen,
+    uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen
+    (reserviert; die Wartung laeuft stattdessen eingeschraenkt),
     98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
     (Tabelle in README.md).
 #>
@@ -80,28 +83,7 @@ if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
 # Rechtekontext frueh bestimmen: Der Hinweis zum letzten Lauf erscheint nur
 # im Prozess, der die Wartung wirklich ausfuehrt (nicht vor dem UAC-Neustart).
 $isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-
-if ($isElevated -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
-    $lastRun = & $maintenanceModule {
-        param($directory)
-        Get-LastMaintenanceLogSummary -Directory $directory
-    } $env:USERPROFILE
-
-    if ($null -ne $lastRun) {
-        if ($lastRun.Incomplete -and $lastRun.Damaged) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig." -ForegroundColor Yellow
-        }
-        elseif ($lastRun.Incomplete) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
-        }
-        elseif ($lastRun.ExitCode -eq 0) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
-        }
-        else {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code $($lastRun.ExitCode) abgeschlossen." -ForegroundColor Yellow
-        }
-    }
-}
+$restrictedMode = $false
 
 # ------------------------------------------------------------
 # Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
@@ -123,10 +105,10 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
 else {
     $currentEngineLabel = "Windows PowerShell $($PSVersionTable.PSVersion)"
 }
-Write-Host "PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel" -ForegroundColor Gray
-
 # ------------------------------------------------------------
-# Rechtepruefung: bei Bedarf selbst erhoeht neu starten
+# Rechtepruefung: bei Bedarf selbst erhoeht neu starten. Wird die
+# UAC-Freigabe verweigert, laeuft die Wartung im eingeschraenkten
+# Benutzermodus weiter; die erhoehten Schritte werden deaktiviert.
 # ------------------------------------------------------------
 if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
@@ -139,8 +121,9 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
         exit $elevatedProcess.ExitCode
     }
     catch {
-        # UAC-Abbruch (ERROR_CANCELLED 1223) und Startfehler geordnet mit
-        # Exit-Code 99 beenden, statt die .NET-Meldung ungefiltert auszugeben.
+        # UAC-Abbruch (ERROR_CANCELLED 1223) oder Startfehler: kein Abbruch,
+        # sondern eingeschraenkter Benutzermodus. Die erhoehten Schritte
+        # werden nach dem Laden der Konfiguration deaktiviert.
         # Start-Process verpackt den Abbruch je nach Engine in eine innere
         # Ausnahme; die Modulfunktion prueft die ganze Kette.
         $userCancelled = & $maintenanceModule {
@@ -149,37 +132,48 @@ if (-not $isElevated -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
         } $_.Exception
 
         if ($userCancelled) {
-            $reason = 'Die UAC-Abfrage wurde abgebrochen - die Wartung wurde nicht gestartet.'
+            $reason = 'Die UAC-Abfrage wurde abgebrochen - die Wartung laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe.'
         }
         else {
-            $reason = "Die Erhoehung ist fehlgeschlagen: $($_.Exception.Message)"
+            $reason = "Die Erhoehung ist fehlgeschlagen: $($_.Exception.Message) - die Wartung laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe."
         }
 
-        Write-Host $reason -ForegroundColor Red
-        Write-Host 'Exit-Code 99.' -ForegroundColor Red
-
-        # Fruehe Logzeile, damit der Abbruch auch ohne gestartete Sitzung
-        # nachvollziehbar bleibt. Existiert bereits ein Tageslog eines anderen
-        # Laufs, wird es nach dem ueblichen Schema archiviert und die Meldung
-        # in die neue Tagesdatei geschrieben.
-        try {
-            & $maintenanceModule {
-                param($reason)
-                Write-MaintenanceStartFailureLog -Reason $reason
-            } $reason | Out-Null
-        }
-        catch {
-            # Ohne Logdatei bleibt die Konsolenmeldung.
-            Write-Verbose "Fruehe Logzeile konnte nicht geschrieben werden: $($_.Exception.Message)"
-        }
-
-        exit 99
+        Write-Host $reason -ForegroundColor Yellow
+        $restrictedMode = $true
     }
 }
 
+# Hinweis zum letzten Lauf: erscheint im ausfuehrenden Prozess (erhoeht,
+# eingeschraenkt oder im Testkontext), nicht vor einem UAC-Neustart.
+if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
+    $lastRun = & $maintenanceModule {
+        param($directory)
+        Get-LastMaintenanceLogSummary -Directory $directory
+    } $env:USERPROFILE
+
+    if ($null -ne $lastRun) {
+        if ($lastRun.Incomplete -and $lastRun.Damaged) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig." -ForegroundColor Yellow
+        }
+        elseif ($lastRun.Incomplete) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+        }
+        elseif ($lastRun.ExitCode -eq 0) {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
+        }
+        else {
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code $($lastRun.ExitCode) abgeschlossen." -ForegroundColor Yellow
+        }
+    }
+}
+
+Write-Host "PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel" -ForegroundColor Gray
+
 # Bereits erhoeht, aber unter Windows PowerShell 5.1 gestartet: mit
-# PowerShell 7 neu starten, sofern nutzbar.
-if ($env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1' -and
+# PowerShell 7 neu starten, sofern nutzbar. Im eingeschraenkten Modus
+# entfaellt der Neustart, damit nicht erneut eine UAC-Abfrage erscheint.
+if (-not $restrictedMode -and
+    $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1' -and
     $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and
     $env:WINMAINTENANCE_ENGINE_RELAUNCH -ne '1' -and
     $null -ne $preferredPowerShell -and
@@ -266,16 +260,24 @@ function Write-MaintenanceStepResult {
 # ------------------------------------------------------------
 # WSL-sudo-Passwort frueh pruefen (UAC ist bereits bestaetigt)
 # ------------------------------------------------------------
+$wslPasswordRequired = $false
+$wslUnavailable = $false
 try {
     $wslCredential = Confirm-WslSudoCredential
     if ($wslCredential.Success) {
         Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
     }
+    elseif ($wslCredential.Source -in @('Unavailable', 'NoApt')) {
+        $wslUnavailable = $true
+        Write-Host 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.' -ForegroundColor Yellow
+    }
     else {
-        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird ggf. uebersprungen." -ForegroundColor Yellow
+        $wslPasswordRequired = $true
+        Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird im TUI deaktiviert." -ForegroundColor Yellow
     }
 }
 catch {
+    $wslPasswordRequired = $true
     Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
 }
 
@@ -308,6 +310,8 @@ $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
 $script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
+# Schritte, die in diesem Lauf wegen fehlender UAC-Freigabe ausbleiben.
+$script:uacRestrictedSteps = @{}
 
 # Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
 # in eine Datei; die Modulfunktionen lesen sie an den Teilabschnitt-Grenzen.
@@ -317,9 +321,7 @@ $script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]:
 Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
-$wslPasswordRequired = $false
-if (-not $wslCredential.Success) { $wslPasswordRequired = $true }
-
+$tuiLaunched = $false
 if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
     try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
     if ($interactive) {
@@ -327,6 +329,9 @@ if ($env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleH
         if (Test-Path -LiteralPath $tuiScript) {
             $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
             if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
+            if ($wslUnavailable) { $tuiArgList += '-WslUnavailable' }
+            if ($restrictedMode) { $tuiArgList += '-NoElevation' }
+            $tuiLaunched = $true
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
@@ -366,6 +371,33 @@ if (Test-Path -LiteralPath $configPath) {
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
     }
+}
+
+# Ohne UAC-Freigabe bleiben alle Schritte aus, die erhoehte Rechte
+# benoetigen - unabhaengig davon, was die Konfiguration sagt.
+if ($restrictedMode) {
+    $stepElevation = & $maintenanceModule { Get-MaintenanceStepElevation }
+    foreach ($stepId in $stepElevation.Keys) {
+        if ($stepElevation[$stepId]) {
+            $script:stepEnabled[$stepId] = $false
+            $script:uacRestrictedSteps[$stepId] = $true
+        }
+    }
+    # Unteroptionen mit erhoehten Rechten: der Spybot-System-Scan reinigt
+    # Registry und Dateien systemweit und bleibt ohne UAC aus.
+    $script:spybotScan = $false
+    # Autostart-Eintraege liegen auch unter HKLM; die Unteroption bleibt aus.
+    $script:bloatAutostartDisable = $false
+}
+
+# WSL: ohne apt-Distribution in jedem Fall aus. Ohne Passwort bleibt der
+# Schritt aus, sofern nicht das TUI ihn nach erfolgreicher Abfrage aktiviert
+# hat (dann steht er in der JSON).
+if ($wslUnavailable) {
+    $script:stepEnabled['Wsl'] = $false
+}
+elseif ($wslPasswordRequired -and -not $tuiLaunched) {
+    $script:stepEnabled['Wsl'] = $false
 }
 
 # ------------------------------------------------------------
@@ -582,6 +614,73 @@ $stepDisplayNames = @{
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
     'Store' = 'Microsoft Store Updates'
+}
+
+# Anzeigename -> Schritt-Id fuer die Abbruch- und UAC-Meldungen.
+$script:stepIdByDisplayName = @{}
+foreach ($stepId in $stepDisplayNames.Keys) {
+    $script:stepIdByDisplayName[$stepDisplayNames[$stepId]] = $stepId
+}
+
+function Write-MaintenanceStepSkip {
+    <#
+    .SYNOPSIS
+        Meldet einen uebersprungenen Schritt mit dem passenden Grund.
+
+    .DESCRIPTION
+        Grund ist entweder die Auswahl in der TUI oder - bei fehlender
+        UAC-Freigabe - die fehlenden Administratorrechte.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$DisplayName
+    )
+
+    $stepId = $script:stepIdByDisplayName[$DisplayName]
+    if ($null -ne $stepId -and $script:uacRestrictedSteps.ContainsKey($stepId)) {
+        Write-Host "$DisplayName uebersprungen (ohne UAC nicht verfuegbar)." -ForegroundColor Gray
+        return
+    }
+    Write-Host "$DisplayName uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+if ($restrictedMode) {
+    $restrictedMessage = 'Das Wartungsskript laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe.'
+    Write-Host $restrictedMessage -ForegroundColor Yellow
+    $restrictedMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+    Write-MaintenanceStepEvent -Message $restrictedMessage -EventID 2010 -Type Warning
+
+    $unavailableNames = @($script:uacRestrictedSteps.Keys |
+            ForEach-Object { $stepDisplayNames[$_] } |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+            Sort-Object)
+    $unavailableNames = @($unavailableNames + 'Spybot-System-Scan (Unteroption)')
+    if ($unavailableNames.Count -gt 0) {
+        $unavailableMessage = "Ohne UAC nicht verfuegbar: $($unavailableNames -join ', ')."
+        Write-Host $unavailableMessage -ForegroundColor DarkYellow
+        $unavailableMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+    }
+}
+
+# Unteroption "Alte WinMaintenance-Logs loeschen": unabhaengig von der
+# Datentraegerbereinigung; betrifft nur Dateien im Benutzerprofil.
+if ($script:cleanupOldLogs) {
+    $logCleanup = & $maintenanceModule {
+        param($directory, $logPath)
+        Remove-MaintenanceLogArchive -Directory $directory -KeepPath $logPath
+    } (Split-Path -Parent $session.LogPath) $session.LogPath
+
+    $cleanupText = "Alte WinMaintenance-Logs: $($logCleanup.RemovedLog) LOG- und $($logCleanup.RemovedZip) ZIP-Datei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben."
+    Write-Host $cleanupText -ForegroundColor Gray
+    $cleanupText | Write-MaintenanceStepLog -LogPath $session.LogPath
+
+    if ($logCleanup.Failed -gt 0) {
+        $cleanupWarning = "Alte WinMaintenance-Logs: $($logCleanup.Failed) Datei(en) konnten nicht geloescht werden."
+        Write-Host $cleanupWarning -ForegroundColor DarkYellow
+        $cleanupWarning | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceStepEvent -Message $cleanupWarning -EventID 2011 -Type Warning
+    }
 }
 
 $activeStepNames = @()
@@ -1236,11 +1335,11 @@ if ($script:stepEnabled['DiskCleanup']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -Action {
         # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
         Clear-TempDirectory
-        Invoke-DiskCleanup -DeleteOldLogs:$script:cleanupOldLogs
+        Invoke-DiskCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Datentraegerbereinigung uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Datentraegerbereinigung'
 }
 
 # ============================================================
@@ -1252,7 +1351,7 @@ if ($script:stepEnabled['Sfc1']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "SFC uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'SFC'
 }
 
 # ============================================================
@@ -1264,7 +1363,7 @@ if ($script:stepEnabled['Dism']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "DISM RestoreHealth uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'DISM RestoreHealth'
 }
 
 # ============================================================
@@ -1276,7 +1375,7 @@ if ($script:stepEnabled['Sfc2']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "SFC (zweiter Durchlauf) uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'SFC (zweiter Durchlauf)'
 }
 
 # ============================================================
@@ -1290,7 +1389,7 @@ if ($script:stepEnabled['Defrag']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Defragmentierung uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Defragmentierung'
 }
 
 # ============================================================
@@ -1302,7 +1401,7 @@ if ($script:stepEnabled['Choco']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Chocolatey Upgrade uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Chocolatey Upgrade'
 }
 
 # ============================================================
@@ -1319,7 +1418,25 @@ if ($script:stepEnabled['Bloatware']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Bloatware deinstallieren uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Bloatware deinstallieren'
+}
+
+# Unteroption entkoppelt: Autostarts auch deaktivieren, wenn der
+# Deinstallationsschritt abgewaehlt ist (erfordert Administratorrechte).
+if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -and -not $restrictedMode) {
+    Write-Host "`n>>> Starte: Bloatware-Autostarts deaktivieren" -ForegroundColor Yellow
+    try {
+        & $maintenanceModule {
+            param($logPath)
+            Disable-BloatwareAutostart -LogPath $logPath
+        } $session.LogPath
+        Write-Host 'Bloatware-Autostarts deaktiviert.' -ForegroundColor Green
+    }
+    catch {
+        Write-Host "Bloatware-Autostarts fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+        Write-MaintenanceStepEvent -Message "Bloatware-Autostarts fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-StepEventId -StepId 7 -Kind Error) -Type Error
+        $ExitCode = 7
+    }
 }
 
 # ============================================================
@@ -1333,7 +1450,7 @@ if ($script:stepEnabled['MikTex']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "MiKTeX/LaTeX Update uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'MiKTeX/LaTeX Update'
 }
 
 # ============================================================
@@ -1348,7 +1465,7 @@ if ($script:stepEnabled['Java']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Java-Updates uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Java-Updates'
 }
 
 # ============================================================
@@ -1361,7 +1478,7 @@ if ($script:stepEnabled['ArtCraft']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "ArtCraft-Apps aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'ArtCraft-Apps aktualisieren'
 }
 
 # ============================================================
@@ -1389,7 +1506,7 @@ if ($script:stepEnabled['VirtualBox']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "VirtualBox-Update uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'VirtualBox-Update'
 }
 
 # ============================================================
@@ -1439,7 +1556,7 @@ if ($script:stepEnabled['DevCache']) {
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
-        Update-WslDistribution
+        Update-WslDistribution -NoPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -1469,7 +1586,7 @@ if ($script:stepEnabled['WinUpdate']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Windows Update uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Windows Update'
 }
 
 # ============================================================
@@ -1481,7 +1598,7 @@ if ($script:stepEnabled['Defender']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Defender Update + Schnellscan uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan'
 }
 
 # ============================================================
@@ -1496,7 +1613,7 @@ if ($script:stepEnabled['Spybot']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Spybot-Update uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
 }
 
 # ============================================================

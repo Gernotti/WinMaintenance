@@ -109,6 +109,10 @@ function ConvertTo-TuiScreen {
 
         [switch]$ShowCancelled,
 
+        [string]$StatusMessage = '',
+
+        [string]$StatusColor = 'Yellow',
+
         [string[]]$JsonLines,
 
         [double]$JsonProgress = 0
@@ -142,7 +146,9 @@ function ConvertTo-TuiScreen {
         $rows += New-SegmentRow $hdrSegs
         $i = 0
         foreach ($s in $State.steps) {
-            $mark = if ($s.enabled) { ' [x]' } else { ' [ ]' }
+            $available = Test-TuiStepAvailable -State $State -Index $i
+            $effectiveEnabled = [bool]$s.enabled -and $available
+            $mark = if ($effectiveEnabled) { ' [x]' } else { ' [ ]' }
             $to = if ($s.timeout -eq 0) { 'kein' } else { "$($s.timeout)m" }
             $leftLine = (" {0,2} | {1,-5} | {2,-30} | {3,5}" -f ($i + 1), $mark, $s.name, $to)
             $rightText = ''
@@ -150,12 +156,13 @@ function ConvertTo-TuiScreen {
             $optOn = $false
             $descriptor = Get-TuiOptionDescriptor -State $State -Index $i
             if ($null -ne $descriptor) {
-                $om = if ($descriptor.Enabled) { '[x]' } else { '[ ]' }
+                $optEffective = [bool]$descriptor.Effective
+                $om = if ($optEffective) { '[x]' } else { '[ ]' }
                 $rightText = "       $om $($descriptor.Label)"
                 $isOptRow = $true
-                $optOn = $descriptor.Enabled
+                $optOn = $optEffective
             }
-            $leftFg = if ($s.enabled) { 'White' } else { 'DarkGray' }
+            $leftFg = if ($effectiveEnabled) { 'White' } else { 'DarkGray' }
             $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
             $leftHighlighted = ($State.pane -eq 0 -and $i -eq $State.cursor)
             $rightHighlighted = ($State.pane -eq 1 -and $isOptRow -and $i -eq $State.cursor)
@@ -184,9 +191,16 @@ function ConvertTo-TuiScreen {
     }
 
     $rows += New-Row ''
+    if (-not $State.elevationAvailable) {
+        $rows += New-Row 'Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.' 'Yellow'
+    }
     $statusText = ''
     $statusColor = 'White'
-    if ($CountdownSeconds -ge 0) {
+    if (-not [string]::IsNullOrWhiteSpace($StatusMessage)) {
+        $statusText = $StatusMessage
+        $statusColor = $StatusColor
+    }
+    elseif ($CountdownSeconds -ge 0) {
         $statusText = "Start der Wartung in {0} Sekunden ..." -f $CountdownSeconds
         $statusColor = 'Yellow'
     }

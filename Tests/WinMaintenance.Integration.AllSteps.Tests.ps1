@@ -1,5 +1,6 @@
 ﻿# Szenario des Integrationstests fuer Scripts\WinMaintenance.ps1 (Pester 6).
-# Alle 20 Wartungsschritte laufen einmal erfolgreich durch.
+# Alle im Sandkasten verfuegbaren Wartungsschritte laufen einmal erfolgreich
+# durch (WSL ist dort nicht verfuegbar und wird vor dem Lauf deaktiviert).
 # Gemeinsamer Wrapper: WinMaintenance.Integration.Helper.ps1. Eigene Datei
 # je Szenario, damit Tools\Invoke-TestsParallel.ps1 die Faelle parallel ausfuehren kann.
 
@@ -9,7 +10,7 @@ BeforeAll {
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'fuehrt alle 20 Wartungsschritte nacheinander erfolgreich aus' {
+    It 'fuehrt die verfuegbaren Wartungsschritte nacheinander erfolgreich aus' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -29,9 +30,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -62,7 +63,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'BleachBit winapp2.ini',
                 'Conda Update (Python)',
                 'Entwickler-Caches leeren',
-                'Ubuntu-Update (WSL)',
                 'Windows Update',
                 'Defender Update + Schnellscan',
                 'Defender Signaturupdate',
@@ -93,7 +93,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Conda Update (Python)',
                     'Conda Environment: TestEnv',
                     'Entwickler-Caches leeren',
-                    'Ubuntu-Update (WSL)',
                     'Defender Signaturupdate',
                     'Defender Schnellscan',
                     'Windows Update',
@@ -113,8 +112,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should -Match '=== Bloatware deinstallieren uebersprungen \|'
             $logContent | Should -Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== SFC erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
-            $logContent | Should -Match '=== Ubuntu-Update \(WSL\) uebersprungen \|'
-            $logContent | Should -Match 'Grund: WSL nicht verfuegbar'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\windows-temp\win.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\system-temp\sys.tmp')) | Should -Be $false

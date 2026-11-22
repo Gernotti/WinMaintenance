@@ -37,6 +37,7 @@ exit `$LASTEXITCODE
             $LASTEXITCODE | Should -Be 0
             $manifestPath = Join-Path $testDir '.module\WinMaintenance.psd1'
             (Test-Path -LiteralPath $manifestPath) | Should -Be $true
+            (Test-Path -LiteralPath (Join-Path $testDir '.module\bundle-source-hash.txt')) | Should -Be $true
             $tuiRoot = Join-Path $testDir '.module\TUI'
             (Test-Path -LiteralPath (Join-Path $tuiRoot 'TUI.ps1')) | Should -Be $true
 
@@ -58,6 +59,35 @@ exit `$LASTEXITCODE
             $command = "& { Import-Module '$manifestPath' -Force; & (Get-Module WinMaintenance) { Get-MaintenanceBuildSuffix } }"
             $moduleSuffix = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
             $moduleSuffix | Should -Be 'sf'
+        }
+        finally {
+            Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'entfernt das extrahierte Modul nach dem Lauf' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $testDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bundle_cleanup_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+        $bundleCopy = Join-Path $testDir 'WinMaintenance.ps1'
+        Copy-Item -LiteralPath $bundle -Destination $bundleCopy -Force
+
+        try {
+            $engine = (Get-Process -Id $PID).Path
+            $engineLiteral = $engine.Replace("'", "''")
+            $bundleLiteral = $bundleCopy.Replace("'", "''")
+            $wrapper = Join-Path $testDir 'cleanup.ps1'
+            $wrapperText = @"
+`$env:WINMAINTENANCE_TEST_BUNDLE_CLEANUP = '1'
+& '$engineLiteral' -NoProfile -ExecutionPolicy Bypass -File '$bundleLiteral'
+exit `$LASTEXITCODE
+"@
+            Set-Content -LiteralPath $wrapper -Value $wrapperText -Encoding UTF8
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $wrapper
+
+            $LASTEXITCODE | Should -Be 0
+            (Test-Path -LiteralPath (Join-Path $testDir '.module')) | Should -Be $false
         }
         finally {
             Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue

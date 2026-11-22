@@ -9,7 +9,6 @@
     - F5: Standardwerte wiederherstellen.
     - 'J' (gehalten): JSON-Vorschau einblenden und ueber 5 s zum Ende scrollen.
     - Solange keine Taste gedrueckt: Countdown 'Start der Wartung in ... Sekunden' (10 s).
-      Er entfaellt nur, wenn das Ubuntu-Update aktiv ist und sein sudo-Passwort fehlt.
     - Inkrementelles Neuzeichnen: nur geaenderte Zeilen werden aktualisiert.
 
     Zustand, Tastenlogik und Konfigurationsdatei liegen in 'TUI.State.ps1',
@@ -18,7 +17,9 @@
 #>
 param(
     [string]$ConfigPath,
-    [switch]$WslPasswordRequired
+    [switch]$WslPasswordRequired,
+    [switch]$WslUnavailable,
+    [switch]$NoElevation
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 
@@ -38,46 +39,31 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState
+$state = New-TuiState -ElevationAvailable:(-not $NoElevation) -WslAvailable:(-not $WslUnavailable) -WslPasswordRequired:$WslPasswordRequired
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
 
 $showSaved = $false
 
-# WSL-Schritt und Passwortbedarf vorab bestimmen: Passwortabfrage und
-# angehaltener Countdown sind nur noetig, wenn das Ubuntu-Update wirklich laeuft.
+# Ubuntu-Update: ohne apt-Distribution gesperrt; fehlt das Passwort, ist der
+# Schritt zunaechst aus und wird erst nach erfolgreicher Abfrage aktiviert.
 $wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
-$wslStepEnabled = ($wslIndex -ge 0 -and [bool]$state.steps[$wslIndex].enabled)
-
-# WSL-Passwort vor dem TUI abfragen/speichern, falls erforderlich
-if ($WslPasswordRequired -and $wslStepEnabled) {
-    $modulePath = $manifestPath
-    if ($modulePath -and (Test-Path -LiteralPath $modulePath)) {
-        try {
-            Import-Module $modulePath -Force -ErrorAction SilentlyContinue
-            $null = Confirm-WslSudoCredential
-        } catch {
-            Write-Verbose "WSL-Passwort konnte nicht vorab hinterlegt werden: $($_.Exception.Message)"
-        }
-    }
+if ($wslIndex -ge 0 -and (-not $state.wslAvailable -or $state.wslPasswordRequired)) {
+    $state.steps[$wslIndex].enabled = $false
 }
 
-# Wenn Ubuntu-Update aktiviert ist, Cursor dorthin setzen.
-if ($wslStepEnabled) {
-    $state.cursor = $wslIndex
-    $state.pane = 0
-}
-
-# Countdown: laeuft immer, ausser das Ubuntu-Update ist aktiv und sein
-# sudo-Passwort fehlt (dann muss der Nutzer ohnehin sofort eingeben).
-$countdownActive = Test-TuiCountdownActive -State $state -WslPasswordRequired:$WslPasswordRequired
+# Der Countdown laeuft immer; eine fehlende WSL-Freigabe aendert daran nichts.
+$countdownActive = $true
 $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
 $jsonHolding = $false
 $showCancelled = $false
 $showSaved = $false
+# Kurze Statuszeile im TUI (z. B. WSL-Passwortpruefung).
+$statusMessage = ''
+$statusColor = 'Yellow'
 $script:cancelled = $false
 $started = $false
 $configSaved = $false
@@ -138,6 +124,7 @@ while (-not $started -and -not $script:cancelled) {
         -Title ("  WinMaintenance TUI v{0}   config: {1}" -f $scriptVersion, $ConfigPath) `
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
+        -StatusMessage $statusMessage -StatusColor $statusColor `
         -JsonLines $jsonLines -JsonProgress $jsonProgress
 
     Write-TuiScreen -Rows $rows
@@ -174,6 +161,7 @@ while (-not $started -and -not $script:cancelled) {
     $key = [Console]::ReadKey($true)
 
     $showSaved = $false
+    $statusMessage = ''
 
     $action = Invoke-TuiKey -State $state -Key $key
 
@@ -185,6 +173,54 @@ while (-not $started -and -not $script:cancelled) {
 
     switch ($action) {
         'json' { $jsonLastKey = Get-Date; $showCancelled = $false }
+        'wsl-prompt' {
+            # Aktivieren des Ubuntu-Updates: sofortige Passwortabfrage.
+            $credential = $null
+            if ($manifestPath -and (Test-Path -LiteralPath $manifestPath)) {
+                try {
+                    Import-Module $manifestPath -Force -ErrorAction Stop
+                    # Fuer die Passwortabfrage den normalen Konsolenmodus
+                    # herstellen (Cursor sichtbar, Strg+C bricht ab).
+                    try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C nicht umstellbar: $($_.Exception.Message)" }
+                    [Console]::CursorVisible = $true
+                    $credential = Confirm-WslSudoCredential
+                }
+                catch {
+                    $credential = $null
+                }
+                finally {
+                    [Console]::CursorVisible = $false
+                    try { [Console]::TreatControlCAsInput = $true } catch { Write-Verbose "Strg+C nicht zuruecksetzbar: $($_.Exception.Message)" }
+                }
+            }
+
+            if ($null -ne $credential -and $credential.Success) {
+                $state.steps[$wslIndex].enabled = $true
+                $state.wslPasswordRequired = $false
+                $statusMessage = 'sudo-Passwort geprueft; Ubuntu-Update aktiviert.'
+                $statusColor = 'Green'
+            }
+            else {
+                $state.steps[$wslIndex].enabled = $false
+                if ($null -ne $credential) {
+                    $statusMessage = "Ubuntu-Update deaktiviert: $($credential.Message)"
+                }
+                else {
+                    $statusMessage = 'Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich.'
+                }
+                $statusColor = 'Yellow'
+            }
+            $showCancelled = $false
+
+            # Die Passwortabfrage schreibt unter das TUI; neu zeichnen.
+            try { [Console]::Clear() } catch { Clear-Host }
+            $script:prevRows = @()
+        }
+        'wsl-unavailable' {
+            $statusMessage = 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+            $statusColor = 'Yellow'
+            $showCancelled = $false
+        }
         'speichern' {
             Export-TuiConfig -State $state -Path $ConfigPath
             $configSaved = $true
