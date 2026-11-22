@@ -51,6 +51,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
+. (Join-Path $PSScriptRoot 'ToolEnvironment.ps1')
+Initialize-ToolEnvironment -RepositoryRoot $repoRoot
+
 if ([string]::IsNullOrWhiteSpace($Path)) { $Path = $repoRoot }
 if ([string]::IsNullOrWhiteSpace($Settings)) { $Settings = Join-Path $repoRoot 'PSScriptAnalyzerSettings.psd1' }
 
@@ -88,11 +91,13 @@ $watch.Stop()
 
 if ($PassThru) {
     $findings
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     return
 }
 
 if ($findings.Count -eq 0) {
     Write-Host ("PSScriptAnalyzer: 0 Befunde in {0:N1} s." -f $watch.Elapsed.TotalSeconds) -ForegroundColor Green
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     exit 0
 }
 
@@ -100,4 +105,5 @@ Write-Host ("PSScriptAnalyzer: {0} Befunde in {1:N1} s." -f $findings.Count, $wa
 $findings |
     Select-Object RuleName, Severity, ScriptName, Line, Message |
     Format-Table -AutoSize -Wrap
+Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
 exit 1

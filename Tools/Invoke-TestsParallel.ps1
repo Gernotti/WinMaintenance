@@ -75,6 +75,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
+. (Join-Path $PSScriptRoot 'ToolEnvironment.ps1')
+Initialize-ToolEnvironment -RepositoryRoot $repoRoot
+
 function Initialize-DesktopModulePath {
     # Wird der Prozess aus PowerShell 7 gestartet, erbt Windows PowerShell 5.1
     # dessen PSModulePath und laedt inkompatible Core-Module. Auf die Vorgaben
@@ -136,6 +139,7 @@ if ($Run) {
         'FAILED|{0}|{1}' -f $failed.ExpandedPath, ($message -replace "`r?`n", ' ')
     }
 
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     if ($result.FailedCount -gt 0) { exit 1 }
     exit 0
 }
@@ -246,6 +250,7 @@ if ($isAll) {
     }
     finally {
         Remove-Item -LiteralPath $runDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
     }
 }
 
@@ -315,4 +320,5 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $resultDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-ToolCacheLeftover -RepositoryRoot $repoRoot
 }

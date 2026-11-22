@@ -54,6 +54,8 @@ Deploy/.secrets/
 Deploy/.module/
 
 # --- Werkzeug-Caches ---
-# PSScriptAnalyzer legt den Analyse-Cache im Arbeitsverzeichnis ab, wenn
-# LOCALAPPDATA fehlt oder relativ ist.
+# PowerShell legt seinen ModuleAnalysisCache unter %LOCALAPPDATA% ab. Fehlt
+# LOCALAPPDATA oder ist der Wert relativ, landet der Cache im
+# Arbeitsverzeichnis. Die Skripte unter Tools/ normalisieren LOCALAPPDATA und
+# raeumen den Rest auf; diese Regel bleibt als Sicherheitsnetz.
 Microsoft/Windows/PowerShell/ModuleAnalysisCache
