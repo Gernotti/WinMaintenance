@@ -159,3 +159,14 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     `Assisted-by: OpenCode` geführt; der menschliche Autor bleibt
     Urheber und verantwortlich (DCO). Details in `AUTHORS.md`. Keine
     `Co-authored-by`-Zeile für Werkzeuge.
+
+17. **Release nach Versionsbump automatisch auslösen**: Ändert ein Push die
+    `ModuleVersion` im Manifest (`WinMaintenance\WinMaintenance.psd1`), wird
+    unmittelbar nach dem Push des Commits der Tag `v<ModuleVersion>` gesetzt
+    und gepusht. Der Tag startet den Release-Workflow
+    (`.github/workflows/release.yml`), der das Deploy-Bundle prüft und
+    `Deploy\WinMaintenance-<Version>.zip` als Release-Asset veröffentlicht.
+    Reine Ergänzungen von Hilfsdokumenten (README, AGENTS.md, AUTHORS.md,
+    Kommentare, Tests ohne Versionsbump) lösen keinen Release aus. Das Setzen
+    und Pushen des Tags gehört zum selben Arbeitsschritt wie der Push des
+    Commits; eine erneute Rückfrage ist dafür nicht nötig.
