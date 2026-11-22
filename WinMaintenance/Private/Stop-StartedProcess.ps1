@@ -1,7 +1,7 @@
-﻿function Stop-GameLauncherProcess {
+﻿function Stop-StartedProcess {
     <#
     .SYNOPSIS
-        Beendet die von diesem Lauf gestarteten Spiel-Launcher.
+        Beendet Prozesse, die seit einem Zeitpunkt von diesem Lauf gestartet wurden.
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Es werden ausschliesslich Prozesse
@@ -12,6 +12,9 @@
         (CloseMainWindow). Bleibt der Prozess danach stehen, wird er nach
         Ablauf der Karenzzeit beendet. Das ist zulaessig, weil der Prozess
         von diesem Wartungslauf gestartet wurde.
+
+        Verwendet von den Spiel-Launchern (Steam, Ubisoft, Epic, Rai Pal) und
+        von Stop-InstallerStartedApplication nach einem Paket-Upgrade.
 
     .PARAMETER ProcessName
         Prozessnamen, die beendet werden sollen.
@@ -27,7 +30,7 @@
         stehen, laeuft er weiter (z. B. waehrend eines laufenden Downloads).
 
     .EXAMPLE
-        Stop-GameLauncherProcess -ProcessName 'EpicGamesLauncher' -StartedAfter $start
+        Stop-StartedProcess -ProcessName 'EpicGamesLauncher' -StartedAfter $start
 
     .OUTPUTS
         PSCustomObject mit Closed und Forced.

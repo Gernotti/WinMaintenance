@@ -137,6 +137,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock Test-IsElevated { $true }
             Mock Invoke-ElevatedCommand { 0 }
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
+            Mock Stop-InstallerStartedApplication { }
             $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -147,6 +148,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
 
                 Should -Invoke choco -Times 1 -Exactly
                 Should -Invoke Invoke-ElevatedCommand -Times 0 -Exactly
+                Should -Invoke Stop-InstallerStartedApplication -Times 1 -Exactly
                 (Test-Path -LiteralPath $logFile) | Should -Be $true
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: choco upgrade'
             }
@@ -161,6 +163,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock Test-IsElevated { $false }
             Mock Invoke-ElevatedCommand { 0 }
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
+            Mock Stop-InstallerStartedApplication { }
             $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -172,6 +175,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -ParameterFilter {
                     $FilePath -eq 'C:\fake\choco.exe' -and $ArgumentList -contains 'upgrade'
                 }
+                Should -Invoke Stop-InstallerStartedApplication -Times 1 -Exactly
                 # Abschnittsueberschrift wird geschrieben, die Befehlsausgabe nicht.
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Chocolatey Upgrade'
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Not -Match 'Mock: choco upgrade'
@@ -211,6 +215,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             Mock Get-Command { [pscustomobject]@{ Name = 'choco'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\choco.exe' } } -ParameterFilter { $Name -eq 'choco' }
             Mock Test-IsElevated { $true }
             Mock choco { $global:LASTEXITCODE = 1; 'Mock: choco upgrade' }
+            Mock Stop-InstallerStartedApplication { }
             $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -220,6 +225,8 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 $thrown = $null
                 try { Update-ChocolateyPackage } catch { $thrown = $_.Exception.Message }
                 $thrown | Should -Match 'fehlgeschlagen'
+                # Die Bereinigung laeuft auch nach einem fehlgeschlagenen Upgrade.
+                Should -Invoke Stop-InstallerStartedApplication -Times 1 -Exactly
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 10606 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }

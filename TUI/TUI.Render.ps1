@@ -353,31 +353,28 @@ function Write-TuiScreen {
     $script:prevRows = $Rows
 }
 
-function Set-TuiWindowActive {
+function Initialize-TuiWindowType {
     <#
     .SYNOPSIS
-        Holt das Fenster der TUI beim Erscheinen einmalig in den Vordergrund.
+        Stellt die Win32-Aufrufe fuer das TUI-Konsolenfenster bereit.
 
     .DESCRIPTION
-        Ein per UAC oder aus einem Skript gestartetes Konsolenfenster erhaelt
-        nicht immer den Tastaturfokus. Die Funktion aktiviert das
-        Konsolenfenster einmalig (SetForegroundWindow mit AttachThreadInput),
-        damit Cursor-, Leertaste und Enter sofort ankommen. Ein minimiertes
-        Fenster wird vorher wiederhergestellt. Ist das Fenster nicht sichtbar
-        (z. B. eine versteckte Pseudokonsole), bleibt es unveraendert.
+        Laedt bei Bedarf den Typ 'WinMaintenance.TuiWindow' mit den
+        user32-/kernel32-Aufrufen. Die beiden Fensterfunktionen
+        (Set-TuiWindowActive, Test-TuiWindowActive) teilen sich diesen Typ;
+        ein zweiter Add-Type-Aufruf wuerde fehlschlagen.
 
     .EXAMPLE
-        Set-TuiWindowActive
+        Initialize-TuiWindowType
     #>
-    # Setzt nur den Fensterfokus, keine Systemaenderung.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Setzt nur den Fensterfokus, keine Systemaenderung.')]
+        Justification = 'Definiert nur einen Typ im Prozess, keine Systemaenderung.')]
     [CmdletBinding()]
     param()
 
-    try {
-        if (-not ('WinMaintenance.TuiWindow' -as [type])) {
-            Add-Type -TypeDefinition @"
+    if ('WinMaintenance.TuiWindow' -as [type]) { return }
+
+    Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
@@ -393,12 +390,123 @@ namespace WinMaintenance {
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
         [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
         [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+        public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        // Sucht ein sichtbares Fenster mit exakt diesem Titel. FindWindow
+        // vergleicht den intern gespeicherten Fensternamen und findet das
+        // Fenster von Windows Terminal nicht zuverlaessig, weil dessen Titel
+        // dynamisch aus dem aktiven Tab kommt. EnumWindows mit GetWindowText
+        // liefert den aktuellen Text.
+        public static IntPtr FindVisibleWindowByTitle(string title) {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+                if (!IsWindowVisible(hWnd)) { return true; }
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(512);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                if (string.Equals(sb.ToString(), title, StringComparison.Ordinal)) {
+                    found = hWnd;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
     }
 }
 "@
-        }
+}
 
-        $windowHandle = [WinMaintenance.TuiWindow]::GetConsoleWindow()
+function Get-TuiHostWindow {
+    <#
+    .SYNOPSIS
+        Liefert das sichtbare Fenster, das die TUI-Konsole anzeigt.
+
+    .DESCRIPTION
+        Bei einer klassischen Konsole (conhost) ist das Konsolenfenster selbst
+        das sichtbare Fenster. Laeuft die Konsole in einer Pseudokonsole
+        (Windows Terminal, 'PseudoConsoleWindow'), liefert GetConsoleWindow nur
+        ein verstecktes Hilfsfenster; das sichtbare Fenster gehoert dem
+        Terminal-Host und traegt den Konsolentitel. Die Funktion sucht es
+        ueber diesen Titel (EnumWindows, weil FindWindow den dynamischen Titel
+        von Windows Terminal nicht zuverlaessig findet) und faellt sonst auf
+        das Konsolenfenster zurueck.
+
+        Die TUI setzt vorher einen eindeutigen Fenstertitel
+        ('WinMaintenance v<Version>'), damit die Suche nicht auf ein anderes
+        Fenster mit demselben Standardtitel trifft.
+
+    .EXAMPLE
+        Get-TuiHostWindow
+
+    .OUTPUTS
+        System.IntPtr - Fensterhandle oder [IntPtr]::Zero ohne Konsolenfenster.
+    #>
+    [CmdletBinding()]
+    [OutputType([IntPtr])]
+    param()
+
+    Initialize-TuiWindowType
+
+    $consoleWindow = [WinMaintenance.TuiWindow]::GetConsoleWindow()
+    if ($consoleWindow -eq [IntPtr]::Zero) { return $consoleWindow }
+
+    try {
+        $title = [Console]::Title
+    }
+    catch {
+        return $consoleWindow
+    }
+
+    if ([string]::IsNullOrWhiteSpace($title)) { return $consoleWindow }
+
+    $hostWindow = [WinMaintenance.TuiWindow]::FindVisibleWindowByTitle($title)
+    if ($hostWindow -ne [IntPtr]::Zero) { return $hostWindow }
+
+    return $consoleWindow
+}
+
+function Set-TuiWindowActive {
+    <#
+    .SYNOPSIS
+        Holt das Fenster der TUI in den Vordergrund.
+
+    .DESCRIPTION
+        Ein per UAC oder aus einem Skript gestartetes Konsolenfenster erhaelt
+        nicht immer den Tastaturfokus. Die Funktion aktiviert das
+        Konsolenfenster (SetForegroundWindow mit AttachThreadInput), damit
+        Cursor-, Leertaste und Enter sofort ankommen. Ein minimiertes Fenster
+        wird vorher wiederhergestellt.
+
+        Verweigert Windows den Wechsel (das Fenster wurde gerade erst erzeugt
+        oder der Aufrufer ist nicht im Vordergrund), folgt
+        'SwitchToThisWindow' als Rueckfall. Damit kommt das TUI-Fenster auch
+        nach dem ersten Bild zuverlaessig nach vorn; ein Tastendruck beendet
+        den Countdown, ohne dass der Nutzer erst mit der Maus das Fenster
+        aktivieren muss.
+
+        Ob der Fokus tatsaechlich angekommen ist, prueft Test-TuiWindowActive.
+        Ist das Fenster nicht sichtbar (z. B. eine versteckte Pseudokonsole),
+        bleibt es unveraendert.
+
+    .EXAMPLE
+        Set-TuiWindowActive
+    #>
+    # Setzt nur den Fensterfokus, keine Systemaenderung.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Setzt nur den Fensterfokus, keine Systemaenderung.')]
+    [CmdletBinding()]
+    param()
+
+    try {
+        Initialize-TuiWindowType
+
+        # Bei einer Pseudokonsole (Windows Terminal) ist das sichtbare Fenster
+        # der Terminal-Host, nicht das Hilfsfenster von GetConsoleWindow.
+        $windowHandle = Get-TuiHostWindow
         if ($windowHandle -eq [IntPtr]::Zero) { return }
         if (-not [WinMaintenance.TuiWindow]::IsWindowVisible($windowHandle)) { return }
 
@@ -425,8 +533,50 @@ namespace WinMaintenance {
         if ($attached) {
             [void][WinMaintenance.TuiWindow]::AttachThreadInput($currentThread, $foregroundThread, $false)
         }
+
+        # Letzter Rueckfall: SwitchToThisWindow ist an die Vordergrund-Sperre
+        # von Windows nicht gebunden und wirkt auch bei einem frisch
+        # erzeugten Fenster.
+        if ([WinMaintenance.TuiWindow]::GetForegroundWindow() -ne $windowHandle) {
+            [WinMaintenance.TuiWindow]::SwitchToThisWindow($windowHandle, $true)
+        }
     }
     catch {
         Write-Verbose "Fenster konnte nicht in den Vordergrund geholt werden: $($_.Exception.Message)"
+    }
+}
+
+function Test-TuiWindowActive {
+    <#
+    .SYNOPSIS
+        Prueft, ob das TUI-Konsolenfenster das aktive Fenster ist.
+
+    .DESCRIPTION
+        Liefert $true, wenn das Konsolenfenster den Vordergrund besitzt. Auch
+        ohne eigenes sichtbares Fenster (Pseudokonsole von Windows Terminal,
+        umgeleitete Ausgabe) ist das Ergebnis $true: Dort kommen die Tasten
+        ueber das Terminal an, und es gibt nichts zu aktivieren. Im Zweifel
+        (Fehler beim Abfragen) meldet die Funktion $true, damit die TUI nicht
+        dauerhaft den Fokus anfordert.
+
+    .EXAMPLE
+        Test-TuiWindowActive
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    try {
+        Initialize-TuiWindowType
+
+        $windowHandle = Get-TuiHostWindow
+        if ($windowHandle -eq [IntPtr]::Zero) { return $true }
+        if (-not [WinMaintenance.TuiWindow]::IsWindowVisible($windowHandle)) { return $true }
+
+        return ([WinMaintenance.TuiWindow]::GetForegroundWindow() -eq $windowHandle)
+    }
+    catch {
+        Write-Verbose "Fensterfokus nicht abfragbar: $($_.Exception.Message)"
+        return $true
     }
 }

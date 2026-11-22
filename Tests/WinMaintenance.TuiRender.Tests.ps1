@@ -274,6 +274,13 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         ([regex]::Matches($inhalt, 'TUI v\d+\.\d+\.\d+')).Count | Should -Be 0
     }
 
+    It 'nennt die Version in der Startzeile der Konsole' {
+        # "Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v0.38.1"
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v$scriptVersion') | Should -Be $true
+    }
+
     It 'zeigt nach dem Start die Abbruch-, Shutdown- und Neustart-Hinweise' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
@@ -342,14 +349,32 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         ($fehlend -join ', ') | Should -BeNullOrEmpty
     }
 
-    It 'holt das Fenster vor und unmittelbar nach dem ersten Bild in den Vordergrund' {
+    It 'holt das Fenster vor und nach dem ersten Bild in den Vordergrund und bestaetigt den Fokus' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        ([regex]::Matches($inhalt, 'Set-TuiWindowActive')).Count | Should -Be 2
+        # Vor dem Zeichnen, unmittelbar nach dem ersten Bild und in der
+        # Warteschleife, solange der Fokus nicht bestaetigt ist.
+        ([regex]::Matches($inhalt, 'Set-TuiWindowActive')).Count | Should -Be 3
+        ([regex]::Matches($inhalt, '\$focusConfirmed = Test-TuiWindowActive')).Count | Should -Be 2
+    }
+
+    It 'fordert den Fokus nur waehrend des Countdowns erneut an' {
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $inhalt.Contains('elseif (-not $focusConfirmed -and $now -ge $focusRetryAt') | Should -Be $true
+        $inhalt.Contains('$focusRetryDeadline') | Should -Be $true
     }
 
     It 'definiert die Fensteraktivierung in TUI.Render.ps1' {
         (Get-Command -Name 'Set-TuiWindowActive' -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
+        (Get-Command -Name 'Test-TuiWindowActive' -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
+        (Get-Command -Name 'Initialize-TuiWindowType' -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
+    }
+
+    It 'liefert fuer den Fensterfokus immer einen Wahrheitswert' {
+        { Set-TuiWindowActive } | Should -Not -Throw
+        $aktiv = Test-TuiWindowActive
+        ($aktiv -eq $true -or $aktiv -eq $false) | Should -Be $true
     }
 
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {

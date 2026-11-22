@@ -83,6 +83,10 @@ $started = $false
 $configSaved = $false
 
 [Console]::CursorVisible = $false
+# Eindeutiger Fenstertitel: Ueber ihn findet die Fokuspruefung auch das
+# sichtbare Fenster einer Pseudokonsole (Windows Terminal), deren
+# GetConsoleWindow nur ein verstecktes Hilfsfenster ist.
+try { $host.UI.RawUI.WindowTitle = "WinMaintenance v$scriptVersion" } catch { Write-Verbose "Fenstertitel nicht setzbar: $($_.Exception.Message)" }
 # Vor dem ersten Bild loeschen: Sonst bleiben Zeilen des vorherigen
 # Konsoleninhalts zwischen den TUI-Zeilen stehen (z. B. Reste der
 # Engine-/Passwortmeldungen des Wartungsskripts).
@@ -90,6 +94,14 @@ try { [Console]::Clear() } catch { Clear-Host }
 Set-TuiWindowActive
 $script:prevRows = @()
 $focusApplied = $false
+# Der Fokus wird nach dem ersten Bild bestaetigt. Fehlt er dann noch, fordert
+# die Warteschleife ihn in den ersten Sekunden erneut an: Windows verweigert
+# den Wechsel gelegentlich, wenn das Fenster gerade erst erzeugt wurde. Ohne
+# Vordergrund kommen Tastendruecke nicht an und der Countdown liesse sich
+# nicht ohne Mausklick beenden.
+$focusConfirmed = $false
+$focusRetryAt = (Get-Date)
+$focusRetryDeadline = (Get-Date).AddSeconds(10)
 # Strg+C als Tastatureingabe empfangen, damit es wie 'c' behandelt wird.
 try { [Console]::TreatControlCAsInput = $true } catch { Write-Verbose "Strg+C-Verhalten nicht umstellbar: $($_.Exception.Message)" }
 
@@ -130,12 +142,22 @@ while (-not $started -and -not $script:cancelled) {
 
     Write-TuiScreen -Rows $rows
 
-    # Nach dem ersten gezeichneten Bild den Fokus erneut anfordern: Der
-    # erste Aufruf vor dem Zeichnen greift bei einem gerade erzeugten
-    # Fenster noch nicht immer.
+    # Nach dem ersten gezeichneten Bild den Fokus erneut anfordern und
+    # bestaetigen: Der erste Aufruf vor dem Zeichnen greift bei einem gerade
+    # erzeugten Fenster noch nicht immer.
     if (-not $focusApplied) {
         Set-TuiWindowActive
         $focusApplied = $true
+        $focusConfirmed = Test-TuiWindowActive
+        $focusRetryAt = $now.AddSeconds(1)
+    }
+    elseif (-not $focusConfirmed -and $now -ge $focusRetryAt -and $now -le $focusRetryDeadline) {
+        # Noch kein Vordergrund: In den ersten Sekunden erneut anfordern,
+        # damit der Countdown mit einer echten Taste endet. Sobald der Fokus
+        # bestaetigt ist, wird er nicht mehr angetastet.
+        Set-TuiWindowActive
+        $focusConfirmed = Test-TuiWindowActive
+        $focusRetryAt = $now.AddSeconds(1)
     }
 
     # Input polling
@@ -185,7 +207,7 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 [Console]::CursorVisible = $true
 [Console]::Clear()
 if ($started) {
-    Write-Host "Konfiguration gespeichert. Wartung wird gestartet." -ForegroundColor Green
+    Write-Host "Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v$scriptVersion" -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
     Write-Host "Mit 'c' (gestuft) oder Strg+C kann der Wartungslauf abgebrochen werden; Esc nimmt einen Abbruch zurueck." -ForegroundColor Yellow
     Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
