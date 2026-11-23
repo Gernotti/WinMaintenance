@@ -219,12 +219,43 @@ function ConvertTo-TuiScreen {
         $rows += New-Row $statusText $statusColor
         $rows += New-Row ''
     }
-    $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard | ↑/↓ Auswahl Leertaste ←/→ Timeout J=JSON' 'DarkCyan'
-    $rows += New-Row $bar 'DarkCyan'
-
     # Keine Zeile darf breiter als das Fenster werden (kein Umbruch).
     $maxLength = $w - 1
+
+    # Legende der Normalansicht als Rahmen. Beide senkrechten Begrenzungen
+    # stehen links und rechts am Fensterrand; alle Zeilen enden damit in
+    # derselben Spalte. Passt der vollstaendige Text nicht in eine Zeile, wird
+    # er an der Tastengruppe geteilt, damit kein Hinweis (etwa
+    # 'J=JSON-Vorschau') abgeschnitten wird. Bei sehr schmalen Fenstern
+    # entfaellt der Rahmen, damit die Begrenzung nicht in die Kuerzung laeuft.
+    $legendKeys = ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard'
+    $legendActions = ' ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau'
+    $legendInner = $maxLength - 2
+    $legendBox = $legendInner -ge [Math]::Max($legendKeys.Length, $legendActions.Length)
+
+    if ($legendBox) {
+        $legendRule = '|' + ('=' * $legendInner) + '|'
+        $rows += New-Row $legendRule 'DarkCyan'
+        if (($legendKeys.Length + 2 + $legendActions.Length) -le $legendInner) {
+            $rows += New-Row ('|' + ($legendKeys + ' |' + $legendActions).PadRight($legendInner) + '|') 'DarkCyan'
+        }
+        else {
+            $rows += New-Row ('|' + $legendKeys.PadRight($legendInner) + '|') 'DarkCyan'
+            $rows += New-Row ('|' + $legendActions.PadRight($legendInner) + '|') 'DarkCyan'
+        }
+        $rows += New-Row $legendRule 'DarkCyan'
+    }
+    else {
+        $rows += New-Row $bar 'DarkCyan'
+        if (($legendKeys.Length + 2 + $legendActions.Length) -le $maxLength) {
+            $rows += New-Row ($legendKeys + ' |' + $legendActions) 'DarkCyan'
+        }
+        else {
+            $rows += New-Row $legendKeys 'DarkCyan'
+            $rows += New-Row $legendActions 'DarkCyan'
+        }
+        $rows += New-Row $bar 'DarkCyan'
+    }
     $begrenzt = @()
     foreach ($row in $rows) {
         $begrenzt += Limit-TuiRow -Segments $row.segments -MaxLength $maxLength

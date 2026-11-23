@@ -205,20 +205,48 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
         $legende.Contains('Enter=Start') | Should -Be $true
         $legende.Contains('Esc/C=Abbruch') | Should -Be $true
-        $legende.Contains('↑/↓ Auswahl') | Should -Be $true
+        $legende.Contains('↑/↓/Tab + Leer = Auswahl') | Should -Be $true
+        $legende.Contains('←/→ = Timeout') | Should -Be $true
+        $legende.Contains('J=JSON-Vorschau') | Should -Be $true
     }
 
-    It 'haelt die Legende kurz genug fuer ein 100-Spalten-Fenster' {
+    It 'zeigt die Legende im breiten Fenster in einer Zeile' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $legend = Get-RowText $rows[$rows.Count - 2]
 
-        # Kein abgeschnittenes Wort am Zeilenende (frueher blieb "Timeout" uebrig).
-        $legend.Length | Should -BeLessThan 100
-        $legend.Contains('↑/↓ Auswahl') | Should -Be $true
-        $legend.Contains('Auswahl Leertaste') | Should -Be $true
-        $legend.Contains('←/→ Timeout') | Should -Be $true
-        $legend.Contains('J=JSON') | Should -Be $true
+        $legend.StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard | ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau') | Should -Be $true
+        $legend.EndsWith('|') | Should -Be $true
+        $legend.Length | Should -Be 119
+    }
+
+    It 'teilt die Legende im 100-Spalten-Fenster ohne Abschneiden' {
+        $state = New-TuiState
+        $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height 40
+        $boxZeilen = @($rows | ForEach-Object { Get-RowText $_ } | Where-Object { $_ -like '|*' })
+
+        # Rahmen oben, zwei Legendenzeilen, Rahmen unten - alle 99 Zeichen breit.
+        $boxZeilen.Count | Should -Be 4
+        $boxZeilen[0] | Should -Be ('|' + ('=' * 97) + '|')
+        $boxZeilen[1].StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard') | Should -Be $true
+        $boxZeilen[2].StartsWith('| ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau') | Should -Be $true
+        foreach ($zeile in $boxZeilen) {
+            $zeile.Length | Should -Be 99
+        }
+    }
+
+    It 'richtet die rechten Raender der Legendenbox aus' {
+        $state = New-TuiState
+        foreach ($breite in @(100, 120, 160)) {
+            $rows = ConvertTo-TuiScreen -State $state -Width $breite -Height 40
+            $boxZeilen = @($rows | ForEach-Object { Get-RowText $_ } | Where-Object { $_ -like '|*' })
+
+            $boxZeilen.Count | Should -BeGreaterThan 2
+            foreach ($zeile in $boxZeilen) {
+                $zeile.Length | Should -Be ($breite - 1)
+                $zeile.EndsWith('|') | Should -Be $true
+            }
+        }
     }
 
     It 'setzt nur eine Leerzeile zwischen Liste und Legende' {
@@ -233,8 +261,8 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $letzterSchritt | Should -BeGreaterThan 0
 
         $texte[$letzterSchritt + 1] | Should -BeNullOrEmpty
-        $texte[$letzterSchritt + 2] | Should -Match '^=+$'
-        $texte[$texte.Count - 1] | Should -Match '^=+$'
+        $texte[$letzterSchritt + 2] | Should -Match '^\|=+\|$'
+        $texte[$texte.Count - 1] | Should -Match '^\|=+\|$'
     }
 
     It 'haelt das Bild in der Fensterhoehe' {

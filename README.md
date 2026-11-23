@@ -101,7 +101,9 @@ Update-WslDistribution
 
 ### Kommandozeilenoptionen
 
-Ohne Parameter startet das Skript ein TUI mit 10-Sekunden-Countdown.
+Ohne Parameter startet das Skript ein TUI mit 10-Sekunden-Countdown. Auswahl
+mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
+`←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau.
 Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 
 | Option | Wirkung |
