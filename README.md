@@ -806,7 +806,8 @@ Im `Benutzer-Temp` bleiben die Kompatibilitäts-Proxy-Ordner von PowerShell 7
 Löschen schlagen spätere Modulimporte fehl. Im Lauf am 19.11.2026 konnte die
 Diagnose deshalb `Get-WinEvent` nicht laden und schrieb keine Ereignisse ins
 Paket. Bestände früherer Sitzungen werden entfernt, sobald sie älter als
-24 Stunden sind; jeder Lauf legt rund 5–7 MB davon an.
+20 Stunden sind. WinMaintenance selbst erzeugt sie seit 0.41.3 nicht mehr;
+andere PowerShell-7-Prozesse können weiterhin solche Ordner anlegen.
 
 Weiterhin `cleanmgr` vorbehalten und deshalb hier nicht enthalten:
 

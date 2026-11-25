@@ -174,7 +174,8 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 New-Item -ItemType Directory -Path $proxy -Force | Out-Null
                 Set-Content -LiteralPath (Join-Path $proxy 'format.ps1xml') -Value '<Configuration/>'
             }
-            (Get-Item -LiteralPath $staleProxy).LastWriteTime = (Get-Date).AddDays(-3)
+            (Get-Item -LiteralPath $recentProxy).LastWriteTime = (Get-Date).AddHours(-19)
+            (Get-Item -LiteralPath $staleProxy).LastWriteTime = (Get-Date).AddHours(-21)
 
             Mock Get-TempDirectoryDefinition {
                 @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
