@@ -549,7 +549,7 @@ $script:stepEnabled = @{
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
-    'DiskCleanup' = 9; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
+    'DiskCleanup' = 11; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
     'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;

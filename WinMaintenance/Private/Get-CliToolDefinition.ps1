@@ -11,6 +11,14 @@
         die Ausgabe des Werkzeugs zu, gilt der Eintrag als 'bereits aktuell'
         statt als 'aktualisiert'.
 
+        Optional kann ein Eintrag ein 'VersionCheck'-Objekt tragen. Dann
+        vergleicht 'Update-CliTool' vor dem Update die installierte mit der
+        verfuegbaren Version und ueberspringt den Update-Befehl, wenn keine
+        neuere Version vorliegt. Fuer npm-Werkzeuge verhindert das die
+        wiederholte Neuinstallation, die npm sonst als 'changed N packages'
+        meldet. Fehlt die Pruefung oder schlaegt sie fehl, laeuft der
+        Update-Befehl wie bisher.
+
         Erweiterung: Fuer ein weiteres Werkzeug genuegt ein zusaetzlicher
         Eintrag in der Liste unten. 'Update-CliTool' muss dafuer nicht
         angepasst werden. Vorlage:
@@ -57,6 +65,17 @@
             Arguments = @('install', '-g', '@fission-ai/openspec')
             Description = 'OpenSpec-CLI (npm, global)'
             UpToDatePattern = @('(?m)^\s*up to date\b')
+            # npm install -g meldet auch ohne Versionsaenderung "changed 66
+            # packages". Deshalb zuerst Versionen vergleichen und nur bei einer
+            # neueren Fassung installieren.
+            VersionCheck = [pscustomobject]@{
+                InstalledCommand = 'npm.cmd'
+                InstalledArguments = @('ls', '-g', '@fission-ai/openspec', '--depth=0', '--json')
+                InstalledPattern = '"version"\s*:\s*"([^"]+)"'
+                LatestCommand = 'npm.cmd'
+                LatestArguments = @('view', '@fission-ai/openspec', 'version')
+                LatestPattern = '(?m)^\s*([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)\s*$'
+            }
         },
         [pscustomobject]@{
             Name = 'llmfit'

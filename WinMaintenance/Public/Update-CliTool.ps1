@@ -24,6 +24,15 @@
         Eintrag in 'UpToDatePattern'; ohne Muster oder ohne Treffer bleibt es
         bei 'aktualisiert'.
 
+        Traegt ein Eintrag ein 'VersionCheck'-Objekt, wird vor dem Update die
+        installierte mit der verfuegbaren Version verglichen. Ist keine neuere
+        Fassung vorhanden, entfaellt der Update-Befehl und das Log nennt die
+        gepruefte Version (z. B. 'openspec: bereits aktuell (2.2.0).'). Damit
+        verhindert insbesondere npm eine wiederholte Neuinstallation, die es
+        sonst als 'changed N packages' meldet. Schlaegt die Pruefung fehl,
+        laeuft der Update-Befehl wie bisher; das Log vermerkt die fehlende
+        Pruefung.
+
         Weitere Werkzeuge werden ausschliesslich in 'Get-CliToolDefinition'
         ergaenzt (ein Eintrag pro Befehl).
 
@@ -149,6 +158,48 @@
 
             "--- $($definition.Name) ($($definition.Description)): $commandSource $($definition.Arguments -join ' ') ---" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+            # Optionaler Versionsvergleich: erspart insbesondere npm die
+            # wiederholte Neuinstallation, wenn bereits die aktuelle Fassung
+            # installiert ist. Die Pruefung darf den Lauf nie blockieren.
+            $versionCheck = $null
+            if ($definition.PSObject.Properties.Name -contains 'VersionCheck') {
+                $versionCheck = $definition.VersionCheck
+            }
+
+            if ($null -ne $versionCheck) {
+                $installedVersion = Get-CliToolVersion -VersionCheck $versionCheck -Kind 'Installed'
+                $latestVersion = Get-CliToolVersion -VersionCheck $versionCheck -Kind 'Latest'
+
+                if ($installedVersion -and $latestVersion) {
+                    $updateNeeded = $true
+                    try {
+                        $updateNeeded = ([version]$latestVersion) -gt ([version]$installedVersion)
+                    }
+                    catch {
+                        # Vorabversionen wie '2.3.0-beta.1' kann [version]
+                        # nicht lesen; unterschiedliche Angaben gelten dann
+                        # als Aktualisierung.
+                        $updateNeeded = ($installedVersion -ne $latestVersion)
+                    }
+
+                    if (-not $updateNeeded) {
+                        $currentCount++
+                        "$($definition.Name): bereits aktuell ($installedVersion)." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    "$($definition.Name): $installedVersion -> $latestVersion, Aktualisierung wird ausgefuehrt." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                else {
+                    $installedText = if ($installedVersion) { $installedVersion } else { 'unbekannt' }
+                    $latestText = if ($latestVersion) { $latestVersion } else { 'unbekannt' }
+                    "$($definition.Name): Versionspruefung nicht moeglich (installiert: $installedText, verfuegbar: $latestText); Aktualisierung wird ausgefuehrt." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
 
             $commandArguments = @($definition.Arguments)
             $global:LASTEXITCODE = 0
