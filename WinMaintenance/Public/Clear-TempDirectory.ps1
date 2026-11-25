@@ -21,8 +21,9 @@
         PowerShell 7 (remoteIpMoProxy_*) erhalten: Sie gehoeren zum
         laufenden Prozess, und nach dem Loeschen schlagen spaetere
         Modulimporte fehl (z. B. Get-WinEvent in der Diagnose). Bestaende
-        frueherer Sitzungen, die aelter als 24 Stunden sind, werden
-        entfernt, damit sie sich nicht anhaeufen.
+        frueherer Sitzungen, die aelter als 20 Stunden sind, werden
+        entfernt, damit sie sich nicht anhaeufen. WinMaintenance selbst
+        erzeugt sie seit 0.41.3 nicht mehr.
 
         Gesperrte oder gerade verwendete Dateien und Verzeichnisse werden
         uebersprungen und im Log gezaehlt. Sie fuehren zu keinem Fehler und zu
@@ -191,9 +192,11 @@
                 if ($definition.Name -eq 'Benutzer-Temp') {
                     # Junge Proxy-Ordner gehoeren zur laufenden Sitzung und
                     # bleiben stehen. Bestaende frueherer Sitzungen (aelter als
-                    # 24 Stunden) werden entfernt, damit sie sich nicht
-                    # anhaeufen; jeder Lauf legt rund 5-7 MB davon an.
-                    $staleCutoff = (Get-Date).AddHours(-24)
+                    # 20 Stunden) werden entfernt, damit sie sich nicht
+                    # anhaeufen. WinMaintenance selbst legt seit 0.41.3 keine
+                    # solchen Ordner mehr an; andere PowerShell-7-Prozesse
+                    # koennen sie weiterhin erzeugen.
+                    $staleCutoff = (Get-Date).AddHours(-20)
                     $proxyDirectories = @(Get-ChildItem -LiteralPath $target.FullName -Directory -Filter 'remoteIpMoProxy_*' -Force -ErrorAction SilentlyContinue)
                     $staleProxies = @($proxyDirectories | Where-Object { $_.LastWriteTime -lt $staleCutoff })
 

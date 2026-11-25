@@ -19,6 +19,72 @@ Set-StrictMode -Version Latest
 $script:MaintenanceEventSource = 'FullMaintenanceScript'
 $script:MaintenanceEventLog = 'Application'
 
+# PowerShell 7 liefert Write-EventLog und New-EventLog nicht mehr mit.
+# Ein unqualifizierter Aufruf wuerde die Windows-PowerShell-5.1-Kompatibilitaets-
+# schicht aktivieren; dabei legt PowerShell pro Prozess ein Proxy-Modul unter
+# %TEMP%\remoteIpMoProxy_* an. Die beiden Funktionen bilden die benoetigten
+# Parameter auf die .NET-EventLog-API ab und verhindern so den Proxy-Ordner.
+# Unter Windows PowerShell 5.1 bleiben die nativen Cmdlets zustaendig.
+if ($PSVersionTable.PSEdition -eq 'Core') {
+    function Write-EventLog {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Kompatibilitaets-Shim; entspricht dem Verhalten des nativen Cmdlets.')]
+        [CmdletBinding()]
+        param(
+            [Parameter(Mandatory = $true)]
+            [string]$LogName,
+
+            [Parameter(Mandatory = $true)]
+            [string]$Source,
+
+            [Parameter(Mandatory = $true)]
+            [string]$Message,
+
+            [System.Diagnostics.EventLogEntryType]$EntryType = [System.Diagnostics.EventLogEntryType]::Information,
+
+            [int]$EventId = 0,
+
+            [int]$Category = 0,
+
+            [byte[]]$RawData
+        )
+
+        if ($PSBoundParameters.ContainsKey('RawData') -and $null -ne $RawData) {
+            [System.Diagnostics.EventLog]::WriteEntry($Source, $Message, $EntryType, $EventId, $Category, $RawData)
+        }
+        else {
+            [System.Diagnostics.EventLog]::WriteEntry($Source, $Message, $EntryType, $EventId)
+        }
+    }
+
+    function New-EventLog {
+        [CmdletBinding(SupportsShouldProcess = $true)]
+        param(
+            [Parameter(Mandatory = $true)]
+            [string]$LogName,
+
+            [Parameter(Mandatory = $true)]
+            [string]$Source
+        )
+
+        if (-not [System.Diagnostics.EventLog]::SourceExists($Source)) {
+            if ($PSCmdlet.ShouldProcess($Source, 'EventLog-Quelle anlegen')) {
+                [System.Diagnostics.EventLog]::CreateEventSource($Source, $LogName)
+            }
+        }
+    }
+
+    # ConfigDefender ist ebenfalls nicht als Core-kompatibel markiert. Der
+    # direkte Import mit -SkipEditionCheck laedt die CDXML-Cmdlets im
+    # PowerShell-7-Prozess und vermeidet den Proxy-Ordner.
+    try {
+        Import-Module -Name 'ConfigDefender' -SkipEditionCheck -Scope Local -ErrorAction Stop
+    }
+    catch {
+        Write-Verbose "ConfigDefender konnte nicht direkt geladen werden: $($_.Exception.Message)"
+    }
+}
+
 # Wurzel des geladenen Moduls: im Repository '...\WinMaintenance', im
 # Deploy-Bundle '...\Deploy\.module'. Daran erkennt die Versionsanzeige den
 # Single-File-Build (Endung 'sf').
