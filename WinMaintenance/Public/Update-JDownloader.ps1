@@ -22,7 +22,10 @@
 
         Der Ablauf laeuft im Benutzerkontext. Ist der Aufrufer erhoeht, wird
         der gesamte Schritt de-eleviert ausgefuehrt, damit die Konfiguration
-        nicht mit Administratorrechten geschrieben wird.
+        nicht mit Administratorrechten geschrieben wird. Startet der Updater
+        nach der Pruefung eine Nachfolgeinstanz ('-afterupdate'), wird sie im
+        Anschluss beendet, damit kein verwaister Headless-Prozess bleibt und
+        der Kontext-Wrapper nicht blockiert.
 
     .PARAMETER Path
         Optionaler Installationsordner von JDownloader.
@@ -250,6 +253,13 @@
             if ($null -ne $process -and -not $process.HasExited) {
                 & taskkill.exe /PID $process.Id /T /F *> $null
                 Start-Sleep -Seconds 2
+            }
+
+            # Der Updater startet nach der Pruefung ggf. eine Nachfolgeinstanz
+            # ('-afterupdate'). Sie erbt die Ausgabe-Handles des Kindprozesses
+            # und blockiert sonst den Kontext-Wrapper bis zum Watchdog.
+            if ($null -ne $process) {
+                $null = Stop-JDownloaderAfterUpdateProcess -ExcludeProcessId @($process.Id)
             }
 
             [IO.File]::WriteAllText($settingsPath, $settingsOriginal, (New-Object Text.UTF8Encoding $false))

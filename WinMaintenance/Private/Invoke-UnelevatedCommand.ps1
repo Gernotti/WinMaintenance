@@ -175,6 +175,10 @@
             $stagingContent = [IO.File]::ReadAllText($context.LogPath)
             [IO.File]::AppendAllText($LogFile, $stagingContent, (New-Object Text.UTF8Encoding($true)))
         }
+        if (Test-Path -LiteralPath $context.ErrorLogPath) {
+            $stagingError = [IO.File]::ReadAllText($context.ErrorLogPath)
+            [IO.File]::AppendAllText($LogFile, $stagingError, (New-Object Text.UTF8Encoding($true)))
+        }
 
         return $exitCode
     }
