@@ -528,7 +528,8 @@ Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
 `pi update --extensions`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
-`Command`, `Arguments`, `Description`, `UpToDatePattern`). Fehlt ein Werkzeug, wird es
+`Command`, `Arguments`, `Description`, `UpToDatePattern`, optional
+`VersionCheck`). Fehlt ein Werkzeug, wird es
 übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.
 Der Abschluss steht als Zeile
 `CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log.
@@ -539,6 +540,17 @@ selbst, dass nichts zu tun war (z. B. `opencode`: „already installed“, `llmf
 aktuell*. Die Muster stehen je Eintrag in `UpToDatePattern`. Ohne Muster oder
 ohne Treffer bleibt es bei *aktualisiert*; das ist der vorsichtige Standard,
 weil nicht jedes Werkzeug eine eindeutige Meldung liefert.
+
+Bei `openspec` genügt die Ausgabe nicht: `npm install -g` schreibt die Pakete
+auch ohne Versionsänderung neu („changed 66 packages“) und sähe damit jedes Mal
+wie eine Aktualisierung aus. Der Eintrag trägt deshalb ein `VersionCheck`-Objekt:
+`npm ls -g @fission-ai/openspec --json` liefert die installierte,
+`npm view @fission-ai/openspec version` die verfügbare Fassung. Ist keine neuere
+vorhanden, entfällt die Installation und das Log meldet
+`openspec: bereits aktuell (2.2.0).`; sonst steht dort
+`openspec: 2.1.0 -> 2.2.0, Aktualisierung wird ausgeführt.` Schlägt die
+Prüfung fehl (offline, npm-Fehler), läuft die Installation wie bisher und das
+Log vermerkt `Versionsprüfung nicht möglich`.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
 Schritt 6 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
@@ -834,11 +846,13 @@ ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
 Vollwartung läuft die Bereinigung als Teil von Schritt 1
 (Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Zuerst werden die
 temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
-Aufrufe teilen sich ein Watchdog-Zeitbudget von **9 Minuten**. Bei
+Aufrufe teilen sich ein Watchdog-Zeitbudget von **11 Minuten**. Bei
 Zeitüberschreitung wird der Prozessbaum sofort beendet
 (`-ImmediateKillOnTimeout`): `cleanmgr` läuft im versteckten Wrapper ohne
-Fenster, eine Karenzzeit brächte nichts. So verhindert ein hängender
-`cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
+Fenster, eine Karenzzeit brächte nichts. Das Budget lag bis 0.41.3 bei
+9 Minuten; am 25.11.2026 brauchte die Bereinigung nach Patchtagen mehr als
+10 Minuten, der unmittelbar folgende Lauf nur 24 Sekunden. So verhindert ein
+hängender `cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
 Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, es
