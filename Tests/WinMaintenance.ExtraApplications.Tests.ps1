@@ -96,6 +96,37 @@ Describe 'Update-JDownloader' {
     }
 }
 
+Describe 'Stop-JDownloaderAfterUpdateProcess' {
+
+    InModuleScope WinMaintenance {
+
+        It 'beendet nur Nachfolgeprozesse mit -afterupdate' {
+            Mock Get-CimInstance {
+                @(
+                    [pscustomobject]@{ ProcessId = 100; CommandLine = 'java.exe -jar JDownloader.jar -forceupdate' }
+                    [pscustomobject]@{ ProcessId = 200; CommandLine = 'javaw.exe -Djava.awt.headless=true -jar JDownloader.jar -afterupdate' }
+                    [pscustomobject]@{ ProcessId = 300; CommandLine = 'javaw.exe -jar JDownloader.jar -afterupdate' }
+                    [pscustomobject]@{ ProcessId = 400; CommandLine = 'javaw.exe -jar Andere.jar -afterupdate' }
+                )
+            }
+            Mock Stop-Process { }
+
+            $stopped = Stop-JDownloaderAfterUpdateProcess -ExcludeProcessId @(200)
+
+            $stopped | Should -Be 1
+            Should -Invoke Stop-Process -Times 1 -Exactly -Scope It -ParameterFilter { $Id -eq 300 }
+        }
+
+        It 'meldet ohne Treffer null beendete Prozesse' {
+            Mock Get-CimInstance { @() }
+            Mock Stop-Process { }
+
+            (Stop-JDownloaderAfterUpdateProcess) | Should -Be 0
+            Should -Invoke Stop-Process -Times 0 -Exactly -Scope It
+        }
+    }
+}
+
 Describe 'Get-JDownloaderUpdateLogState' {
 
     InModuleScope WinMaintenance {

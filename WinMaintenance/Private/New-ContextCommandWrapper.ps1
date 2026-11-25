@@ -42,25 +42,55 @@
     New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
 
     $wrapperPath = Join-Path $stagingDirectory 'invoke.ps1'
+    $batchPath = Join-Path $stagingDirectory 'run.cmd'
     $logPath = Join-Path $stagingDirectory 'output.log'
+    $errorLogPath = Join-Path $stagingDirectory 'error.log'
     $exitCodePath = Join-Path $stagingDirectory 'exitcode.txt'
 
-    $escapedFilePath = $FilePath.Replace("'", "''")
-    $escapedArguments = @($ArgumentList | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ' '
+    # Kommandozeile fuer die Batchdatei. Start-Process quotiert Argumente
+    # nicht selbst; deshalb wird jedes Argument doppelt quotiert.
+    $quotedArguments = @($ArgumentList | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
+    $batchCommand = '"' + $FilePath + '"'
+    if (-not [string]::IsNullOrEmpty($quotedArguments)) {
+        $batchCommand = $batchCommand + ' ' + $quotedArguments
+    }
+
+    # Der Exit-Code wird in der Batchdatei zeilenweise ausgewertet und direkt
+    # in die Markerdatei geschrieben. Ein Enkelprozess, der Ausgabe-Handles
+    # erbt, kann den Wrapper so nicht mehr blockieren (Vorfall 25.11.2026:
+    # JDownloader startet 'javaw ... -afterupdate').
+    $batchText = @"
+@echo off
+$batchCommand
+> "$exitCodePath" echo %ERRORLEVEL%
+"@
+    $batchText = $batchText -replace "`r?`n", "`r`n"
+    $oemEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+    [IO.File]::WriteAllText($batchPath, $batchText, $oemEncoding)
+
+    $cmdPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
+    $escapedCmdPath = $cmdPath.Replace("'", "''")
+    $escapedBatchPath = $batchPath.Replace("'", "''")
     $escapedWorkingDirectory = $WorkingDirectory.Replace("'", "''")
     $escapedLogPath = $logPath.Replace("'", "''")
+    $escapedErrorLogPath = $errorLogPath.Replace("'", "''")
     $escapedExitCodePath = $exitCodePath.Replace("'", "''")
     $escapedPath = $env:PATH.Replace("'", "''")
 
+    # Die Batchdatei laeuft unter cmd; cmd wartet nur auf das direkte Ziel
+    # und schreibt danach den Exit-Code. Der Wrapper pollt cmd, statt
+    # PowerShells Ausgabe-Pipe zu lesen.
     $wrapperText = @"
 `$ErrorActionPreference = 'Continue'
 `$env:PATH = '$escapedPath'
 Set-Location -LiteralPath '$escapedWorkingDirectory'
-& '$escapedFilePath' $escapedArguments *> '$escapedLogPath'
-`$exitCode = `$LASTEXITCODE
-if (`$null -eq `$exitCode) { `$exitCode = 0 }
-Set-Content -LiteralPath '$escapedExitCodePath' -Value `$exitCode -Encoding Ascii
-exit `$exitCode
+`$process = Start-Process -FilePath '$escapedCmdPath' -ArgumentList '/d /s /c ""$escapedBatchPath""' -WorkingDirectory '$escapedWorkingDirectory' -WindowStyle Hidden -PassThru -RedirectStandardOutput '$escapedLogPath' -RedirectStandardError '$escapedErrorLogPath'
+if (`$null -eq `$process) {
+    Set-Content -LiteralPath '$escapedExitCodePath' -Value 1 -Encoding Ascii
+    exit 1
+}
+while (-not `$process.HasExited) { Start-Sleep -Milliseconds 200 }
+exit 0
 "@
 
     [IO.File]::WriteAllText($wrapperPath, $wrapperText, (New-Object Text.UTF8Encoding $true))
@@ -69,6 +99,7 @@ exit `$exitCode
         Directory = $stagingDirectory
         WrapperPath = $wrapperPath
         LogPath = $logPath
+        ErrorLogPath = $errorLogPath
         ExitCodePath = $exitCodePath
     }
 }
