@@ -14,6 +14,7 @@ BeforeAll {
             'S' { $character = [char]83 }
             'R' { $character = [char]82 }
             'T' { $character = [char]84 }
+            'N' { $character = [char]78 }
             'X' { $character = [char]88 }
             'Escape' { $character = [char]27 }
         }
@@ -118,6 +119,67 @@ Describe 'TUI: Gestufter Abbruch' {
         (Update-TuiWatchdogState -Disabled $true -Key (New-AbortKey 'X')) | Should -Be $true
     }
 
+    It 'startet beim Ueberspringen bei Stufe 0' {
+        $state = New-TuiSkipState
+        $state.stage | Should -Be 0
+        (Test-TuiSkipRequested -State $state) | Should -Be $false
+        (Test-TuiSkipSoftStop -State $state) | Should -Be $false
+        (Test-TuiSkipHardStop -State $state) | Should -Be $false
+    }
+
+    It 'erhoeht die Ueberspringstufe mit n bis hoechstens 2' {
+        $state = New-TuiSkipState
+        $t0 = [datetime]'2026-11-20T12:00:00'
+
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'N') -Now $t0) | Should -Be 1
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'N') -Now $t0.AddSeconds(1)) | Should -Be 2
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'N') -Now $t0.AddSeconds(1.5)) | Should -Be 2
+    }
+
+    It 'beginnt beim Ueberspringen nach Ablauf des Fensters wieder bei Stufe 1' {
+        $state = New-TuiSkipState
+        $t0 = [datetime]'2026-11-20T12:00:00'
+
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'N') -Now $t0) | Should -Be 1
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'N') -Now $t0.AddSeconds(3)) | Should -Be 1
+    }
+
+    It 'nimmt ein Ueberspringen mit Escape zurueck' {
+        foreach ($stage in 1, 2) {
+            $state = New-TuiSkipState
+            $state.stage = $stage
+            (Update-TuiSkipState -State $state -Key (New-AbortKey 'Escape') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 0
+            $state.stage | Should -Be 0
+        }
+    }
+
+    It 'ignoriert andere Tasten beim Ueberspringen' {
+        $state = New-TuiSkipState
+        (Update-TuiSkipState -State $state -Key (New-AbortKey 'X') -Now ([datetime]'2026-11-20T12:00:00')) | Should -Be 0
+        $state.stage | Should -Be 0
+    }
+
+    It 'unterscheidet sanftes und sofortiges Ueberspringen' {
+        $state = New-TuiSkipState
+        $state.stage = 1
+        (Test-TuiSkipRequested -State $state) | Should -Be $true
+        (Test-TuiSkipSoftStop -State $state) | Should -Be $true
+        (Test-TuiSkipHardStop -State $state) | Should -Be $false
+
+        $state.stage = 2
+        (Test-TuiSkipRequested -State $state) | Should -Be $true
+        (Test-TuiSkipSoftStop -State $state) | Should -Be $false
+        (Test-TuiSkipHardStop -State $state) | Should -Be $true
+    }
+
+    It 'liefert die Klartextmeldungen des Ueberspringens' {
+        (Get-TuiSkipMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'n'\)"
+        (Get-TuiSkipMessage -Stage 1) | Should -Match 'naechste Schritt'
+        (Get-TuiSkipMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'n'\)"
+        (Get-TuiSkipMessage -Stage 2) | Should -Match 'sofort'
+        (Get-TuiSkipMessage -Stage 0) | Should -BeNullOrEmpty
+    }
+
     It 'liefert die Klartextmeldungen der Stufen' {
         (Get-TuiAbortMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'c'\)"
         (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c'\)"
@@ -186,5 +248,35 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $scriptText.Contains('Update-TuiWatchdogState') | Should -Be $true
         $scriptText.Contains('-EventID 2013') | Should -Be $true
         $scriptText.Contains('WINMAINTENANCE_WATCHDOG_SIGNAL') | Should -Be $true
+    }
+
+    It 'verdrahtet die Taste n mit dem Ueberspringen (EventID 2014/2015)' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Update-TuiSkipState') | Should -Be $true
+        $scriptText.Contains('Test-TuiSkipRequested') | Should -Be $true
+        $scriptText.Contains('Clear-MaintenanceSkipState') | Should -Be $true
+        $scriptText.Contains('-EventID 2014') | Should -Be $true
+        $scriptText.Contains('-EventID 2015') | Should -Be $true
+        $scriptText.Contains('WINMAINTENANCE_SKIP_SIGNAL') | Should -Be $true
+        $scriptText.Contains('der naechste Schritt folgt') | Should -Be $true
+    }
+
+    It 'nennt die Bedienhinweise in der Reihenfolge t, n, c, Esc, r/s' {
+        $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $introIndex = $tuiText.IndexOf('Das laufende Wartungsskript kann weiterhin manuell beeinflusst werden:')
+        $tIndex = $tuiText.IndexOf("Die Taste 't' schaltet den Watchdog")
+        $skipIndex = $tuiText.IndexOf("Die Taste 'n' ueberspringt")
+        $abortIndex = $tuiText.IndexOf("Die Taste 'c' beendet den aktuellen Wartungsschritt")
+        $escIndex = $tuiText.IndexOf('Esc nimmt ein Ueberspringen bzw. Beenden zurueck')
+        $powerIndex = $tuiText.IndexOf('Das Verhalten des Rechners nach Abschluss der Wartung')
+
+        $introIndex | Should -BeGreaterThan 0
+        $tIndex | Should -BeGreaterThan $introIndex
+        $skipIndex | Should -BeGreaterThan $tIndex
+        $abortIndex | Should -BeGreaterThan $skipIndex
+        $escIndex | Should -BeGreaterThan $abortIndex
+        $powerIndex | Should -BeGreaterThan $escIndex
     }
 }

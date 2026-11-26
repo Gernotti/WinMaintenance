@@ -1,4 +1,4 @@
-# EventIDs und Exit-Codes
+﻿# EventIDs und Exit-Codes
 
 Zentrale Übersicht für `Scripts\WinMaintenance.ps1` und das Modul
 `WinMaintenance`. Diese Datei ist die **verbindliche Quelle** für EventIDs,
@@ -63,6 +63,8 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2011 | Warning | Alte WinMaintenance-Logs: Datei nicht löschbar (Unteroption der Datenträgerbereinigung) | `Scripts/WinMaintenance.ps1` |
 | 2012 | Warning | Kommandozeilen-Parameter ungültig oder Konfigurationsaktion fehlgeschlagen (Exit-Code 96) | `Scripts/WinMaintenance.ps1` |
 | 2013 | Information | Watchdog während des Laufs ein-/ausgeschaltet (Taste t) | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
+| 2014 | Warning | Überspringen: neue Überspringstufe (Taste n); nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
+| 2015 | Information | Überspringen zurückgenommen (Esc); der aktuelle Schritt läuft weiter | `Read-MaintenanceAbortKey` |
 
 ## 2. Reguläre Exit-Codes
 

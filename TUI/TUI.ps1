@@ -256,21 +256,22 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 if ($started) {
     Write-Host "Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v$scriptVersion" -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
-    Write-Host "Mit 'c' (gestuft) oder Strg+C kann der Wartungslauf abgebrochen werden; Esc nimmt einen Abbruch zurueck." -ForegroundColor Yellow
-    Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
-    Write-Host "Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden (auch bei Fehlern; nochmal 'r' nimmt das zurueck)." -ForegroundColor Yellow
-    Write-Host "'s' und 'r' schliessen sich aus." -ForegroundColor Yellow
-    Write-Host "Mit Taste 't' kann der Watchdog (Zeitlimit je Schritt) waehrend des Laufs aus- und wieder eingeschaltet werden." -ForegroundColor Yellow
+    Write-Host "Das laufende Wartungsskript kann weiterhin manuell beeinflusst werden:" -ForegroundColor Yellow
+    Write-Host "Die Taste 't' schaltet den Watchdog (Zeitbegrenzung je Schritt) aus- und wieder ein." -ForegroundColor Yellow
+    Write-Host "Die Taste 'n' ueberspringt den aktuellen Wartungsabschnitt und setzt beim naechsten fort. 1 x 'n' bewirkt einen `"sanften`" Abbruch der aktuellen Taetigkeit, 2 x 'n' einen harten Abbruch." -ForegroundColor Yellow
+    Write-Host "Die Taste 'c' beendet den aktuellen Wartungsschritt und im Anschluss das gesamte Wartungsskript. 1 x 'c' bis 4 x 'c' staffelt hierbei die Drastik und Schnelle des Beendens. Strg+c entspricht 4 x 'c'." -ForegroundColor Yellow
+    Write-Host "Esc nimmt ein Ueberspringen bzw. Beenden zurueck, solange dies noch moeglich ist." -ForegroundColor Yellow
+    Write-Host "Das Verhalten des Rechners nach Abschluss der Wartung wird mit den Tasten 'r' (Reboot/Neustart) und 's' (Shutdown/Herunterfahren) gesteuert. Ein zweiter Tastendruck nimmt die Einstellung wieder zurueck." -ForegroundColor Yellow
     if ($DisableWatchdog) {
         Write-Host "Der Watchdog ist fuer diesen Lauf bereits deaktiviert (-DisableWatchdog); 't' aktiviert ihn wieder." -ForegroundColor Yellow
     }
     exit 0
 } else {
     if ($configSaved) {
-        Write-Host "Abgebrochen (Konfiguration wurde gespeichert, kein Start)." -ForegroundColor Yellow
+        Write-Host "WinMaintenance v$scriptVersion abgebrochen (Konfiguration wurde gespeichert, kein Start)." -ForegroundColor Yellow
     }
     else {
-        Write-Host "Abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow
+        Write-Host "WinMaintenance v$scriptVersion abgebrochen (keine Aenderungen gespeichert, kein Start)." -ForegroundColor Yellow
     }
     exit 1
 }

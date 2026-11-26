@@ -245,6 +245,12 @@ als EventID 2013 im Anwendungsprotokoll.
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
+Während des Laufs bricht die Taste `n` den aktuellen Schritt ab und überspringt
+ihn; danach läuft die Wartung mit dem nächsten Schritt weiter. Einmal `n`
+beendet den Schritt sanft (30 Sekunden Karenz), zweimal `n` sofort. In beiden
+Fällen entfallen die restlichen Teilabschnitte des laufenden Schritts. `Esc`
+nimmt ein Überspringen zurück, solange der Schritt noch läuft.
+
 Während des Laufs beendet die Taste `c` den Durchlauf gestuft: einmal `c`
 lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
 Schritte; zweimal `c` überspringt zusätzlich die restlichen Teilabschnitte des

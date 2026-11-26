@@ -87,6 +87,14 @@ aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren bzw. neu gestartet
 (60 Sekunden Vorlauf, `shutdown /a` bricht ab). Die Taste `t` schaltet den
 Watchdog für den restlichen Lauf aus und mit einem weiteren `t` wieder ein.
 
+## Überspringen
+
+Die Taste `n` bricht den aktuellen Schritt ab und überspringt ihn; danach läuft
+die Wartung mit dem nächsten Schritt weiter. Einmal `n` beendet den Schritt
+sanft (30 Sekunden Karenz), zweimal `n` sofort. In beiden Fällen entfallen die
+restlichen Teilabschnitte des Schritts. `Esc` nimmt ein Überspringen zurück,
+solange der Schritt noch läuft.
+
 ## Abbruch
 
 Die Taste `c` bricht gestuft ab: einmal `c` beendet die Folgeschritte, zweimal

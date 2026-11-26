@@ -576,6 +576,7 @@ $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
 $script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
+$script:skipState = New-TuiSkipState
 # Schritte, die in diesem Lauf wegen fehlender UAC-Freigabe ausbleiben.
 $script:uacRestrictedSteps = @{}
 
@@ -586,6 +587,15 @@ Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Abort_*.txt' -File 
 $script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]::NewGuid().ToString('N') + '.txt')
 Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
+
+# Ueberspringen (Taste 'n'): Der Zustand liegt in einer Signaldatei, damit
+# auch Kindprozesse die restlichen Unterpunkte des laufenden Schritts
+# auslassen. Die Datei wird nach jedem uebersprungenen Schritt zurueckgesetzt.
+Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Skip_*.txt' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+$script:skipSignalPath = Join-Path $env:TEMP ('WinMaintenance_Skip_' + [guid]::NewGuid().ToString('N') + '.txt')
+Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii
+$env:WINMAINTENANCE_SKIP_SIGNAL = $script:skipSignalPath
 
 # Watchdog-Modus: Der Zustand liegt in einer Signaldatei, damit ihn auch
 # Kindprozesse und bereits laufende Schritte ueber 't' umschalten koennen.
@@ -795,6 +805,37 @@ function Invoke-UserContextScript {
                         $null = $process.WaitForExit(10000)
                     }
                     throw (Get-TuiAbortMessage -Stage 3)
+                }
+
+                if (Test-TuiSkipHardStop -State $script:skipState) {
+                    try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                    if (-not $process.HasExited) {
+                        try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                    }
+                    $null = $process.WaitForExit(10000)
+                    throw (New-Object System.OperationCanceledException((Get-TuiSkipMessage -Stage 2)))
+                }
+                if (Test-TuiSkipSoftStop -State $script:skipState) {
+                    $skipDeadline = (Get-Date).AddSeconds(30)
+                    while (-not $process.HasExited -and (Get-Date) -lt $skipDeadline) {
+                        Start-Sleep -Milliseconds 500
+                        Read-MaintenanceAbortKey
+                        if (Test-TuiSkipHardStop -State $script:skipState) { break }
+                        if ([int]$script:skipState.stage -eq 0) { break }
+                    }
+                    if (-not $process.HasExited) {
+                        try { & taskkill.exe /PID $process.Id /T /F *> $null } catch { Write-Verbose "taskkill fehlgeschlagen: $($_.Exception.Message)" }
+                        if (-not $process.HasExited) {
+                            try { $process.Kill() } catch { Write-Verbose "Kill nicht moeglich: $($_.Exception.Message)" }
+                        }
+                        $null = $process.WaitForExit(10000)
+                    }
+                    if ([int]$script:skipState.stage -eq 0) {
+                        # Escape hat das Ueberspringen zurueckgenommen.
+                        continue
+                    }
+                    $skipStage = [Math]::Max(1, [int]$script:skipState.stage)
+                    throw (New-Object System.OperationCanceledException((Get-TuiSkipMessage -Stage $skipStage)))
                 }
 
                 # Die Update-Anzahl wird genau einmal gelesen und verlaengert das
@@ -1108,6 +1149,61 @@ function Sync-MaintenanceWatchdogState {
     }
 }
 
+function Sync-MaintenanceSkipState {
+    <#
+    .SYNOPSIS
+        Uebernimmt die Ueberspringstufe aus der Signaldatei.
+
+    .DESCRIPTION
+        Ein de-elevierter Kindprozess kann die Taste 'n' selbst verarbeiten
+        und die Signaldatei aendern. Vor jeder Tastenauswertung im
+        Elternprozess wird der Zustand deshalb nachgezogen.
+    #>
+    [CmdletBinding()]
+    param()
+
+    if ([string]::IsNullOrWhiteSpace($script:skipSignalPath)) { return }
+    try {
+        if (-not (Test-Path -LiteralPath $script:skipSignalPath)) { return }
+        $stage = 0
+        $text = (Get-Content -LiteralPath $script:skipSignalPath -Raw).Trim()
+        if (-not [int]::TryParse($text, [ref]$stage)) { return }
+        $stage = [Math]::Max(0, [Math]::Min(2, $stage))
+        if ($stage -gt [int]$script:skipState.stage) {
+            # Der Kindprozess hat gedrueckt: als frischen Tastendruck werten,
+            # damit ein folgendes 'n' die naechste Stufe erreicht.
+            $script:skipState.stage = $stage
+            $script:skipState.lastKey = Get-Date
+        }
+        elseif ($stage -lt [int]$script:skipState.stage) {
+            $script:skipState.stage = $stage
+            if ($stage -eq 0) { $script:skipState.lastKey = [DateTime]::MinValue }
+        }
+    }
+    catch {
+        Write-Verbose "Ueberspring-Zustand nicht lesbar: $($_.Exception.Message)"
+    }
+}
+
+function Clear-MaintenanceSkipState {
+    <#
+    .SYNOPSIS
+        Setzt den Ueberspringzustand nach einem Schritt zurueck.
+    #>
+    [CmdletBinding()]
+    param()
+
+    $script:skipState.stage = 0
+    $script:skipState.lastKey = [DateTime]::MinValue
+    if ([string]::IsNullOrWhiteSpace($script:skipSignalPath)) { return }
+    try {
+        Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii
+    }
+    catch {
+        Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)"
+    }
+}
+
 function Read-MaintenanceAbortKey {
     <#
     .SYNOPSIS
@@ -1117,12 +1213,13 @@ function Read-MaintenanceAbortKey {
         Wird aus den Watchdog-Schleifen aufgerufen. Ohne Konsole oder bei
         umgeleiteter Eingabe passiert nichts. Die Meldung jeder neuen Stufe
         erscheint auf der Konsole und im Log. Die Taste 't' schaltet den
-        Watchdog ein oder aus.
+        Watchdog ein oder aus, 'n' ueberspringt den aktuellen Schritt.
     #>
     [CmdletBinding()]
     param()
 
     Sync-MaintenanceWatchdogState
+    Sync-MaintenanceSkipState
 
     # Testhaken: Abbruchstufe ohne echte Tastatur setzen (Integrationstest).
     $testStage = $env:WINMAINTENANCE_TEST_ABORT_STAGE
@@ -1185,6 +1282,35 @@ function Read-MaintenanceAbortKey {
         $powerMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
         Write-MaintenanceStepEvent -Message $powerMessage -EventID 2007 -Type Information
         return
+    }
+
+    # Taste 'n' ueberspringt den aktuellen Schritt. Anders als 'c' beendet
+    # sie den Lauf nicht: Nach dem Schritt folgt der naechste.
+    if ($key.Key -eq 'N') {
+        $previousSkipStage = [int]$script:skipState.stage
+        $skipStage = Update-TuiSkipState -State $script:skipState -Key $key
+        if ($skipStage -eq $previousSkipStage) { return }
+
+        # Kindprozesse lassen an ihren Teilabschnitt-Grenzen die restlichen
+        # Unterpunkte aus.
+        try { Set-Content -LiteralPath $script:skipSignalPath -Value $skipStage -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht schreibbar: $($_.Exception.Message)" }
+
+        $skipMessage = Get-TuiSkipMessage -Stage $skipStage
+        if ([string]::IsNullOrWhiteSpace($skipMessage)) { return }
+        Write-Host $skipMessage -ForegroundColor Yellow
+        Write-MaintenanceStepEvent -Message $skipMessage -EventID 2014 -Type Warning
+        return
+    }
+
+    # Escape nimmt ein noch nicht ausgefuehrtes Ueberspringen zurueck.
+    if ($key.Key -eq 'Escape' -and [int]$script:skipState.stage -gt 0) {
+        $previousSkipStage = [int]$script:skipState.stage
+        $null = Update-TuiSkipState -State $script:skipState -Key $key
+        try { Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)" }
+        $skipMessage = "Ueberspringen zurueckgenommen (vorherige Stufe $previousSkipStage): der aktuelle Schritt laeuft weiter."
+        Write-Host $skipMessage -ForegroundColor Green
+        Write-MaintenanceStepEvent -Message $skipMessage -EventID 2015 -Type Information
+        # Kein return: Escape kann zugleich einen Abbruch zuruecknehmen.
     }
 
     $previousStage = [int]$script:abortState.stage
@@ -1273,6 +1399,17 @@ function Invoke-MaintenanceStep {
         Write-Host "Schritt '$DisplayName' wegen Benutzerabbruch uebersprungen." -ForegroundColor Yellow
         Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $abortReason
         Write-MaintenanceStepEvent -Message "Schritt '$DisplayName' uebersprungen: $abortReason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+        return 0
+    }
+
+    # Ein zwischen zwei Schritten gedruecktes 'n' ueberspringt den jetzt
+    # anstehenden Schritt; danach laeuft die Wartung normal weiter.
+    if (Test-TuiSkipRequested -State $script:skipState) {
+        $skipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
+        Write-Host "Schritt '$DisplayName' wegen Ueberspringen ausgelassen; der Lauf setzt mit dem naechsten Schritt fort." -ForegroundColor Yellow
+        Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $skipReason
+        Write-MaintenanceStepEvent -Message "Schritt '$DisplayName' uebersprungen: $skipReason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+        Clear-MaintenanceSkipState
         return 0
     }
 
@@ -1412,9 +1549,12 @@ catch {
         $timedOut = $false
         $killed = $false
         $abortMessage = $null
+        $skipMessage = $null
+        $skipStage = 0
 
         do {
             $abortWithdrawn = $false
+            $skipWithdrawn = $false
 
             while (-not $completed) {
                 if ($process.WaitForExit(1000)) {
@@ -1425,6 +1565,8 @@ catch {
                 Read-MaintenanceAbortKey
                 if (Test-TuiAbortHardStop -State $script:abortState) { break }
                 if (Test-TuiAbortSoftStop -State $script:abortState) { break }
+                if (Test-TuiSkipHardStop -State $script:skipState) { $skipStage = 2; break }
+                if (Test-TuiSkipSoftStop -State $script:skipState) { $skipStage = 1; break }
 
                 # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
                 try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
@@ -1435,7 +1577,16 @@ catch {
                 }
             }
 
-            if ($completed) { break }
+            if ($completed) {
+                # Ein 'n' kurz vor dem Ende des Schritts wird noch als
+                # Ueberspringen dieses Schritts gewertet. Der Zustand kann
+                # zuletzt von einem Kindprozess geschrieben worden sein.
+                Sync-MaintenanceSkipState
+                if (Test-TuiSkipRequested -State $script:skipState) {
+                    $skipMessage = Get-TuiSkipMessage -Stage $script:skipState.stage
+                }
+                break
+            }
 
             # Benutzerabbruch waehrend des Schritts: Stufe 3 mit Karenz, Stufe 4
             # sofort. Stufe 1/2 wirkt erst beim naechsten Schritt. Nimmt Escape
@@ -1470,7 +1621,44 @@ catch {
                 Write-MaintenanceStepEvent -Message $abortStepMessage -EventID 2003 -Type Error
                 $killed = $true
             }
-        } while ($abortWithdrawn -and -not $process.HasExited -and -not $timedOut)
+            elseif ($skipStage -eq 1) {
+                $skipMessage = Get-TuiSkipMessage -Stage 1
+                $skipStepMessage = "Schritt '$DisplayName' wird wegen Ueberspringen Stufe 1 nach $gracePeriodSeconds Sekunden Karenz beendet; danach folgt der naechste Schritt."
+                Write-Host $skipStepMessage -ForegroundColor Yellow
+                Write-MaintenanceStepEvent -Message $skipStepMessage -EventID 2014 -Type Warning
+
+                $skipGraceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                while (-not $process.HasExited -and $skipGraceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
+                    Start-Sleep -Milliseconds 500
+                    Read-MaintenanceAbortKey
+                    if (Test-TuiAbortHardStop -State $script:abortState) { break }
+                    if (Test-TuiSkipHardStop -State $script:skipState) {
+                        # Zweites 'n' waehrend der Karenz: sofort beenden.
+                        $skipStage = 2
+                        $skipMessage = Get-TuiSkipMessage -Stage 2
+                        $killed = $true
+                        break
+                    }
+                    if ([int]$script:skipState.stage -eq 0) {
+                        $skipWithdrawn = $true
+                        $skipMessage = $null
+                        $skipStage = 0
+                        break
+                    }
+                }
+                $skipGraceStopwatch.Stop()
+                if (-not $skipWithdrawn -and -not $killed -and -not $process.HasExited) {
+                    $killed = $true
+                }
+            }
+            elseif ($skipStage -ge 2) {
+                $skipMessage = Get-TuiSkipMessage -Stage 2
+                $skipStepMessage = "Schritt '$DisplayName' wird wegen Ueberspringen Stufe 2 sofort beendet; danach folgt der naechste Schritt."
+                Write-Host $skipStepMessage -ForegroundColor Yellow
+                Write-MaintenanceStepEvent -Message $skipStepMessage -EventID 2014 -Type Warning
+                $killed = $true
+            }
+        } while (($abortWithdrawn -or $skipWithdrawn) -and -not $process.HasExited -and -not $timedOut)
 
         $watchdogStopwatch.Stop()
 
@@ -1605,6 +1793,21 @@ catch {
         $stepStopwatch.Stop()
         $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
         & $module { Write-MaintenanceProgress -CompleteStep }
+
+        # Ueberspringen hat Vorrang vor einem normalen Ergebnis, aber nicht vor
+        # einem bereits ausgeloesten Abbruch des Prozessbaums.
+        if ([string]::IsNullOrWhiteSpace($abortMessage) -and -not [string]::IsNullOrWhiteSpace($skipMessage)) {
+            # Auch bei einem sanften Ueberspringen koennen im Benutzerkontext
+            # gestartete Aufgaben weiterlaufen; sie gehoeren zu diesem Schritt.
+            Remove-MaintenanceContextTask -Confirm:$false
+            Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $skipMessage
+            Write-MaintenanceStepEvent -Message "$DisplayName uebersprungen: $skipMessage" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+            Write-Host "$DisplayName uebersprungen nach $seconds Sekunden; der naechste Schritt folgt." -ForegroundColor Yellow
+            Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
+                -ProcessExitCode -1 -Message $skipMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+            Clear-MaintenanceSkipState
+            return 0
+        }
 
         if ($killed) {
             if (-not [string]::IsNullOrWhiteSpace($abortMessage)) {
@@ -2024,6 +2227,21 @@ if (Test-TuiAbortStopAfterStep -State $script:abortState) {
     }
 }
 
+# Ein noch offenes 'n' ueberspringt auch den Store-Schritt; danach wird die
+# Wartung normal abgeschlossen.
+$storeUserSkip = $false
+$storeSkipReason = ''
+Sync-MaintenanceSkipState
+if ($storeEnabled -and (Test-TuiSkipRequested -State $script:skipState)) {
+    $storeUserSkip = $true
+    $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
+    $storeEnabled = $false
+    Write-Host 'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
+    Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
+    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+    Clear-MaintenanceSkipState
+}
+
 $storeExternalChildLine = ''
 $storeWatchdogMinutes = 4
 if ($script:storeExternalUpdates -and $storeEnabled) {
@@ -2079,6 +2297,9 @@ else {
     $storeSkipMessage = if (Test-TuiAbortStopAfterStep -State $script:abortState) {
         'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.'
     }
+    elseif ($storeUserSkip) {
+        'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.'
+    }
     else {
         'Microsoft Store Updates uebersprungen (TUI).'
     }
@@ -2094,31 +2315,47 @@ try {
     # mit Unteroption 10 Minuten.
     $childExit = Invoke-UserContextScript -ScriptPath $userChildScript -LogFile $userChildLog -TimeoutMinutes $storeWatchdogMinutes -WatchdogStatusPath $userStoreWatchdogFile
 
-    if (Test-Path -LiteralPath $userStoreExitFile) {
-        $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
+    # Sanftes Ueberspringen: Der Kindprozess kann innerhalb der Karenz von
+    # selbst fertig geworden sein. Dann wird der Store-Schritt als
+    # uebersprungen verbucht, die Wartung aber normal abgeschlossen.
+    Sync-MaintenanceSkipState
+    if (-not $storeUserSkip -and (Test-TuiSkipRequested -State $script:skipState)) {
+        $storeUserSkip = $true
+        $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
+        $storeExitCode = 0
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
+        Clear-MaintenanceSkipState
     }
 
-    if ($storeExitCode -ne 0) {
-        $storeOutput = ''
-        if (Test-Path -LiteralPath $userChildLog) {
-            $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
+    if (-not $storeUserSkip) {
+        if (Test-Path -LiteralPath $userStoreExitFile) {
+            $storeExitCode = [int]((Get-Content -LiteralPath $userStoreExitFile -Raw).Trim())
         }
-        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 20 `
-            -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
-            -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
-    }
 
-    if (Test-Path -LiteralPath $userExitCodeFile) {
-        $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
-    }
-    elseif ($childExit -ne 0) {
-        $ExitCode = 20
-    }
+        if ($storeExitCode -ne 0) {
+            $storeOutput = ''
+            if (Test-Path -LiteralPath $userChildLog) {
+                $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
+            }
+            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 20 `
+                -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
+                -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
+        }
 
-    # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
-    # Hauptprozess ausfuehren (keine zusaetzliche UAC-Abfrage).
-    if ($script:storeExternalUpdates -and (Test-Path -LiteralPath $userExternalPlanFile)) {
-        Update-StoreExternalApplication -PlanPath $userExternalPlanFile -LogPath $session.LogPath
+        if (Test-Path -LiteralPath $userExitCodeFile) {
+            $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
+        }
+        elseif ($childExit -ne 0) {
+            $ExitCode = 20
+        }
+
+        # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
+        # Hauptprozess ausfuehren (keine zusaetzliche UAC-Abfrage).
+        if ($script:storeExternalUpdates -and (Test-Path -LiteralPath $userExternalPlanFile)) {
+            Update-StoreExternalApplication -PlanPath $userExternalPlanFile -LogPath $session.LogPath
+        }
     }
 
     # Gesamtzeit hier anhalten: Der Store-Schritt gehoert zur Vollwartung, die
@@ -2161,29 +2398,49 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 }
 catch {
     $errorMessage = $_.Exception.Message
-    $isWatchdog = $errorMessage -like '*Zeitueberschreitung*' -or $errorMessage -like '*timeout*' -or $errorMessage -like '*timed out*'
+    Sync-MaintenanceSkipState
+    $isSkip = ($_.Exception -is [System.OperationCanceledException]) -or (Test-TuiSkipRequested -State $script:skipState)
 
-    if ($isWatchdog) {
-        $watchdogReason = "Watchdog: Microsoft Store Updates abgebrochen. $errorMessage"
-        Write-Warning $watchdogReason
-        Write-MaintenanceStepEvent -Message $watchdogReason -EventID 2002 -Type Warning
-        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason $watchdogReason
+    if ($storeUserSkip) {
+        # Bereits als uebersprungen verbucht; der Fehler betrifft nur die
+        # Zusammenfassung und aendert den Exit-Code nicht.
+        Write-Verbose "Store-Zusammenfassung nach Ueberspringen: $errorMessage"
+    }
+    elseif ($isSkip) {
+        $storeUserSkip = $true
+        $skipStage = [Math]::Max(1, [int]$script:skipState.stage)
+        $storeSkipReason = Get-TuiSkipMessage -Stage $skipStage
+        $storeExitCode = 0
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
+        Clear-MaintenanceSkipState
     }
     else {
-        Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
-    }
+        $isWatchdog = $errorMessage -like '*Zeitueberschreitung*' -or $errorMessage -like '*timeout*' -or $errorMessage -like '*timed out*'
 
-    $isAbort = Test-TuiAbortStopAfterStep -State $script:abortState
-    $storeStatus = if ($isWatchdog -or $isAbort) { 'abgebrochen' } else { 'gescheitert' }
-    $storeOutput = ''
-    if (Test-Path -LiteralPath $userChildLog) {
-        $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
-    }
-    Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 20 `
-        -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
-        -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
+        if ($isWatchdog) {
+            $watchdogReason = "Watchdog: Microsoft Store Updates abgebrochen. $errorMessage"
+            Write-Warning $watchdogReason
+            Write-MaintenanceStepEvent -Message $watchdogReason -EventID 2002 -Type Warning
+            Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason $watchdogReason
+        }
+        else {
+            Write-Warning "Microsoft Store Update im Benutzerkontext fehlgeschlagen: $errorMessage"
+        }
 
-    $ExitCode = if ($isAbort) { 97 } else { 20 }
+        $isAbort = Test-TuiAbortStopAfterStep -State $script:abortState
+        $storeStatus = if ($isWatchdog -or $isAbort) { 'abgebrochen' } else { 'gescheitert' }
+        $storeOutput = ''
+        if (Test-Path -LiteralPath $userChildLog) {
+            $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
+        }
+        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 20 `
+            -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
+            -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
+
+        $ExitCode = if ($isAbort) { 97 } else { 20 }
+    }
 }
 finally {
     # Bei einem Fehler vor dem Anhalten der Uhr hier nachziehen, damit die
@@ -2202,13 +2459,18 @@ finally {
 $storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
 if ($storeEnabled) {
     & $module { Write-MaintenanceProgress -CompleteStep }
-    if ($storeExitCode -eq 0) {
-        $storeColor = 'Green'
+    if ($storeUserSkip) {
+        Write-Host "Microsoft Store Updates uebersprungen nach $storeSeconds Sekunden; die Wartung wird abgeschlossen." -ForegroundColor Yellow
     }
     else {
-        $storeColor = 'Red'
+        if ($storeExitCode -eq 0) {
+            $storeColor = 'Green'
+        }
+        else {
+            $storeColor = 'Red'
+        }
+        Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
     }
-    Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
 }
 
 # Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
@@ -2331,6 +2593,10 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 # Abbruchsignal aufraeumen.
 Remove-Item -LiteralPath $script:abortSignalPath -Force -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_ABORT_SIGNAL -ErrorAction SilentlyContinue
+
+# Ueberspring-Signal aufraeumen.
+Remove-Item -LiteralPath $script:skipSignalPath -Force -ErrorAction SilentlyContinue
+Remove-Item Env:\WINMAINTENANCE_SKIP_SIGNAL -ErrorAction SilentlyContinue
 
 # Watchdog-Signal aufraeumen.
 Remove-Item -LiteralPath $script:watchdogSignalPath -Force -ErrorAction SilentlyContinue
