@@ -113,6 +113,23 @@ Describe 'Get-InstalledApplicationEntry (echte Registrierung)' {
     }
 }
 
+Describe 'Get-InstalledApplicationEntry (Duplikate)' {
+    InModuleScope WinMaintenance {
+        It 'liefert bei mehreren Eintraegen die hoechste Version' {
+            Mock Get-ItemProperty {
+                @(
+                    [pscustomobject]@{ DisplayName = 'KeePassXC'; DisplayVersion = '2.7.9'; InstallLocation = 'C:\Program Files\KeePassXC' },
+                    [pscustomobject]@{ DisplayName = 'KeePassXC'; DisplayVersion = '2.7.12'; InstallLocation = 'C:\Program Files\KeePassXC' }
+                )
+            }
+
+            $entries = @(Get-InstalledApplicationEntry -DisplayName 'KeePassXC')
+            $entries.Count | Should -Be 1
+            $entries[0].DisplayVersion | Should -Be '2.7.12'
+        }
+    }
+}
+
 Describe 'Store-fremde Anwendungen (Plan und Ausfuehrung)' {
     AfterEach {
         InModuleScope WinMaintenance {

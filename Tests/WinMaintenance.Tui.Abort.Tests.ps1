@@ -262,6 +262,24 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $scriptText.Contains('der naechste Schritt folgt') | Should -Be $true
     }
 
+    It 'verdrahtet Fehlerliste, Diagnose-Verzicht und Machtaktionswechsel' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Add-MaintenanceFailedStep') | Should -Be $true
+        $scriptText.Contains('-FailedStep') | Should -Be $true
+        $scriptText.Contains("if (`$Status -eq 'uebersprungen') {") | Should -Be $true
+        $scriptText.Contains('Neustart nach Wartungsende deaktiviert; Shutdown aktiviert') | Should -Be $true
+        $scriptText.Contains('Shutdown nach Wartungsende deaktiviert; Neustart aktiviert') | Should -Be $true
+        $scriptText.Contains('Write-MaintenanceInteractionLog') | Should -Be $true
+    }
+
+    It 'nennt im Log-Kopf den Zusatz Single-File statt des internen Suffixes' {
+        $startText = Get-Content -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Public\Start-WindowsMaintenance.ps1') -Raw
+
+        $startText.Contains('(Single-File)') | Should -Be $true
+        $startText.Contains('Windows-Wartung V$versionLabel gestartet') | Should -Be $true
+    }
+
     It 'nennt die Bedienhinweise in der Reihenfolge t, n, c, Esc, r/s' {
         $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 

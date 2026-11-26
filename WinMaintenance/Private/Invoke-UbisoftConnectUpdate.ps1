@@ -100,7 +100,22 @@
 
         Start-Process -FilePath $installation.LauncherPath -ArgumentList '-uplay_silent' -WindowStyle Hidden | Out-Null
         $wait = Wait-GameLauncherIdle -ProcessName @('UbisoftConnect', 'upc', 'UplayWebCore') `
-            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 60 -IdleSeconds 20 -HideWindows
+            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 20 -HideWindows
+
+        if (-not $wait.SawProcess) {
+            # Kaltstart kann laenger dauern; ein zweiter Startversuch faengt
+            # den Fall ab, bevor der Anbieter als "nicht beobachtet" gilt.
+            'Ubisoft Connect: Launcher im ersten Anlauf nicht beobachtet; zweiter Startversuch.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Start-Process -FilePath $installation.LauncherPath -ArgumentList '-uplay_silent' -WindowStyle Hidden | Out-Null
+            $repeat = Wait-GameLauncherIdle -ProcessName @('UbisoftConnect', 'upc', 'UplayWebCore') `
+                -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 60 -IdleSeconds 20 -HideWindows
+            $wait = [pscustomobject]@{
+                ElapsedSeconds = [Math]::Round($wait.ElapsedSeconds + $repeat.ElapsedSeconds, 1)
+                TimedOut = $repeat.TimedOut
+                SawProcess = $repeat.SawProcess
+            }
+        }
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
         if ($wait.TimedOut) {

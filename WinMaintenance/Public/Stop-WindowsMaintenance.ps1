@@ -26,6 +26,12 @@
     .PARAMETER ExitCode
         Der Exit-Code der Wartung (0 = Erfolg).
 
+    .PARAMETER FailedStep
+        Optional die gescheiterten Schritte in der Form 'Name (Code n)'. Sie
+        werden an die Zusammenfassung angehaengt, damit auch mehrere
+        fehlgeschlagene Schritte sichtbar bleiben; der Exit-Code nennt nur
+        den zuletzt gesetzten Schritt.
+
     .PARAMETER LogPath
         Zieldatei fuer die Zusammenfassung. Ohne Angabe wird die
         Tageslogdatei des Moduls verwendet.
@@ -52,6 +58,8 @@
 
         [int]$ExitCode = 0,
 
+        [string[]]$FailedStep = @(),
+
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
@@ -68,6 +76,13 @@
     }
     else {
         $summary = "Vollwartung mit Fehlercode $ExitCode abgeschlossen in $($duration.ToString())."
+    }
+
+    # Bei mehreren gescheiterten Schritten nennt der Exit-Code nur den
+    # zuletzt gesetzten. Die Zusammenfassung listet deshalb alle auf.
+    $uniqueFailedSteps = @($FailedStep | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
+    if ($uniqueFailedSteps.Count -gt 0) {
+        $summary = "$summary Gescheiterte Schritte: $($uniqueFailedSteps -join ', ')."
     }
     # Kosmetische Leerzeile vor der Zusammenfassung.
     if (Test-Path -LiteralPath $LogPath) {

@@ -68,6 +68,29 @@ Describe 'Get-ArtCraftInstallation' {
             $installations[0].Repo | Should -Be 'storytold/soundcraft'
         }
 
+        It 'bevorzugt bei doppelten Uninstall-Eintraegen die hoechste Version' {
+            Mock Get-ItemProperty {
+                @(
+                    [pscustomobject]@{
+                        DisplayName = 'ArtCraft Launcher'
+                        DisplayVersion = '0.19.2'
+                        PSChildName = '{FB9F21B4-8E3C-4926-8BB5-12E65E7BBE86}'
+                        InstallSource = 'C:\Users\Test\AppData\Local\ArtCraft Launcher\downloads\'
+                    },
+                    [pscustomobject]@{
+                        DisplayName = 'ArtCraft Launcher'
+                        DisplayVersion = '0.20.3'
+                        PSChildName = '{FD04D1C4-8EF5-46A3-9C2A-6AA814CC1026}'
+                        InstallSource = 'C:\Users\Test\AppData\Local\Temp\WinMaintenance_ArtCraft_Test\'
+                    }
+                )
+            }
+
+            $installations = @(Get-ArtCraftInstallation | Where-Object { $_.Name -eq 'ArtCraft Launcher' })
+            $installations.Count | Should -Be 1
+            $installations[0].Version | Should -Be '0.20.3'
+        }
+
         It 'liefert im Integrationstest eine leere Liste' {
             $previous = $env:WINMAINTENANCE_TEST_ARTCRAFT
             try {

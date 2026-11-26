@@ -249,10 +249,9 @@
         $stepStatus = 'erledigt'
         $stepReason = $null
         if ($installedCount -eq 0) {
-            $message = 'Keines der konfigurierten unerwuenschten Programme war installiert - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
-            Write-Warning $message
-            $stepStatus = 'uebersprungen'
+            # Nichts zu tun ist der Normalfall, kein Fehler und keine Warnung.
+            $message = 'Keines der konfigurierten unerwuenschten Programme war installiert.'
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Info) -Type Information
             $stepReason = $message
         }
 

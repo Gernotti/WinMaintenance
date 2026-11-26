@@ -76,7 +76,7 @@
     }
     $autoPatching = $null
     if (Test-Path -LiteralPath $settingsPath) {
-        $settingsText = Get-Content -LiteralPath $settingsPath -Raw -ErrorAction SilentlyContinue
+        $settingsText = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
         if ($null -ne $settingsText) {
             $match = [regex]::Match($settingsText,
                 '(?ms)^autoPatching:\s*\r?\n(?:[ \t]+[^\r\n]*(?:\r?\n|$))*?[ \t]+enabled:\s*(true|false)')

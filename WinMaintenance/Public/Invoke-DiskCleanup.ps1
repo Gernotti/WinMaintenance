@@ -149,7 +149,7 @@
                     $recycleAfter = Get-RecycleBinState
                     $freedMegabytes = [Math]::Round(([Math]::Max([long]0, [long]$recycleBefore.SizeBytes - [long]$recycleAfter.SizeBytes)) / 1MB, 1)
                     $recycleSeconds = [Math]::Round($recycleStopwatch.Elapsed.TotalSeconds, 1)
-                    "Papierkorb: $($recycleBefore.ItemCount) Eintraege, $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
+                    "Papierkorb: $($recycleBefore.ItemCount) Eintraege vorgefunden, $freedMegabytes MB freigegeben in $recycleSeconds s (Exit-Code $recycleExitCode)." |
                         Write-MaintenanceLogOutput | Out-Null
 
                     if ($null -ne $recycleExitCode -and $recycleExitCode -ne 0) {
@@ -159,7 +159,7 @@
                             # danach leer ist (verwaiste Eintraege unter
                             # '$Recycle.Bin'). Der Papierkorb ist geleert; der
                             # Exit-Code ist dann kein Fehler.
-                            "Papierkorb ist leer; Exit-Code $recycleExitCode wird als Erfolg gewertet." |
+                            "Papierkorb ist danach leer; Exit-Code $recycleExitCode wird als Erfolg gewertet." |
                                 Write-MaintenanceLogOutput | Out-Null
                         }
                         else {

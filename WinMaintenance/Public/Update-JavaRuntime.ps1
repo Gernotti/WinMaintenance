@@ -198,9 +198,9 @@
             $reason = 'Alle installierten Oracle-JRE-8-Architekturen sind bereits aktuell.'
             "Java: 0 aktualisiert, $($currentArchitectures.Count) uebersprungen (bereits aktuell), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
-            Write-Warning "$stepName uebersprungen: $reason"
-            Complete-MaintenanceStep -StepId 9 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
+            # Bereits aktuell ist der Normalfall, keine Warnung.
+            Write-MaintenanceEvent -Message "$stepName`: $reason" -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Info) -Type Information
+            Complete-MaintenanceStep -StepId 9 -Name $stepName -Stopwatch $stopwatch -Status 'erledigt' -Reason $reason -LogPath $LogPath
             return
         }
 

@@ -184,27 +184,42 @@
             $steamStarted = $true
             $steamWindowProcesses = @('steam', 'steamwebhelper')
 
-            $loginDeadline = (Get-Date).AddSeconds(120)
             $loggedOn = $false
-            while ((Get-Date) -lt $loginDeadline) {
-                # Das Steam-Fenster (auch das Update-Fenster des Clients) im
-                # Sekundentakt ausblenden; der Login laeuft im Hintergrund.
-                for ($second = 0; $second -lt 5; $second++) {
-                    Hide-GameLauncherWindow -ProcessName $steamWindowProcesses | Out-Null
-                    Start-Sleep -Seconds 1
-                }
-                $delta = Read-SteamLogDelta -Path $connectionLog -Offset $connectionLength
-                $connectionLength = $delta.Offset
-                if ($delta.Text -match '\[Logged On,') {
-                    $loggedOn = $true
-                    break
+            $loginWindowSeen = $false
+            # Zwei Anlaeufe: Der erste Lauf deckt den normalen Start ab, der
+            # zweite faengt verzoegerte Logzeilen ab, ohne dass der Schritt
+            # faelschlich als "Anmeldung nicht bestaetigt" endet.
+            $loginAttempts = @(120, 60)
+            for ($attemptIndex = 0; $attemptIndex -lt $loginAttempts.Count; $attemptIndex++) {
+                if ($attemptIndex -gt 0) {
+                    "Steam-Anmeldung nicht bestaetigt; zweiter Versuch ($($loginAttempts[$attemptIndex]) s)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
 
-                $loginWindow = @(Get-Process -Name 'steamwebhelper' -ErrorAction SilentlyContinue |
-                        Where-Object { $_.MainWindowTitle -match 'anmelden|sign in' })
-                if ($loginWindow.Count -gt 0) {
-                    break
+                $loginDeadline = (Get-Date).AddSeconds($loginAttempts[$attemptIndex])
+                while ((Get-Date) -lt $loginDeadline) {
+                    # Das Steam-Fenster (auch das Update-Fenster des Clients) im
+                    # Sekundentakt ausblenden; der Login laeuft im Hintergrund.
+                    for ($second = 0; $second -lt 5; $second++) {
+                        Hide-GameLauncherWindow -ProcessName $steamWindowProcesses | Out-Null
+                        Start-Sleep -Seconds 1
+                    }
+                    $delta = Read-SteamLogDelta -Path $connectionLog -Offset $connectionLength
+                    $connectionLength = $delta.Offset
+                    if ($delta.Text -match '\[Logged On,') {
+                        $loggedOn = $true
+                        break
+                    }
+
+                    $loginWindow = @(Get-Process -Name 'steamwebhelper' -ErrorAction SilentlyContinue |
+                            Where-Object { $_.MainWindowTitle -match 'anmelden|sign in' })
+                    if ($loginWindow.Count -gt 0) {
+                        $loginWindowSeen = $true
+                        break
+                    }
                 }
+
+                if ($loggedOn -or $loginWindowSeen) { break }
             }
 
             if (-not $loggedOn) {

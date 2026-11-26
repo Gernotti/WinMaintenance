@@ -65,8 +65,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Entwickler-Caches leeren',
                 'Windows Update',
                 'Defender Update + Schnellscan',
-                'Defender Signaturupdate',
-                'Defender Schnellscan',
+                'Defender Update: Signaturupdate',
+                'Defender Update: Schnellscan',
                 'Spybot-Update',
                 'Microsoft Store Updates'
             )
@@ -93,8 +93,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Conda Update (Python)',
                     'Conda Environment: TestEnv',
                     'Entwickler-Caches leeren',
-                    'Defender Signaturupdate',
-                    'Defender Schnellscan',
+                    'Defender Update: Signaturupdate',
+                    'Defender Update: Schnellscan',
                     'Windows Update',
                     'Spybot-Update',
                     'ArtCraft-Apps aktualisieren',
@@ -109,7 +109,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should -Match 'Bloatware: 0/4 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
             $logContent | Should -Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen, 0 uebersprungen\.'
             $logContent | Should -Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?(, \d+ ohne Update, \d+ wiederhergestellt)?, \d+ fehlgeschlagen\.'
-            $logContent | Should -Match '=== Bloatware deinstallieren uebersprungen \|'
+            $logContent | Should -Match '=== Bloatware deinstallieren erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== SFC erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should -Be $false

@@ -630,6 +630,27 @@ Describe 'Stop-WindowsMaintenance (Elapsed)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'nennt in der Zusammenfassung alle gescheiterten Schritte' {
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_stop_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromMinutes(5)) -ExitCode 14 `
+                    -FailedStep @('ArtCraft-Apps aktualisieren (Code 10)', 'Conda Update (Python) (Code 14)') `
+                    -LogPath $logFile
+
+                $summary | Should -Match '^Vollwartung mit Fehlercode 14 abgeschlossen in '
+                $summary | Should -Match 'Gescheiterte Schritte: ArtCraft-Apps aktualisieren \(Code 10\), Conda Update \(Python\) \(Code 14\)\.'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Gescheiterte Schritte:'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 1999 -and $Message -eq $summary
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

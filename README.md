@@ -148,12 +148,13 @@ archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
 `aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
 den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
 Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
-Läuft die Single-File-Variante aus dem Deploy-Ordner, trägt die Version die
-Endung `sf` (z. B. `V0.36.7sf`); das TUI zeigt sie ebenso an. Damit lassen sich
-Logs beider Varianten eindeutig zuordnen. Nach dem Start des Laufs bestätigt
+Läuft die Single-File-Variante aus dem Deploy-Ordner, nennt die Kopfzeile
+zusätzlich `(Single-File)`, z. B. `V0.43.1 (Single-File)`; das TUI zeigt
+weiterhin die Endung `sf` (z. B. `v0.43.1sf`), damit sich Logs beider
+Varianten eindeutig zuordnen lassen. Nach dem Start des Laufs bestätigt
 das TUI ihn mit einer Zeile, die dieselbe Version nennt, z. B.
-`Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v0.38.1`
-(im Bundle `… v0.38.1sf`). Das TUI-Fenster holt sich dafür den Vordergrund und
+`Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v0.43.1`
+(im Bundle `… v0.43.1sf`). Das TUI-Fenster holt sich dafür den Vordergrund und
 setzt dazu einen eigenen Fenstertitel `WinMaintenance v<Version>`. Nach dem
 ersten gezeichneten Bild prüft `Test-TuiWindowActive` den Fokus und fordert ihn
 in den ersten zehn Sekunden erneut an, solange er fehlt (Rückfall auf
@@ -206,6 +207,9 @@ sowie den Abschluss (1999). Der Abschlusstext in Ereignis 1999 und in der
 Logdatei unterscheidet Erfolg
 und Fehler: `Vollwartung ohne Fehler abgeschlossen in <Dauer>.` bei Exit-Code 0,
 sonst `Vollwartung mit Fehlercode <Code> abgeschlossen in <Dauer>.`.
+Bei mehreren gescheiterten Schritten folgt zusätzlich
+`Gescheiterte Schritte: <Name> (Code <n>), …`; der Exit-Code nennt nur den
+zuletzt gesetzten Schritt.
 Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
 
 Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe lokale

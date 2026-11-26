@@ -205,7 +205,7 @@ Describe 'Update-JavaRuntime' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
                 $log | Should -Match 'bereits aktuell'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10904 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

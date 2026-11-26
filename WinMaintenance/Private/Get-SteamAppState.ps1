@@ -41,7 +41,7 @@
 
     $libraryFile = Join-Path $SteamPath 'steamapps\libraryfolders.vdf'
     if (Test-Path -LiteralPath $libraryFile) {
-        $text = Get-Content -LiteralPath $libraryFile -Raw -ErrorAction SilentlyContinue
+        $text = Get-Content -LiteralPath $libraryFile -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
         if (-not [string]::IsNullOrWhiteSpace($text)) {
             foreach ($match in [regex]::Matches($text, '"path"\s+"([^"]+)"')) {
                 $path = $match.Groups[1].Value.Replace('\\', '\').TrimEnd('\')
@@ -66,7 +66,7 @@
 
         $manifests = @(Get-ChildItem -LiteralPath $steamApps -Filter 'appmanifest_*.acf' -File -ErrorAction SilentlyContinue)
         foreach ($manifest in $manifests) {
-            $content = Get-Content -LiteralPath $manifest.FullName -Raw -ErrorAction SilentlyContinue
+            $content = Get-Content -LiteralPath $manifest.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
             if ([string]::IsNullOrWhiteSpace($content)) {
                 continue
             }
