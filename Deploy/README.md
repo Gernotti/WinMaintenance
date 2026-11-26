@@ -14,8 +14,9 @@ Skript blockieren. Deshalb ist der Start mit `-ExecutionPolicy Bypass`
 dokumentiert. Das Skript fordert bei Bedarf selbst Administratorrechte per UAC
 an.
 
-Das Bundle meldet sich in Log-Kopfzeile und TUI mit der Endung `sf`
-(z. B. `V0.36.7sf`); die Entwicklungsvariante bleibt ohne Endung. Damit sind
+Das Bundle meldet sich in der Log-Kopfzeile mit dem Zusatz `(Single-File)`
+(z. B. `V0.43.1 (Single-File)`) und im TUI mit der Endung `sf`
+(z. B. `v0.43.1sf`); die Entwicklungsvariante bleibt ohne Zusatz. Damit sind
 Logs beider Varianten eindeutig zuzuordnen.
 
 ## Dateien

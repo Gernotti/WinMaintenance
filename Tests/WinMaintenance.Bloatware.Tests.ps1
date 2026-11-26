@@ -85,9 +85,9 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should -Match 'A: nicht installiert - uebersprungen'
                 $log | Should -Match 'B: nicht installiert - uebersprungen'
                 $log | Should -Match 'Bloatware: 0/2 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
-                $log | Should -Match '=== Bloatware deinstallieren uebersprungen \|'
+                $log | Should -Match '=== Bloatware deinstallieren erledigt nach .*\|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 10704 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
                 }
                 Should -Invoke Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
             }

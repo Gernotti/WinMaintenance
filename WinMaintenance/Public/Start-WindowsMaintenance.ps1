@@ -44,9 +44,12 @@
     }
 
     # Single-File-Build kennzeichnen: Im Deploy-Bundle lautet die Anzeige
-    # z. B. '0.36.7sf', im Repository '0.36.7'.
-    if (-not [string]::IsNullOrWhiteSpace($moduleVersion)) {
-        $moduleVersion = $moduleVersion + (Get-MaintenanceBuildSuffix)
+    # z. B. '0.36.7 (Single-File)', im Repository '0.36.7'. Der interne
+    # Suffix 'sf' bleibt aus der Kopfzeile heraus.
+    $buildSuffix = Get-MaintenanceBuildSuffix
+    $versionLabel = $moduleVersion
+    if (-not [string]::IsNullOrWhiteSpace($buildSuffix)) {
+        $versionLabel = "$moduleVersion (Single-File)"
     }
 
     # Tagesdatei beim Sitzungsstart neu bestimmen (Datumswechsel).
@@ -128,11 +131,11 @@
             $importLegacyAfterHeader = $true
         }
 
-        "`n=== Windows-Wartung V$moduleVersion gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
+        "`n=== Windows-Wartung V$versionLabel gestartet: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" |
             Write-MaintenanceLogOutput | Out-Null
         # Kosmetische Leerzeile nach der Kopfzeile (vor dem ersten Schritt).
         [IO.File]::AppendAllText($script:MaintenanceLogFile, [Environment]::NewLine, (New-Object Text.UTF8Encoding($true)))
-        Write-MaintenanceEvent -Message "Vollwartung gestartet (Version $moduleVersion)." -EventID 1001
+        Write-MaintenanceEvent -Message "Vollwartung gestartet (Version $versionLabel)." -EventID 1001
 
         if ($importLegacyAfterHeader) {
             Import-MaintenanceLegacyDiagnosticArchive -LogPath $script:MaintenanceLogFile | Out-Null

@@ -327,6 +327,15 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             (Get-MaintenanceBuildSuffix -ModuleRoot 'C:\app\Deploy\.module\') | Should -Be 'sf'
         }
 
+        It 'Compare-ApplicationVersion vergleicht numerisch und ignoriert Zusatzzeichen' {
+            (Compare-ApplicationVersion -Left '0.19.2' -Right '0.20.3') | Should -Be -1
+            (Compare-ApplicationVersion -Left '0.20.3' -Right '0.19.2') | Should -Be 1
+            (Compare-ApplicationVersion -Left '1.8.0_513' -Right '1.8.0.513') | Should -Be 0
+            (Compare-ApplicationVersion -Left '2.0' -Right '2.0.0.0') | Should -Be 0
+            (Compare-ApplicationVersion -Left '7.2.22' -Right '7.2.9') | Should -Be 1
+            (Compare-ApplicationVersion -Left '' -Right '1.0') | Should -Be -1
+        }
+
         It 'Write-MaintenanceStartFailureLog nutzt die freie Tageslogdatei' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null

@@ -319,7 +319,21 @@
 
                 if ($prepared.Count -gt 0) {
                     $installResults = @(Invoke-ArtCraftInstallation -Package $prepared -LauncherPath $launcherPath -WorkDirectory $workDirectory)
-                    $installedAfter = @(Get-ArtCraftInstallation)
+
+                    # Die Registrierung kann nach einer MSI-Installation kurz
+                    # nachziehen. Bis zu 12 Sekunden nachfassen, bevor eine
+                    # erfolgreiche Installation als nicht nachweisbar gilt.
+                    $installedAfter = @(Get-ArtCraftInstallation -LogPath $LogPath)
+                    for ($verifyAttempt = 1; $verifyAttempt -le 5; $verifyAttempt++) {
+                        $unconfirmed = @($prepared | Where-Object {
+                                $target = $_
+                                $current = $installedAfter | Where-Object { $_.Name -eq $target.Name } | Select-Object -First 1
+                                $null -eq $current -or (Compare-ApplicationVersion -Left $current.Version -Right $target.Version) -lt 0
+                            })
+                        if ($unconfirmed.Count -eq 0 -or $verifyAttempt -eq 5) { break }
+                        Start-Sleep -Seconds 3
+                        $installedAfter = @(Get-ArtCraftInstallation -LogPath $LogPath)
+                    }
 
                     foreach ($result in $installResults) {
                         $preparedTarget = $prepared | Where-Object { $_.Id -eq $result.Id } | Select-Object -First 1

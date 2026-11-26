@@ -24,8 +24,8 @@
         $proceed = $PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')
         if ($proceed) {
             $currentPart = 'Signaturupdate'
-            $signatureStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Signaturupdate'
-            Write-MaintenanceLogSection -Name 'Defender Signaturupdate' | Out-Null
+            $signatureStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate'
+            Write-MaintenanceLogSection -Name 'Defender Update: Signaturupdate' | Out-Null
             Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
 
             try {
@@ -36,7 +36,7 @@
             catch {
                 'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
 
             if (Test-MaintenanceAbortRequested) {
                 'Defender: Schnellscan wegen Benutzerabbruch uebersprungen.' | Write-MaintenanceLogOutput | Out-Null
@@ -45,8 +45,8 @@
             }
 
             $currentPart = 'Schnellscan'
-            $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Schnellscan'
-            Write-MaintenanceLogSection -Name 'Defender Schnellscan' | Out-Null
+            $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan'
+            Write-MaintenanceLogSection -Name 'Defender Update: Schnellscan' | Out-Null
             Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
 
             try {
@@ -63,7 +63,7 @@
             catch {
                 'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Schnellscan' -Stopwatch $scanStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch -SkipLogOutcome
         }
 
         if ($proceed) {

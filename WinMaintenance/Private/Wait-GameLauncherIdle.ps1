@@ -133,7 +133,10 @@
             break
         }
 
-        if (-not $sawProcess -and $missingChecks -ge 3 -and $elapsed -ge [Math]::Min(30, $MinimumSeconds)) {
+        # Frueher endete die Wartezeit schon nach 30 s, wenn kein Prozess
+        # sichtbar war. Bei einem Kaltstart braucht der Launcher laenger;
+        # deshalb gilt die Mindestlaufzeit auch fuer diesen Fall.
+        if (-not $sawProcess -and $missingChecks -ge 3 -and $elapsed -ge $MinimumSeconds) {
             break
         }
     }

@@ -64,34 +64,41 @@
 
         if (-not ($script:MaintenanceForceCurrentContext -or (Test-IsElevated))) {
             Write-ExternalWarning 'Store-fremde Anwendungen uebersprungen: Der Lauf ist nicht erhoeht. Es wird bewusst keine UAC-Abfrage gestellt.'
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason 'Lauf ist nicht erhoeht.' -LogPath $LogPath
             return
         }
 
         if (-not (Test-Path -LiteralPath $PlanPath)) {
             Write-ExternalWarning 'Store-fremde Anwendungen uebersprungen: kein Plan vorhanden (Store-Suche fehlgeschlagen oder nicht ausgefuehrt).'
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason 'Kein Plan vorhanden.' -LogPath $LogPath
             return
         }
 
         $externalNames = @([IO.File]::ReadAllLines($PlanPath) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         if ($externalNames.Count -eq 0) {
             'Keine Store-fremden Anwendungen mit Update gemeldet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'erledigt' -Reason 'Keine Store-fremden Anwendungen mit Update gemeldet.' -LogPath $LogPath
             return
         }
 
         $wingetCommand = Get-WingetCommand
         if (-not $wingetCommand) {
             Write-ExternalWarning 'winget nicht gefunden - Store-fremde Anwendungen muessen manuell aktualisiert werden.'
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason 'winget nicht gefunden.' -LogPath $LogPath
             return
         }
 
+        $updatedCount = 0
+        $checkedCount = 0
         foreach ($name in $externalNames) {
+            $checkedCount++
             try {
                 if (-not $knownPackages.ContainsKey($name)) {
                     Write-ExternalWarning "Keine winget-Zuordnung fuer '$name' - bitte manuell aktualisieren."
                     continue
                 }
 
-                $entries = @(Get-InstalledApplicationEntry -DisplayName $name)
+                $entries = @(Get-InstalledApplicationEntry -DisplayName $name -LogPath $LogPath)
                 if ($entries.Count -ne 1) {
                     Write-ExternalWarning "'$name': Registrierung nicht eindeutig ($($entries.Count) Eintraege) - uebersprungen."
                     continue
@@ -133,7 +140,7 @@
                     continue
                 }
 
-                $after = @(Get-InstalledApplicationEntry -DisplayName $name)
+                $after = @(Get-InstalledApplicationEntry -DisplayName $name -LogPath $LogPath)
                 if ($after.Count -ne 1) {
                     Write-ExternalWarning "'$name': nach dem Update ist die Registrierung nicht eindeutig - bitte pruefen."
                     continue
@@ -149,11 +156,15 @@
 
                 "'$name': $($before.DisplayVersion) -> $($after[0].DisplayVersion) aktualisiert; Installationsort unveraendert ($($after[0].InstallLocation))." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $updatedCount++
             }
             catch {
                 Write-ExternalWarning "'$name': Aktualisierung fehlgeschlagen - $($_.Exception.Message)"
             }
         }
+
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'erledigt' `
+            -Reason "$checkedCount Anwendung(en) geprueft, $updatedCount aktualisiert." -LogPath $LogPath
     }
     catch {
         Write-ExternalWarning "Store-fremde Anwendungen nicht pruefbar: $($_.Exception.Message)"

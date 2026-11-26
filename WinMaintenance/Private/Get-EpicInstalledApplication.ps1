@@ -33,7 +33,7 @@
 
     if (-not [string]::IsNullOrWhiteSpace($ManifestPath) -and (Test-Path -LiteralPath $ManifestPath)) {
         try {
-            $data = Get-Content -LiteralPath $ManifestPath -Raw -ErrorAction Stop | ConvertFrom-Json
+            $data = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
             foreach ($entry in @($data.InstallationList)) {
                 if ($null -eq $entry) { continue }
                 $appName = ''
@@ -58,7 +58,7 @@
     if ($apps.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($ItemPath) -and (Test-Path -LiteralPath $ItemPath)) {
         foreach ($file in @(Get-ChildItem -LiteralPath $ItemPath -Filter '*.item' -File -ErrorAction SilentlyContinue)) {
             try {
-                $item = Get-Content -LiteralPath $file.FullName -Raw -ErrorAction Stop | ConvertFrom-Json
+                $item = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
                 $version = ''
                 if ($null -ne $item.PSObject.Properties['AppVersionString']) {
                     $version = [string]$item.AppVersionString

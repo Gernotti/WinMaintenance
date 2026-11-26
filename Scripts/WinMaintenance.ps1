@@ -183,6 +183,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
+$script:failedSteps = New-Object System.Collections.Generic.List[string]
+
+# Merkt sich jeden gescheiterten Schritt fuer die Zusammenfassung. Der
+# Exit-Code allein nennt nur den zuletzt gesetzten Schritt.
+function Add-MaintenanceFailedStep {
+    param(
+        [string]$Name,
+        [int]$Code
+    )
+
+    if ($Code -eq 0 -or [string]::IsNullOrWhiteSpace($Name)) { return }
+    $entry = "$Name (Code $Code)"
+    if (-not $script:failedSteps.Contains($entry)) {
+        $script:failedSteps.Add($entry) | Out-Null
+    }
+}
 
 # ------------------------------------------------------------
 # Hilfe: Kommentarbasierte Hilfe ausgeben und beenden, bevor Modul,
@@ -1100,6 +1116,13 @@ function Write-StepDiagnostic {
         return
     }
 
+    # Ein vom Benutzer bewusst uebersprungener Schritt hat keine
+    # Fehlerdiagnose. Das Paket enthaelt sonst fast leere Abschnitte und
+    # erzeugt bei jedem 'n' zusaetzliche Ausgaben.
+    if ($Status -eq 'uebersprungen') {
+        return
+    }
+
     try {
         $zipPath = [IO.Path]::ChangeExtension($session.LogPath, '.zip')
         $sectionPath = & $maintenanceModule {
@@ -1218,6 +1241,16 @@ function Read-MaintenanceAbortKey {
     [CmdletBinding()]
     param()
 
+    # Interaktive Ereignisse mit Uhrzeit protokollieren, damit sich der
+    # Ablauf im Tageslog auch zeitlich nachvollziehen laesst.
+    function Write-MaintenanceInteractionLog {
+        param([string]$Message)
+
+        if ([string]::IsNullOrWhiteSpace($Message)) { return }
+        $line = '[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $Message
+        $line | Write-MaintenanceStepLog -LogPath $session.LogPath
+    }
+
     Sync-MaintenanceWatchdogState
     Sync-MaintenanceSkipState
 
@@ -1262,24 +1295,41 @@ function Read-MaintenanceAbortKey {
             'Watchdog aktiviert: Die Zeitlimits der Wartungsschritte gelten wieder.'
         }
         Write-Host $watchdogMessage -ForegroundColor Yellow
-        $watchdogMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceInteractionLog -Message $watchdogMessage
         Write-MaintenanceStepEvent -Message $watchdogMessage -EventID 2013 -Type Information
         return
     }
 
     # Aktion nach Wartungsende mit s (Shutdown) oder r (Neustart) umschalten.
+    # Die Aktionen schliessen sich aus; der Wechsel protokolliert deshalb
+    # auch die deaktivierte Gegenaktion.
     if ($key.Key -eq 'S' -or $key.Key -eq 'R') {
+        $previousPowerAction = $script:powerAction
         $script:powerAction = Update-TuiPowerActionState -Action $script:powerAction -Key $key
         $powerMessage = switch ($script:powerAction) {
-            'Shutdown' { 'Shutdown nach Wartungsende aktiviert (nochmal s nimmt das zurueck).' }
-            'Reboot' { 'Neustart nach Wartungsende aktiviert (nochmal r nimmt das zurueck).' }
+            'Shutdown' {
+                if ($previousPowerAction -eq 'Reboot') {
+                    'Neustart nach Wartungsende deaktiviert; Shutdown aktiviert (nochmal s nimmt das zurueck).'
+                }
+                else {
+                    'Shutdown nach Wartungsende aktiviert (nochmal s nimmt das zurueck).'
+                }
+            }
+            'Reboot' {
+                if ($previousPowerAction -eq 'Shutdown') {
+                    'Shutdown nach Wartungsende deaktiviert; Neustart aktiviert (nochmal r nimmt das zurueck).'
+                }
+                else {
+                    'Neustart nach Wartungsende aktiviert (nochmal r nimmt das zurueck).'
+                }
+            }
             default {
                 if ($key.Key -eq 'S') { 'Shutdown nach Wartungsende deaktiviert.' }
                 else { 'Neustart nach Wartungsende deaktiviert.' }
             }
         }
         Write-Host $powerMessage -ForegroundColor Yellow
-        $powerMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceInteractionLog -Message $powerMessage
         Write-MaintenanceStepEvent -Message $powerMessage -EventID 2007 -Type Information
         return
     }
@@ -1298,6 +1348,7 @@ function Read-MaintenanceAbortKey {
         $skipMessage = Get-TuiSkipMessage -Stage $skipStage
         if ([string]::IsNullOrWhiteSpace($skipMessage)) { return }
         Write-Host $skipMessage -ForegroundColor Yellow
+        Write-MaintenanceInteractionLog -Message $skipMessage
         Write-MaintenanceStepEvent -Message $skipMessage -EventID 2014 -Type Warning
         return
     }
@@ -1309,6 +1360,7 @@ function Read-MaintenanceAbortKey {
         try { Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)" }
         $skipMessage = "Ueberspringen zurueckgenommen (vorherige Stufe $previousSkipStage): der aktuelle Schritt laeuft weiter."
         Write-Host $skipMessage -ForegroundColor Green
+        Write-MaintenanceInteractionLog -Message $skipMessage
         Write-MaintenanceStepEvent -Message $skipMessage -EventID 2015 -Type Information
         # Kein return: Escape kann zugleich einen Abbruch zuruecknehmen.
     }
@@ -1324,6 +1376,7 @@ function Read-MaintenanceAbortKey {
         # Escape hat den Abbruch zurueckgenommen (nur Stufen 1 bis 3).
         $message = "Abbruch zurueckgenommen (vorherige Stufe $previousStage): der Lauf wird fortgesetzt."
         Write-Host $message -ForegroundColor Green
+        Write-MaintenanceInteractionLog -Message $message
         Write-MaintenanceStepEvent -Message $message -EventID 2009 -Type Information
         return
     }
@@ -1331,6 +1384,7 @@ function Read-MaintenanceAbortKey {
     $message = Get-TuiAbortMessage -Stage $stage
     if ([string]::IsNullOrWhiteSpace($message)) { return }
     Write-Host $message -ForegroundColor Yellow
+    Write-MaintenanceInteractionLog -Message $message
     Write-MaintenanceStepEvent -Message $message -EventID 2006 -Type Warning
 }
 
@@ -1837,6 +1891,7 @@ catch {
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message 'Exit-Code nicht ermittelbar' -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+            Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
         }
 
@@ -1848,6 +1903,7 @@ catch {
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
                 -ProcessExitCode $processExitCode -Message $failureSummary -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+            Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
         }
 
@@ -1869,6 +1925,7 @@ catch {
         Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
             -ProcessExitCode -1 -Message $failureMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+        Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
         return $StepExitCode
     }
     finally {
@@ -2187,6 +2244,7 @@ $userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
 $userSummaryTimeFile = Join-Path $userContextDirectory 'summarytime.txt'
 $userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
 $userStoreExitFile = Join-Path $userContextDirectory 'storeexit.txt'
+$userFailedStepsFile = Join-Path $userContextDirectory 'failed-steps.txt'
 $userStoreWatchdogFile = Join-Path $userContextDirectory 'store-watchdog.count'
 $userChildLog = Join-Path $userContextDirectory 'child.log'
 $userChildScript = Join-Path $userContextDirectory 'final.ps1'
@@ -2199,6 +2257,7 @@ $escapedDailyLog = $session.LogPath.Replace("'", "''")
 $escapedSummaryFile = $userSummaryFile.Replace("'", "''")
 $escapedSummaryTimeFile = $userSummaryTimeFile.Replace("'", "''")
 $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
+$escapedFailedStepsFile = $userFailedStepsFile.Replace("'", "''")
 $escapedStoreExitFile = $userStoreExitFile.Replace("'", "''")
 $escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 
@@ -2223,7 +2282,11 @@ if (Test-TuiAbortStopAfterStep -State $script:abortState) {
     }
     if ($storeEnabled) {
         $storeEnabled = $false
-        Write-Host 'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.' -ForegroundColor Yellow
+        $abortReasonText = Get-TuiAbortMessage -Stage $script:abortState.stage
+        if ([string]::IsNullOrWhiteSpace($abortReasonText)) {
+            $abortReasonText = 'Benutzerabbruch.'
+        }
+        Write-Host "Microsoft Store Updates uebersprungen: $abortReasonText" -ForegroundColor Yellow
     }
 }
 
@@ -2349,6 +2412,7 @@ try {
         }
         elseif ($childExit -ne 0) {
             $ExitCode = 20
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
         }
 
         # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -2371,13 +2435,24 @@ try {
 
     # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
     # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
+    if ($script:failedSteps.Count -gt 0) {
+        [IO.File]::WriteAllLines($userFailedStepsFile, [string[]]$script:failedSteps.ToArray(), (New-Object Text.UTF8Encoding($false)))
+    }
+    elseif (Test-Path -LiteralPath $userFailedStepsFile) {
+        Remove-Item -LiteralPath $userFailedStepsFile -Force -ErrorAction SilentlyContinue
+    }
+
     $summaryChildText = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
 
 `$finalExit = [int]((Get-Content -LiteralPath '$escapedExitCodeFile' -Raw).Trim())
+`$failedSteps = @()
+if (Test-Path -LiteralPath '$escapedFailedStepsFile') {
+    `$failedSteps = @(Get-Content -LiteralPath '$escapedFailedStepsFile' -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace(`$_) })
+}
 `$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -LogPath '$escapedDailyLog'
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -FailedStep `$failedSteps -LogPath '$escapedDailyLog'
 `$summaryStopwatch.Stop()
 Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
 Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
@@ -2440,6 +2515,9 @@ catch {
             -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
         $ExitCode = if ($isAbort) { 97 } else { 20 }
+        if (-not $isAbort) {
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+        }
     }
 }
 finally {
@@ -2479,7 +2557,7 @@ if (-not $summary) {
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
     $fallbackStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -LogPath $session.LogPath
+        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -FailedStep @($script:failedSteps) -LogPath $session.LogPath
     }
     catch {
         # Uebergeordneter Exit-Code 98: Die Logdateien/Zusammenfassung konnten

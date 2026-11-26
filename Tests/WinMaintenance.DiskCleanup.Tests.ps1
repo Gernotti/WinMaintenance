@@ -198,7 +198,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 Invoke-DiskCleanup
 
                 Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $InputObject -like 'Papierkorb ist leer; Exit-Code 1 wird als Erfolg gewertet.*'
+                    $InputObject -like 'Papierkorb ist danach leer; Exit-Code 1 wird als Erfolg gewertet.*'
                 }
                 Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
             }
@@ -260,7 +260,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                     $FilePath -like '*powershell.exe' -and $ArgumentList -like '*Clear-RecycleBin*'
                 }
                 Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $InputObject -like 'Papierkorb: 2 Eintraege, 100 MB freigegeben*Exit-Code 0*'
+                    $InputObject -like 'Papierkorb: 2 Eintraege vorgefunden, 100 MB freigegeben*Exit-Code 0*'
                 }
             }
             finally {
@@ -331,7 +331,7 @@ Describe 'Invoke-DiskCleanup: Papierkorb ueber 2 GB' {
             try {
                 { Invoke-DiskCleanup } | Should -Not -Throw
                 Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $InputObject -like 'Papierkorb: 2 Eintraege, 2458*MB freigegeben*Exit-Code 0*'
+                    $InputObject -like 'Papierkorb: 2 Eintraege vorgefunden, 2458*MB freigegeben*Exit-Code 0*'
                 }
             }
             finally {
