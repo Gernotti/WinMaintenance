@@ -13,6 +13,7 @@ BeforeAll {
             'C' { $character = [char]67 }
             'S' { $character = [char]83 }
             'R' { $character = [char]82 }
+            'T' { $character = [char]84 }
             'X' { $character = [char]88 }
             'Escape' { $character = [char]27 }
         }
@@ -106,6 +107,17 @@ Describe 'TUI: Gestufter Abbruch' {
         (Update-TuiPowerActionState -Action 'None' -Key (New-AbortKey 'X')) | Should -Be 'None'
     }
 
+    It 'schaltet den Watchdog mit t aus und wieder ein' {
+        $key = New-AbortKey 'T'
+        (Update-TuiWatchdogState -Disabled $false -Key $key) | Should -Be $true
+        (Update-TuiWatchdogState -Disabled $true -Key $key) | Should -Be $false
+    }
+
+    It 'laesst den Watchdog-Zustand bei anderen Tasten unveraendert' {
+        (Update-TuiWatchdogState -Disabled $false -Key (New-AbortKey 'X')) | Should -Be $false
+        (Update-TuiWatchdogState -Disabled $true -Key (New-AbortKey 'X')) | Should -Be $true
+    }
+
     It 'liefert die Klartextmeldungen der Stufen' {
         (Get-TuiAbortMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'c'\)"
         (Get-TuiAbortMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'c'\)"
@@ -166,5 +178,13 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
         $scriptText.Contains('Abbruch zurueckgenommen') | Should -Be $true
         $scriptText.Contains('EventID 2009') | Should -Be $true
         $scriptText.Contains('$abortWithdrawn') | Should -Be $true
+    }
+
+    It 'verdrahtet die Taste t mit dem Watchdog-Modus (EventID 2013)' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Update-TuiWatchdogState') | Should -Be $true
+        $scriptText.Contains('-EventID 2013') | Should -Be $true
+        $scriptText.Contains('WINMAINTENANCE_WATCHDOG_SIGNAL') | Should -Be $true
     }
 }

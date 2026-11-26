@@ -114,6 +114,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
 | `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
+| `-DisableWatchdog` | Deaktiviert den Watchdog für diesen Lauf. Kein Schritt wird wegen einer Zeitüberschreitung abgebrochen; im TUI sind die Timeout-Werte ausgegraut und nicht änderbar. Während des Laufs schaltet die Taste `t` denselben Modus ein und wieder aus. |
 | `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
 | `-Help` | Zeigt die vollständige Hilfe mit Syntax, Parameterbeschreibungen, Beispielen und Exit-Codes und beendet das Skript mit Exit-Code 0 - ohne TUI, UAC oder Wartung. Kurzform: `-h`; `--help` bindet ebenfalls auf denselben Schalter. |
 
@@ -123,7 +124,8 @@ schließen sich dadurch gegenseitig aus; `-IncludeAllOptions` ist nur zusammen m
 UAC-Abfrage, TUI und jede WSL-Passwortprüfung. Fehlt beim `Backup` oder `Swap`
 eine benötigte Datei, endet das Skript vor jeder UAC-Abfrage mit Exit-Code 96
 und EventID 2012. Bei einem UAC- oder Engine-Neustart werden die Parameter
-unverändert weitergegeben.
+unverändert weitergegeben. `-DisableWatchdog` allein startet weiterhin das TUI;
+nur die Timeout-Werte sind dort fest.
 
 `-Help` (Kurzform `-h`, auch `--help`) ist in allen ParameterSets erlaubt und hat
 Vorrang: Das Skript gibt die Hilfe aus und endet, bevor Modul, Konfiguration, UAC
@@ -132,12 +134,12 @@ oder TUI angefasst werden. Dieselbe vollständige Ausgabe liefert
 mit der kurzen Standardansicht (Synopsis, Syntax, Beschreibung, Link); dieser
 Schalter lässt sich nicht auf die vollständige Hilfe umbiegen.
 
-**WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` gibt
-es höchstens eine Prüfung bzw. Abfrage. Liegt kein gültiges Passwort vor,
-bleibt das Ubuntu-Update aus; im TUI wird nicht erneut gefragt. `-SkipWslUpdate`
-überspringt die Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein
-vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede
-Eingabe – gedacht für automatisierte Abläufe.
+**WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` und
+`-DisableWatchdog` gibt es höchstens eine Prüfung bzw. Abfrage. Liegt kein
+gültiges Passwort vor, bleibt das Ubuntu-Update aus; im TUI wird nicht erneut
+gefragt. `-SkipWslUpdate` überspringt die Prüfung vollständig.
+`-NoPasswordPrompt` prüft nur ein vorhandenes Passwort und deaktiviert das
+Ubuntu-Update sonst ohne jede Eingabe – gedacht für automatisierte Abläufe.
 
 Alle Ausgaben werden in die Tageslogdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben. Pro Lauf entsteht
@@ -229,6 +231,17 @@ Watchdog jedes Laufwerk separat: HDDs (Defrag) mit 15 Minuten, SSDs (Retrim)
 mit 4 Minuten. Ein hängendes Laufwerk wird abgebrochen, die übrigen werden
 weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
 
+Der Watchdog lässt sich für einen ganzen Lauf abschalten: mit
+`-DisableWatchdog` beim Start oder während des Laufs mit der Taste `t`; ein
+weiteres `t` aktiviert ihn wieder. Im abgeschalteten Modus läuft die
+Zeitmessung weiter, aber keine automatische Abbruchaktion greift – auch nicht
+in den internen Wartezeiten von Store-, WSL- oder Werkzeugaufrufen. Die
+Schritte dürfen dadurch beliebig lange laufen. Startet der Lauf mit
+`-DisableWatchdog`, zeigt das TUI die Timeout-Werte ausgegraut und ohne
+`←`/`→`-Bedienung; die gespeicherten Werte bleiben unverändert und gelten
+wieder, sobald `t` den Watchdog erneut einschaltet. Das Umschalten erscheint
+als EventID 2013 im Anwendungsprotokoll.
+
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
 Exit-Code, z. B. `SFC in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
@@ -250,7 +263,8 @@ steht vor der Zeile des Diagnose-Pakets zum Beispiel „Auf Benutzerwunsch wird
 der Rechner 1 Minute nach Wartungsabschluss heruntergefahren (shutdown /s /t 60
 /c "WinMaintenance abgeschlossen.").“ – beim Neustart analog mit `/r` und „neu
 gestartet“. Eine Ablehnung durch `shutdown.exe` erscheint zusätzlich als
-EventID 2008 im Anwendungsprotokoll.
+EventID 2008 im Anwendungsprotokoll. Die Taste `t` schaltet den Watchdog für
+den restlichen Lauf aus und mit einem weiteren `t` wieder ein.
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
 Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und

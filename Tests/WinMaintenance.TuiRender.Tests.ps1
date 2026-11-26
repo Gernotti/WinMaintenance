@@ -210,6 +210,24 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $legende.Contains('J=JSON-Vorschau') | Should -Be $true
     }
 
+    It 'graut bei deaktiviertem Watchdog die Timeouts aus und entfernt die Pfeil-Legende' {
+        $state = New-TuiState -DisableWatchdog $true
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $text = Get-ScreenText $rows
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+
+        $text.Contains('←/→ = Timeout') | Should -Be $false
+        # SFC (Zeile 2) hat keine Unteroption: Prefix und Timeout sind getrennt.
+        $stepRows[1].segments.Count | Should -Be 2
+        $stepRows[1].segments[1].text.Trim() | Should -Be '4m'
+        $stepRows[1].segments[1].fg | Should -Be 'DarkGray'
+
+        $legende = Get-RowText $rows[$rows.Count - 2]
+        $legende.Contains('↑/↓/Tab + Leer = Auswahl') | Should -Be $true
+        $legende.Contains('J=JSON-Vorschau') | Should -Be $true
+        $legende.Length | Should -Be 119
+    }
+
     It 'zeigt die Legende im breiten Fenster in einer Zeile' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
@@ -336,6 +354,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
         $inhalt.Contains("Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden") | Should -Be $true
         $inhalt.Contains("'s' und 'r' schliessen sich aus.") | Should -Be $true
+        $inhalt.Contains("Mit Taste 't' kann der Watchdog (Zeitlimit je Schritt) waehrend des Laufs aus- und wieder eingeschaltet werden.") | Should -Be $true
     }
 
     It 'unterscheidet die Abbruchmeldung nach einem vorherigen F2' {

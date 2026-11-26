@@ -150,7 +150,10 @@ function ConvertTo-TuiScreen {
             $effectiveEnabled = [bool]$s.enabled -and $available
             $mark = if ($effectiveEnabled) { ' [x]' } else { ' [ ]' }
             $to = if ($s.timeout -eq 0) { 'kein' } else { "$($s.timeout)m" }
-            $leftLine = (" {0,2} | {1,-5} | {2,-30} | {3,5}" -f ($i + 1), $mark, $s.name, $to)
+            $leftPrefix = (" {0,2} | {1,-5} | {2,-30} | " -f ($i + 1), $mark, $s.name)
+            $timeoutText = ("{0,5}" -f $to)
+            $leftLine = $leftPrefix + $timeoutText
+            $watchdogDisabled = [bool]$State.watchdogDisabled
             $rightText = ''
             $isOptRow = $false
             $optOn = $false
@@ -167,21 +170,28 @@ function ConvertTo-TuiScreen {
             $leftHighlighted = ($State.pane -eq 0 -and $i -eq $State.cursor)
             $rightHighlighted = ($State.pane -eq 1 -and $isOptRow -and $i -eq $State.cursor)
             $segs = @()
-            if ($leftHighlighted) {
+            if ($watchdogDisabled) {
+                # Zeitlimits sind in diesem Lauf fest: Der Wert wird
+                # ausgegraut, die Auswahlhervorhebung bleibt auf dem
+                # uebrigen Zeilenteil.
+                $prefixFg = if ($leftHighlighted) { 'Black' } else { $leftFg }
+                $prefixBg = if ($leftHighlighted) { 'Cyan' } else { $null }
+                $segs += New-Seg $leftPrefix $prefixFg $prefixBg
+                $segs += New-Seg $timeoutText 'DarkGray' $prefixBg
+            }
+            elseif ($leftHighlighted) {
                 # Linke Auswahl immer exakt auf den Hauptteil begrenzen, damit
                 # die Laenge nicht davon abhaengt, ob eine Unteroption existiert.
                 $segs += New-Seg $leftLine 'Black' 'Cyan'
-                if ($rightText -ne '') {
-                    $segs += New-Seg $rightText $rightFg $null
-                }
-            }
-            elseif ($rightHighlighted) {
-                $segs += New-Seg $leftLine $leftFg $null
-                $segs += New-Seg $rightText 'Black' 'Cyan'
             }
             else {
                 $segs += New-Seg $leftLine $leftFg $null
-                if ($rightText -ne '') {
+            }
+            if ($rightText -ne '') {
+                if ($rightHighlighted) {
+                    $segs += New-Seg $rightText 'Black' 'Cyan'
+                }
+                else {
                     $segs += New-Seg $rightText $rightFg $null
                 }
             }
@@ -229,7 +239,13 @@ function ConvertTo-TuiScreen {
     # 'J=JSON-Vorschau') abgeschnitten wird. Bei sehr schmalen Fenstern
     # entfaellt der Rahmen, damit die Begrenzung nicht in die Kuerzung laeuft.
     $legendKeys = ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard'
-    $legendActions = ' ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau'
+    $timeoutLegend = ', ←/→ = Timeout'
+    if ([bool]$State.watchdogDisabled) {
+        # Keine Timeout-Bearbeitung in diesem Lauf: Der Hinweis wird durch
+        # gleich viele Leerzeichen ersetzt, damit das Layout unveraendert bleibt.
+        $timeoutLegend = ' ' * $timeoutLegend.Length
+    }
+    $legendActions = ' ↑/↓/Tab + Leer = Auswahl' + $timeoutLegend + ' | J=JSON-Vorschau'
     $legendInner = $maxLength - 2
     $legendBox = $legendInner -ge [Math]::Max($legendKeys.Length, $legendActions.Length)
 

@@ -147,6 +147,40 @@ function Update-TuiPowerActionState {
     }
 }
 
+function Update-TuiWatchdogState {
+    <#
+    .SYNOPSIS
+        Schaltet den Watchdog mit der Taste 't' um.
+
+    .DESCRIPTION
+        Ein 't' deaktiviert den Watchdog und ein weiteres 't' aktiviert ihn
+        wieder. Andere Tasten lassen den Zustand unveraendert. Die Funktion
+        aendert nur den uebergebenen Wert, nicht die Signaldatei.
+
+    .PARAMETER Disabled
+        Aktueller Zustand: $true, wenn der Watchdog deaktiviert ist.
+
+    .OUTPUTS
+        System.Boolean - der neue Zustand.
+
+    .EXAMPLE
+        $disabled = Update-TuiWatchdogState -Disabled $false -Key $key
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [bool]$Disabled = $false,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key
+    )
+
+    if ($Key.Key -eq 'T') { return (-not $Disabled) }
+    return $Disabled
+}
+
 function Get-TuiAbortMessage {
     <#
     .SYNOPSIS

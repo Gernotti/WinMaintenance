@@ -55,7 +55,7 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
 
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
+                'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
             $names | Should -Contain $expected
         }
         $errors.Count | Should -Be 0
@@ -87,11 +87,18 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
         $relaunchLines = @($text -split "`r?`n" | Where-Object { $_ -match '-ArgumentList \$elevatedArguments|-ArgumentList \$engineArguments' })
         $relaunchLines.Count | Should -Be 2
         $text | Should -Match ([regex]::Escape('$relaunchArguments'))
+        $text | Should -Match ([regex]::Escape("'DisableWatchdog'"))
+    }
+
+    It 'laesst das TUI-Verhalten bei DisableWatchdog allein unveraendert' {
+        $text = [IO.File]::ReadAllText($scriptPath)
+        $text.Contains('-and $_ -ne ''DisableWatchdog''') | Should -Be $true
+        $text.Contains("'-DisableWatchdog'") | Should -Be $true
     }
 
     It 'laesst das TUI-Verhalten bei SkipElevation allein unveraendert' {
         $text = [IO.File]::ReadAllText($scriptPath)
-        $text | Should -Match ([regex]::Escape("Where-Object { `$_ -ne 'SkipElevation' }"))
+        $text.Contains('-ne ''SkipElevation'' -and $_ -ne ''DisableWatchdog''') | Should -Be $true
     }
 }
 
@@ -106,7 +113,7 @@ Describe 'Kommandozeilenoptionen: Hilfe' {
             $result.ExitCode | Should -Be 0
             $text | Should -Match ([regex]::Escape('Vollautomatisches Windows-Wartungsframework.'))
             foreach ($name in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                    'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
+                    'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
                 $text | Should -Match ([regex]::Escape("-$name"))
             }
         }

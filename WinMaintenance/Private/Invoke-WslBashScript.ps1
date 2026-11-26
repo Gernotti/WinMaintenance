@@ -97,7 +97,25 @@
         }
         $process.StandardInput.Close()
 
-        if (-not $process.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+        $timeoutMs = [int]([TimeSpan]::FromMinutes($TimeoutMinutes).TotalMilliseconds)
+        $waitStopwatch = [Diagnostics.Stopwatch]::StartNew()
+        $exited = $false
+        while (-not $exited) {
+            if ($process.WaitForExit(1000)) {
+                $exited = $true
+                break
+            }
+            # Watchdog-freier Modus: weiter warten, die Zeitmessung laeuft
+            # aber weiter. Wird der Watchdog per 't' wieder aktiviert, greift
+            # das Limit beim naechsten Durchlauf.
+            if (-not (Test-MaintenanceWatchdogDisabled) -and
+                $waitStopwatch.Elapsed.TotalMilliseconds -ge $timeoutMs) {
+                break
+            }
+        }
+        $waitStopwatch.Stop()
+
+        if (-not $exited) {
             try {
                 $process.Kill()
             }

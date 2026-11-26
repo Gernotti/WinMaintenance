@@ -180,7 +180,12 @@
                 -RedirectStandardOutput $outputLog -RedirectStandardError $errorLog
 
             $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
-            while ((Get-Date) -lt $deadline) {
+            while ($true) {
+                # Watchdog-freier Modus: Die Frist wird weiter gemessen,
+                # aber nicht ausgewertet, solange der Watchdog aus ist.
+                if (-not (Test-MaintenanceWatchdogDisabled) -and (Get-Date) -ge $deadline) {
+                    break
+                }
                 Start-Sleep -Seconds 5
 
                 $currentRevision = $null

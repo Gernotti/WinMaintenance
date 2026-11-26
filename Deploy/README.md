@@ -46,6 +46,10 @@ powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1 -Help
 - `-SkipWslUpdate` sperrt das Ubuntu-Update, ohne das sudo-Passwort zu prüfen.
 - `-NoPasswordPrompt` prüft nur ein vorhandenes sudo-Passwort und deaktiviert
   das Ubuntu-Update sonst ohne Abfrage (für automatisierte Abläufe).
+- `-DisableWatchdog` deaktiviert den Watchdog für diesen Lauf; kein Schritt
+  wird wegen einer Zeitüberschreitung abgebrochen. Im TUI sind die
+  Timeout-Werte ausgegraut. Die Taste `t` schaltet denselben Modus während des
+  Laufs ein und wieder aus.
 - `-ConfigAction <Reset|Backup|Swap>` verwaltet die `WinMaintenance.json` und
   beendet das Skript. Die Aktion läuft immer allein, ohne UAC, TUI oder
   WSL-Abfrage.
@@ -80,7 +84,8 @@ Während des Laufs schaltet die Taste `s` den Shutdown und die Taste `r` den
 Neustart nach Wartungsende ein; ein zweiter Druck auf dieselbe Taste nimmt die
 Aktion wieder zurück. Shutdown und Neustart schließen sich aus. Ist eine Aktion
 aktiv, wird auch bei einem Fehler-Exit-Code heruntergefahren bzw. neu gestartet
-(60 Sekunden Vorlauf, `shutdown /a` bricht ab).
+(60 Sekunden Vorlauf, `shutdown /a` bricht ab). Die Taste `t` schaltet den
+Watchdog für den restlichen Lauf aus und mit einem weiteren `t` wieder ein.
 
 ## Abbruch
 

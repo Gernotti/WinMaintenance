@@ -72,6 +72,13 @@
     Ablaeufe werden nicht durch eine Eingabe unterbrochen. Mit allen anderen
     Parametern kombinierbar.
 
+.PARAMETER DisableWatchdog
+    Deaktiviert den Watchdog fuer diesen Lauf. Kein Wartungsschritt wird
+    wegen einer Zeitueberschreitung abgebrochen; die Schritte duerfen
+    beliebig lange laufen. Im TUI sind die Timeout-Werte ausgegraut und
+    nicht aenderbar. Waehrend des Laufs schaltet die Taste 't' denselben
+    Modus ein und wieder aus. Frei mit den anderen Parametern kombinierbar.
+
 .PARAMETER ConfigAction
     Fuehrt eine Konfigurationsaktion aus und beendet das Skript:
     Reset loescht WinMaintenance.json, Backup kopiert sie nach
@@ -157,6 +164,11 @@ param(
     [Parameter(ParameterSetName = 'AllSteps')]
     [switch]$NoPasswordPrompt,
 
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$DisableWatchdog,
+
     [Parameter(ParameterSetName = 'ConfigAction', Mandatory = $true)]
     [ValidateSet('Reset', 'Backup', 'Swap')]
     [string]$ConfigAction,
@@ -194,7 +206,7 @@ if ($Help) {
 # geprueft bzw. eingegeben. -SkipElevation allein unterbindet nur die
 # UAC-Abfrage und laesst das TUI-Verhalten unveraendert.
 # ------------------------------------------------------------
-$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'SkipElevation' })
+$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'SkipElevation' -and $_ -ne 'DisableWatchdog' })
 $parameterMode = $modeParameterNames.Count -gt 0
 
 # ConfigAction laeuft allein (eigener ParameterSet). Andere ParameterSets
@@ -288,7 +300,7 @@ if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
 # weitergeben.
 $forwardedParameterNames = @(
     'UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-    'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction'
+    'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction'
 )
 $relaunchArgumentList = @()
 foreach ($parameterName in $forwardedParameterNames) {
@@ -575,6 +587,20 @@ $script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]:
 Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
+# Watchdog-Modus: Der Zustand liegt in einer Signaldatei, damit ihn auch
+# Kindprozesse und bereits laufende Schritte ueber 't' umschalten koennen.
+# Die Zeitmessung laeuft im deaktivierten Modus weiter; nur die
+# Watchdog-Aktionen entfallen.
+Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Watchdog_*.txt' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+$script:watchdogDisabled = [bool]$DisableWatchdog
+$script:watchdogSignalPath = Join-Path $env:TEMP ('WinMaintenance_Watchdog_' + [guid]::NewGuid().ToString('N') + '.txt')
+Set-Content -LiteralPath $script:watchdogSignalPath -Value $(if ($script:watchdogDisabled) { '1' } else { '0' }) -Encoding Ascii
+$env:WINMAINTENANCE_WATCHDOG_SIGNAL = $script:watchdogSignalPath
+if ($script:watchdogDisabled) {
+    Write-Host 'Watchdog fuer diesen Lauf deaktiviert (-DisableWatchdog); mit t wird er wieder aktiviert.' -ForegroundColor Yellow
+}
+
 $tuiLaunched = $false
 if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
     $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
@@ -591,6 +617,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
                 $tuiArgList += '-WslUnavailable'
             }
             if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
+            if ($DisableWatchdog) { $tuiArgList += '-DisableWatchdog' }
             $tuiLaunched = $true
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
@@ -782,7 +809,7 @@ function Invoke-UserContextScript {
                     Write-Verbose "Store-Watchdog auf $dynamicSeconds Sekunden erhoeht."
                 }
 
-                if ((Get-Date) -gt $deadline) {
+                if ((Get-Date) -gt $deadline -and -not $script:watchdogDisabled) {
                     # Der Kindprozess laeuft ohne Fenster (CreateNoWindow,
                     # umgeleitete Ausgabe); CloseMainWindow kann hier nichts
                     # bewirken. Nachfrist von 30 Sekunden, danach harter Abbruch.
@@ -1058,6 +1085,29 @@ function Write-StepDiagnostic {
     }
 }
 
+function Sync-MaintenanceWatchdogState {
+    <#
+    .SYNOPSIS
+        Uebernimmt den Watchdog-Zustand aus der Signaldatei.
+
+    .DESCRIPTION
+        Ein de-elevierter Kindprozess kann die Taste 't' selbst verarbeiten
+        und die Signaldatei aendern. Vor jeder Tastenauswertung im
+        Elternprozess wird der Zustand deshalb nachgezogen.
+    #>
+    [CmdletBinding()]
+    param()
+
+    if ([string]::IsNullOrWhiteSpace($script:watchdogSignalPath)) { return }
+    try {
+        if (-not (Test-Path -LiteralPath $script:watchdogSignalPath)) { return }
+        $script:watchdogDisabled = ((Get-Content -LiteralPath $script:watchdogSignalPath -Raw).Trim() -eq '1')
+    }
+    catch {
+        Write-Verbose "Watchdog-Zustand nicht lesbar: $($_.Exception.Message)"
+    }
+}
+
 function Read-MaintenanceAbortKey {
     <#
     .SYNOPSIS
@@ -1066,10 +1116,13 @@ function Read-MaintenanceAbortKey {
     .DESCRIPTION
         Wird aus den Watchdog-Schleifen aufgerufen. Ohne Konsole oder bei
         umgeleiteter Eingabe passiert nichts. Die Meldung jeder neuen Stufe
-        erscheint auf der Konsole und im Log.
+        erscheint auf der Konsole und im Log. Die Taste 't' schaltet den
+        Watchdog ein oder aus.
     #>
     [CmdletBinding()]
     param()
+
+    Sync-MaintenanceWatchdogState
 
     # Testhaken: Abbruchstufe ohne echte Tastatur setzen (Integrationstest).
     $testStage = $env:WINMAINTENANCE_TEST_ABORT_STAGE
@@ -1091,6 +1144,29 @@ function Read-MaintenanceAbortKey {
         $key = [Console]::ReadKey($true)
     }
     catch {
+        return
+    }
+
+    # Taste 't' schaltet den Watchdog fuer den restlichen Lauf um. Die
+    # Zeitmessung laeuft weiter; nur die automatischen Abbruchaktionen
+    # entfallen im deaktivierten Modus.
+    if ($key.Key -eq 'T') {
+        $script:watchdogDisabled = Update-TuiWatchdogState -Disabled $script:watchdogDisabled -Key $key
+        try {
+            Set-Content -LiteralPath $script:watchdogSignalPath -Value $(if ($script:watchdogDisabled) { '1' } else { '0' }) -Encoding Ascii
+        }
+        catch {
+            Write-Verbose "Watchdog-Signal nicht schreibbar: $($_.Exception.Message)"
+        }
+        $watchdogMessage = if ($script:watchdogDisabled) {
+            'Watchdog deaktiviert: Wartungsschritte duerfen beliebig lange laufen (nochmal t aktiviert ihn wieder).'
+        }
+        else {
+            'Watchdog aktiviert: Die Zeitlimits der Wartungsschritte gelten wieder.'
+        }
+        Write-Host $watchdogMessage -ForegroundColor Yellow
+        $watchdogMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+        Write-MaintenanceStepEvent -Message $watchdogMessage -EventID 2013 -Type Information
         return
     }
 
@@ -1353,7 +1429,7 @@ catch {
                 # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
                 try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
 
-                if ($watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
+                if (-not $script:watchdogDisabled -and $watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
                     $timedOut = $true
                     break
                 }
@@ -2255,5 +2331,9 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 # Abbruchsignal aufraeumen.
 Remove-Item -LiteralPath $script:abortSignalPath -Force -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_ABORT_SIGNAL -ErrorAction SilentlyContinue
+
+# Watchdog-Signal aufraeumen.
+Remove-Item -LiteralPath $script:watchdogSignalPath -Force -ErrorAction SilentlyContinue
+Remove-Item Env:\WINMAINTENANCE_WATCHDOG_SIGNAL -ErrorAction SilentlyContinue
 
 exit $ExitCode

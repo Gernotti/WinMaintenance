@@ -158,7 +158,7 @@
             # Fortschrittsbalken weiterbewegen (Zeitschaetzung).
             try { Write-MaintenanceProgress } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
 
-            if ($stopwatch.Elapsed.TotalMilliseconds -ge $timeoutMs) {
+            if (-not (Test-MaintenanceWatchdogDisabled) -and $stopwatch.Elapsed.TotalMilliseconds -ge $timeoutMs) {
                 break
             }
         }
