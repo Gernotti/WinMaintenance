@@ -313,6 +313,35 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
     }
 }
 
+Describe 'TUI: Watchdog deaktivieren' {
+
+    It 'uebernimmt die Einstellung aus dem Startparameter' {
+        (New-TuiState).watchdogDisabled | Should -Be $false
+        (New-TuiState -DisableWatchdog $true).watchdogDisabled | Should -Be $true
+    }
+
+    It 'laesst die Timeout-Werte mit den Pfeiltasten unveraendert' {
+        $state = New-TuiState -DisableWatchdog $true
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $before = $state.steps[$state.cursor].timeout
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'RightArrow') | Out-Null
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Out-Null
+
+        $state.steps[$state.cursor].timeout | Should -Be $before
+    }
+
+    It 'behaelt den Modus bei F5 und setzt die Timeouts auf die Vorgaben' {
+        $state = New-TuiState -DisableWatchdog $true
+        $state.steps[0].timeout = 99
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
+
+        $state.watchdogDisabled | Should -Be $true
+        $state.steps[0].timeout | Should -Be 11
+    }
+}
+
 Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
 
     It 'erhoeht den Spybot-Timeout beim Einschalten des System-Scans um 35 Minuten' {

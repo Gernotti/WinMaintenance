@@ -104,7 +104,23 @@
             $process.StandardInput.Close()
         }
 
-        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        $timeoutMs = $TimeoutSeconds * 1000
+        $waitStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        $exited = $false
+        while (-not $exited) {
+            if ($process.WaitForExit(1000)) {
+                $exited = $true
+                break
+            }
+            # Watchdog-freier Modus: Der Prozess darf beliebig lange laufen;
+            # die Zeitmessung bleibt aktiv und greift nach einem erneuten 't'.
+            if (-not (Test-MaintenanceWatchdogDisabled) -and $waitStopwatch.Elapsed.TotalMilliseconds -ge $timeoutMs) {
+                break
+            }
+        }
+        $waitStopwatch.Stop()
+
+        if (-not $exited) {
             $killer = $null
             try {
                 $taskkill = Get-Command -Name 'taskkill.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1

@@ -290,7 +290,13 @@
 
                 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
                 $clientDeadline = (Get-Date).AddMinutes(15)
-                while ((Get-Date) -lt $deadline) {
+                while ($true) {
+                    # Watchdog-freier Modus: Die Frist bleibt als Messpunkt
+                    # erhalten (auch fuer Test-SteamAppDeferred), der Abbruch
+                    # entfaellt jedoch.
+                    if (-not (Test-MaintenanceWatchdogDisabled) -and (Get-Date) -ge $deadline) {
+                        break
+                    }
                     # Fenster waehrend der gesamten Wartezeit im Sekundentakt
                     # ausblenden; die Zustandspruefung bleibt im 10-Sekunden-
                     # Raster, damit die 56 App-Manifeste nicht zu oft gelesen

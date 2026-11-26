@@ -62,6 +62,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2010 | Warning | UAC-Freigabe verweigert: Wartung läuft im eingeschränkten Benutzermodus, erhöhte Schritte bleiben aus | `Scripts/WinMaintenance.ps1` |
 | 2011 | Warning | Alte WinMaintenance-Logs: Datei nicht löschbar (Unteroption der Datenträgerbereinigung) | `Scripts/WinMaintenance.ps1` |
 | 2012 | Warning | Kommandozeilen-Parameter ungültig oder Konfigurationsaktion fehlgeschlagen (Exit-Code 96) | `Scripts/WinMaintenance.ps1` |
+| 2013 | Information | Watchdog während des Laufs ein-/ausgeschaltet (Taste t) | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
 
 ## 2. Reguläre Exit-Codes
 

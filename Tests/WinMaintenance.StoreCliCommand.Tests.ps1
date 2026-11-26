@@ -2,6 +2,7 @@
 BeforeAll {
     $repoRoot = Split-Path -Parent $PSScriptRoot
 
+    . (Join-Path $repoRoot 'WinMaintenance\Private\Test-MaintenanceWatchdogDisabled.ps1')
     . (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-StoreCliCommand.ps1')
 }
 

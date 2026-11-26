@@ -76,16 +76,17 @@
         $definition.Principal.LogonType = 3   # TASK_LOGON_INTERACTIVE_TOKEN
         $definition.Principal.RunLevel = 0    # TASK_RUNLEVEL_LUA (Limited)
         $definition.Settings.Hidden = $true
-        # Im dynamischen Store-Modus entfaellt die feste Aufgabenfrist; der
-        # aufrufende Prozess ueberwacht das berechnete Budget selbst. Die
-        # harte Obergrenze bleibt dennoch begrenzt.
-        $taskTimeoutMinutes = if ([string]::IsNullOrWhiteSpace($WatchdogStatusPath)) {
-            [Math]::Max(1, $TimeoutMinutes)
+        # Die harte Aufgabenfrist ist nur ein Sicherheitsnetz fuer einen
+        # abgestuerzten Elternprozess. Den eigentlichen Watchdog erzwingt die
+        # Schleife unten; dadurch wirkt ein Umschalten mit 't' auch dann, wenn
+        # die Aufgabe bereits laeuft. Ist der Watchdog von Anfang an aus,
+        # bleibt die Aufgabe ohne Zeitgrenze.
+        if (Test-MaintenanceWatchdogDisabled) {
+            $definition.Settings.ExecutionTimeLimit = 'PT0S'
         }
         else {
-            3004
+            $definition.Settings.ExecutionTimeLimit = 'PT24H'
         }
-        $definition.Settings.ExecutionTimeLimit = "PT$($taskTimeoutMinutes)M"
         $definition.Settings.StartWhenAvailable = $true
         $definition.Settings.DisallowStartIfOnBatteries = $false
         $definition.Settings.StopIfGoingOnBatteries = $false
@@ -113,6 +114,27 @@
             try {
                 if (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) {
                     $abortKey = [Console]::ReadKey($true)
+                    # Taste 't' schaltet den Watchdog auch waehrend eines
+                    # de-elevierten Schritts um. Der Zustand steht in der
+                    # Signaldatei; die Hauptschleife liest ihn dort ebenfalls.
+                    if ($abortKey.Key -eq 'T') {
+                        $watchdogSignalPath = $env:WINMAINTENANCE_WATCHDOG_SIGNAL
+                        if (-not [string]::IsNullOrWhiteSpace($watchdogSignalPath)) {
+                            $disabledNow = Test-MaintenanceWatchdogDisabled -SignalPath $watchdogSignalPath
+                            $disabledNext = -not $disabledNow
+                            $signalValue = if ($disabledNext) { '1' } else { '0' }
+                            Set-Content -LiteralPath $watchdogSignalPath -Value $signalValue -Encoding Ascii
+                            $watchdogMessage = if ($disabledNext) {
+                                'Watchdog deaktiviert: Wartungsschritte duerfen beliebig lange laufen (nochmal t aktiviert ihn wieder).'
+                            }
+                            else {
+                                'Watchdog aktiviert: Die Zeitlimits der Wartungsschritte gelten wieder.'
+                            }
+                            Write-Host $watchdogMessage -ForegroundColor Yellow
+                            try { $watchdogMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Watchdog-Meldung nicht protokollierbar: $($_.Exception.Message)" }
+                            try { Write-MaintenanceEvent -Message $watchdogMessage -EventID 2013 -Type Information } catch { Write-Verbose "Watchdog-Ereignis nicht schreibbar: $($_.Exception.Message)" }
+                        }
+                    }
                     $signalPath = $env:WINMAINTENANCE_ABORT_SIGNAL
                     if (-not [string]::IsNullOrWhiteSpace($signalPath)) {
                         $abortStage = 0
@@ -161,7 +183,10 @@
                 Write-Verbose "Store-Watchdog auf $dynamicSeconds Sekunden erhoeht."
             }
 
-            if ((Get-Date) -gt $deadline) {
+            # Im Watchdog-freien Modus bleibt die Zeitmessung aktiv; die
+            # automatische Abbruchaktion entfaellt. Der Zustand wird in jeder
+            # Schleife neu gelesen, damit ein spaeteres 't' wieder greift.
+            if ((Get-Date) -gt $deadline -and -not (Test-MaintenanceWatchdogDisabled)) {
                 $timedOut = $true
                 throw "Zeitueberschreitung beim Warten auf den Benutzerkontext ($TimeoutMinutes Minuten)."
             }

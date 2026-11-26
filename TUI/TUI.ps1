@@ -3,6 +3,7 @@
     TUI-Mockup J - verfeinerte Variante I (Countdown, Hold-JSON, Enter=Start).
 .DESCRIPTION
     - Normalansicht: Auswahlmenue. Auswahl ↑/↓ oder Tab + Leer, ←/→ Timeout +/-, J=JSON-Vorschau.
+      Mit -DisableWatchdog sind die Timeout-Werte ausgegraut und fest.
     - Enter: Konfiguration speichern + Wartung starten.
     - Esc: abbrechen (kein Speichern, kein Start).
     - F2: nur speichern.
@@ -20,7 +21,8 @@ param(
     [switch]$WslPasswordRequired,
     [switch]$WslUnavailable,
     [string]$WslBlockedReason,
-    [switch]$SkipElevation
+    [switch]$SkipElevation,
+    [switch]$DisableWatchdog
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
@@ -43,7 +45,7 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
@@ -258,6 +260,10 @@ if ($started) {
     Write-Host "Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden (auch bei Fehlern; nochmal 's' nimmt das zurueck)." -ForegroundColor Yellow
     Write-Host "Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden (auch bei Fehlern; nochmal 'r' nimmt das zurueck)." -ForegroundColor Yellow
     Write-Host "'s' und 'r' schliessen sich aus." -ForegroundColor Yellow
+    Write-Host "Mit Taste 't' kann der Watchdog (Zeitlimit je Schritt) waehrend des Laufs aus- und wieder eingeschaltet werden." -ForegroundColor Yellow
+    if ($DisableWatchdog) {
+        Write-Host "Der Watchdog ist fuer diesen Lauf bereits deaktiviert (-DisableWatchdog); 't' aktiviert ihn wieder." -ForegroundColor Yellow
+    }
     exit 0
 } else {
     if ($configSaved) {

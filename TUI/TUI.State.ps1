@@ -170,7 +170,8 @@ function New-TuiState {
         [bool]$ElevationAvailable = $true,
         [bool]$WslAvailable = $true,
         [bool]$WslPasswordRequired = $false,
-        [string]$WslBlockedReason = ''
+        [string]$WslBlockedReason = '',
+        [bool]$DisableWatchdog = $false
     )
 
     return @{
@@ -186,6 +187,7 @@ function New-TuiState {
         wslAvailable = $WslAvailable
         wslPasswordRequired = $WslPasswordRequired
         wslBlockedReason = $WslBlockedReason
+        watchdogDisabled = $DisableWatchdog
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -577,6 +579,7 @@ function Reset-TuiState {
     $wslAvailable = [bool]$State.wslAvailable
     $wslPasswordRequired = [bool]$State.wslPasswordRequired
     $wslBlockedReason = [string]$State.wslBlockedReason
+    $watchdogDisabled = [bool]$State.watchdogDisabled
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
@@ -587,6 +590,8 @@ function Reset-TuiState {
     $State.wslAvailable = $wslAvailable
     $State.wslPasswordRequired = $wslPasswordRequired
     $State.wslBlockedReason = $wslBlockedReason
+    # Der Watchdog-Modus kommt aus dem Startparameter und bleibt bei F5.
+    $State.watchdogDisabled = $watchdogDisabled
     if (-not $wslAvailable -or $wslPasswordRequired) {
         $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
         if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }
@@ -719,13 +724,13 @@ function Invoke-TuiKey {
                 $State.pane = 0
                 $State.cursor = $State.prevCursor
             }
-            elseif ($State.steps[$State.cursor].timeout -gt 0) {
+            elseif (-not $State.watchdogDisabled -and $State.steps[$State.cursor].timeout -gt 0) {
                 $State.steps[$State.cursor].timeout--
             }
             return 'weiter'
         }
         'RightArrow' {
-            if ($State.pane -eq 0) { $State.steps[$State.cursor].timeout++ }
+            if ($State.pane -eq 0 -and -not $State.watchdogDisabled) { $State.steps[$State.cursor].timeout++ }
             return 'weiter'
         }
         'Enter' {

@@ -103,6 +103,11 @@ $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq '
 # Fortschrittszustand der beiden Balken (wird vom Wartungsskript gesetzt).
 $script:ProgressState = $null
 
+# Watchdog-Modus: Das Wartungsskript setzt den Wert aus -DisableWatchdog oder
+# der Taste 't'. In Kindprozessen liefert die Signaldatei den aktuellen Stand
+# (siehe Test-MaintenanceWatchdogDisabled).
+$script:MaintenanceWatchdogDisabled = $false
+
 # Staging-Ordner der Diagnose-Abschnitte (wird von
 # Get-MaintenanceDiagnosticStagingRoot gefuellt und am Laufende entfernt).
 $script:MaintenanceDiagnosticStagingRoot = $null
