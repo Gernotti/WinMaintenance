@@ -347,22 +347,25 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains('Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v$scriptVersion') | Should -Be $true
     }
 
-    It 'zeigt nach dem Start die Abbruch-, Shutdown- und Neustart-Hinweise' {
+    It 'zeigt nach dem Start die Bedienhinweise' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        $inhalt.Contains("Mit 'c' (gestuft) oder Strg+C kann der Wartungslauf abgebrochen werden; Esc nimmt einen Abbruch zurueck.") | Should -Be $true
-        $inhalt.Contains("Mit Taste 's' kann der PC nach Wartungsende heruntergefahren werden") | Should -Be $true
-        $inhalt.Contains("Mit Taste 'r' kann der PC nach Wartungsende neu gestartet werden") | Should -Be $true
-        $inhalt.Contains("'s' und 'r' schliessen sich aus.") | Should -Be $true
-        $inhalt.Contains("Mit Taste 't' kann der Watchdog (Zeitlimit je Schritt) waehrend des Laufs aus- und wieder eingeschaltet werden.") | Should -Be $true
+        $inhalt.Contains('Das laufende Wartungsskript kann weiterhin manuell beeinflusst werden:') | Should -Be $true
+        $inhalt.Contains("Die Taste 't' schaltet den Watchdog (Zeitbegrenzung je Schritt) aus- und wieder ein.") | Should -Be $true
+        $inhalt.Contains("Die Taste 'n' ueberspringt den aktuellen Wartungsabschnitt und setzt beim naechsten fort.") | Should -Be $true
+        $inhalt.Contains("1 x 'n' bewirkt einen") | Should -Be $true
+        $inhalt.Contains("2 x 'n' einen harten Abbruch.") | Should -Be $true
+        $inhalt.Contains("Die Taste 'c' beendet den aktuellen Wartungsschritt und im Anschluss das gesamte Wartungsskript.") | Should -Be $true
+        $inhalt.Contains("Esc nimmt ein Ueberspringen bzw. Beenden zurueck, solange dies noch moeglich ist.") | Should -Be $true
+        $inhalt.Contains("Das Verhalten des Rechners nach Abschluss der Wartung wird mit den Tasten 'r' (Reboot/Neustart) und 's' (Shutdown/Herunterfahren) gesteuert.") | Should -Be $true
     }
 
     It 'unterscheidet die Abbruchmeldung nach einem vorherigen F2' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
         $inhalt.Contains('$configSaved = $true') | Should -Be $true
-        $inhalt.Contains('Abgebrochen (Konfiguration wurde gespeichert, kein Start).') | Should -Be $true
-        $inhalt.Contains('Abgebrochen (keine Aenderungen gespeichert, kein Start).') | Should -Be $true
+        $inhalt.Contains('WinMaintenance v$scriptVersion abgebrochen (Konfiguration wurde gespeichert, kein Start).') | Should -Be $true
+        $inhalt.Contains('WinMaintenance v$scriptVersion abgebrochen (keine Aenderungen gespeichert, kein Start).') | Should -Be $true
     }
 
     It 'loescht den Bildschirm vor dem ersten Bild' {

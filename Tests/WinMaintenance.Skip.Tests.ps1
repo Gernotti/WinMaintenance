@@ -1,0 +1,102 @@
+﻿# Pester-Tests fuer das Ueberspringen (Taste n) im Modul.
+# Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
+
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    Import-Module (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1') -Force
+}
+
+Describe 'Modul: Ueberspringen' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest die Ueberspringstufe aus der Signaldatei' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_skip_' + [guid]::NewGuid().ToString('N') + '.txt')
+            try {
+                Set-Content -LiteralPath $path -Value '0' -Encoding Ascii
+                (Get-MaintenanceSkipStage -SignalPath $path) | Should -Be 0
+
+                Set-Content -LiteralPath $path -Value '1' -Encoding Ascii
+                (Get-MaintenanceSkipStage -SignalPath $path) | Should -Be 1
+
+                Set-Content -LiteralPath $path -Value '2' -Encoding Ascii
+                (Get-MaintenanceSkipStage -SignalPath $path) | Should -Be 2
+
+                Set-Content -LiteralPath $path -Value '9' -Encoding Ascii
+                (Get-MaintenanceSkipStage -SignalPath $path) | Should -Be 2
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'faellt ohne oder mit ungueltiger Signaldatei auf Stufe 0 zurueck' {
+            (Get-MaintenanceSkipStage -SignalPath '') | Should -Be 0
+            (Get-MaintenanceSkipStage -SignalPath (Join-Path ([IO.Path]::GetTempPath()) ('fehlt_' + [guid]::NewGuid().ToString('N')))) | Should -Be 0
+
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_skip_' + [guid]::NewGuid().ToString('N') + '.txt')
+            try {
+                Set-Content -LiteralPath $path -Value 'keine Zahl' -Encoding Ascii
+                (Get-MaintenanceSkipStage -SignalPath $path) | Should -Be 0
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wertet die Ueberspringstufe als Abbruch der restlichen Teilabschnitte' {
+            $abortPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_abort_' + [guid]::NewGuid().ToString('N') + '.txt')
+            $skipPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_skip_' + [guid]::NewGuid().ToString('N') + '.txt')
+            try {
+                Set-Content -LiteralPath $abortPath -Value '0' -Encoding Ascii
+                Set-Content -LiteralPath $skipPath -Value '0' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $false
+
+                Set-Content -LiteralPath $skipPath -Value '1' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $true
+
+                Set-Content -LiteralPath $skipPath -Value '2' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $true
+
+                # Auch bei hoher MinimumStage bleibt das Ueberspringen gueltig.
+                (Test-MaintenanceAbortRequested -MinimumStage 4 -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $abortPath -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $skipPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'behaelt die Abbruchstufen-Schwelle bei Abbruechen bei' {
+            $abortPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_abort_' + [guid]::NewGuid().ToString('N') + '.txt')
+            try {
+                Set-Content -LiteralPath $abortPath -Value '2' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -MinimumStage 2 -AbortSignalPath $abortPath -SkipSignalPath '') | Should -Be $true
+                (Test-MaintenanceAbortRequested -MinimumStage 3 -AbortSignalPath $abortPath -SkipSignalPath '') | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $abortPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert die Klartextmeldungen des Ueberspringens' {
+            (Get-MaintenanceSkipMessage -Stage 1) | Should -Match "Stufe 1 \(1 x 'n'\)"
+            (Get-MaintenanceSkipMessage -Stage 2) | Should -Match "Stufe 2 \(2 x 'n'\)"
+            (Get-MaintenanceSkipMessage -Stage 0) | Should -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Modul: De-elevierte Warteschleife' {
+
+    It 'verarbeitet die Taste n und reicht das Ueberspringen weiter' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-UnelevatedCommand.ps1') -Raw
+
+        $scriptText.Contains("`$abortKey.Key -eq 'N'") | Should -Be $true
+        $scriptText.Contains('Get-MaintenanceSkipStage') | Should -Be $true
+        $scriptText.Contains('Get-MaintenanceSkipMessage') | Should -Be $true
+        $scriptText.Contains('System.OperationCanceledException') | Should -Be $true
+        $scriptText.Contains('-EventID 2014') | Should -Be $true
+    }
+}

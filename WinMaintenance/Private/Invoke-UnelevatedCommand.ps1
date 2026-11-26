@@ -108,8 +108,32 @@
         $watchdogExtended = $false
         $started = $false
         $timedOut = $false
+        $skipStage = 0
+        $skipSoftDeadline = $null
+        $lastSkipKey = [DateTime]::MinValue
 
         while (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
+            # Ueberspringen aus der Signaldatei uebernehmen. Den Zustand liest
+            # auch der Elternprozess; so wirkt 'n' unabhaengig davon, welcher
+            # Prozess die Taste tatsaechlich abbekommt.
+            $signalSkipStage = Get-MaintenanceSkipStage
+            if ($signalSkipStage -ne $skipStage) {
+                if ($signalSkipStage -gt $skipStage) {
+                    $lastSkipKey = Get-Date
+                }
+                $skipStage = $signalSkipStage
+                if ($skipStage -eq 0) {
+                    $skipSoftDeadline = $null
+                }
+                elseif ($skipStage -eq 1 -and $null -eq $skipSoftDeadline) {
+                    $skipSoftDeadline = (Get-Date).AddSeconds(30)
+                }
+                elseif ($skipStage -ge 2) {
+                    $timedOut = $true
+                    throw (New-Object System.OperationCanceledException((Get-MaintenanceSkipMessage -Stage 2)))
+                }
+            }
+
             # Benutzerabbruch auch waehrend des de-elevierten Schritts lesen.
             try {
                 if (-not [Console]::IsInputRedirected -and [Console]::KeyAvailable) {
@@ -135,6 +159,32 @@
                             try { Write-MaintenanceEvent -Message $watchdogMessage -EventID 2013 -Type Information } catch { Write-Verbose "Watchdog-Ereignis nicht schreibbar: $($_.Exception.Message)" }
                         }
                     }
+                    if ($abortKey.Key -eq 'N') {
+                        $skipSignalPath = $env:WINMAINTENANCE_SKIP_SIGNAL
+                        if (-not [string]::IsNullOrWhiteSpace($skipSignalPath)) {
+                            $skipNow = Get-Date
+                            if (($skipNow - $lastSkipKey).TotalSeconds -gt 2) {
+                                $skipStage = 1
+                            }
+                            else {
+                                $skipStage = [Math]::Min(2, $skipStage + 1)
+                            }
+                            $lastSkipKey = $skipNow
+                            Set-Content -LiteralPath $skipSignalPath -Value $skipStage -Encoding Ascii
+
+                            $skipMessage = Get-MaintenanceSkipMessage -Stage $skipStage
+                            Write-Host $skipMessage -ForegroundColor Yellow
+                            try { $skipMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Ueberspring-Meldung nicht protokollierbar: $($_.Exception.Message)" }
+                            try { Write-MaintenanceEvent -Message $skipMessage -EventID 2014 -Type Warning } catch { Write-Verbose "Ueberspring-Ereignis nicht schreibbar: $($_.Exception.Message)" }
+
+                            if ($skipStage -ge 2) {
+                                $timedOut = $true
+                                throw (New-Object System.OperationCanceledException($skipMessage))
+                            }
+                            $skipSoftDeadline = (Get-Date).AddSeconds(30)
+                        }
+                    }
+
                     $signalPath = $env:WINMAINTENANCE_ABORT_SIGNAL
                     if (-not [string]::IsNullOrWhiteSpace($signalPath)) {
                         $abortStage = 0
@@ -160,6 +210,12 @@
             catch {
                 if ($timedOut) { throw }
                 Write-Verbose "Tastaturabfrage im Benutzerkontext fehlgeschlagen: $($_.Exception.Message)"
+            }
+
+            # Sanftes Ueberspringen: Nach der Karenz wird die Aufgabe beendet.
+            if ($null -ne $skipSoftDeadline -and (Get-Date) -gt $skipSoftDeadline) {
+                $timedOut = $true
+                throw (New-Object System.OperationCanceledException((Get-MaintenanceSkipMessage -Stage 1)))
             }
 
             if ($runningTask.State -eq 4) {
@@ -208,6 +264,9 @@
         return $exitCode
     }
     catch {
+        # Ueberspringen wird als eigene Abbruchursache an den Aufrufer
+        # weitergereicht, damit er den Schritt als uebersprungen verbucht.
+        if ($_.Exception -is [System.OperationCanceledException]) { throw }
         throw "Befehl im Benutzerkontext konnte nicht ausgefuehrt werden: $($_.Exception.Message)"
     }
     finally {

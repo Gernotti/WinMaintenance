@@ -21,6 +21,12 @@
           abgebrochen (der Kindprozess kennt den Abbruchzustand nicht)
       3 - aktueller Schritt wird sanft beendet (30 s Karenz)
       4 - Prozessbaum wird sofort beendet
+
+    Die Taste 'n' (Ueberspringen) ist eigenstaendig gestuft und beendet nur
+    den aktuellen Schritt; danach laeuft die Wartung mit dem naechsten
+    Schritt weiter. Ein 'n' beendet den Schritt sanft (Stufe 1, 30 s
+    Karenz), zwei 'n' sofort (Stufe 2). Escape nimmt ein noch laufendes
+    Ueberspringen zurueck.
 #>
 
 function New-TuiAbortState {
@@ -247,4 +253,138 @@ function Test-TuiAbortHardStop {
     )
 
     return ([int]$State.stage -ge 4)
+}
+
+function New-TuiSkipState {
+    <#
+    .SYNOPSIS
+        Erzeugt einen frischen Zustand fuer die Taste 'n' (Ueberspringen).
+
+    .EXAMPLE
+        $skip = New-TuiSkipState
+    #>
+    # Reine Zustandserzeugung im Speicher, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param()
+
+    return @{
+        stage = 0
+        lastKey = [DateTime]::MinValue
+    }
+}
+
+function Update-TuiSkipState {
+    <#
+    .SYNOPSIS
+        Verarbeitet die Taste 'n' und liefert die neue Ueberspringstufe.
+
+    .DESCRIPTION
+        Jedes 'n' innerhalb des Wiederholungsfensters erhoeht die Stufe um
+        eins, hoechstens bis 2. Escape setzt eine Stufe 1 oder 2 auf 0
+        zurueck. Andere Tasten lassen den Zustand unveraendert.
+
+    .EXAMPLE
+        $stage = Update-TuiSkipState -State $skip -Key $key
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key,
+
+        [datetime]$Now = (Get-Date),
+
+        [int]$RepeatWindowSeconds = 2
+    )
+
+    if ($Key.Key -eq 'Escape') {
+        if ([int]$State.stage -ge 1) {
+            $State.stage = 0
+            $State.lastKey = $Now
+        }
+        return [int]$State.stage
+    }
+
+    if ($Key.Key -ne 'N') { return [int]$State.stage }
+
+    if (($Now - $State.lastKey).TotalSeconds -gt $RepeatWindowSeconds) {
+        $State.stage = 1
+    }
+    else {
+        $State.stage = [Math]::Min(2, [int]$State.stage + 1)
+    }
+    $State.lastKey = $Now
+    return [int]$State.stage
+}
+
+function Get-TuiSkipMessage {
+    <#
+    .SYNOPSIS
+        Liefert die Klartextmeldung zu einer Ueberspringstufe.
+
+    .EXAMPLE
+        Get-TuiSkipMessage -Stage 1
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [int]$Stage = 0
+    )
+
+    switch ($Stage) {
+        1 { return "Ueberspringen Stufe 1 (1 x 'n'): aktueller Schritt wird sanft beendet (30 s Karenz), die restlichen Unterpunkte entfallen; danach laeuft der naechste Schritt." }
+        2 { return "Ueberspringen Stufe 2 (2 x 'n'): aktueller Schritt wird sofort beendet, die restlichen Unterpunkte entfallen; danach laeuft der naechste Schritt." }
+        default { return '' }
+    }
+}
+
+function Test-TuiSkipRequested {
+    <#
+    .SYNOPSIS
+        Prueft, ob der aktuelle Schritt uebersprungen werden soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -ge 1)
+}
+
+function Test-TuiSkipSoftStop {
+    <#
+    .SYNOPSIS
+        Prueft, ob der laufende Schritt sanft beendet werden soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -eq 1)
+}
+
+function Test-TuiSkipHardStop {
+    <#
+    .SYNOPSIS
+        Prueft, ob der laufende Schritt sofort beendet werden soll.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    return ([int]$State.stage -ge 2)
 }
