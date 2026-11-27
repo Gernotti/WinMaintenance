@@ -13,8 +13,9 @@
         Ablauf der Karenzzeit beendet. Das ist zulaessig, weil der Prozess
         von diesem Wartungslauf gestartet wurde.
 
-        Verwendet von den Spiel-Launchern (Steam, Ubisoft, Epic, Rai Pal) und
-        von Stop-InstallerStartedApplication nach einem Paket-Upgrade.
+        Verwendet von den Spiel-Launchern (Steam, Ubisoft, Epic, Knossos.NET,
+        Rai Pal) und von Stop-InstallerStartedApplication nach einem
+        Paket-Upgrade.
 
     .PARAMETER ProcessName
         Prozessnamen, die beendet werden sollen.

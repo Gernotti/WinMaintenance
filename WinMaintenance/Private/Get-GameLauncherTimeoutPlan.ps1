@@ -6,7 +6,7 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Der Schritt hat einen gemeinsamen
         Watchdog (Standard 40 Minuten). Steam benoetigt wegen Anmeldung und
-        Client-Update-Check den groessten Anteil; die drei weiteren Launcher
+        Client-Update-Check den groessten Anteil; die vier weiteren Launcher
         bekommen einen kleinen, festen Anteil. Der Rest bleibt als Reserve
         fuer Start, Protokollierung und das Beenden der Prozesse.
 
@@ -33,18 +33,19 @@
     $total = [Math]::Max(5, $TimeoutMinutes)
     $steam = [Math]::Max(5, $total - 20)
 
-    # Drei Anbieter teilen sich den Rest. Ein Minimum von einer Minute je
+    # Vier Anbieter teilen sich den Rest. Ein Minimum von einer Minute je
     # Anbieter ist besser als ein sofortiger Abbruch; bei der Vorgabe von
-    # 40 Minuten bleiben fuenf Minuten je Anbieter und fuenf Minuten Reserve.
-    $remaining = [Math]::Max(3, $total - $steam)
-    $auxiliary = [int][Math]::Floor($remaining / 3) - 1
+    # 40 Minuten bleiben vier Minuten je Anbieter und vier Minuten Reserve.
+    $auxiliaryCount = 4
+    $remaining = [Math]::Max($auxiliaryCount, $total - $steam)
+    $auxiliary = [int][Math]::Floor($remaining / $auxiliaryCount) - 1
     if ($auxiliary -lt 1) { $auxiliary = 1 }
     if ($auxiliary -gt 6) { $auxiliary = 6 }
 
-    $reserved = $total - $steam - (3 * $auxiliary)
+    $reserved = $total - $steam - ($auxiliaryCount * $auxiliary)
     if ($reserved -lt 0) {
-        $auxiliary = [Math]::Max(1, [int][Math]::Floor(($total - $steam) / 3))
-        $reserved = $total - $steam - (3 * $auxiliary)
+        $auxiliary = [Math]::Max(1, [int][Math]::Floor(($total - $steam) / $auxiliaryCount))
+        $reserved = $total - $steam - ($auxiliaryCount * $auxiliary)
     }
 
     [pscustomobject]@{

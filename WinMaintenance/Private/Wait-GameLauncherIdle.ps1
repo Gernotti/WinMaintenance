@@ -5,10 +5,11 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Beobachtet die genannten Prozesse
-        ueber ihre E/A-Zaehler und optional eine Protokolldatei. Solange sich
-        die Zaehler oder die Dateigroesse aendern, gilt der Launcher als
-        beschaeftigt. Erst nach der Mindestlaufzeit und einer ruhigen Phase
-        wird abgebrochen.
+        ueber ihre kumulierten E/A-Zaehler (aus 'Win32_Process' per CIM; die
+        .NET-Klasse System.Diagnostics.Process stellt sie nicht bereit) und
+        optional eine Protokolldatei. Solange sich die Zaehler oder die
+        Dateigroesse aendern, gilt der Launcher als beschaeftigt. Erst nach der
+        Mindestlaufzeit und einer ruhigen Phase wird abgebrochen.
 
         Fehlt der Prozess nach dem Start (z. B. weil der Launcher sofort
         weiterreicht), endet die Wartezeit frueh, sofern die Mindestlaufzeit
@@ -91,17 +92,7 @@
             $missingChecks++
         }
 
-        $total = 0
-        foreach ($process in $processes) {
-            try {
-                $total += [double]$process.ReadTransferCount
-                $total += [double]$process.WriteTransferCount
-            }
-            catch {
-                # Prozess kann zwischen Abfrage und Zugriff enden.
-                Write-Verbose "E/A-Zaehler nicht lesbar: $($_.Exception.Message)"
-            }
-        }
+        $total = Get-ProcessIoTransferTotal -ProcessId @($processes | ForEach-Object { [int]$_.Id })
 
         if ($lastTotal -lt 0) {
             $lastTotal = $total

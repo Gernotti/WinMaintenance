@@ -23,21 +23,21 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
     InModuleScope WinMaintenance {
 
-        It 'teilt 40 Minuten in 20 plus dreimal 5 mit Reserve' {
+        It 'teilt 40 Minuten in 20 plus viermal 4 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
 
             $plan.Steam | Should -Be 20
-            $plan.Auxiliary | Should -Be 5
-            $plan.Reserved | Should -Be 5
-            ($plan.Steam + 3 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
+            $plan.Auxiliary | Should -Be 4
+            $plan.Reserved | Should -Be 4
+            ($plan.Steam + 4 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
         }
 
         It 'verkleinert die Anteile bei kurzen Gesamtzeiten' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 20
 
             $plan.Steam | Should -Be 5
-            $plan.Auxiliary | Should -Be 4
-            ($plan.Steam + 3 * $plan.Auxiliary) | Should -BeLessThan 21
+            $plan.Auxiliary | Should -Be 2
+            ($plan.Steam + 4 * $plan.Auxiliary) | Should -BeLessThan 21
         }
     }
 }
@@ -264,12 +264,13 @@ Describe 'Update-GameLauncher' {
 
     InModuleScope WinMaintenance {
 
-        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Rai Pal aus' {
+        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Knossos, Rai Pal aus' {
             $script:order = @()
             Mock Test-IsElevated { $false }
             Mock Update-SteamClient { $script:order += 'Steam' }
             Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft' }
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
+            Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -281,7 +282,7 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,RaiPal'
+                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,RaiPal'
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
             }
             finally {
@@ -295,6 +296,7 @@ Describe 'Update-GameLauncher' {
             Mock Update-SteamClient { param($TimeoutMinutes) $script:timeouts += "Steam=$TimeoutMinutes" }
             Mock Invoke-UbisoftConnectUpdate { param($TimeoutMinutes) $script:timeouts += "Ubisoft=$TimeoutMinutes" }
             Mock Invoke-EpicGamesLauncherUpdate { param($TimeoutMinutes) $script:timeouts += "Epic=$TimeoutMinutes" }
+            Mock Invoke-KnossosUpdate { param($TimeoutMinutes) $script:timeouts += "Knossos=$TimeoutMinutes" }
             Mock Invoke-RaiPalUpdate { param($TimeoutMinutes) $script:timeouts += "RaiPal=$TimeoutMinutes" }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -305,7 +307,7 @@ Describe 'Update-GameLauncher' {
 
             Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
 
-            ($script:timeouts -join ',') | Should -Be 'Steam=20,Ubisoft=5,Epic=5,RaiPal=5'
+            ($script:timeouts -join ',') | Should -Be 'Steam=20,Ubisoft=4,Epic=4,Knossos=4,RaiPal=4'
         }
 
         It 'fuehrt nach einem Anbieterfehler die uebrigen Anbieter weiter aus' {
@@ -314,6 +316,7 @@ Describe 'Update-GameLauncher' {
             Mock Update-SteamClient { $script:order += 'Steam' }
             Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft'; throw 'Ubisoft kaputt' }
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
+            Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -332,7 +335,7 @@ Describe 'Update-GameLauncher' {
                 $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
             }
 
-            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,RaiPal'
+            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,RaiPal'
             $message | Should -Match 'Ubisoft Connect'
             $failureCode | Should -Be 2
             Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
@@ -435,6 +438,7 @@ Describe 'Update-GameLauncher' {
             Mock Update-SteamClient { }
             Mock Invoke-UbisoftConnectUpdate { }
             Mock Invoke-EpicGamesLauncherUpdate { }
+            Mock Invoke-KnossosUpdate { }
             Mock Invoke-RaiPalUpdate { }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -666,6 +670,154 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
                 Invoke-RaiPalUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'step.log')
 
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter { $HideWindows -eq $true }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-ProcessIoTransferTotal' {
+
+    InModuleScope WinMaintenance {
+
+        It 'summiert Lese- und Schreibzaehler aus Win32_Process' {
+            Mock Get-CimInstance {
+                param($Filter)
+                if ($Filter -match 'ProcessId = 10') {
+                    [pscustomobject]@{ ReadTransferCount = 100; WriteTransferCount = 20 }
+                }
+                elseif ($Filter -match 'ProcessId = 11') {
+                    [pscustomobject]@{ ReadTransferCount = 5; WriteTransferCount = 7 }
+                }
+            }
+
+            (Get-ProcessIoTransferTotal -ProcessId 10, 11) | Should -Be 132
+        }
+
+        It 'ueberspringt fehlende Prozesse' {
+            Mock Get-CimInstance { $null }
+
+            (Get-ProcessIoTransferTotal -ProcessId 99) | Should -Be 0
+        }
+
+        It 'liefert bei einer CIM-Ausnahme den bisherigen Stand' {
+            Mock Get-CimInstance { throw 'CIM nicht verfuegbar' }
+
+            (Get-ProcessIoTransferTotal -ProcessId 10, 11) | Should -Be 0
+        }
+    }
+}
+
+Describe 'Get-KnossosInstallation' {
+
+    InModuleScope WinMaintenance {
+
+        It 'findet den Launcher unter einem frei gewaehlten Installationsordner' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_knossos_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $exe = Join-Path $root 'Knossos.NET.exe'
+            Set-Content -LiteralPath $exe -Value 'dummy' -Encoding Ascii
+
+            try {
+                Mock Get-ItemProperty {
+                    [pscustomobject]@{
+                        DisplayName = 'Knossos.NET'
+                        DisplayVersion = '1.3.14'
+                        InstallLocation = $root
+                        DisplayIcon = $exe
+                    }
+                }
+
+                $result = Get-KnossosInstallation
+
+                $result.ExePath | Should -Be $exe
+                $result.InstallPath | Should -Be $root
+                $result.Version | Should -Be '1.3.14'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert im Integrationstest nichts' {
+            $previous = $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS
+            $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = '1'
+            try {
+                $result = Get-KnossosInstallation
+                $null -eq $result | Should -Be $true
+            }
+            finally {
+                $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = $previous
+            }
+        }
+    }
+}
+
+Describe 'Invoke-KnossosUpdate' {
+
+    InModuleScope WinMaintenance {
+
+        It 'ueberspringt einen nicht installierten Launcher' {
+            Mock Get-KnossosInstallation { $null }
+            Mock Start-Process { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Invoke-KnossosUpdate -TimeoutMinutes 5 -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_knossos.log')
+
+            Should -Invoke Start-Process -Times 0 -Exactly
+            Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
+        }
+
+        It 'ueberspringt einen bereits laufenden Launcher' {
+            Mock Get-KnossosInstallation {
+                [pscustomobject]@{ ExePath = 'x'; Version = '1.3.14'; LogPath = '' }
+            }
+            Mock Get-Process { @([pscustomobject]@{ ProcessName = 'Knossos.NET' }) }
+            Mock Start-Process { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Invoke-KnossosUpdate -TimeoutMinutes 5 -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_knossos.log')
+
+            Should -Invoke Start-Process -Times 0 -Exactly
+            Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
+        }
+
+        It 'blendet die Fenster waehrend der Wartezeit aus' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_knossos_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Mock Get-KnossosInstallation {
+                [pscustomobject]@{
+                    InstallPath = $root
+                    ExePath = (Join-Path $root 'Knossos.NET.exe')
+                    Version = '1.3.14'
+                    LogPath = (Join-Path $root 'Knossos.log')
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 60; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-KnossosUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'step.log')
+
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $HideWindows -eq $true -and ($ProcessName -contains 'Knossos.NET')
+                }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
