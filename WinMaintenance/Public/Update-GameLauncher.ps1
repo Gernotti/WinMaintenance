@@ -10,7 +10,8 @@
           1. Steam (Client und ausstehende Spiel-Downloads)
           2. Ubisoft Connect (Launcher und Spiele)
           3. Epic Games Launcher (Launcher, Engines und Apps)
-          4. Rai Pal (Programm und Spielescan)
+          4. Knossos.NET (Launcher, Kampagnen und FSO-Engine)
+          5. Rai Pal (Programm und Spielescan)
 
         Die Reihenfolge ist bewusst gewaehlt: Rai Pal scannt zuletzt und sieht
         damit die von Steam, Ubisoft und Epic aktualisierten Staende. Jeder
@@ -19,9 +20,10 @@
         mindestens ein Anbieter einen Fehler gemeldet hat.
 
         Der Exit-Code des Kindprozesses ist eine Anbieter-Bitmaske:
-        1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher, 8 = Rai Pal.
+        1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher,
+        8 = Knossos.NET, 16 = Rai Pal.
         Mehrere Fehler werden bitorientiert zusammengefasst (z. B. 5 = Steam
-        und Rai Pal). Das Gesamtskript zeigt die Meldung in der Konsole.
+        und Epic). Das Gesamtskript zeigt die Meldung in der Konsole.
 
         Laufende Launcher oder Spiele werden nicht beendet; der jeweilige
         Anbieter gilt dann als uebersprungen.
@@ -70,7 +72,7 @@
     $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 40 }
     $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes $effectiveTimeout
 
-    if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Rai Pal)')) {
+    if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Rai Pal)')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         Write-MaintenanceEvent -Message 'Spiele aktualisieren abgebrochen (ShouldProcess/WhatIf).' -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Skipped) -Type Warning
@@ -159,9 +161,9 @@
     $failures = @()
 
     try {
-        "Reihenfolge: Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal." |
+        "Reihenfolge: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Rai Pal." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        "Zeitanteile: Steam $($plan.Steam) min, Ubisoft/Epic/Rai Pal je $($plan.Auxiliary) min, Reserve $($plan.Reserved) min." |
+        "Zeitanteile: Steam $($plan.Steam) min, Ubisoft/Epic/Knossos/Rai Pal je $($plan.Auxiliary) min, Reserve $($plan.Reserved) min." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (Test-MaintenanceAbortRequested) {
@@ -223,6 +225,23 @@
         }
 
         try {
+            Invoke-KnossosUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+            'Knossos.NET: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        catch {
+            $failures += 'Knossos.NET'
+            "Knossos.NET fehlgeschlagen: $($_.Exception.Message)" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
+        try {
             Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:$SuppressElevationPrompt -LogPath $LogPath
             'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
@@ -232,12 +251,12 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        "Spiele: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal abgearbeitet; $($failures.Count) fehlgeschlagen." |
+        "Spiele: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET und Rai Pal abgearbeitet; $($failures.Count) fehlgeschlagen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failures.Count -gt 0) {
-            # Teil-Codes: 1 Steam, 2 Ubisoft Connect, 4 Epic, 8 Rai Pal.
-            throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Rai Pal') -FailedPart $failures)
+            # Teil-Codes: 1 Steam, 2 Ubisoft Connect, 4 Epic, 8 Knossos.NET, 16 Rai Pal.
+            throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Rai Pal') -FailedPart $failures)
         }
 
         Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath

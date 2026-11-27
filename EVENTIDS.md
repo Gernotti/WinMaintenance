@@ -100,7 +100,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 8 | 8 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10800–10806 |
 | 9 | 9 | Java-Updates | `Update-JavaRuntime` | 10900–10906 |
 | 10 | 10 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 11000–11006 |
-| 11 | 11 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Rai Pal) | 11100–11106 |
+| 11 | 11 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Rai Pal) | 11100–11106 |
 | 12 | 12 | VirtualBox-Update | `Update-VirtualBox` | 11200–11206 |
 | 13 | 13 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11300–11306 |
 | 14 | 14 | Conda Update (Python) | `Update-CondaPackage` | 11400–11406 |

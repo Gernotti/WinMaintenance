@@ -420,7 +420,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
+| `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
 | `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
 | `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
@@ -646,22 +646,35 @@ Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
-### Spiele aktualisieren (Steam, Ubisoft, Epic, Rai Pal)
+### Spiele aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Rai Pal)
 
-Der Schritt „Spiele aktualisieren“ (`Update-GameLauncher`) fasst vier Anbieter
+Der Schritt „Spiele aktualisieren“ (`Update-GameLauncher`) fasst fünf Anbieter
 in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
 
 1. **Steam** – Client und ausstehende Spiel-Downloads.
 2. **Ubisoft Connect** – Launcher und die darüber verwalteten Spiele.
 3. **Epic Games Launcher** – Launcher, Engines und installierte Apps.
-4. **Rai Pal** – Programmaktualisierung und anschließender Spielescan.
+4. **Knossos.NET** – Launcher, installierte Kampagnen und die FSO-Engine.
+5. **Rai Pal** – Programmaktualisierung und anschließender Spielescan.
 
 Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft und Epic
 aktualisierten Stände sieht. Der Standard-Watchdog beträgt **40 Minuten**; daraus
-werden Steam 20 Minuten und Ubisoft, Epic sowie Rai Pal je 5 Minuten zugeteilt,
-5 Minuten bleiben als Reserve. Läuft ein Anbieter in einen Fehler, werden die
-übrigen weiterhin versucht; der Schritt schlägt am Ende fehl, wenn mindestens
-ein Anbieter einen Fehler gemeldet hat.
+werden Steam 20 Minuten und Ubisoft, Epic, Knossos.NET sowie Rai Pal je 4 Minuten
+zugeteilt, 4 Minuten bleiben als Reserve. Läuft ein Anbieter in einen Fehler,
+werden die übrigen weiterhin versucht; der Schritt schlägt am Ende fehl, wenn
+mindestens ein Anbieter einen Fehler gemeldet hat.
+
+Knossos.NET meldet beim Start Launcher-, Kampagnen- und Engine-Aktualisierungen
+selbst an (`auto_update` und `auto_update_fso_builds` in den Einstellungen). Der
+Schritt startet den Launcher, wartet auf eine ruhige Phase und beendet nur die
+Prozesse, die er selbst gestartet hat; ein bereits laufender Launcher wird
+übersprungen. Während der Wartezeit bleiben die Fenster ausgeblendet.
+
+Die ruhige Phase erkennt `Wait-GameLauncherIdle` an den kumulierten
+E/A-Zählern der Prozesse und am Wachstum der übergebenen Protokolldateien. Die
+E/A-Zähler werden über CIM aus `Win32_Process` gelesen
+(`Get-ProcessIoTransferTotal`); die .NET-Klasse `System.Diagnostics.Process`
+stellt `ReadTransferCount`/`WriteTransferCount` in keiner Engine bereit.
 
 Im erhöhten Wartungslauf wechselt der gesamte Schritt in den Benutzerkontext,
 damit die Launcher keine Dateien als Administrator anlegen und Spiele später
