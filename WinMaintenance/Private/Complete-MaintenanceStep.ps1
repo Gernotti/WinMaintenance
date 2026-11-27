@@ -88,6 +88,15 @@
     Write-Verbose $message
     Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId $StepId -Kind $eventKind)
 
+    # Der Elternprozess erkennt ueber den Marker, dass der Schritt seine
+    # Arbeit selbst abgeschlossen hat (siehe Add-MaintenanceStepCompletionMarker).
+    # War beim Abschluss bereits ein Ueberspringen angefordert, traegt die
+    # Zeile 'skip'; der Elternprozess wertet den Schritt dann weiterhin als
+    # uebersprungen.
+    if ($Status -eq 'erledigt') {
+        Add-MaintenanceStepCompletionMarker -Name $Name -SkipActive:(Test-MaintenanceAbortRequested)
+    }
+
     if (-not $SkipLogOutcome) {
         if ($Status -eq 'erledigt') {
             Write-MaintenanceStepOutcome -Name $Name -Status 'erledigt' -ElapsedSeconds $Stopwatch.Elapsed.TotalSeconds -LogPath $LogPath

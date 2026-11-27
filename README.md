@@ -367,6 +367,7 @@ der vollständigen Tagesdatei.
 | `ereignisse.txt` | letzte 50 Ereignisse der Quelle `FullMaintenanceScript` (6 Stunden) |
 | `aktion.ps1` | Quelltext der ausgeführten Schrittaktion |
 | `schritt-ausgabe.txt` | eingefangene Standardausgabe und -fehler des Schritts |
+| `aufnahmen/` | Staging- und Kindprotokolle, die beim Abbruch oder bei einem zwangsweise beendeten Schritt gesichert wurden |
 | `konfiguration.json` | TUI-Konfiguration, falls vorhanden |
 | `WinMaintenance.psd1` | Modulmanifest (Version, ReleaseNotes) |
 
@@ -374,11 +375,19 @@ Jeder Abschnitt erzeugt genau eine Logzeile (`Diagnose: … gesammelt in …`).
 Konsole und Log nennen am Laufende den Pfad (`Diagnose-Paket: …`); das
 EventLog erhält einmalig EventID **2004** (erstellt) bzw. **2005** (nicht
 erstellbar). Ein Paket entsteht nur bei Fehlern und Timeouts, nicht bei Erfolg
-oder Skip. Der Store-Schritt ist eingeschlossen: Scheitert er im
+oder einem sanften Skip. Der Store-Schritt ist eingeschlossen: Scheitert er im
 Benutzerkontext, erzeugt der erhöhte Elternprozess den Abschnitt. Bewusst
 nicht enthalten: Speicherabbilder (Größe, Rechte, vertrauliche Daten) und
 Werkzeuglogs außerhalb der Tagesdatei. Die Schrittausgabe wird auf die letzten
 4 MB gekürzt.
+
+Eine Ausnahme von der Skip-Regel gilt für zwei Sonderfälle: Wird der
+Schritt-Prozess nach der Karenz zwangsweise beendet (zweites `n`, abgelaufene
+30 Sekunden) oder hatte der Schritt sich bereits selbst als `erledigt`
+gemeldet, entsteht ein Abschnitt mit `Status: uebersprungen` und den unter
+`aufnahmen/` gesicherten Benutzerkontext- und Kindprotokollen. So bleibt
+beispielsweise ein nach seiner Abschlussmeldung hängender Schritt
+auswertbar, ohne dass jedes gewollte `n` ein Paket erzeugt.
 
 Exit-Code **0** bedeutet Erfolg. Die Zusammenfassung hat keinen eigenen
 Schritt-Fehlercode; sie protokolliert den endgültigen Gesamt-Exit-Code. Kann
@@ -448,6 +457,15 @@ FAT-, FAT32- und exFAT-SSDs bricht `defrag /L` mit `0x8900002F`
 (Dateisystemtyp nicht unterstützt) ab, deshalb überspringt der Schritt diese
 Laufwerke vor dem Tool-Aufruf.
 
+Der Exit-Code von `defrag` wird je Laufwerk ausgewertet. Meldet `defrag`, dass
+auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`), wiederholt der
+Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler bestehen, gilt
+genau dieses Laufwerk als `uebersprungen` (Grund in der Tageslogdatei,
+Warnung 10505 im EventLog, Meldung `Defragmentierung: <Laufwerk> nicht
+bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet als
+`erledigt`. Anlass war der Lauf am 26.11.2026: Der Retrim auf `E:` wurde wegen
+eines laufenden Vorgangs nicht ausgeführt, galt aber als erledigt.
+
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
 Die TUI-Unteroption „Alle Environments vollständig aktualisieren“ (Standard:
@@ -459,7 +477,10 @@ Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schri
 schlägt am Ende fehl. Fehlerausgaben von conda – auch Fortschritts- und
 Wiederholungshinweise wie ein urllib3-Retry bei einem Verbindungsabbruch –
 werden ins Log geschrieben, beenden den Aufruf aber nicht; maßgeblich ist der
-Exit-Code. Anlass war der Lauf am 19.11.2026: Windows PowerShell 5.1 wertete
+Exit-Code. Die Zeilen stehen als lesbarer Text im Log: leere stderr-Zeilen
+erzeugen unter Windows PowerShell 5.1 keinen Typnamen
+`System.Management.Automation.RemoteException` mehr, und `\uXXXX`-Sequenzen
+der Fehlermeldung werden aufgelöst. Anlass war der Lauf am 19.11.2026: Windows PowerShell 5.1 wertete
 die erste stderr-Zeile („Retrying … after“) als abbrechende Ausnahme, obwohl
 conda weiter versucht hätte. Der Watchdog beträgt **7 Minuten**: Das Auflösen
 und Entpacken großer Environments (im Referenzsystem `radioconda` mit rund 300
@@ -648,6 +669,18 @@ nicht erhöht starten. Rai Pal liegt im Referenzsystem unter `Program Files`;
 ein verfügbares Rai-Pal-Update installiert deshalb der erhöhte Elternprozess,
 bevor der Benutzerkontext-Lauf beginnt. Das Setup erbt den erhöhten
 Rechtekontext und zeigt **keine UAC-Abfrage** mehr.
+
+Der Schritt meldet seinen Abschluss an den Elternprozess: `Complete-MaintenanceStep`
+vermerkt bei `erledigt` eine Zeile in der Markerdatei des laufenden Schritts
+(`WINMAINTENANCE_STEP_DONE_MARKER`), mit `clean` nur dann, wenn beim Abschluss
+kein Überspringen oder Abbruch angefordert war. Bleibt der Prozess danach
+hängen, erkennt der Elternprozess den regulaeren Abschluss und überschreibt das
+Ergebnis nicht mit `uebersprungen` (Anlass: Lauf am 26.11.2026, Abschluss um
+17:50:32, Stillstand bis 18:12). Ein spätes `n` auf einen bereits fertigen
+Schritt wird mit EventID 2015 verworfen; die Staging- und Kindprotokolle
+wandern in das Diagnose-Paket. Hat ein Schritt dagegen wegen `n` nur einen Teil
+seiner Unterpunkte erledigt (`skip`), bleibt es bei der Meldung
+`uebersprungen`.
 
 **Steam:** Der Schritt liest die Bibliotheken aus
 `steamapps\libraryfolders.vdf` und beobachtet die `appmanifest_*.acf`-Dateien:

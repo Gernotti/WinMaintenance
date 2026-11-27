@@ -51,7 +51,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 1000 | Information | Standardwert ohne eigene Bedeutung | `Write-MaintenanceEvent` ohne `-EventID`; für neue Ereignisse nicht verwenden |
 | 1001 | Information | Vollwartung gestartet | `Start-WindowsMaintenance` |
 | 1999 | Information | Zusammenfassung und Gesamt-Exit-Code | `Stop-WindowsMaintenance` |
-| 2002 | Warning | Watchdog: Zeitlimit erreicht oder Nachfrist läuft | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout` |
+| 2002 | Warning | Watchdog: Zeitlimit erreicht oder Nachfrist läuft; Schritt-Prozess wird nach der Karenz beendet (auch wenn er seinen Abschluss bereits gemeldet hatte) | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout` |
 | 2003 | Error | Watchdog beendet den Prozessbaum oder bricht ab | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout`, `Update-Spybot` |
 | 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
 | 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
@@ -64,7 +64,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2012 | Warning | Kommandozeilen-Parameter ungültig oder Konfigurationsaktion fehlgeschlagen (Exit-Code 96) | `Scripts/WinMaintenance.ps1` |
 | 2013 | Information | Watchdog während des Laufs ein-/ausgeschaltet (Taste t) | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
 | 2014 | Warning | Überspringen: neue Überspringstufe (Taste n); nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
-| 2015 | Information | Überspringen zurückgenommen (Esc); der aktuelle Schritt läuft weiter | `Read-MaintenanceAbortKey` |
+| 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 

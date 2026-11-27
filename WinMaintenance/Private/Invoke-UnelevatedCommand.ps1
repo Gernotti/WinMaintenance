@@ -270,6 +270,11 @@
         throw "Befehl im Benutzerkontext konnte nicht ausgefuehrt werden: $($_.Exception.Message)"
     }
     finally {
+        # Bei Abbruch, Ueberspringen oder Watchdog die Staging-Protokolle fuer
+        # das Diagnose-Paket sichern, bevor der Ordner verschwindet.
+        if ($timedOut) {
+            Save-MaintenanceDiagnosticCapture -SourcePath $context.Directory -Label 'benutzerkontext'
+        }
         if ($timedOut -and $runningTask) {
             try { $runningTask.Stop() } catch { Write-Verbose "Temporaere Aufgabe konnte nicht gestoppt werden: $($_.Exception.Message)" }
         }

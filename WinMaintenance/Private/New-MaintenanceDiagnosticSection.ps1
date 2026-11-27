@@ -55,6 +55,11 @@
     .PARAMETER StagingRoot
         Ordner fuer die Abschnitte; ohne Angabe der Staging-Ordner des Laufs.
 
+    .PARAMETER AdditionalFiles
+        Verzeichnis mit zusaetzlichen Protokolldateien, z. B. Staging- und
+        Kindprotokolle eines abgebrochenen Schritts. Der Inhalt wird unter
+        'aufnahmen' in den Abschnitt kopiert.
+
     .PARAMETER SectionName
         Name des Abschnittsordners; ohne Angabe Zeitstempel und Schrittname.
 
@@ -95,6 +100,8 @@
         [string]$StagingRoot,
 
         [string]$SectionName,
+
+        [string]$AdditionalFiles = '',
 
         [int]$MaxTextCharacters = 4194304
     )
@@ -255,6 +262,14 @@
     $manifestPath = Join-Path $moduleRoot 'WinMaintenance.psd1'
     if (Test-Path -LiteralPath $manifestPath) {
         Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $sectionPath 'WinMaintenance.psd1') -Force
+    }
+
+    # Zusaetzliche Aufnahmen (Staging- und Kindprotokolle eines abgebrochenen
+    # Schritts) bleiben als eigene Unterordner erhalten.
+    if (-not [string]::IsNullOrWhiteSpace($AdditionalFiles) -and (Test-Path -LiteralPath $AdditionalFiles)) {
+        $captureTarget = Join-Path $sectionPath 'aufnahmen'
+        New-Item -ItemType Directory -Path $captureTarget -Force | Out-Null
+        Copy-Item -Path (Join-Path $AdditionalFiles '*') -Destination $captureTarget -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     return $sectionPath

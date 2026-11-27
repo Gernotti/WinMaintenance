@@ -758,7 +758,9 @@ function Invoke-UserContextScript {
             return 0
         }
         catch {
-            $_ | Out-String | Add-Content -LiteralPath $LogFile -Encoding UTF8
+            $errorText = if ($null -ne $_.Exception -and -not [string]::IsNullOrWhiteSpace($_.Exception.Message)) { $_.Exception.Message } else { $_.ToString() }
+            ($errorText + [Environment]::NewLine + $_.ScriptStackTrace).TrimEnd() |
+                Add-Content -LiteralPath $LogFile -Encoding UTF8
             return 1
         }
     }
@@ -1108,7 +1110,15 @@ function Write-StepDiagnostic {
 
         [string]$ActionText = '',
 
-        [double]$Seconds = 0
+        [double]$Seconds = 0,
+
+        # Auch fuer einen uebersprungenen Schritt einen Abschnitt anlegen
+        # (nur bei zwangsweise beendetem Prozess oder bereits gemeldetem
+        # Abschluss; siehe Aufrufer).
+        [switch]$CollectSkipped,
+
+        # Verzeichnis mit gesicherten Staging- und Kindprotokollen.
+        [string]$AdditionalFiles = ''
     )
 
     # Integrationstests: keine Pakete im Benutzerprofil ablegen.
@@ -1118,19 +1128,23 @@ function Write-StepDiagnostic {
 
     # Ein vom Benutzer bewusst uebersprungener Schritt hat keine
     # Fehlerdiagnose. Das Paket enthaelt sonst fast leere Abschnitte und
-    # erzeugt bei jedem 'n' zusaetzliche Ausgaben.
-    if ($Status -eq 'uebersprungen') {
+    # erzeugt bei jedem 'n' zusaetzliche Ausgaben. Ausnahme: Wurde der
+    # Schritt-Prozess nach der Karenz zwangsweise beendet oder hatte er sich
+    # bereits selbst als erledigt gemeldet, sammelt -CollectSkipped die
+    # Aufnahmen (Lauf 26.11.2026, 'Spiele aktualisieren').
+    if ($Status -eq 'uebersprungen' -and -not $CollectSkipped) {
         return
     }
 
     try {
         $zipPath = [IO.Path]::ChangeExtension($session.LogPath, '.zip')
         $sectionPath = & $maintenanceModule {
-            param($Name, $State, $StepCode, $ProcessCode, $Text, $OutputText, $ActionText, $Duration, $LogPath)
+            param($Name, $State, $StepCode, $ProcessCode, $Text, $OutputText, $ActionText, $Duration, $LogPath, $ExtraFiles)
             New-MaintenanceDiagnosticSection -StepName $Name -Status $State -StepExitCode $StepCode `
                 -ProcessExitCode $ProcessCode -Message $Text -Output $OutputText -ActionText $ActionText `
-                -DurationSeconds $Duration -LogPath $LogPath -StagingRoot (Get-MaintenanceDiagnosticStagingRoot)
-        } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath
+                -DurationSeconds $Duration -LogPath $LogPath -StagingRoot (Get-MaintenanceDiagnosticStagingRoot) `
+                -AdditionalFiles $ExtraFiles
+        } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath $AdditionalFiles
 
         if (-not [string]::IsNullOrWhiteSpace($sectionPath)) {
             # Pro Abschnitt genau eine Logzeile; das gemeinsame Paket und
@@ -1565,12 +1579,33 @@ catch {
         `$childExitCode = [int]`$_.Exception.Data['MaintenanceExitCode']
     }
     [Console]::Error.WriteLine('$failureMarker' + `$_.Exception.Message)
-    [Console]::Error.WriteLine((`$_ | Out-String).Trim())
+    if (-not [string]::IsNullOrWhiteSpace(`$_.ScriptStackTrace)) {
+        [Console]::Error.WriteLine(`$_.ScriptStackTrace.Trim())
+    }
     exit `$childExitCode
 }
 "@
 
     [IO.File]::WriteAllText($tempScriptPath, $childScript, (New-Object Text.UTF8Encoding $true))
+
+    # Aufnahmeordner fuer Staging- und Kindprotokolle. Wird ein Schritt
+    # abgebrochen oder nach der Karenz beendet, sichern die Kindprozesse ihre
+    # Zwischenprotokolle hierher; Write-StepDiagnostic uebernimmt sie in den
+    # Diagnose-Abschnitt. Der Marker dokumentiert die eigene
+    # Abschlussmeldung des Schritts (Lauf 26.11.2026, 'Spiele aktualisieren').
+    $captureDirectory = Join-Path $env:TEMP ('WinMaintenance_Capture_' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Path $captureDirectory -Force | Out-Null
+    }
+    catch {
+        Write-Verbose "Aufnahmeordner nicht erstellbar: $($_.Exception.Message)"
+        $captureDirectory = ''
+    }
+    $completionMarkerPath = if ([string]::IsNullOrWhiteSpace($captureDirectory)) { '' } else { Join-Path $captureDirectory 'abgeschlossen.txt' }
+    $previousCaptureDirectory = $env:WINMAINTENANCE_DIAGNOSTIC_CAPTURE
+    $previousMarkerPath = $env:WINMAINTENANCE_STEP_DONE_MARKER
+    $env:WINMAINTENANCE_DIAGNOSTIC_CAPTURE = $captureDirectory
+    $env:WINMAINTENANCE_STEP_DONE_MARKER = $completionMarkerPath
 
     $process = $null
     $outTask = $null
@@ -1637,7 +1672,21 @@ catch {
                 # zuletzt von einem Kindprozess geschrieben worden sein.
                 Sync-MaintenanceSkipState
                 if (Test-TuiSkipRequested -State $script:skipState) {
-                    $skipMessage = Get-TuiSkipMessage -Stage $script:skipState.stage
+                    $stepCompleted = & $module {
+                        param($Path, $Name)
+                        Test-MaintenanceStepCompletionMarker -Path $Path -Name $Name
+                    } $completionMarkerPath $DisplayName
+                    if ($stepCompleted) {
+                        # Der Schritt hat sich selbst als erledigt gemeldet;
+                        # ein spaetes 'n' hat nichts mehr zu ueberspringen.
+                        $lateSkipNotice = "Ueberspringen verworfen: '$DisplayName' war bereits abgeschlossen."
+                        Write-Host $lateSkipNotice -ForegroundColor Yellow
+                        Write-MaintenanceStepEvent -Message $lateSkipNotice -EventID 2015 -Type Information
+                        Clear-MaintenanceSkipState
+                    }
+                    else {
+                        $skipMessage = Get-TuiSkipMessage -Stage $script:skipState.stage
+                    }
                 }
                 break
             }
@@ -1854,11 +1903,34 @@ catch {
             # Auch bei einem sanften Ueberspringen koennen im Benutzerkontext
             # gestartete Aufgaben weiterlaufen; sie gehoeren zu diesem Schritt.
             Remove-MaintenanceContextTask -Confirm:$false
+
+            $stepCompleted = & $module {
+                param($Path, $Name)
+                Test-MaintenanceStepCompletionMarker -Path $Path -Name $Name
+            } $completionMarkerPath $DisplayName
+            if ($stepCompleted) {
+                # Der Schritt hatte seine Arbeit bereits gemeldet (Lauf
+                # 26.11.2026: Abschluss 17:50:32, Prozess lief weiter). Ein
+                # zweiter Status waere widerspruechlich; die Abschlusszeile
+                # des Kindprozesses bleibt stehen.
+                $completedNotice = "Schritt '$DisplayName' hatte sich bereits als erledigt gemeldet; der verbliebene Prozess wurde nach der Karenz beendet."
+                Write-Host $completedNotice -ForegroundColor Yellow
+                Write-MaintenanceStepEvent -Message $completedNotice -EventID 2002 -Type Warning
+                Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
+                    -ProcessExitCode -1 -Message $completedNotice -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+                    -AdditionalFiles $captureDirectory -CollectSkipped
+                Clear-MaintenanceSkipState
+                return 0
+            }
+
             Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $skipMessage
             Write-MaintenanceStepEvent -Message "$DisplayName uebersprungen: $skipMessage" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
             Write-Host "$DisplayName uebersprungen nach $seconds Sekunden; der naechste Schritt folgt." -ForegroundColor Yellow
+            # Nur ein zwangsweise beendeter Schritt erzeugt einen
+            # Diagnose-Abschnitt; ein sanftes Ueberspringen bleibt schlank.
             Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
-                -ProcessExitCode -1 -Message $skipMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+                -ProcessExitCode -1 -Message $skipMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+                -AdditionalFiles $captureDirectory -CollectSkipped:($killed)
             Clear-MaintenanceSkipState
             return 0
         }
@@ -1879,7 +1951,8 @@ catch {
                 Write-Host "$DisplayName durch Watchdog abgebrochen nach $seconds Sekunden, Exit-Code = $StepExitCode" -ForegroundColor Red
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'abgebrochen' -StepExitCode $StepExitCode `
-                -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+                -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+                -AdditionalFiles $captureDirectory
             return $StepExitCode
         }
 
@@ -1889,7 +1962,8 @@ catch {
                 Write-Host "  $failureSummary" -ForegroundColor Red
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
-                -ProcessExitCode -1 -Message 'Exit-Code nicht ermittelbar' -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+                -ProcessExitCode -1 -Message 'Exit-Code nicht ermittelbar' -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+                -AdditionalFiles $captureDirectory
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
@@ -1901,7 +1975,8 @@ catch {
                 Write-Host "  $failureSummary" -ForegroundColor Red
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
-                -ProcessExitCode $processExitCode -Message $failureSummary -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+                -ProcessExitCode $processExitCode -Message $failureSummary -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+                -AdditionalFiles $captureDirectory
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
@@ -1923,7 +1998,8 @@ catch {
             Write-MaintenanceStepResult -Name $DisplayName -Status 'gescheitert' -Reason $failureMessage
         }
         Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
-            -ProcessExitCode -1 -Message $failureMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds
+            -ProcessExitCode -1 -Message $failureMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
+            -AdditionalFiles $captureDirectory
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
         return $StepExitCode
@@ -1933,6 +2009,23 @@ catch {
             $process.Dispose()
         }
         Remove-Item -LiteralPath $tempScriptPath -Force -ErrorAction SilentlyContinue
+        # Aufnahmeordner und Marker nur fuer diesen Schritt; die
+        # Umgebungsvariablen werden auf ihren vorherigen Stand zurueckgesetzt.
+        if ($null -eq $previousCaptureDirectory) {
+            Remove-Item Env:\WINMAINTENANCE_DIAGNOSTIC_CAPTURE -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:WINMAINTENANCE_DIAGNOSTIC_CAPTURE = $previousCaptureDirectory
+        }
+        if ($null -eq $previousMarkerPath) {
+            Remove-Item Env:\WINMAINTENANCE_STEP_DONE_MARKER -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:WINMAINTENANCE_STEP_DONE_MARKER = $previousMarkerPath
+        }
+        if (-not [string]::IsNullOrWhiteSpace($captureDirectory)) {
+            Remove-Item -LiteralPath $captureDirectory -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -2319,7 +2412,9 @@ try {
 }
 catch {
     `$storeExit = 20
-    [IO.File]::AppendAllText('$escapedDailyLog', (`$_ | Out-String), (New-Object Text.UTF8Encoding `$true))
+    `$storeErrorText = if (`$null -ne `$_.Exception -and -not [string]::IsNullOrWhiteSpace(`$_.Exception.Message)) { `$_.Exception.Message } else { `$_.ToString() }
+    `$storeErrorLine = (`$storeErrorText + [Environment]::NewLine + `$_.ScriptStackTrace).TrimEnd()
+    [IO.File]::AppendAllText('$escapedDailyLog', (`$storeErrorLine + [Environment]::NewLine), (New-Object Text.UTF8Encoding `$true))
 }
 "@
 if (-not $storeEnabled) {

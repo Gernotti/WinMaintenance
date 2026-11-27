@@ -52,9 +52,7 @@
         # Die Bewertung erfolgt deshalb ueber $LASTEXITCODE.
         $ErrorActionPreference = 'Continue'
         & $CondaPath update --all -y -p $EnvironmentPath *>&1 |
-            ForEach-Object {
-                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
-            } |
+            ForEach-Object { ConvertTo-MaintenanceLogText -InputObject $_ } |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
     }
     finally {

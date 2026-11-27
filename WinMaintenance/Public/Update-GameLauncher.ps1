@@ -144,6 +144,9 @@
             }
         }
         finally {
+            if (Test-Path -LiteralPath $childLog) {
+                Save-MaintenanceDiagnosticCapture -SourcePath $childLog -Label 'spiele-kind'
+            }
             Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
 

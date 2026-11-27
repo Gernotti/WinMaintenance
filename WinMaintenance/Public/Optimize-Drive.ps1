@@ -24,6 +24,13 @@
         abgebrochen; die uebrigen Laufwerke werden weiter verarbeitet. Der
         Schritt wird anschliessend als abgebrochen protokolliert.
 
+        Der Exit-Code von defrag wird je Laufwerk ausgewertet. Meldet defrag,
+        dass auf dem Volume bereits ein Vorgang laeuft (0x89000000), wird das
+        Laufwerk nach 30 Sekunden erneut versucht. Bleibt ein Fehler bestehen,
+        gilt nur dieses Laufwerk als uebersprungen (Warnung im EventLog, Grund
+        in der Tageslogdatei); die uebrigen Laufwerke laufen weiter und der
+        Schritt endet als erledigt.
+
         Hinweis: exFAT ist fuer die Defragmentierung bewusst enthalten, obwohl
         Microsoft es fuer defrag nicht dokumentiert. Fuer den Retrim zaehlt es
         nicht.
@@ -58,6 +65,8 @@
     $supportedFileSystems = @($defragFileSystems + $retrimFileSystems | Select-Object -Unique)
     $driveAborted = $false
     $abortedDrives = @()
+    $skippedDrives = @()
+    $retryWaitSeconds = 30
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 5 -Name 'Defragmentierung'
@@ -126,7 +135,8 @@
 
                 # Watchdog greift je Laufwerk: HDD mit HddTimeoutMinutes,
                 # SSD mit SsdTimeoutMinutes.
-                $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList @("$($drive.DriveLetter):", $operation, '/V') -TimeoutMinutes $timeoutMinutes -StepName $sectionName
+                $defragArguments = @("$($drive.DriveLetter):", $operation, '/V')
+                $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
 
                 if ($result.TimedOut -and $result.Killed) {
                     $driveAborted = $true
@@ -134,7 +144,38 @@
                     Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                 }
                 else {
-                    Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+                    # 0x89000000: Auf dem Volume laeuft bereits ein anderer
+                    # Vorgang. Frueher galt das Laufwerk trotzdem als erledigt,
+                    # obwohl weder Defrag noch Retrim stattfanden (Lauf am
+                    # 26.11.2026, Laufwerk E:).
+                    $exitCodeText = if ($null -ne $result.ExitCode) { '{0:X8}' -f $result.ExitCode } else { $null }
+
+                    if ($exitCodeText -eq '89000000' -and -not (Test-MaintenanceAbortRequested)) {
+                        "$sectionName`: Laufwerk ist belegt (defrag Exit-Code 0x89000000); neuer Versuch nach $retryWaitSeconds Sekunden." |
+                            Write-MaintenanceLogOutput | Out-Null
+                        for ($waited = 0; $waited -lt $retryWaitSeconds; $waited++) {
+                            if (Test-MaintenanceAbortRequested) { break }
+                            Start-Sleep -Seconds 1
+                        }
+                        if (-not (Test-MaintenanceAbortRequested)) {
+                            $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
+                            $exitCodeText = if ($null -ne $result.ExitCode) { '{0:X8}' -f $result.ExitCode } else { $null }
+                        }
+                    }
+
+                    if ($result.TimedOut -and $result.Killed) {
+                        $driveAborted = $true
+                        $abortedDrives += "$($drive.DriveLetter):"
+                        Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                    }
+                    elseif ($null -ne $exitCodeText -and $exitCodeText -ne '00000000') {
+                        $skippedDrives += "$($drive.DriveLetter):"
+                        $volumeReason = "$sectionName`: defrag meldet Exit-Code 0x$exitCodeText; Laufwerk nicht bearbeitet."
+                        Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'uebersprungen' -Reason $volumeReason
+                    }
+                    else {
+                        Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+                    }
                 }
             }
         }
@@ -145,6 +186,11 @@
                 Complete-MaintenanceStep -StepId 5 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
                 $partNames = @($drives | ForEach-Object { "$($_.DriveLetter):" })
                 throw (New-MaintenanceFailureException -Message $reason -Part $partNames -FailedPart $abortedDrives)
+            }
+            if ($skippedDrives.Count -gt 0) {
+                $skippedReason = "Defragmentierung: $($skippedDrives -join ', ') nicht bearbeitet (defrag-Fehler); die uebrigen Laufwerke sind erledigt."
+                $skippedReason | Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceEvent -Message $skippedReason -EventID (Get-MaintenanceStepEventId -StepId 5 -Kind Warning) -Type Warning
             }
             Complete-MaintenanceStep -StepId 5 -Name 'Defragmentierung' -Stopwatch $stopwatch
         }

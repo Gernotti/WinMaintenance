@@ -378,5 +378,117 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'ConvertFrom-EscapedUnicodeText loest \uXXXX auf und laesst anderen Text stehen' {
+            $decoded = ConvertFrom-EscapedUnicodeText -Text 'x \u2514\u2500 y'
+
+            ([int]$decoded[2]) | Should -Be 9492
+            ([int]$decoded[3]) | Should -Be 9472
+            (ConvertFrom-EscapedUnicodeText -Text 'C:\Users\test\unzip') | Should -Be 'C:\Users\test\unzip'
+            (ConvertFrom-EscapedUnicodeText -Text '') | Should -Be ''
+            (ConvertFrom-EscapedUnicodeText -Text $null) | Should -BeNullOrEmpty
+        }
+
+        It 'ConvertTo-MaintenanceLogText liefert fuer leere stderr-Records keinen Typnamen' {
+            $emptyException = New-Object System.Management.Automation.RemoteException -ArgumentList @('')
+            $blankRecord = New-Object System.Management.Automation.ErrorRecord -ArgumentList @(
+                $emptyException,
+                'NativeCommandErrorMessage',
+                [System.Management.Automation.ErrorCategory]::NotSpecified,
+                $null
+            )
+            (ConvertTo-MaintenanceLogText -InputObject $blankRecord) | Should -Be ''
+
+            $filledException = New-Object System.Management.Automation.RemoteException -ArgumentList @('RattlerUnsatisfiableError: kein git')
+            $filledRecord = New-Object System.Management.Automation.ErrorRecord -ArgumentList @(
+                $filledException,
+                'NativeCommandErrorMessage',
+                [System.Management.Automation.ErrorCategory]::NotSpecified,
+                'RattlerUnsatisfiableError: kein git'
+            )
+            (ConvertTo-MaintenanceLogText -InputObject $filledRecord) | Should -Be 'RattlerUnsatisfiableError: kein git'
+
+            (ConvertTo-MaintenanceLogText -InputObject 'x \u2514 y') | Should -Match ([string][char]0x2514)
+            (ConvertTo-MaintenanceLogText -InputObject $null) | Should -Be ''
+        }
+
+        It 'Get-NativeCommandOutput meldet leere stderr-Zeilen ohne Typnamen' {
+            $lines = @(Get-NativeCommandOutput -FilePath 'cmd.exe' -ArgumentList @('/c', 'echo normal& echo. 1>&2& echo fehlertext 1>&2'))
+
+            ($lines -join '|') | Should -Not -Match 'RemoteException'
+            ($lines -join '|') | Should -Match 'fehlertext'
+        }
+
+        It 'Add-MaintenanceStepCompletionMarker und Test-MaintenanceStepCompletionMarker arbeiten zusammen' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_marker_' + [guid]::NewGuid().ToString('N') + '.txt')
+
+            try {
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'SFC') | Should -Be $false
+
+                Add-MaintenanceStepCompletionMarker -Path $path -Name 'SFC'
+                Add-MaintenanceStepCompletionMarker -Path $path -Name 'Spiele aktualisieren'
+                Add-MaintenanceStepCompletionMarker -Path $path -Name 'Defragmentierung' -SkipActive
+
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'SFC') | Should -Be $true
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'Spiele aktualisieren') | Should -Be $true
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'DISM') | Should -Be $false
+                # Ueberspringen/Abbruch beim Abschluss: kein regulaerer Abschluss.
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'Defragmentierung') | Should -Be $false
+                (Get-Content -LiteralPath $path -Raw) | Should -Match 'Spiele aktualisieren'
+                (Get-Content -LiteralPath $path -Raw) | Should -Match 'Defragmentierung\s+skip'
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+
+            # Ohne Markerdatei bleibt beides wirkungslos.
+            Add-MaintenanceStepCompletionMarker -Path '' -Name 'SFC'
+            (Test-MaintenanceStepCompletionMarker -Path '' -Name 'SFC') | Should -Be $false
+        }
+
+        It 'Complete-MaintenanceStep vermerkt den Abschluss in der Markerdatei' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_marker_' + [guid]::NewGuid().ToString('N') + '.txt')
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $previous = $env:WINMAINTENANCE_STEP_DONE_MARKER
+            Mock Write-EventLog { }
+            $env:WINMAINTENANCE_STEP_DONE_MARKER = $path
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $stopwatch = Start-MaintenanceStep -StepId 2 -Name 'SFC'
+                Complete-MaintenanceStep -StepId 2 -Name 'SFC' -Stopwatch $stopwatch
+
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'SFC') | Should -Be $true
+            }
+            finally {
+                if ($null -eq $previous) { Remove-Item Env:\WINMAINTENANCE_STEP_DONE_MARKER -ErrorAction SilentlyContinue }
+                else { $env:WINMAINTENANCE_STEP_DONE_MARKER = $previous }
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'Save-MaintenanceDiagnosticCapture kopiert Kindprotokolle in den Aufnahmeordner' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_capture_' + [guid]::NewGuid().ToString('N'))
+            $source = Join-Path $work 'quelle'
+            $target = Join-Path $work 'aufnahme'
+            New-Item -ItemType Directory -Path $source -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $source 'output.log') -Value 'kind-ausgabe' -Encoding UTF8
+
+            try {
+                Save-MaintenanceDiagnosticCapture -SourcePath $source -TargetRoot $target -Label 'benutzerkontext'
+
+                $folders = @(Get-ChildItem -LiteralPath $target -Directory)
+                $folders.Count | Should -Be 1
+                (Get-Content -LiteralPath (Join-Path $folders[0].FullName 'output.log') -Raw).Trim() | Should -Be 'kind-ausgabe'
+
+                # Ohne Aufnahmeordner passiert nichts.
+                Save-MaintenanceDiagnosticCapture -SourcePath $source -TargetRoot ''
+                (Test-Path -LiteralPath $target) | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
