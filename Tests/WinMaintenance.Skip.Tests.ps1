@@ -87,6 +87,34 @@ Describe 'Modul: Ueberspringen' {
     }
 }
 
+Describe 'Skript: spaetes Ueberspringen und Aufnahmen' {
+
+    It 'verwirft ein Ueberspringen, wenn der Schritt schon abgeschlossen ist' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('WINMAINTENANCE_STEP_DONE_MARKER') | Should -Be $true
+        $scriptText.Contains('WINMAINTENANCE_DIAGNOSTIC_CAPTURE') | Should -Be $true
+        $scriptText.Contains('Test-MaintenanceStepCompletionMarker') | Should -Be $true
+        $scriptText.Contains('Ueberspringen verworfen') | Should -Be $true
+        $scriptText.Contains('hatte sich bereits als erledigt gemeldet') | Should -Be $true
+        $scriptText.Contains('-CollectSkipped') | Should -Be $true
+        $scriptText.Contains('-AdditionalFiles $captureDirectory') | Should -Be $true
+    }
+
+    It 'schreibt im Kindprozess Meldung und Aufrufstelle statt der formatierten Fehleraufzeichnung' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $childText = Get-Content -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Private\Get-MaintenanceChildScriptText.ps1') -Raw
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $childText.Contains('Out-String') | Should -Be $false
+        $childText.Contains('ScriptStackTrace') | Should -Be $true
+        # Die Schritt- und Store-Kindprozesse nutzen dieselbe kompakte Form.
+        ([regex]::Matches($scriptText, 'ScriptStackTrace')).Count | Should -BeGreaterThan 1
+        $scriptText.Contains('storeErrorLine') | Should -Be $true
+    }
+}
+
 Describe 'Modul: De-elevierte Warteschleife' {
 
     It 'verarbeitet die Taste n und reicht das Ueberspringen weiter' {

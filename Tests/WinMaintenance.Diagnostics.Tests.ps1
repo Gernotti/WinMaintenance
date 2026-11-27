@@ -86,6 +86,29 @@ Describe 'New-MaintenanceDiagnosticSection' {
             }
         }
 
+        It 'uebernimmt zusaetzliche Aufnahmen in den Abschnitt' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $capture = Join-Path $work 'aufnahme'
+            $source = Join-Path $capture 'kontext'
+            New-Item -ItemType Directory -Path $source -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $source 'output.log') -Value 'Kindprotokoll' -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+
+            try {
+                $section = New-MaintenanceDiagnosticSection -StepName 'Spiele aktualisieren' -Status 'uebersprungen' `
+                    -Message 'nach Karenz beendet' -Output 'Schrittausgabe' -AdditionalFiles $capture `
+                    -LogPath (Join-Path $work 'fehlt.log') -StagingRoot $staging
+
+                $copied = @(Get-ChildItem -LiteralPath (Join-Path $section 'aufnahmen') -Recurse -Filter 'output.log' -File)
+                $copied.Count | Should -Be 1
+                (Get-Content -LiteralPath $copied[0].FullName -Raw).Trim() | Should -Be 'Kindprotokoll'
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'kuerzt eine zu lange Schrittausgabe auf die letzten Zeichen' {
             $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $work -Force | Out-Null

@@ -337,5 +337,104 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'protokolliert ein Laufwerk mit defrag-Fehler als uebersprungen und warnt' {
+            Mock Write-EventLog { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'E'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'SSD' }
+            # 0x80070057: allgemeiner defrag-Fehler, kein belegtes Volume.
+            Mock Invoke-ExternalCommandWithTimeout { [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = -2147024809; ElapsedSeconds = 1 } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should -Not -Throw
+
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Retrim: E: \(SSD\) uebersprungen'
+                $content | Should -Match 'defrag meldet Exit-Code 0x80070057'
+                $content | Should -Match 'nicht bearbeitet \(defrag-Fehler\)'
+                $content | Should -Match '=== Defragmentierung erledigt nach'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 10502
+                }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 10505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wiederholt ein belegtes Laufwerk nach der Wartezeit einmal' {
+            Mock Write-EventLog { }
+            Mock Start-Sleep { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'C'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'SSD' }
+
+            $script:WmDefragCalls = 0
+            Mock Invoke-ExternalCommandWithTimeout {
+                $script:WmDefragCalls++
+                if ($script:WmDefragCalls -eq 1) {
+                    # 0x89000000: Volume ist belegt.
+                    return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = -1996488704; ElapsedSeconds = 1 }
+                }
+                return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should -Not -Throw
+
+                $script:WmDefragCalls | Should -Be 2
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Laufwerk ist belegt \(defrag Exit-Code 0x89000000\)'
+                $content | Should -Not -Match 'Retrim: C: \(SSD\) uebersprungen'
+                $content | Should -Match '=== Defragmentierung erledigt nach'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10502 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name WmDefragCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt ein belegtes Laufwerk, wenn auch der zweite Versuch scheitert' {
+            Mock Write-EventLog { }
+            Mock Start-Sleep { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'E'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'SSD' }
+
+            $script:WmDefragCalls = 0
+            Mock Invoke-ExternalCommandWithTimeout {
+                $script:WmDefragCalls++
+                return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = -1996488704; ElapsedSeconds = 1 }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should -Not -Throw
+
+                $script:WmDefragCalls | Should -Be 2
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Laufwerk ist belegt \(defrag Exit-Code 0x89000000\)'
+                $content | Should -Match 'Retrim: E: \(SSD\) uebersprungen'
+                $content | Should -Match 'defrag meldet Exit-Code 0x89000000'
+                $content | Should -Match '=== Defragmentierung erledigt nach'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10502 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name WmDefragCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

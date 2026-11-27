@@ -50,14 +50,10 @@
         $ErrorActionPreference = 'Continue'
 
         if ($PSBoundParameters.ContainsKey('InputObject')) {
-            return @($InputObject | & $FilePath @ArgumentList *>&1 | ForEach-Object {
-                    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
-                })
+            return @($InputObject | & $FilePath @ArgumentList *>&1 | ForEach-Object { ConvertTo-MaintenanceLogText -InputObject $_ })
         }
 
-        return @(& $FilePath @ArgumentList *>&1 | ForEach-Object {
-                if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
-            })
+        return @(& $FilePath @ArgumentList *>&1 | ForEach-Object { ConvertTo-MaintenanceLogText -InputObject $_ })
     }
     finally {
         $ErrorActionPreference = $previousErrorAction

@@ -53,7 +53,9 @@ catch {
         `$childExitCode = [int]`$_.Exception.Data['MaintenanceExitCode']
     }
     [Console]::Error.WriteLine('$marker' + `$_.Exception.Message)
-    [Console]::Error.WriteLine((`$_ | Out-String).Trim())
+    if (-not [string]::IsNullOrWhiteSpace(`$_.ScriptStackTrace)) {
+        [Console]::Error.WriteLine(`$_.ScriptStackTrace.Trim())
+    }
     exit `$childExitCode
 }
 "@

@@ -267,7 +267,7 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
 
         $scriptText.Contains('Add-MaintenanceFailedStep') | Should -Be $true
         $scriptText.Contains('-FailedStep') | Should -Be $true
-        $scriptText.Contains("if (`$Status -eq 'uebersprungen') {") | Should -Be $true
+        $scriptText.Contains("-and -not `$CollectSkipped") | Should -Be $true
         $scriptText.Contains('Neustart nach Wartungsende deaktiviert; Shutdown aktiviert') | Should -Be $true
         $scriptText.Contains('Shutdown nach Wartungsende deaktiviert; Neustart aktiviert') | Should -Be $true
         $scriptText.Contains('Write-MaintenanceInteractionLog') | Should -Be $true
