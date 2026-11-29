@@ -12,7 +12,7 @@
         Anwendung (z. B. eine Funktion oder ein Test-Mock), wird er direkt
         aufgerufen; ein Zeitlimit ist dann nicht wirksam.
 
-        Die Ausgabe wird in die Tageslogdatei geschrieben. Watchdog-Ereignisse
+        Die Ausgabe wird in die Logdatei geschrieben. Watchdog-Ereignisse
         werden mit EventID 2002 (Warnung) und EventID 2003 (Fehler)
         protokolliert.
 
@@ -34,7 +34,7 @@
         Anzeigename fuer die Watchdog-Ereignisse.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei des Moduls.
+        Zieldatei fuer die Ausgabe. Ohne Angabe die Logdatei des Moduls.
 
     .PARAMETER DirectOutput
         Startet die Anwendung ohne umgeleitete Standardausgabe in einem

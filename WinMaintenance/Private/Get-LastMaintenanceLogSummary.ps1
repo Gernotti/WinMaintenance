@@ -37,8 +37,8 @@
 
     if ([string]::IsNullOrWhiteSpace($Directory)) { return $null }
 
-    # Die neueste Tagesdatei bewerten; eine uebliche Archivierung hat schon
-    # beim Start stattgefunden.
+    # Die neueste Logdatei bewerten. Jeder Lauf hat einen eigenen Namen; die
+    # Auswahl nach Schreibzeit liefert den zuletzt beendeten Lauf.
     $logs = @(Get-ChildItem -LiteralPath $Directory -Filter 'WinMaintenance_*.log' -File -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending)
     if ($logs.Count -eq 0) { return $null }

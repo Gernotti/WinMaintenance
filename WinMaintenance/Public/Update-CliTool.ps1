@@ -7,8 +7,8 @@
         Fuehrt die in 'Get-CliToolDefinition' hinterlegten Aktualisierungen aus
         (standardmaessig 'opencode update', 'opencode plugin update',
         'npm install -g @fission-ai/openspec', 'llmfit update', 'pi update' und
-        'pi update --extensions'). Die Ausgabe wird in die Tageslogdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+        'pi update --extensions'). Die Ausgabe wird in die Logdatei
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
 
         Die Werkzeuge sind pro Benutzer installiert, daher laeuft der Schritt im
         Benutzerkontext. Ist der Aufrufer erhoeht, wird der gesamte Ablauf in
@@ -44,7 +44,7 @@
         Ohne Angabe werden alle definierten Werkzeuge aktualisiert.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.

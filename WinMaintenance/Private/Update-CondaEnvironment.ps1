@@ -6,7 +6,7 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Fuehrt
         'conda update --all -y -p <Pfad>' aus, schreibt die Ausgabe in die
-        Tageslogdatei und liefert das Ergebnis zurueck. Ein Fehler wird nicht
+        Logdatei und liefert das Ergebnis zurueck. Ein Fehler wird nicht
         geworfen, damit der Aufrufer alle Environments versuchen kann.
 
     .PARAMETER CondaPath

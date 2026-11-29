@@ -12,8 +12,8 @@
 
         Andernfalls werden die verfuegbaren Updates mit
         'Install-WindowsUpdate -AcceptAll' ohne automatischen Neustart
-        installiert. Die Ausgabe wird in die Tageslogdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+        installiert. Die Ausgabe wird in die Logdatei
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
 
     .EXAMPLE
         Install-PendingWindowsUpdate

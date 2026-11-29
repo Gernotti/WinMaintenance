@@ -7,7 +7,7 @@
         Protokolliert die Zusammenfassung inklusive Exit-Code (EventID 1999)
         und gibt den Zusammenfassungstext zurueck. Die Dauer wird entweder
         aus der uebergebenen Stopwatch oder aus dem Parameter Elapsed
-        bestimmt. Die Zusammenfassung wird zusaetzlich an die Tageslogdatei
+        bestimmt. Die Zusammenfassung wird zusaetzlich an die Logdatei
         angehaengt.
 
         Der Text unterscheidet den Ausgang: Exit-Code 0 ergibt
@@ -34,7 +34,7 @@
 
     .PARAMETER LogPath
         Zieldatei fuer die Zusammenfassung. Ohne Angabe wird die
-        Tageslogdatei des Moduls verwendet.
+        Logdatei des Moduls verwendet.
 
     .EXAMPLE
         Stop-WindowsMaintenance -Stopwatch $session.Stopwatch -ExitCode 0

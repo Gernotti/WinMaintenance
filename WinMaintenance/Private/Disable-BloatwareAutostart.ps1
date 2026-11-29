@@ -15,7 +15,7 @@
         eingeschraenkten Benutzermodus ist die Unteroption deshalb gesperrt.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei.
+        Zieldatei fuer die Ausgabe. Ohne Angabe die Logdatei.
 
     .EXAMPLE
         Disable-BloatwareAutostart

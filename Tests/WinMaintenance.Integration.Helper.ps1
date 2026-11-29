@@ -90,21 +90,17 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
 
 if ($SeedExistingLog) {
-    # UTF-16-Log aus einer frueheren Version plus bereits belegter Suffix 'a'.
-    $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
-    $legacyLog = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.log" -f $dateSuffix)
-    $utf16 = New-Object Text.UnicodeEncoding($false, $true)
-    [IO.File]::WriteAllText($legacyLog, 'ALT-LOG', $utf16)
-    $firstArchive = Join-Path $env:USERPROFILE ("WinMaintenance_{0}a.log" -f $dateSuffix)
-    [IO.File]::WriteAllText($firstArchive, 'ALT-LOG-A', (New-Object Text.UTF8Encoding($true)))
+    # Altbestand: ein abgeschlossener Lauf mit Log und Begleit-ZIP. Beide
+    # muessen unveraendert bleiben; der neue Lauf bekommt einen eigenen Namen.
+    $oldLog = Join-Path $env:USERPROFILE 'WinMaintenance_2000-01-01_00-00.log'
+    [IO.File]::WriteAllText($oldLog, 'ALT-LOG', (New-Object Text.UTF8Encoding($true)))
 
-    # Begleit-ZIP des vorhandenen Logs: muss mit demselben Suffix wandern.
     Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
     $seedDir = Join-Path $env:USERPROFILE 'zip-seed'
     New-Item -ItemType Directory -Path (Join-Path $seedDir 'Altbestand_Frueher') -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $seedDir 'Altbestand_Frueher\alt.txt'), 'ALT-ZIP', (New-Object Text.UTF8Encoding($false)))
-    $seedZip = Join-Path $env:USERPROFILE ("WinMaintenance_{0}.zip" -f $dateSuffix)
-    [IO.Compression.ZipFile]::CreateFromDirectory($seedDir, $seedZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $oldZip = Join-Path $env:USERPROFILE 'WinMaintenance_2000-01-01_00-00.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($seedDir, $oldZip, [IO.Compression.CompressionLevel]::Optimal, $false)
 
     # Altverzeichnis aus einer frueheren Version, das uebernommen werden muss.
     $legacyDir = Join-Path $env:USERPROFILE 'WinMaintenance_Diagnose'

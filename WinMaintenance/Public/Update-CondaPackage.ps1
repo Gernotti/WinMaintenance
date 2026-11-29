@@ -7,8 +7,8 @@
         Aktualisiert zuerst das Conda-Paket selbst ('conda update conda -y')
         und danach alle registrierten Environments ausser 'base' mit
         'conda update --all -y -p <Pfad>'. Mit -SkipEnvironments bleibt es
-        beim Update von Conda selbst. Die Ausgabe wird in die Tageslogdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+        beim Update von Conda selbst. Die Ausgabe wird in die Logdatei
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
 
         Alle Conda-Aktionen laufen im Benutzerkontext. Ist der Aufrufer
         erhoeht, wird der gesamte Ablauf in einem de-elevierten Kindprozess
@@ -31,7 +31,7 @@
         Installationsort.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.

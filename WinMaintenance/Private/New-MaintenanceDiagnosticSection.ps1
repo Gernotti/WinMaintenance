@@ -10,7 +10,10 @@
 
           zusammenfassung.txt  Schritt, Status, Exit-Codes, Dauer, Meldung
           umgebung.txt         Betriebssystem, PowerShell, Benutzer, Laufwerke
-          prozesse.txt         laufende Prozesse (Name, PID, Startzeit)
+          prozesse.txt         laufende Prozesse nach dem Abbruch (Name, PID,
+                               Eltern-PID, Startzeit, Kommandozeile)
+          prozesse-vor-abbruch.txt  Prozessaufnahme vor Karenz und Kill (nur
+                               bei Watchdog-, Abbruch- oder Skip-Beendigung)
           ereignisse.txt       die letzten Ereignisse der Wartungsquelle
           aktion.ps1           Quelltext der ausgefuehrten Schrittaktion
           schritt-ausgabe.txt  Standardausgabe und -fehler des Schritts
@@ -50,7 +53,7 @@
         Laufzeit des Schritts in Sekunden.
 
     .PARAMETER LogPath
-        Tageslogdatei, deren Pfad in der Zusammenfassung genannt wird.
+        Logdatei, deren Pfad in der Zusammenfassung genannt wird.
 
     .PARAMETER StagingRoot
         Ordner fuer die Abschnitte; ohne Angabe der Staging-Ordner des Laufs.
@@ -59,6 +62,10 @@
         Verzeichnis mit zusaetzlichen Protokolldateien, z. B. Staging- und
         Kindprotokolle eines abgebrochenen Schritts. Der Inhalt wird unter
         'aufnahmen' in den Abschnitt kopiert.
+
+    .PARAMETER PreAbortProcessSnapshot
+        Datei mit der Prozessaufnahme vor Karenz und Kill; sie wird als
+        'prozesse-vor-abbruch.txt' in den Abschnitt uebernommen.
 
     .PARAMETER SectionName
         Name des Abschnittsordners; ohne Angabe Zeitstempel und Schrittname.
@@ -102,6 +109,8 @@
         [string]$SectionName,
 
         [string]$AdditionalFiles = '',
+
+        [string]$PreAbortProcessSnapshot = '',
 
         [int]$MaxTextCharacters = 4194304
     )
@@ -213,20 +222,10 @@
     }
     & $writeText 'umgebung.txt' ($environmentLines -join "`r`n")
 
-    $processLines = @()
-    foreach ($process in @(Get-Process | Sort-Object ProcessName, Id)) {
-        $started = ''
-        try {
-            if ($null -ne $process.StartTime) {
-                $started = $process.StartTime.ToString('yyyy-MM-dd HH:mm:ss')
-            }
-        }
-        catch {
-            $started = 'unbekannt'
-        }
-        $processLines += ('{0} (PID {1}, {2})' -f $process.ProcessName, $process.Id, $started)
-    }
-    & $writeText 'prozesse.txt' (($processLines -join "`r`n") + "`r`n")
+    # Aufnahme nach dem Abbruch: mit Eltern-PID und Kommandozeile, damit sie
+    # sich mit 'prozesse-vor-abbruch.txt' vergleichen laesst.
+    $processText = Get-MaintenanceProcessSnapshot -Phase 'beim Anlegen des Diagnose-Abschnitts (nach dem Abbruch)'
+    & $writeText 'prozesse.txt' ($processText + "`r`n")
 
     $eventLines = @()
     try {
@@ -265,11 +264,20 @@
     }
 
     # Zusaetzliche Aufnahmen (Staging- und Kindprotokolle eines abgebrochenen
-    # Schritts) bleiben als eigene Unterordner erhalten.
+    # Schritts) bleiben als eigene Unterordner erhalten. Die Prozessaufnahme
+    # vor dem Abbruch liegt bereits als eigene Datei im Abschnitt.
     if (-not [string]::IsNullOrWhiteSpace($AdditionalFiles) -and (Test-Path -LiteralPath $AdditionalFiles)) {
         $captureTarget = Join-Path $sectionPath 'aufnahmen'
         New-Item -ItemType Directory -Path $captureTarget -Force | Out-Null
-        Copy-Item -Path (Join-Path $AdditionalFiles '*') -Destination $captureTarget -Recurse -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $AdditionalFiles -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne 'prozesse-vor-abbruch.txt' } |
+            Copy-Item -Destination $captureTarget -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # Aufnahme vor Karenz und Kill: zeigt den haengenden Prozessbaum, den die
+    # Aufnahme nach dem Abbruch nicht mehr enthalten kann.
+    if (-not [string]::IsNullOrWhiteSpace($PreAbortProcessSnapshot) -and (Test-Path -LiteralPath $PreAbortProcessSnapshot)) {
+        Copy-Item -LiteralPath $PreAbortProcessSnapshot -Destination (Join-Path $sectionPath 'prozesse-vor-abbruch.txt') -Force
     }
 
     return $sectionPath

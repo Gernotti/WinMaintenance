@@ -7,7 +7,7 @@
         Interne Hilfsfunktion des Moduls. Stoppt die uebergebene Stopwatch,
         protokolliert den Abschluss mit der Abschluss-EventID des Schritts
         (Get-MaintenanceStepEventId) und schreibt eine Abschlusszeile in die
-        Tageslogdatei.
+        Logdatei.
 
         Mit -Status uebersprungen wird der Schritt als uebersprungen
         protokolliert (EventID-Art Skipped). Mit -Status abgebrochen wird ein
@@ -32,7 +32,7 @@
         Logdatei geschrieben wird.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Abschlusszeile. Ohne Angabe wird die Tageslogdatei
+        Zieldatei fuer die Abschlusszeile. Ohne Angabe wird die Logdatei
         des Moduls verwendet.
 
     .PARAMETER SkipLogOutcome

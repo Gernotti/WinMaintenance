@@ -263,6 +263,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
 
         It 'bricht ein Laufwerk bei Watchdog-Abbruch ab und faehrt mit dem naechsten fort' {
             Mock Write-EventLog { }
+            Mock Start-Sleep { }
             Mock Get-Volume {
                 @(
                     [pscustomobject]@{ DriveLetter = 'C'; DriveType = 'Fixed'; FileSystem = 'NTFS' },
@@ -295,6 +296,63 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
                 Remove-Variable -Name WmDefragCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wiederholt ein Laufwerk, wenn der Laufwerkoptimierungsdienst nicht erreichbar ist' {
+            Mock Write-EventLog { }
+            Mock Start-Sleep { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'C'; DriveType = 'Fixed'; FileSystem = 'NTFS' } }
+            Mock Get-DiskMediaType { 'SSD' }
+
+            $script:WmDefragCalls = 0
+            Mock Invoke-ExternalCommandWithTimeout {
+                $script:WmDefragCalls++
+                if ($script:WmDefragCalls -eq 1) {
+                    # 0x89000010: Verbindung zum Laufwerkoptimierungsdienst unterbrochen.
+                    return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = -1996488688; ElapsedSeconds = 1 }
+                }
+                return [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Optimize-Drive } | Should -Not -Throw
+
+                $script:WmDefragCalls | Should -Be 2
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Laufwerkoptimierungsdienst nicht erreichbar \(defrag Exit-Code 0x89000010\)'
+                $content | Should -Not -Match 'Retrim: C: \(SSD\) uebersprungen'
+                $content | Should -Match '=== Defragmentierung erledigt nach'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name WmDefragCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'erhoeht das SSD-Zeitbudget fuer grosse Volumes' {
+            Mock Write-EventLog { }
+            Mock Get-Volume { [pscustomobject]@{ DriveLetter = 'E'; DriveType = 'Fixed'; FileSystem = 'NTFS'; Size = 7.21TB } }
+            Mock Get-DiskMediaType { 'SSD' }
+            Mock Invoke-ExternalCommandWithTimeout { [pscustomobject]@{ Completed = $true; TimedOut = $false; Killed = $false; ExitCode = 0; ElapsedSeconds = 1 } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Optimize-Drive
+
+                Should -Invoke Invoke-ExternalCommandWithTimeout -Times 1 -Exactly -ParameterFilter {
+                    $ArgumentList[0] -eq 'E:' -and $ArgumentList[1] -eq '/L' -and $TimeoutMinutes -eq 8
+                }
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Zeitbudget fuer Laufwerk E: auf 8 Minuten erhoeht'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 

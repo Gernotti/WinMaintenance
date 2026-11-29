@@ -4,8 +4,8 @@
         Fuehrt die Systemdateipruefung (SFC) aus.
 
     .DESCRIPTION
-        Ruft 'sfc /scannow' auf und schreibt die Ausgabe in die Tageslogdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil. Wird sowohl fuer
+        Ruft 'sfc /scannow' auf und schreibt die Ausgabe in die Logdatei
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil. Wird sowohl fuer
         die erste als auch fuer die zweite Runde nach der
         Komponentenstore-Reparatur genutzt.
 

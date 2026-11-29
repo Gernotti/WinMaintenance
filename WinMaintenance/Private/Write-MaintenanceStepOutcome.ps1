@@ -6,7 +6,7 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Haengt eine Zeile der Form
         '=== <Name> <Status> nach <Dauer> | <Zeitstempel> ===' an die
-        Tageslogdatei an. Bei Bedarf wird vorher ein Grund (bei
+        Logdatei an. Bei Bedarf wird vorher ein Grund (bei
         'uebersprungen') bzw. eine Fehlermeldung (bei 'gescheitert' oder
         'abgebrochen') protokolliert, damit im Log erkennbar ist, warum ein
         Schritt nicht ausgefuehrt wurde.
@@ -29,7 +29,7 @@
         'gescheitert'.
 
     .PARAMETER LogPath
-        Zieldatei. Ohne Angabe wird die Tageslogdatei des Moduls verwendet.
+        Zieldatei. Ohne Angabe wird die Logdatei des Moduls verwendet.
 
     .EXAMPLE
         Write-MaintenanceStepOutcome -Name 'Datentraegerbereinigung' -Status erledigt -ElapsedSeconds 74.5

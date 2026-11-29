@@ -6,7 +6,7 @@
     .DESCRIPTION
         Fuehrt die in 'Get-DevCacheDefinition' hinterlegten
         Cache-Bereinigungen aus (standardmaessig pip und NuGet). Die Ausgabe
-        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
         Benutzerprofil geschrieben.
 
         Die Caches gelten pro Benutzer, daher laeuft der Schritt im
@@ -25,7 +25,7 @@
         Ohne Angabe werden alle definierten Caches bereinigt.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.

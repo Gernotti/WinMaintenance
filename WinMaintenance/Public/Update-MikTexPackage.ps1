@@ -16,12 +16,12 @@
         Fehlt MiKTeX auf dem System, wird der Schritt mit einer Warnung
         uebersprungen (Warnung des Schritts 8).
 
-        Die Ausgabe wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log'
+        Die Ausgabe wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log'
         geschrieben. Der Watchdog (maximale Laufzeit) wird vom aufrufenden
         Wartungsskript ueber 'Invoke-MaintenanceStep -WatchdogMinutes' gesetzt.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute Erhoehung im Kindprozess.

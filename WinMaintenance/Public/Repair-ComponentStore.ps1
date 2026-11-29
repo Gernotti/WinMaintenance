@@ -5,7 +5,7 @@
 
     .DESCRIPTION
         Ruft 'DISM /Online /Cleanup-Image /RestoreHealth' auf und schreibt die
-        Ausgabe in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Ausgabe in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
         Benutzerprofil. Repariert den Komponentenstore, aus dem SFC seine
         Dateien bezieht.
 

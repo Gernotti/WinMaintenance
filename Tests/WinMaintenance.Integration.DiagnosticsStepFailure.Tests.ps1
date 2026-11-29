@@ -24,10 +24,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should -Match 'Diagnose-Paket:'
 
-            # Genau eine ZIP neben dem Tageslog, kein extra Diagnoseverzeichnis.
-            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
-            $zipPath = Join-Path $sandboxPath ("WinMaintenance_{0}.zip" -f $dateSuffix)
-            (Test-Path -LiteralPath $zipPath) | Should -Be $true
+            # Genau eine ZIP neben dem Log, kein extra Diagnoseverzeichnis.
+            $zipFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.zip' -File)
+            $zipFiles.Count | Should -Be 1
+            $zipPath = $zipFiles[0].FullName
             (@(Get-ChildItem -LiteralPath $sandboxPath -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should -Be 1
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'WinMaintenance_Diagnose')) | Should -Be $false
 

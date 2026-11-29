@@ -57,3 +57,22 @@ Describe 'Skripte in Scripts\' {
         $errors.Count | Should -Be 0
     }
 }
+
+Describe 'Zusammenfassung nach Watchdog-Abbruch' {
+
+    It 'nimmt watchdog-abgebrochene Schritte in die Liste der gescheiterten Schritte auf' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        # Im killed-Zweig wird der Schritt nach der Diagnose vermerkt, aber nur
+        # wenn kein Benutzerabbruch vorliegt (dann gilt Exit-Code 97).
+        $killedStart = $scriptText.IndexOf('        if ($killed) {')
+        $killedEnd = $scriptText.IndexOf('if ($null -eq $processExitCode)', $killedStart)
+        $killedStart | Should -BeGreaterThan -1
+        $killedEnd | Should -BeGreaterThan $killedStart
+
+        $block = $scriptText.Substring($killedStart, $killedEnd - $killedStart)
+        $block | Should -Match 'IsNullOrWhiteSpace\(\$abortMessage\)'
+        $block | Should -Match 'Add-MaintenanceFailedStep -Name \$DisplayName -Code \$StepExitCode'
+    }
+}

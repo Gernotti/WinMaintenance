@@ -17,7 +17,7 @@
         Grund.
 
     .PARAMETER LogPath
-        Tageslogdatei, neben der die ZIP liegt.
+        Logdatei, neben der die ZIP liegt.
 
     .PARAMETER LegacyDirectory
         Altes Diagnoseverzeichnis; ohne Angabe

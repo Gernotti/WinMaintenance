@@ -19,24 +19,28 @@
         Tool-Aufruf uebersprungen.
 
         Jedes Laufwerk hat einen eigenen Watchdog: HDDs (Defrag) mit
-        -HddTimeoutMinutes, SSDs (Retrim) mit -SsdTimeoutMinutes.
-        Ueberschreitet ein Laufwerk sein Zeitlimit, wird nur dieses Laufwerk
-        abgebrochen; die uebrigen Laufwerke werden weiter verarbeitet. Der
-        Schritt wird anschliessend als abgebrochen protokolliert.
+        -HddTimeoutMinutes, SSDs (Retrim) mit -SsdTimeoutMinutes. Das
+        SSD-Budget waechst mit der Volumegroesse (mindestens eine Minute je
+        angefangenem Terabyte). Ueberschreitet ein Laufwerk sein Zeitlimit,
+        wird nur dieses Laufwerk abgebrochen; die uebrigen Laufwerke werden
+        weiter verarbeitet. Vor dem naechsten Laufwerk wird nach einem harten
+        Abbruch 30 Sekunden gewartet, damit sich der Laufwerkoptimierungsdienst
+        faengt. Der Schritt wird anschliessend als abgebrochen protokolliert.
 
         Der Exit-Code von defrag wird je Laufwerk ausgewertet. Meldet defrag,
-        dass auf dem Volume bereits ein Vorgang laeuft (0x89000000), wird das
-        Laufwerk nach 30 Sekunden erneut versucht. Bleibt ein Fehler bestehen,
-        gilt nur dieses Laufwerk als uebersprungen (Warnung im EventLog, Grund
-        in der Tageslogdatei); die uebrigen Laufwerke laufen weiter und der
-        Schritt endet als erledigt.
+        dass auf dem Volume bereits ein Vorgang laeuft (0x89000000) oder dass
+        die Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist
+        (0x89000010), wird das Laufwerk nach 30 Sekunden erneut versucht.
+        Bleibt ein Fehler bestehen, gilt nur dieses Laufwerk als uebersprungen
+        (Warnung im EventLog, Grund in der Logdatei); die uebrigen
+        Laufwerke laufen weiter und der Schritt endet als erledigt.
 
         Hinweis: exFAT ist fuer die Defragmentierung bewusst enthalten, obwohl
         Microsoft es fuer defrag nicht dokumentiert. Fuer den Retrim zaehlt es
         nicht.
 
         Die Ausgabe wird mit einer Abschnittsueberschrift je Laufwerk in die
-        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
+        Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
         geschrieben.
 
     .PARAMETER HddTimeoutMinutes
@@ -44,8 +48,10 @@
         0 deaktiviert den Watchdog fuer HDD-Laufwerke.
 
     .PARAMETER SsdTimeoutMinutes
-        Maximale Laufzeit je SSD-Laufwerk in Minuten (Standard 4).
-        0 deaktiviert den Watchdog fuer SSD-Laufwerke.
+        Maximale Laufzeit je SSD-Laufwerk in Minuten (Standard 4). Das Budget
+        waechst mit der Volumegroesse: je angefangenem Terabyte gilt mindestens
+        eine Minute, der groessere Wert zaehlt. 0 deaktiviert den Watchdog fuer
+        SSD-Laufwerke.
 
     .EXAMPLE
         Optimize-Drive
@@ -67,6 +73,10 @@
     $abortedDrives = @()
     $skippedDrives = @()
     $retryWaitSeconds = 30
+    # 0x89000000: Volume ist belegt. 0x89000010: Verbindung zum
+    # Laufwerkoptimierungsdienst unterbrochen (Lauf 28.11.2026 nach einem
+    # Watchdog-Kill). Beide werden nach der Wartezeit einmal wiederholt.
+    $retryableExitCodes = @('89000000', '89000010')
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 5 -Name 'Defragmentierung'
@@ -122,6 +132,25 @@
                     $operation = '/L'
                     $sectionName = "Retrim: $($drive.DriveLetter): (SSD)"
                     $timeoutMinutes = $SsdTimeoutMinutes
+
+                    # Grosse Volumes brauchen fuer den Retrim laenger; das
+                    # Budget waechst mit der Groesse (eine Minute je
+                    # angefangenem TB, mindestens der uebergebene Wert).
+                    $sizeProperty = $drive.PSObject.Properties['Size']
+                    if ($timeoutMinutes -gt 0 -and $null -ne $sizeProperty -and $null -ne $sizeProperty.Value) {
+                        try {
+                            $sizeTerabytes = [double]$sizeProperty.Value / 1TB
+                            $sizeMinutes = [Math]::Ceiling($sizeTerabytes)
+                            if ($sizeMinutes -gt $timeoutMinutes) {
+                                $timeoutMinutes = $sizeMinutes
+                                $budgetText = "Zeitbudget fuer Laufwerk $($drive.DriveLetter): auf $sizeMinutes Minuten erhoeht."
+                                $budgetText | Write-MaintenanceLogOutput | Out-Null
+                            }
+                        }
+                        catch {
+                            Write-Verbose "Zeitbudget fuer $($drive.DriveLetter): nicht berechenbar: $($_.Exception.Message)"
+                        }
+                    }
                 }
                 else {
                     $reason = "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
@@ -142,16 +171,30 @@
                     $driveAborted = $true
                     $abortedDrives += "$($drive.DriveLetter):"
                     Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+
+                    # Ein hart beendeter defrag-Prozess reisst die Verbindung zum
+                    # Laufwerkoptimierungsdienst mit; das naechste Laufwerk
+                    # scheitert dann sofort mit 0x89000010 (Lauf 28.11.2026,
+                    # C: nach dem Abbruch von E:). Vor dem naechsten Laufwerk
+                    # deshalb warten, damit sich der Dienst faengt.
+                    "Nach dem Abbruch von $($drive.DriveLetter): wird $retryWaitSeconds Sekunden gewartet, bevor das naechste Laufwerk folgt." |
+                        Write-MaintenanceLogOutput | Out-Null
+                    for ($waited = 0; $waited -lt $retryWaitSeconds; $waited++) {
+                        if (Test-MaintenanceAbortRequested) { break }
+                        Start-Sleep -Seconds 1
+                    }
                 }
                 else {
                     # 0x89000000: Auf dem Volume laeuft bereits ein anderer
-                    # Vorgang. Frueher galt das Laufwerk trotzdem als erledigt,
-                    # obwohl weder Defrag noch Retrim stattfanden (Lauf am
-                    # 26.11.2026, Laufwerk E:).
+                    # Vorgang. 0x89000010: Der Laufwerkoptimierungsdienst ist
+                    # nicht erreichbar. Frueher galt das Laufwerk trotzdem als
+                    # erledigt, obwohl weder Defrag noch Retrim stattfanden
+                    # (Lauf 26.11.2026, Laufwerk E:; 28.11.2026, Laufwerk C:).
                     $exitCodeText = if ($null -ne $result.ExitCode) { '{0:X8}' -f $result.ExitCode } else { $null }
 
-                    if ($exitCodeText -eq '89000000' -and -not (Test-MaintenanceAbortRequested)) {
-                        "$sectionName`: Laufwerk ist belegt (defrag Exit-Code 0x89000000); neuer Versuch nach $retryWaitSeconds Sekunden." |
+                    if ($retryableExitCodes -contains $exitCodeText -and -not (Test-MaintenanceAbortRequested)) {
+                        $retryReason = if ($exitCodeText -eq '89000010') { 'Laufwerkoptimierungsdienst nicht erreichbar' } else { 'Laufwerk ist belegt' }
+                        "$sectionName`: $retryReason (defrag Exit-Code 0x$exitCodeText); neuer Versuch nach $retryWaitSeconds Sekunden." |
                             Write-MaintenanceLogOutput | Out-Null
                         for ($waited = 0; $waited -lt $retryWaitSeconds; $waited++) {
                             if (Test-MaintenanceAbortRequested) { break }
@@ -167,6 +210,12 @@
                         $driveAborted = $true
                         $abortedDrives += "$($drive.DriveLetter):"
                         Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                        "Nach dem Abbruch von $($drive.DriveLetter): wird $retryWaitSeconds Sekunden gewartet, bevor das naechste Laufwerk folgt." |
+                            Write-MaintenanceLogOutput | Out-Null
+                        for ($waited = 0; $waited -lt $retryWaitSeconds; $waited++) {
+                            if (Test-MaintenanceAbortRequested) { break }
+                            Start-Sleep -Seconds 1
+                        }
                     }
                     elseif ($null -ne $exitCodeText -and $exitCodeText -ne '00000000') {
                         $skippedDrives += "$($drive.DriveLetter):"

@@ -5,7 +5,7 @@
 
     .DESCRIPTION
         Ruft 'choco upgrade all -y' auf und schreibt die Ausgabe in die
-        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil.
+        Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil.
         Laeuft der aufrufende Prozess nicht erhoeht, wird choco ueber
         'Start-Process -Verb RunAs' in einem erhoehten Prozess ausgefuehrt
         (UAC-Bestaetigung erforderlich). Fehlt choco, wird der Schritt mit

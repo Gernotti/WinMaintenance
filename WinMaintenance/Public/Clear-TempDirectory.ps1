@@ -7,7 +7,7 @@
         Loescht die Inhalte der in 'Get-TempDirectoryDefinition' hinterlegten
         temporaeren Verzeichnisse: Temp der Dienstekonten, UWP-TempStates, den
         Windows-Update-Download-Cache sowie Absturzabbilder des Benutzers. Die
-        Ausgabe wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        Ausgabe wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
         Benutzerprofil geschrieben.
 
         Zusaetzlich zu den Dienstekonten-, UWP-, Update-Cache- und
@@ -44,7 +44,7 @@
         Verzeichnisse geleert.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei
         verwendet.
 
     .PARAMETER SkipElevation

@@ -19,7 +19,7 @@
 
     .PARAMETER LogPath
         Zieldatei fuer die Protokollzeile. Ohne Angabe wird die
-        Tageslogdatei des Moduls verwendet.
+        Logdatei des Moduls verwendet.
 
     .EXAMPLE
         Wait-StoreScanCacheRefresh
