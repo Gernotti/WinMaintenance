@@ -16,8 +16,13 @@
         erforderlich'. Bei allen anderen Befehlen wird der hinterlegte Befehl
         ueber 'cmd.exe /c' gestartet; die Befehlszeile wird dabei in ein
         zusaetzliches Paar Anfuehrungszeichen gesetzt, damit cmd.exe mehrere
-        gequotete Pfadsegmente nicht zerlegt. Exit-Codes 0, 1605 (bereits
-        entfernt), 3010 und 1641 (Neustart erforderlich) gelten als Erfolg.
+        gequotete Pfadsegmente nicht zerlegt. Der Programmteil muss unter
+        Program Files, Program Files (x86), System32 oder SysWOW64 liegen;
+        Skript-Interpreter (cmd.exe, powershell.exe, wscript.exe, ...) werden
+        abgelehnt. So kann ein vom Benutzer angelegter HKCU-Eintrag kein
+        beliebiges Programm als Administrator starten. Exit-Codes 0, 1605
+        (bereits entfernt), 3010 und 1641 (Neustart erforderlich) gelten als
+        Erfolg.
 
         Appx: 'Remove-AppxPackage' entfernt das Paket des angemeldeten
         Benutzers. Zusaetzlich wird eine vorhandene Bereitstellung
@@ -76,6 +81,9 @@
                 $nvidiaExe = $Matches['Exe']
                 $nvidiaDll = $Matches['Dll']
                 $nvidiaPackage = $Matches['Package']
+                if (-not (Test-IsTrustedUninstallPath -Path $nvidiaExe)) {
+                    throw "Deinstallation von '$($Installation.DisplayName)' abgebrochen: RunDll32 liegt ausserhalb der erlaubten Verzeichnisse ($nvidiaExe)."
+                }
                 $process = Start-Process -FilePath $nvidiaExe `
                     -ArgumentList @("`"$nvidiaDll`",UninstallPackage $nvidiaPackage", '-silent', '-n') `
                     -Wait -PassThru -WindowStyle Hidden
@@ -86,6 +94,29 @@
                 # Anfuehrungszeichen setzen. Ohne diese Umschliessung entfernt
                 # cmd.exe /c bei mehreren gequoteten Pfadsegmenten das erste
                 # und das letzte Anfuehrungszeichen und zerlegt den Befehl.
+                # Zuvor den Programmteil pruefen: Ein HKCU-Eintrag darf kein
+                # beliebiges Programm aus einem benutzerbeschreibbaren Pfad
+                # oder einen Skript-Interpreter starten.
+                $commandPath = $null
+                if ($command -match '^\s*"([^"]+)"') {
+                    $commandPath = $Matches[1]
+                }
+                elseif ($command -match '^\s*([^\s]+)') {
+                    $commandPath = $Matches[1]
+                }
+
+                $blockedLaunchers = @('cmd.exe', 'powershell.exe', 'pwsh.exe', 'wscript.exe', 'cscript.exe', 'mshta.exe')
+                $launcherName = ''
+                if (-not [string]::IsNullOrWhiteSpace($commandPath)) {
+                    $launcherName = [IO.Path]::GetFileName($commandPath).ToLowerInvariant()
+                }
+                if ($blockedLaunchers -contains $launcherName) {
+                    throw "Deinstallation von '$($Installation.DisplayName)' abgebrochen: Skript-Interpreter '$launcherName' ist nicht erlaubt."
+                }
+                if (-not (Test-IsTrustedUninstallPath -Path $commandPath)) {
+                    throw "Deinstallation von '$($Installation.DisplayName)' abgebrochen: Befehl liegt ausserhalb der erlaubten Verzeichnisse ($commandPath)."
+                }
+
                 $commandProcessor = Join-Path $env:SystemRoot 'System32\cmd.exe'
                 $wrappedCommand = '"{0}"' -f $command
                 $process = Start-Process -FilePath $commandProcessor `

@@ -77,6 +77,36 @@ function Get-DeploySourceHash {
     }
 }
 
+function Get-DeployPayloadHash {
+    <#
+    .SYNOPSIS
+        Berechnet einen stabilen SHA256 ueber Name und Inhalt der Payload.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [object[]]$Entries
+    )
+
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($entry in ($Entries | Sort-Object Name)) {
+            $name = ([string]$entry.Name).Replace('\', '/')
+            $nameBytes = (New-Object Text.UTF8Encoding $false).GetBytes($name)
+            $null = $sha.TransformBlock($nameBytes, 0, $nameBytes.Length, $null, 0)
+
+            $text = [IO.File]::ReadAllText([string]$entry.Path)
+            $text = $text -replace "`r`n", "`n"
+            $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($text)
+            $null = $sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
+        }
+        $null = $sha.TransformFinalBlock([byte[]]@(), 0, 0)
+        return ([BitConverter]::ToString($sha.Hash)).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
 function New-DeployBundleContent {
     <#
     .SYNOPSIS
@@ -96,6 +126,11 @@ function New-DeployBundleContent {
 
         [Parameter(Mandatory = $true)]
         [string]$SourceHash,
+
+        # SHA-256 ueber den eingebetteten Modul-/TUI-Payload. Der Drift-Check
+        # entpackt das Bundle und vergleicht diesen Wert.
+        [Parameter(Mandatory = $true)]
+        [string]$PayloadHash,
 
         [Parameter(Mandatory = $true)]
         [string]$SourceText,
@@ -125,6 +160,7 @@ function New-DeployBundleContent {
         '    Quelle: https://github.com/Gernotti/WinMaintenance',
         "    Erzeugt: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
         "    Quell-Hash: $SourceHash",
+        "    Payload-Hash: $PayloadHash",
         '    Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1'
     ) -join "`r`n"
     $helpText = $HelpBlock.TrimEnd()
@@ -201,6 +237,23 @@ $sourceFiles = @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File | ForEach
 $sourceFiles += @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File | ForEach-Object { $_.FullName })
 $sourceFiles += $scriptPath
 $sourceHash = Get-DeploySourceHash -Paths $sourceFiles
+# Payload = Modul + TUI (ohne das Startskript); wird im Bundle-Metadatensatz
+# abgelegt und beim Drift-Check gegen das entpackte Bundle geprueft. Die
+# relativen Namen sind kanonisch: Moduldateien ohne Praefix, TUI unter 'TUI\'.
+$payloadEntries = @()
+foreach ($file in @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File)) {
+    $payloadEntries += [pscustomobject]@{
+        Name = $file.FullName.Substring($moduleRoot.Length).TrimStart('\')
+        Path = $file.FullName
+    }
+}
+foreach ($file in @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File)) {
+    $payloadEntries += [pscustomobject]@{
+        Name = 'TUI\' + $file.FullName.Substring($tuiRoot.Length).TrimStart('\')
+        Path = $file.FullName
+    }
+}
+$payloadHash = Get-DeployPayloadHash -Entries $payloadEntries
 
 # Modul und TUI fuer die Einbettung sammeln.
 $staging = Join-Path $env:TEMP ('wmint_deploy_' + [guid]::NewGuid().ToString('N'))
@@ -249,7 +302,7 @@ $sourceText = $sourceText.Remove($paramMatch.Index, $paramMatch.Length)
 $sourceText = $sourceText.Replace("#Requires -Version 5.1`r`n", '')
 $sourceText = $sourceText.Replace("#Requires -Version 5.1`n", '')
 
-$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -SourceText $sourceText -ParamBlock $paramBlock -HelpBlock $helpBlock
+$bundle = New-DeployBundleContent -Base64 $base64 -Version $version -VersionLabel $versionLabel -SourceHash $sourceHash -PayloadHash $payloadHash -SourceText $sourceText -ParamBlock $paramBlock -HelpBlock $helpBlock
 
 if ($Check) {
     if (-not (Test-Path -LiteralPath $deployScript)) {
@@ -263,7 +316,81 @@ if ($Check) {
     if ($match.Groups[1].Value -ne $sourceHash) {
         throw "Drift: Deploy/WinMaintenance.ps1 ist nicht aktuell (Quelle $sourceHash, Bundle $($match.Groups[1].Value)). Build ausfuehren."
     }
-    Write-Host "Deploy-Bundle ist aktuell (Quell-Hash $sourceHash)." -ForegroundColor Green
+
+    # Payload-Hash: eingebettetes Modul entpacken und Inhalt vergleichen.
+    $payloadMatch = [regex]::Match($existing, 'Payload-Hash:\s*([0-9a-f]{64})')
+    if (-not $payloadMatch.Success) {
+        throw 'Drift: Deploy/WinMaintenance.ps1 hat keinen Payload-Hash. Build ausfuehren.'
+    }
+    $base64Match = [regex]::Match($existing, "(?s)\`$deployBase64 = @'\r?\n(?<b64>.*?)\r?\n'@ -replace")
+    if (-not $base64Match.Success) {
+        throw 'Drift: eingebettetes Modul im Bundle nicht gefunden.'
+    }
+
+    $checkRoot = Join-Path $env:TEMP ('wmint_check_' + [guid]::NewGuid().ToString('N'))
+    $checkZip = $checkRoot + '.zip'
+    try {
+        $base64Text = $base64Match.Groups['b64'].Value -replace "`r?`n", ''
+        try {
+            [IO.File]::WriteAllBytes($checkZip, [Convert]::FromBase64String($base64Text))
+            New-Item -ItemType Directory -Path $checkRoot -Force | Out-Null
+            Expand-Archive -LiteralPath $checkZip -DestinationPath $checkRoot -Force
+        }
+        catch {
+            throw "Drift: eingebettetes Modul nicht lesbar: $($_.Exception.Message)"
+        }
+        $checkEntries = @(Get-ChildItem -LiteralPath $checkRoot -Recurse -File | ForEach-Object {
+                [pscustomobject]@{
+                    Name = $_.FullName.Substring($checkRoot.Length).TrimStart('\')
+                    Path = $_.FullName
+                }
+            })
+        $actualPayloadHash = Get-DeployPayloadHash -Entries $checkEntries
+        if ($actualPayloadHash -ne $payloadMatch.Groups[1].Value) {
+            throw "Drift: eingebettetes Modul weicht vom Payload-Hash ab (erwartet $($payloadMatch.Groups[1].Value), erhalten $actualPayloadHash)."
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $checkRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $checkZip -Force -ErrorAction SilentlyContinue
+    }
+
+    # SHA256SUMS.txt muss das Bundle nennen.
+    if (Test-Path -LiteralPath $shaPath) {
+        $bundleHash = (Get-FileHash -LiteralPath $deployScript -Algorithm SHA256).Hash.ToLowerInvariant()
+        $shaText = [IO.File]::ReadAllText($shaPath).ToLowerInvariant()
+        if ($shaText -notmatch [regex]::Escape($bundleHash)) {
+            throw 'Drift: Deploy/SHA256SUMS.txt passt nicht zum Bundle.'
+        }
+    }
+
+    # Die ausgelieferte ZIP muss dasselbe Bundle enthalten.
+    $deployZip = Join-Path $deployRoot ("WinMaintenance-{0}.zip" -f $version)
+    if (Test-Path -LiteralPath $deployZip) {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        $zipArchive = [IO.Compression.ZipFile]::OpenRead($deployZip)
+        try {
+            $entry = $zipArchive.Entries | Where-Object { $_.FullName -eq 'WinMaintenance.ps1' } | Select-Object -First 1
+            if ($null -eq $entry) {
+                throw 'Drift: ZIP enthaelt kein WinMaintenance.ps1.'
+            }
+            $reader = New-Object IO.StreamReader($entry.Open())
+            try {
+                $zipBundle = $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+            if ($zipBundle -ne $existing) {
+                throw 'Drift: ZIP enthaelt ein anderes Bundle als Deploy/WinMaintenance.ps1.'
+            }
+        }
+        finally {
+            $zipArchive.Dispose()
+        }
+    }
+
+    Write-Host "Deploy-Bundle ist aktuell (Quell-Hash $sourceHash, Payload-Hash $payloadHash)." -ForegroundColor Green
     exit 0
 }
 

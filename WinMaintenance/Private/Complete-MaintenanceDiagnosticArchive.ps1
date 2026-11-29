@@ -76,7 +76,33 @@
             [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $workDirectory)
         }
 
+        # Kopiert einen Verzeichnisbaum, ohne Verknuepfungen (Junctions,
+        # Symlinks) zu folgen. Copy-Item -Recurse wuerde die Ziele der Links
+        # mitkopieren; ein gepflanzter Link koennte so fremde Dateien in das
+        # benutzerlesbare ZIP bringen.
+        $copyTree = {
+            param([string]$Source, [string]$Destination)
+            New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+            foreach ($child in @(Get-ChildItem -LiteralPath $Source -Force -ErrorAction SilentlyContinue)) {
+                if ([bool]($child.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    continue
+                }
+                $childTarget = Join-Path $Destination $child.Name
+                if ($child.PSIsContainer) {
+                    & $copyTree $child.FullName $childTarget
+                }
+                else {
+                    Copy-Item -LiteralPath $child.FullName -Destination $childTarget -Force
+                }
+            }
+        }
+
         foreach ($section in $sections) {
+            # Auch der Abschnittsordner selbst kann eine Verknuepfung sein.
+            if ([bool]($section.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                continue
+            }
+
             $targetName = $section.Name
             $target = Join-Path $workDirectory $targetName
             $suffix = 2
@@ -85,7 +111,7 @@
                 $target = Join-Path $workDirectory $targetName
                 $suffix++
             }
-            Copy-Item -LiteralPath $section.FullName -Destination $target -Recurse -Force
+            & $copyTree $section.FullName $target
         }
 
         $logTarget = Join-Path $workDirectory 'tageslog.txt'

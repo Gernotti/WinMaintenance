@@ -195,6 +195,72 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             }
         }
 
+        It 'folgt keiner Verknuepfung im Zielverzeichnis' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $packageRoot = Join-Path $sandbox 'Packages'
+            $stateParent = Join-Path $packageRoot 'App\LocalCache'
+            $target = Join-Path $sandbox 'ziel'
+            $junction = Join-Path $stateParent 'TempState'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            New-Item -ItemType Directory -Path $stateParent, $target -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $target 'wichtig.txt') -Value 'bleibt'
+            New-Item -ItemType Junction -Path $junction -Target $target | Out-Null
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'UWP-TempStates'; Path = (Join-Path $packageRoot '*\LocalCache\TempState'); Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath (Join-Path $target 'wichtig.txt')) | Should -Be $true
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Verknuepfung \(Reparse-Point\)'
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'entfernt einen Proxy-Ordner, der eine Verknuepfung ist, ohne das Ziel zu leeren' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $target = Join-Path $sandbox 'ziel'
+            $staleProxy = Join-Path $userTemp 'remoteIpMoProxy_MicrosoftPowerShellManagement_3.1.0.0_localhost_stale'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            New-Item -ItemType Directory -Path $userTemp, $target -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $target 'wichtig.txt') -Value 'bleibt'
+            New-Item -ItemType Junction -Path $staleProxy -Target $target | Out-Null
+            (Get-Item -LiteralPath $staleProxy).LastWriteTime = (Get-Date).AddHours(-21)
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath (Join-Path $target 'wichtig.txt')) | Should -Be $true
+                (Test-Path -LiteralPath $staleProxy) | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'ueberspringt gesperrte Dateien ohne Fehler und ohne Fehler-EventID' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }

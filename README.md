@@ -382,7 +382,8 @@ oder einem sanften Skip. Der Store-Schritt ist eingeschlossen: Scheitert er im
 Benutzerkontext, erzeugt der erhöhte Elternprozess den Abschnitt. Bewusst
 nicht enthalten: Speicherabbilder (Größe, Rechte, vertrauliche Daten) und
 Werkzeuglogs außerhalb der Tagesdatei. Die Schrittausgabe wird auf die letzten
-4 MB gekürzt.
+4 MB gekürzt. Verknüpfungen (Junctions/Symlinks) in einem Abschnitt werden
+nicht mitgezippt; nur reguläre Dateien und Verzeichnisse gelangen ins Paket.
 
 Eine Ausnahme von der Skip-Regel gilt für zwei Sonderfälle: Wird der
 Schritt-Prozess nach der Karenz zwangsweise beendet (zweites `n`, abgelaufene
@@ -827,7 +828,7 @@ ergänzen. Unterstützt werden vier Typen:
 
 | Typ | Erkennung | Entfernung |
 |---|---|---|
-| `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart`; NVIDIA-Komponenten (RunDll32 + `NVI2.DLL`) direkt mit `-silent -n`, Exit-Code 1 = Neustart erforderlich; sonst `cmd.exe /c` mit zusätzlicher Quote-Umschließung |
+| `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart`; NVIDIA-Komponenten (RunDll32 + `NVI2.DLL`) direkt mit `-silent -n`, Exit-Code 1 = Neustart erforderlich; sonst `cmd.exe /c` mit zusätzlicher Quote-Umschließung. Der Programmteil muss unter Program Files, Program Files (x86), System32 oder SysWOW64 liegen; Skript-Interpreter (cmd.exe, powershell.exe, wscript.exe, …) werden abgelehnt. |
 | `Appx` | `Get-AppxPackage` (Paketname) | `Remove-AppxPackage` plus best-effort Entfernung der Bereitstellung |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
@@ -896,6 +897,11 @@ Diagnose deshalb `Get-WinEvent` nicht laden und schrieb keine Ereignisse ins
 Paket. Bestände früherer Sitzungen werden entfernt, sobald sie älter als
 20 Stunden sind. WinMaintenance selbst erzeugt sie seit 0.41.3 nicht mehr;
 andere PowerShell-7-Prozesse können weiterhin solche Ordner anlegen.
+
+Ziele, die selbst eine Verknüpfung (Junction/Symlink) sind, werden nicht
+geleert: Der erhöhte Lauf folgt keinem Reparse-Point, sondern überspringt das
+Ziel und protokolliert es. Bei den Proxy-Ordnern wird ein Link nur als Link
+entfernt, nie das dahinterliegende Verzeichnis.
 
 Weiterhin `cleanmgr` vorbehalten und deshalb hier nicht enthalten:
 
@@ -1488,6 +1494,11 @@ der Tag `v<Version>` gepusht. Er löst den Release-Workflow
 (`.github/workflows/release.yml`) aus, der das Deploy-Bundle prüft und
 `Deploy\WinMaintenance-<Version>.zip` als Release-Asset veröffentlicht. Reine
 Dokumentations- oder Teständerungen ohne Versionsbump erzeugen kein Release.
+Der Drift-Check (`Build\Build-Deploy.ps1 -Check`) vergleicht den Quell-Hash,
+entpackt das eingebettete Modul und prüft dessen Payload-Hash, gleicht
+`Deploy\SHA256SUMS.txt` gegen das Bundle ab und stellt sicher, dass die
+ausgelieferte ZIP dasselbe Bundle enthält. Ein manipuliertes Bundle oder eine
+abweichende ZIP lässt den Workflow scheitern.
 
 **Encoding:** Alle `*.ps1`/`*.psm1`/`*.psd1` als UTF-8 **mit BOM** speichern. Windows
 PowerShell 5.1 interpretiert BOM-lose UTF-8-Dateien als ANSI; Sonderzeichen wie `→`
