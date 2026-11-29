@@ -18,6 +18,10 @@
         '-SuppressElevationPrompt' unterbleibt auch das und die Funktion meldet
         'erhoeht-erforderlich'.
 
+        Vor dem Entpacken wird die SHA-256 des heruntergeladenen ZIPs mit der
+        Pruefsumme aus dem GitHub-Release verglichen. Fehlt die Pruefsumme oder
+        weicht sie ab, bricht die Funktion ab und startet kein Setup.
+
         Ein fehlendes Netz gilt als 'offline', eine nicht bestaetigte
         UAC-Abfrage als 'abgebrochen'.
 
@@ -109,6 +113,22 @@
         "Rai Pal: Update auf $($release.Version) ($sizeMb MB) wird geladen..." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Invoke-WebRequest -Uri $release.DownloadUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+
+        # Inhaltsbindung: Ohne passende SHA-256 wird nichts installiert. Die
+        # Pruefsumme stammt aus dem GitHub-Release (Feld 'digest'), nicht aus
+        # dem Download selbst.
+        $expectedHash = ''
+        if ($null -ne $release.PSObject.Properties['Sha256']) {
+            $expectedHash = ([string]$release.Sha256).ToLowerInvariant()
+        }
+        if ([string]::IsNullOrWhiteSpace($expectedHash)) {
+            throw "Rai-Pal-Release $($release.Version) nennt keine SHA-256; Installation abgebrochen."
+        }
+        $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+        if ($actualHash -ne $expectedHash) {
+            throw "Rai-Pal-Update: SHA-256 stimmt nicht (erwartet $expectedHash, erhalten $actualHash). Installation abgebrochen."
+        }
+        "Rai Pal: SHA-256 geprueft ($actualHash)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         $extractPath = Join-Path $workDirectory 'setup'
         Expand-Archive -LiteralPath $zipPath -DestinationPath $extractPath -Force -ErrorAction Stop

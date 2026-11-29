@@ -14,7 +14,9 @@
         'conhost.exe --headless' (siehe Get-HeadlessConsoleAction), weil
         '-WindowStyle Hidden' bei Windows Terminal als Standardterminal
         trotzdem ein leeres Terminalfenster zeigt. Den Exit-Code liefert die
-        Markerdatei des Wrappers, da conhost seinen eigenen zurueckgibt.
+        Markerdatei des Wrappers, da conhost seinen eigenen zurueckgibt. Fehlt
+        die Markerdatei, bricht die Funktion ab, statt den conhost-Exit-Code 0
+        als Erfolg zu werten.
 
     .PARAMETER FilePath
         Vollstaendiger Pfad der auszufuehrenden Datei.
@@ -55,16 +57,17 @@
     $action = Get-HeadlessConsoleAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
 
     try {
-        $process = Start-Process -FilePath $action.Path `
+        Start-Process -FilePath $action.Path `
             -ArgumentList $action.Arguments `
-            -Verb RunAs -Wait -PassThru
+            -Verb RunAs -Wait
 
-        if (Test-Path -LiteralPath $context.ExitCodePath) {
-            $exitCode = [int]((Get-Content -LiteralPath $context.ExitCodePath -Raw).Trim())
+        # Ohne Markerdatei hat der Wrapper keinen Exit-Code hinterlassen; der
+        # Prozess ist vermutlich frueh gestorben. conhost liefert immer 0 und
+        # darf deshalb nicht als Erfolg gelten.
+        if (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
+            throw "Der erhoehte Schritt hat keinen Exit-Code hinterlassen (Markerdatei fehlt): $FilePath"
         }
-        else {
-            $exitCode = $process.ExitCode
-        }
+        $exitCode = [int]((Get-Content -LiteralPath $context.ExitCodePath -Raw).Trim())
 
         if (Test-Path -LiteralPath $context.LogPath) {
             $stagingContent = [IO.File]::ReadAllText($context.LogPath)

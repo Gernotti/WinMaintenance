@@ -61,7 +61,16 @@
     $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $taskName = 'WinMaintenance_Context_' + [guid]::NewGuid().ToString('N')
+    # Lauf-Kennung aus dem Wartungsskript: Damit kann die Bereinigung genau die
+    # Aufgaben dieses Laufs entfernen und laesst fremde/parallele Laeufe in
+    # Ruhe. Ohne Kennung bleibt der bisherige Name.
+    $runId = [string]$env:WINMAINTENANCE_RUN_ID
+    if ([string]::IsNullOrWhiteSpace($runId)) {
+        $taskName = 'WinMaintenance_Context_' + [guid]::NewGuid().ToString('N')
+    }
+    else {
+        $taskName = 'WinMaintenance_Context_' + $runId + '_' + [guid]::NewGuid().ToString('N')
+    }
     $taskService = $null
     $taskFolder = $null
 

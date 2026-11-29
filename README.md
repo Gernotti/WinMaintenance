@@ -791,21 +791,22 @@ protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
 **Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
 die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
 `C:\Program Files\Hardware\VR\RaiPal`). Ist eine neuere GitHub-Version
-verfügbar, lädt `Update-RaiPalInstallation` `updater-windows.zip`, entpackt das
+verfügbar, lädt `Update-RaiPalInstallation` `updater-windows.zip`, prüft die
+SHA-256 gegen die Prüfsumme aus dem GitHub-Release (Feld `digest`), entpackt das
 enthaltene `RaiPal-Setup.exe` und installiert es still mit
-`/S /NS /D=<Installationsordner>`. Liegt die Installation unter `Program Files`,
-erledigt das im Wartungslauf der erhöhte Elternprozess (Abschnitt
-„Rai Pal (Update vorab)“ im Log); der de-elevierte Kindprozess erhält dafür
-`-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Nur ein manuell ohne
-Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach startet
-Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und das
-Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Das Rai-Pal-Fenster
+`/S /NS /D=<Installationsordner>`. Fehlt die Prüfsumme oder weicht sie ab,
+bricht der Anbieter ab und startet kein Setup. Liegt die Installation unter
+`Program Files`, erledigt das im Wartungslauf der erhöhte Elternprozess
+(Abschnitt „Rai Pal (Update vorab)“ im Log); der de-elevierte Kindprozess
+erhält dafür `-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Nur
+ein manuell ohne Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach
+startet Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und
+das Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Das Rai-Pal-Fenster
 wird während des Scans mit `Wait-GameLauncherIdle -HideWindows` im
-Sekundentakt ausgeblendet. Ist die
-Release-Abfrage nicht möglich (offline), gilt der Anbieter als übersprungen,
-nicht als fehlgeschlagen. Läuft Rai Pal bereits, wird nichts angefasst. Das
-Setup ist laut Protokoll `NotSigned`; die Prüfung beschränkt sich deshalb auf
-Herkunft (GitHub-Release des Projekts) und Exit-Code.
+Sekundentakt ausgeblendet. Ist die Release-Abfrage nicht möglich (offline),
+gilt der Anbieter als übersprungen, nicht als fehlgeschlagen. Läuft Rai Pal
+bereits, wird nichts angefasst. Das Setup ist laut Protokoll `NotSigned`; die
+Signatur wird protokolliert, die Inhaltsbindung leistet die SHA-256-Prüfung.
 
 Alle Anbieter verwenden die EventIDs des Schritts 11: Warnungen und
 Übersprünge erscheinen als `11102` bzw. `11105`, Fehler als `11106`; die

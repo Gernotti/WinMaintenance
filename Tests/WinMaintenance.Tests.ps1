@@ -76,3 +76,16 @@ Describe 'Zusammenfassung nach Watchdog-Abbruch' {
         $block | Should -Match 'Add-MaintenanceFailedStep -Name \$DisplayName -Code \$StepExitCode'
     }
 }
+
+Describe 'Kontext-Aufgaben' {
+
+    It 'begrenzt die Bereinigung auf die Lauf-Kennung' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $moduleText = Get-Content -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-UnelevatedCommand.ps1') -Raw
+
+        $scriptText | Should -Match 'maintenanceRunId'
+        $scriptText | Should -Match 'WinMaintenance_Context_.*maintenanceRunId'
+        $moduleText | Should -Match 'WINMAINTENANCE_RUN_ID'
+    }
+}

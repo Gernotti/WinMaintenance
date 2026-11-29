@@ -98,7 +98,19 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
     InModuleScope WinMaintenance {
 
         It 'startet den Wrapper ueber conhost --headless und gibt den Exit-Code zurueck' {
-            Mock Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+            $staging = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ctx_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $staging -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $staging 'exitcode.txt') -Value '0' -Encoding Ascii
+            Mock New-ContextCommandWrapper {
+                [pscustomobject]@{
+                    Directory = $staging
+                    WrapperPath = (Join-Path $staging 'invoke.ps1')
+                    LogPath = (Join-Path $staging 'output.log')
+                    ErrorLogPath = (Join-Path $staging 'error.log')
+                    ExitCodePath = (Join-Path $staging 'exitcode.txt')
+                }
+            }
+            Mock Start-Process { }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_elevated_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
@@ -113,6 +125,39 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
                 }
             }
             finally {
+                Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bricht ab, wenn der Wrapper keine Markerdatei hinterlaesst' {
+            $staging = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ctx_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $staging -Force | Out-Null
+            Mock New-ContextCommandWrapper {
+                [pscustomobject]@{
+                    Directory = $staging
+                    WrapperPath = (Join-Path $staging 'invoke.ps1')
+                    LogPath = (Join-Path $staging 'output.log')
+                    ErrorLogPath = (Join-Path $staging 'error.log')
+                    ExitCodePath = (Join-Path $staging 'exitcode.txt')
+                }
+            }
+            Mock Start-Process { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_elevated_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $message = ''
+                try {
+                    Invoke-ElevatedCommand -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+                        -ArgumentList @('/c', 'exit 0') -LogFile $logFile
+                }
+                catch {
+                    $message = $_.Exception.Message
+                }
+                $message | Should -Match 'Markerdatei fehlt'
+            }
+            finally {
+                Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
