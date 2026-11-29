@@ -99,15 +99,17 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $pathArgument = ''
+        $childParameters = @{
+            SkipElevation = $true
+            TimeoutMinutes = $TimeoutMinutes
+            LogPath = $LogPath
+        }
         if ($Path) {
-            $escapedPath = $Path.Replace("'", "''")
-            $pathArgument = "-Path '$escapedPath'"
+            $childParameters.Path = $Path
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-JDownloader -SkipElevation $pathArgument -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-JDownloader' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

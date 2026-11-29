@@ -122,13 +122,16 @@
         $childScript = Join-Path $tempDirectory 'update-java.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
-        $stopArgument = ''
+
+        $childParameters = @{
+            SkipElevation = $true
+            LogPath = $LogPath
+        }
         if ($StopJavaProcesses) {
-            $stopArgument = ' -StopJavaProcesses'
+            $childParameters.StopJavaProcesses = $true
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-JavaRuntime -SkipElevation$stopArgument -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-JavaRuntime' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

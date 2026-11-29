@@ -1402,7 +1402,10 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
 `Test-IsElevated` / `Test-IsUnelevated` und die Kontexthelfer
 (`New-ContextCommandWrapper`, `Get-HeadlessConsoleAction`,
-`Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Für die Schritte 16 und 17 kommen
+`Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Wrapper und Kindskript
+werden dabei vor dem erhöhten Start zum Lesen geöffnet und bleiben bis zum
+Prozessende gesperrt, damit sie zwischen Staging und Ausführung nicht ersetzt
+werden können. Für die Schritte 16 und 17 kommen
 `Get-VirtualBoxInstallation`, `Get-VirtualBoxLatestVersion`,
 `Get-VirtualBoxExtensionPack`, `Get-VirtualBoxRunningMachine` und
 `Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`
@@ -1413,6 +1416,8 @@ Für die Teil-Exit-Codes und die Konsole kommen
 `New-MaintenanceFailureException` (Bitmaske aus der Teilliste),
 `New-MaintenanceContextFailureException` (Kindprozess-Fehler),
 `Get-MaintenanceChildScriptText` (Kindskript mit Marker und Exit-Code),
+`Format-MaintenanceChildCall` (Aufrufzeile aus Kommando und
+Parameter-Hashtable, ohne manuelles Quoting),
 `Get-MaintenanceFailureSummary` (Markerzeile auslesen) und
 `Get-MaintenanceFailureMarker` hinzu. Dazu kommen `Get-RecycleBinState`
 (Papierkorb über `SHQueryRecycleBin`), `Test-IsUserCancellationException`

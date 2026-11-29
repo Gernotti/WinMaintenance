@@ -56,7 +56,13 @@
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $action = Get-HeadlessConsoleAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
 
+    $wrapperHandle = $null
     try {
+        # Inhaltsbindung: Die Wrapperdatei wird vor dem erhoehten Start zum
+        # Lesen geoeffnet und bleibt bis zum Ende gesperrt. Ein mittleres
+        # Token desselben Benutzers kann sie damit nicht mehr ersetzen.
+        $wrapperHandle = [IO.File]::Open($context.WrapperPath, 'Open', 'Read', [IO.FileShare]::Read)
+
         Start-Process -FilePath $action.Path `
             -ArgumentList $action.Arguments `
             -Verb RunAs -Wait
@@ -84,6 +90,9 @@
         throw "Erhoehung wurde abgebrochen oder ist fehlgeschlagen: $($_.Exception.Message)"
     }
     finally {
+        if ($null -ne $wrapperHandle) {
+            $wrapperHandle.Dispose()
+        }
         Remove-Item -LiteralPath $context.Directory -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

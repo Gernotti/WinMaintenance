@@ -107,17 +107,19 @@
         $childScript = Join-Path $stagingDirectory 'remove-bloatware.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $nameArgument = ''
+        $childParameters = @{
+            SkipElevation = $true
+            LogPath = $LogPath
+        }
         if ($Name) {
-            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
-            $nameArgument = "-Name @($quotedNames)"
+            $childParameters.Name = @($Name)
+        }
+        if ($SkipAutostart) {
+            $childParameters.SkipAutostart = $true
         }
 
-        $skipAutostartArgument = if ($SkipAutostart) { '-SkipAutostart' } else { '' }
-
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Remove-Bloatware -SkipElevation $skipAutostartArgument $nameArgument -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Remove-Bloatware' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

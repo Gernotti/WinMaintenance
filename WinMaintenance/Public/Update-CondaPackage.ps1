@@ -88,19 +88,19 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $condaRootArgument = ''
+        $childParameters = @{
+            SkipElevation = $true
+            LogPath = $LogPath
+        }
+        if ($SkipEnvironments) {
+            $childParameters.SkipEnvironments = $true
+        }
         if ($CondaRoot) {
-            $escapedCondaRoot = $CondaRoot.Replace("'", "''")
-            $condaRootArgument = "-CondaRoot '$escapedCondaRoot'"
+            $childParameters.CondaRoot = $CondaRoot
         }
 
-        $childArguments = @('-SkipElevation')
-        if ($SkipEnvironments) { $childArguments += '-SkipEnvironments' }
-        if ($condaRootArgument) { $childArguments += $condaRootArgument }
-
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-CondaPackage $($childArguments -join ' ') -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-CondaPackage' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

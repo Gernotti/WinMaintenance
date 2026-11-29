@@ -126,9 +126,14 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-SteamClient -SkipContextSwitch -TimeoutMinutes $TimeoutMinutes -LogPath '$escapedLogPath'"
+        $childParameters = @{
+            SkipContextSwitch = $true
+            TimeoutMinutes = $TimeoutMinutes
+            LogPath = $LogPath
+        }
+
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-SteamClient' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

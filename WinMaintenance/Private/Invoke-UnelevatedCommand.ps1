@@ -73,8 +73,14 @@
     }
     $taskService = $null
     $taskFolder = $null
+    $wrapperHandle = $null
 
     try {
+        # Inhaltsbindung: Die Wrapperdatei bleibt waehrend der Aufgabe zum
+        # Schreiben gesperrt; ein Ersetzen zwischen Staging und Start ist
+        # damit ausgeschlossen.
+        $wrapperHandle = [IO.File]::Open($context.WrapperPath, 'Open', 'Read', [IO.FileShare]::Read)
+
         $taskService = New-Object -ComObject Schedule.Service
         $taskService.Connect()
         $taskFolder = $taskService.GetFolder('\')
@@ -297,6 +303,9 @@
             catch {
                 Write-Verbose "Temporaere Aufgabe '$taskName' konnte nicht entfernt werden: $($_.Exception.Message)"
             }
+        }
+        if ($null -ne $wrapperHandle) {
+            $wrapperHandle.Dispose()
         }
         Remove-Item -LiteralPath $context.Directory -Recurse -Force -ErrorAction SilentlyContinue
     }

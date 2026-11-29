@@ -19,23 +19,46 @@
 
     .PARAMETER Call
         Aufrufzeile(n) im Kindprozess, z. B.
-        "Update-CliTool -SkipElevation -LogPath 'C:\...\log.txt'".
+        "Update-CliTool -SkipElevation -LogPath 'C:\...\log.txt'". Der Aufrufer
+        muss die Werte selbst quoten; fuer neue Aufrufer ist die
+        Parameter-Hashtable besser.
+
+    .PARAMETER CommandName
+        Name der aufzurufenden Funktion. Zusammen mit -Parameters wird die
+        Aufrufzeile ueber Format-MaintenanceChildCall sicher gebaut.
+
+    .PARAMETER Parameters
+        Parameter-Hashtable fuer -CommandName. Zeichenketten, Schalter, Zahlen
+        und Arrays werden von Format-MaintenanceChildCall korrekt serialisiert.
 
     .EXAMPLE
         Get-MaintenanceChildScriptText -ManifestPath 'C:\...\WinMaintenance.psd1' -Call 'Update-CliTool -LogPath ''x'''
 
+    .EXAMPLE
+        Get-MaintenanceChildScriptText -ManifestPath 'C:\...\WinMaintenance.psd1' -CommandName 'Update-CliTool' -Parameters @{ LogPath = 'x' }
+
     .OUTPUTS
         System.String
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'Call')]
     [OutputType([string])]
     param(
         [Parameter(Mandatory = $true)]
         [string]$ManifestPath,
 
-        [Parameter(Mandatory = $true)]
-        [string]$Call
+        [Parameter(Mandatory = $true, ParameterSetName = 'Call')]
+        [string]$Call,
+
+        [Parameter(Mandatory = $true, ParameterSetName = 'Command')]
+        [string]$CommandName,
+
+        [Parameter(ParameterSetName = 'Command')]
+        [hashtable]$Parameters = @{}
     )
+
+    if ($PSCmdlet.ParameterSetName -eq 'Command') {
+        $Call = Format-MaintenanceChildCall -CommandName $CommandName -Parameters $Parameters
+    }
 
     $escapedManifest = $ManifestPath.Replace("'", "''")
     $marker = Get-MaintenanceFailureMarker
