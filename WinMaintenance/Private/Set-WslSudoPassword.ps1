@@ -48,22 +48,48 @@
     }
 
     $encrypted = ConvertFrom-SecureString -SecureString $Password
-    $tempPath = $Path + '.tmp'
 
-    [IO.File]::WriteAllText($tempPath, $encrypted, (New-Object Text.UTF8Encoding($false)))
-
-    # Zugriff auf den aktuellen Benutzer beschraenken.
+    # Die Datei in einem eigenen, sofort gesperrten Staging-Ordner anlegen.
+    # Ein nachtraegliches Set-Acl auf der Zieldatei liesse ein kurzes
+    # Zeitfenster mit geerbten Rechten offen; im gesperrten Ordner ist die
+    # Datei von der ersten Sekunde an nur fuer den aktuellen Benutzer lesbar.
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
-    $acl = New-Object Security.AccessControl.FileSecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $rule = New-Object Security.AccessControl.FileSystemAccessRule(
-        $identity,
-        [Security.AccessControl.FileSystemRights]::FullControl,
-        [Security.AccessControl.AccessControlType]::Allow)
-    $acl.AddAccessRule($rule)
-    Set-Acl -LiteralPath $tempPath -AclObject $acl
+    $stagingDirectory = $Path + '.staging'
 
-    Move-Item -LiteralPath $tempPath -Destination $Path -Force
+    if (Test-Path -LiteralPath $stagingDirectory) {
+        Remove-Item -LiteralPath $stagingDirectory -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
+
+    $directoryAcl = New-Object Security.AccessControl.DirectorySecurity
+    $directoryAcl.SetAccessRuleProtection($true, $false)
+    $directoryAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+                $identity,
+                [Security.AccessControl.FileSystemRights]::FullControl,
+                [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                [Security.AccessControl.PropagationFlags]::None,
+                [Security.AccessControl.AccessControlType]::Allow)))
+    Set-Acl -LiteralPath $stagingDirectory -AclObject $directoryAcl
+
+    $tempPath = Join-Path $stagingDirectory 'credential.tmp'
+    try {
+        [IO.File]::WriteAllText($tempPath, $encrypted, (New-Object Text.UTF8Encoding($false)))
+
+        # Die geerbten Rechte als explizite, geschuetzte Regel festschreiben;
+        # Move-Item behaelt diesen Deskriptor bei.
+        $fileAcl = New-Object Security.AccessControl.FileSecurity
+        $fileAcl.SetAccessRuleProtection($true, $false)
+        $fileAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+                    $identity,
+                    [Security.AccessControl.FileSystemRights]::FullControl,
+                    [Security.AccessControl.AccessControlType]::Allow)))
+        Set-Acl -LiteralPath $tempPath -AclObject $fileAcl
+
+        Move-Item -LiteralPath $tempPath -Destination $Path -Force
+    }
+    finally {
+        Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     return $Path
 }

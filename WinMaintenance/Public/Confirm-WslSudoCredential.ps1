@@ -49,11 +49,18 @@
     )
 
     if ($script:WslSudoPasswordCache) {
-        return [pscustomobject]@{
-            Success = $true
-            Source = 'Cache'
-            Distribution = $Distribution
-            Message = 'sudo-Passwort ist bereits geprueft.'
+        # Der Cache gilt nur fuer die Distribution, gegen die er geprueft
+        # wurde; eine andere angefragte Distribution muss neu geprueft werden.
+        $cachedDistribution = [string]$script:WslSudoCredentialDistribution
+        if ([string]::IsNullOrWhiteSpace($Distribution) -or
+            [string]::IsNullOrWhiteSpace($cachedDistribution) -or
+            $cachedDistribution -eq $Distribution) {
+            return [pscustomobject]@{
+                Success = $true
+                Source = 'Cache'
+                Distribution = if ($cachedDistribution) { $cachedDistribution } else { $Distribution }
+                Message = 'sudo-Passwort ist bereits geprueft.'
+            }
         }
     }
 

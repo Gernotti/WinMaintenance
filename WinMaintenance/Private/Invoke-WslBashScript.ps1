@@ -68,16 +68,10 @@
         $startInfo = New-Object Diagnostics.ProcessStartInfo
         $startInfo.FileName = $wslCommand.Source
 
-        # WSL behandelt Anfuehrungszeichen beim Distributionsnamen woertlich;
-        # einfache Namen daher ohne Quotes uebergeben.
-        if ($Distribution -match '^[A-Za-z0-9._-]+$') {
-            $distributionArgument = $Distribution
-        }
-        else {
-            $distributionArgument = '"' + $Distribution + '"'
-        }
-
-        $startInfo.Arguments = "-d $distributionArgument -- bash `"$wslScriptPath`""
+        # Distributionsname und Skriptpfad werden nach CommandLineToArgvW
+        # maskiert; ein Name mit Anfuehrungszeichen bricht sonst aus dem
+        # Argument aus.
+        $startInfo.Arguments = Format-WslBashArgument -Distribution $Distribution -ScriptPath $wslScriptPath
         $startInfo.UseShellExecute = $false
         $startInfo.CreateNoWindow = $true
         $startInfo.RedirectStandardInput = $true

@@ -134,6 +134,10 @@ exit `$LASTEXITCODE
         $text.Contains('Join-Path $PSScriptRoot ''..\WinMaintenance') | Should -Be $false
         $text.Contains('Join-Path $PSScriptRoot ''..\TUI') | Should -Be $false
 
+        # Vor dem Entpacken wird der alte Modulordner entfernt, damit keine
+        # Dateien einer frueheren Fassung liegen bleiben.
+        $text.Contains('Remove-Item -LiteralPath $deployModuleRoot -Recurse -Force') | Should -Be $true
+
         # Die Anzeigeversion des Single-File-Builds traegt die Endung 'sf'.
         $manifest = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
         $version = [string](Import-PowerShellDataFile -LiteralPath $manifest).ModuleVersion
