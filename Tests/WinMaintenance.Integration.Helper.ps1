@@ -108,6 +108,7 @@ if ($SeedExistingLog) {
     [IO.File]::WriteAllText((Join-Path $legacyDir '2026-11-16_12-00-00_Test.zip'), 'LEGACY-ZIP', (New-Object Text.UTF8Encoding($false)))
 }
 
+$env:WINMAINTENANCE_TEST_MODE = '1'
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'

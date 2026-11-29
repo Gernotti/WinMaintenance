@@ -228,7 +228,7 @@ Describe 'Get-RaiPalRelease' {
                     published_at = '2026-11-15T11:02:57Z'
                     assets = @(
                         [pscustomobject]@{ name = 'RaiPal.exe'; size = 7677153; browser_download_url = 'https://example.invalid/RaiPal.exe' },
-                        [pscustomobject]@{ name = 'updater-windows.zip'; size = 7677283; browser_download_url = 'https://example.invalid/updater-windows.zip' }
+                        [pscustomobject]@{ name = 'updater-windows.zip'; size = 7677283; digest = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'; browser_download_url = 'https://example.invalid/updater-windows.zip' }
                     )
                 }
             }
@@ -238,6 +238,7 @@ Describe 'Get-RaiPalRelease' {
             $release.Version | Should -Be '1.0.1'
             $release.DownloadUrl | Should -Be 'https://example.invalid/updater-windows.zip'
             $release.SizeBytes | Should -Be 7677283
+            $release.Sha256 | Should -Be '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
         }
 
         It 'meldet ein fehlendes Updatepaket' {
@@ -524,12 +525,15 @@ Describe 'Update-RaiPalInstallation' {
             }
             Set-Content -LiteralPath $installation.ExePath -Value 'dummy' -Encoding Ascii
 
+            $dummyBytes = [Text.Encoding]::UTF8.GetBytes('dummyzip')
+            $dummyHash = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($dummyBytes)) -replace '-', '').ToLowerInvariant()
+
             Mock Get-RaiPalRelease {
-                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2 }
+                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2; Sha256 = $dummyHash }
             }
             Mock Test-IsElevated { $true }
             Mock Test-IsUnderProgramFilesRoot { $true }
-            Mock Invoke-WebRequest { }
+            Mock Invoke-WebRequest { [IO.File]::WriteAllBytes($OutFile, $dummyBytes) }
             Mock Expand-Archive {
                 New-Item -ItemType Directory -Path $DestinationPath -Force | Out-Null
                 Set-Content -LiteralPath (Join-Path $DestinationPath 'RaiPal-Setup.exe') -Value 'dummy' -Encoding Ascii
@@ -543,6 +547,69 @@ Describe 'Update-RaiPalInstallation' {
 
                 $result.Status | Should -Be 'aktualisiert'
                 Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $null -eq $Verb }
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'SHA-256 geprueft'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bricht ab, wenn das Release keine SHA-256 nennt' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $installation = [pscustomobject]@{
+                InstallPath = $root
+                ExePath = (Join-Path $root 'Rai-Pal.exe')
+                Version = '0.24.1'
+            }
+            Set-Content -LiteralPath $installation.ExePath -Value 'dummy' -Encoding Ascii
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2; Sha256 = '' }
+            }
+            Mock Test-IsElevated { $true }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Invoke-WebRequest { [IO.File]::WriteAllBytes($OutFile, [Text.Encoding]::UTF8.GetBytes('dummyzip')) }
+            Mock Start-Process { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $message = ''
+                try { Update-RaiPalInstallation -Installation $installation -LogPath $log } catch { $message = $_.Exception.Message }
+                $message | Should -Match 'keine SHA-256'
+                Should -Invoke Start-Process -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bricht ab, wenn die SHA-256 nicht zur Datei passt' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $installation = [pscustomobject]@{
+                InstallPath = $root
+                ExePath = (Join-Path $root 'Rai-Pal.exe')
+                Version = '0.24.1'
+            }
+            Set-Content -LiteralPath $installation.ExePath -Value 'dummy' -Encoding Ascii
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '1.0.1'; Tag = 'v1.0.1'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2; Sha256 = ('0' * 64) }
+            }
+            Mock Test-IsElevated { $true }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Invoke-WebRequest { [IO.File]::WriteAllBytes($OutFile, [Text.Encoding]::UTF8.GetBytes('dummyzip')) }
+            Mock Start-Process { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $message = ''
+                try { Update-RaiPalInstallation -Installation $installation -LogPath $log } catch { $message = $_.Exception.Message }
+                $message | Should -Match 'SHA-256 stimmt nicht'
+                Should -Invoke Start-Process -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

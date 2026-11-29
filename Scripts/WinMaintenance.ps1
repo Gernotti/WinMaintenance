@@ -405,6 +405,19 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
     }
 }
 
+# In einem erhoehten Lauf werden Test-Hooks aus der geerbten Umgebung
+# entfernt. Nur die Testsuite darf sie mit WINMAINTENANCE_TEST_MODE=1
+# behalten (z. B. fuer erhoehte Integrationstests).
+if ($isElevated -and $env:WINMAINTENANCE_TEST_MODE -ne '1') {
+    $testVariables = @(Get-ChildItem -Path Env: |
+            Where-Object { $_.Name -like 'WINMAINTENANCE_TEST_*' } |
+            Select-Object -ExpandProperty Name)
+    foreach ($testVariable in $testVariables) {
+        Remove-Item -LiteralPath ('Env:\' + $testVariable) -ErrorAction SilentlyContinue
+    }
+    & $maintenanceModule { $script:MaintenanceForceCurrentContext = $false }
+}
+
 # Hinweis zum letzten Lauf: erscheint im ausfuehrenden Prozess (erhoeht,
 # eingeschraenkt oder im Testkontext), nicht vor einem UAC-Neustart.
 if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
@@ -603,6 +616,12 @@ Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Abort_*.txt' -File 
 $script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]::NewGuid().ToString('N') + '.txt')
 Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
+
+# Lauf-Kennung: begrenzt die Kontext-Aufgaben-Bereinigung auf die Aufgaben
+# dieses Laufs. Ohne Kennung wuerde ein paralleler oder fremder Lauf mit dem
+# Praefix WinMaintenance_Context_* mit entfernt.
+$script:maintenanceRunId = [guid]::NewGuid().ToString('N')
+$env:WINMAINTENANCE_RUN_ID = $script:maintenanceRunId
 
 # Ueberspringen (Taste 'n'): Der Zustand liegt in einer Signaldatei, damit
 # auch Kindprozesse die restlichen Unterpunkte des laufenden Schritts
@@ -1415,8 +1434,15 @@ function Remove-MaintenanceContextTask {
 
     if (-not $PSCmdlet.ShouldProcess('WinMaintenance_Context_*', 'Kontext-Aufgaben beenden und entfernen')) { return }
 
+    # Nur Aufgaben dieses Laufs entfernen. Die Lauf-Kennung steckt im
+    # Tasknamen; ohne sie bleibt das bisherige weite Muster als Rueckfall.
+    $taskPattern = 'WinMaintenance_Context_*'
+    if (-not [string]::IsNullOrWhiteSpace($script:maintenanceRunId)) {
+        $taskPattern = 'WinMaintenance_Context_' + $script:maintenanceRunId + '_*'
+    }
+
     try {
-        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'WinMaintenance_Context_*' })
+        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like $taskPattern })
         foreach ($contextTask in $contextTasks) {
             try { Stop-ScheduledTask -TaskName $contextTask.TaskName -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht stoppbar: $($_.Exception.Message)" }
             try { Unregister-ScheduledTask -TaskName $contextTask.TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht entfernbar: $($_.Exception.Message)" }
@@ -1871,7 +1897,11 @@ catch {
                     # taskkill. Diese Aufgaben daher ebenfalls beenden und
                     # entfernen, damit der Abbruch wirklich greift.
                     try {
-                        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'WinMaintenance_Context_*' })
+                        $taskPattern = 'WinMaintenance_Context_*'
+                        if (-not [string]::IsNullOrWhiteSpace($script:maintenanceRunId)) {
+                            $taskPattern = 'WinMaintenance_Context_' + $script:maintenanceRunId + '_*'
+                        }
+                        $contextTasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like $taskPattern })
                         foreach ($contextTask in $contextTasks) {
                             try { Stop-ScheduledTask -TaskName $contextTask.TaskName -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht stoppbar: $($_.Exception.Message)" }
                             try { Unregister-ScheduledTask -TaskName $contextTask.TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { Write-Verbose "Scheduled Task nicht entfernbar: $($_.Exception.Message)" }
@@ -2812,6 +2842,7 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 # Abbruchsignal aufraeumen.
 Remove-Item -LiteralPath $script:abortSignalPath -Force -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_ABORT_SIGNAL -ErrorAction SilentlyContinue
+Remove-Item Env:\WINMAINTENANCE_RUN_ID -ErrorAction SilentlyContinue
 
 # Ueberspring-Signal aufraeumen.
 Remove-Item -LiteralPath $script:skipSignalPath -Force -ErrorAction SilentlyContinue
