@@ -43,6 +43,36 @@ BeforeAll {
 
 # Erzeugt einen SecureString ohne Klartext-Konvertierung (PSScriptAnalyzer).
 
+Describe 'Format-WslBashArgument' {
+
+    InModuleScope WinMaintenance {
+
+        It 'gibt einfache Namen und Pfade unveraendert aus' {
+            $arguments = Format-WslBashArgument -Distribution 'Ubuntu' -ScriptPath '/mnt/c/Temp/update.sh'
+
+            $arguments | Should -Be '-d Ubuntu -- bash /mnt/c/Temp/update.sh'
+        }
+
+        It 'quotet Leerzeichen im Distributionsnamen' {
+            $arguments = Format-WslBashArgument -Distribution 'Ubuntu 22.04' -ScriptPath '/mnt/c/update.sh'
+
+            $arguments | Should -Be '-d "Ubuntu 22.04" -- bash /mnt/c/update.sh'
+        }
+
+        It 'maskiert Anfuehrungszeichen im Distributionsnamen' {
+            $arguments = Format-WslBashArgument -Distribution 'Ub"untu' -ScriptPath '/mnt/c/update.sh'
+
+            $arguments | Should -Be '-d "Ub\"untu" -- bash /mnt/c/update.sh'
+        }
+
+        It 'quotet Leerzeichen im Skriptpfad' {
+            $arguments = Format-WslBashArgument -Distribution 'Ubuntu' -ScriptPath '/mnt/c/Mein Ordner/update.sh'
+
+            $arguments | Should -Be '-d Ubuntu -- bash "/mnt/c/Mein Ordner/update.sh"'
+        }
+    }
+}
+
 Describe 'WSL-Passwortdatei (DPAPI)' {
 
     InModuleScope WinMaintenance {
@@ -62,6 +92,8 @@ Describe 'WSL-Passwortdatei (DPAPI)' {
                 (ConvertFrom-SecureStringToPlainText -SecureString $readPassword) | Should -Be 'Test-Passwort-123'
 
                 (Get-Acl -LiteralPath $path).AreAccessRulesProtected | Should -Be $true
+                (Test-Path -LiteralPath ($path + '.tmp')) | Should -Be $false
+                (Test-Path -LiteralPath ($path + '.staging')) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
@@ -118,6 +150,36 @@ Describe 'Confirm-WslSudoCredential' {
             $result.Success | Should -Be $true
             $result.Source | Should -Be 'Stored'
             $result.Distribution | Should -Be 'Ubuntu'
+        }
+
+        It 'nutzt den Cache fuer die gepruefte Distribution' {
+            $script:WslSudoPasswordCache = New-TestSecureString 'zwischengespeichert'
+            $script:WslSudoCredentialDistribution = 'Ubuntu'
+            Mock Get-WslDistribution { throw 'Get-WslDistribution darf bei passendem Cache nicht laufen.' }
+
+            $result = Confirm-WslSudoCredential -Distribution 'Ubuntu'
+
+            $result.Success | Should -Be $true
+            $result.Source | Should -Be 'Cache'
+            $result.Distribution | Should -Be 'Ubuntu'
+        }
+
+        It 'verwirft den Cache fuer eine andere Distribution' {
+            $script:WslSudoPasswordCache = New-TestSecureString 'zwischengespeichert'
+            $script:WslSudoCredentialDistribution = 'Ubuntu'
+            Mock Get-WslDistribution {
+                @(
+                    [pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }
+                    [pscustomobject]@{ Name = 'Debian'; IsDefault = $false; State = 'Running'; Version = 2 }
+                )
+            }
+            Mock Test-WslAptDistribution { $false }
+
+            $result = Confirm-WslSudoCredential -Distribution 'Debian'
+
+            $result.Success | Should -Be $false
+            $result.Source | Should -Be 'NoApt'
+            $result.Distribution | Should -Be 'Debian'
         }
 
         It 'fragt bei falschem Passwort nach und speichert das neue' {
