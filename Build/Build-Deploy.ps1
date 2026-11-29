@@ -80,29 +80,44 @@ function Get-DeploySourceHash {
 function Get-DeployPayloadHash {
     <#
     .SYNOPSIS
-        Berechnet einen stabilen SHA256 ueber Name und Inhalt der Payload.
+        Berechnet einen stabilen SHA256 ueber die Eintraege einer ZIP-Datei.
     #>
     param(
         [Parameter(Mandatory = $true)]
-        [object[]]$Entries
+        [string]$ZipPath
     )
 
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
     $sha = [Security.Cryptography.SHA256]::Create()
+    $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
-        foreach ($entry in ($Entries | Sort-Object Name)) {
-            $name = ([string]$entry.Name).Replace('\', '/')
-            $nameBytes = (New-Object Text.UTF8Encoding $false).GetBytes($name)
+        $names = @($zip.Entries |
+                Where-Object { -not $_.FullName.EndsWith('/') } |
+                ForEach-Object { $_.FullName })
+        [Array]::Sort($names, [StringComparer]::Ordinal)
+
+        foreach ($name in $names) {
+            $entry = $zip.GetEntry($name)
+            $nameBytes = (New-Object Text.UTF8Encoding $false).GetBytes($name.Replace('\', '/'))
             $null = $sha.TransformBlock($nameBytes, 0, $nameBytes.Length, $null, 0)
 
-            $text = [IO.File]::ReadAllText([string]$entry.Path)
-            $text = $text -replace "`r`n", "`n"
-            $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($text)
-            $null = $sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
+            $stream = $entry.Open()
+            try {
+                $buffer = New-Object byte[] 81920
+                while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $null = $sha.TransformBlock($buffer, 0, $read, $null, 0)
+                }
+            }
+            finally {
+                $stream.Dispose()
+            }
         }
+
         $null = $sha.TransformFinalBlock([byte[]]@(), 0, 0)
         return ([BitConverter]::ToString($sha.Hash)).Replace('-', '').ToLowerInvariant()
     }
     finally {
+        $zip.Dispose()
         $sha.Dispose()
     }
 }
@@ -237,23 +252,6 @@ $sourceFiles = @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File | ForEach
 $sourceFiles += @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File | ForEach-Object { $_.FullName })
 $sourceFiles += $scriptPath
 $sourceHash = Get-DeploySourceHash -Paths $sourceFiles
-# Payload = Modul + TUI (ohne das Startskript); wird im Bundle-Metadatensatz
-# abgelegt und beim Drift-Check gegen das entpackte Bundle geprueft. Die
-# relativen Namen sind kanonisch: Moduldateien ohne Praefix, TUI unter 'TUI\'.
-$payloadEntries = @()
-foreach ($file in @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File)) {
-    $payloadEntries += [pscustomobject]@{
-        Name = $file.FullName.Substring($moduleRoot.Length).TrimStart('\')
-        Path = $file.FullName
-    }
-}
-foreach ($file in @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File)) {
-    $payloadEntries += [pscustomobject]@{
-        Name = 'TUI\' + $file.FullName.Substring($tuiRoot.Length).TrimStart('\')
-        Path = $file.FullName
-    }
-}
-$payloadHash = Get-DeployPayloadHash -Entries $payloadEntries
 
 # Modul und TUI fuer die Einbettung sammeln.
 $staging = Join-Path $env:TEMP ('wmint_deploy_' + [guid]::NewGuid().ToString('N'))
@@ -263,6 +261,9 @@ try {
     Copy-Item -Path (Join-Path $moduleRoot '*') -Destination $staging -Recurse -Force
     Copy-Item -LiteralPath $tuiRoot -Destination (Join-Path $staging 'TUI') -Recurse -Force
     Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
+    # Payload-Hash direkt ueber die ZIP-Eintraege: unabhaengig von
+    # Expand-Archive/.NET-Version und Dateisystem-Reihenfolge.
+    $payloadHash = Get-DeployPayloadHash -ZipPath $zipPath
     $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($zipPath))
 }
 finally {
@@ -327,31 +328,21 @@ if ($Check) {
         throw 'Drift: eingebettetes Modul im Bundle nicht gefunden.'
     }
 
-    $checkRoot = Join-Path $env:TEMP ('wmint_check_' + [guid]::NewGuid().ToString('N'))
-    $checkZip = $checkRoot + '.zip'
+    $checkZip = Join-Path $env:TEMP ('wmint_check_' + [guid]::NewGuid().ToString('N') + '.zip')
     try {
         $base64Text = $base64Match.Groups['b64'].Value -replace "`r?`n", ''
         try {
             [IO.File]::WriteAllBytes($checkZip, [Convert]::FromBase64String($base64Text))
-            New-Item -ItemType Directory -Path $checkRoot -Force | Out-Null
-            Expand-Archive -LiteralPath $checkZip -DestinationPath $checkRoot -Force
         }
         catch {
             throw "Drift: eingebettetes Modul nicht lesbar: $($_.Exception.Message)"
         }
-        $checkEntries = @(Get-ChildItem -LiteralPath $checkRoot -Recurse -File | ForEach-Object {
-                [pscustomobject]@{
-                    Name = $_.FullName.Substring($checkRoot.Length).TrimStart('\')
-                    Path = $_.FullName
-                }
-            })
-        $actualPayloadHash = Get-DeployPayloadHash -Entries $checkEntries
+        $actualPayloadHash = Get-DeployPayloadHash -ZipPath $checkZip
         if ($actualPayloadHash -ne $payloadMatch.Groups[1].Value) {
             throw "Drift: eingebettetes Modul weicht vom Payload-Hash ab (erwartet $($payloadMatch.Groups[1].Value), erhalten $actualPayloadHash)."
         }
     }
     finally {
-        Remove-Item -LiteralPath $checkRoot -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $checkZip -Force -ErrorAction SilentlyContinue
     }
 

@@ -138,9 +138,9 @@
     WinMaintenance Deploy-Bundle
     Version: 0.44.2sf (Single-File)
     Quelle: https://github.com/Gernotti/WinMaintenance
-    Erzeugt: 2026-11-29 20:15:33
+    Erzeugt: 2026-11-29 20:45:00
     Quell-Hash: 9b5b12bc6df76fb512e31dc5c652628c67096048b8156f95a977a0ce10bd166b
-    Payload-Hash: 404f6bafeb8bd4c92cc5894e74976331718bd4266253ad0d634942b403d88f0d
+    Payload-Hash: 1edb91e22f60f4e4f573487c9d1840b55e8c48da72256effc634c99de09598ac
     Start: powershell -ExecutionPolicy Bypass -File .\WinMaintenance.ps1
 #>
 
