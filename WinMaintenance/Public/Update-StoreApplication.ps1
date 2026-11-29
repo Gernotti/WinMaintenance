@@ -42,7 +42,7 @@
         Update-StoreApplication
 
     .EXAMPLE
-        Update-StoreApplication -LogPath 'C:\Users\Michael\WinMaintenance_2026-11-09.log'
+        Update-StoreApplication -LogPath "$env:USERPROFILE\WinMaintenance_2026-11-09.log"
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(

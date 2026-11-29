@@ -25,7 +25,7 @@
         Wait-StoreScanCacheRefresh
 
     .EXAMPLE
-        Wait-StoreScanCacheRefresh -Seconds 30 -LogPath 'C:\Users\Michael\WinMaintenance_2026-11-12.log'
+        Wait-StoreScanCacheRefresh -Seconds 30 -LogPath "$env:USERPROFILE\WinMaintenance_2026-11-12.log"
     #>
     [CmdletBinding()]
     param(

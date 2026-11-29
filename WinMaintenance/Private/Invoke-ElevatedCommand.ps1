@@ -29,7 +29,7 @@
         Arbeitsverzeichnis des erhoehten Prozesses.
 
     .EXAMPLE
-        Invoke-ElevatedCommand -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -LogFile 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
+        Invoke-ElevatedCommand -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -LogFile "$env:USERPROFILE\WinMaintenance_2026-10-25.log"
 
     .OUTPUTS
         Int32. Exit-Code des ausgefuhrten Befehls.

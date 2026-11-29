@@ -27,7 +27,7 @@
         Ordner mit den Abschnitten; ohne Angabe der Staging-Ordner des Laufs.
 
     .EXAMPLE
-        Complete-MaintenanceDiagnosticArchive -LogPath 'C:\Users\Michael\WinMaintenance_2026-11-17.log'
+        Complete-MaintenanceDiagnosticArchive -LogPath "$env:USERPROFILE\WinMaintenance_2026-11-17.log"
 
     .OUTPUTS
         System.String (Pfad der ZIP) oder $null, wenn keine Diagnose vorliegt.
