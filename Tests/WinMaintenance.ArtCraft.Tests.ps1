@@ -221,6 +221,24 @@ Describe 'Get-ArtCraftRelease' {
             $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
             ($null -eq $release) | Should -Be $true
         }
+
+        It 'lehnt Asset-Namen mit Pfadanteilen ab' {
+            Mock Invoke-RestMethod {
+                [pscustomobject]@{
+                    tag_name = 'v0.21.0'
+                    assets = @(
+                        [pscustomobject]@{
+                            name = '..\..\evil-windows-x64.msi'
+                            size = 1
+                            browser_download_url = 'https://example.invalid/evil.msi'
+                        }
+                    )
+                }
+            }
+
+            $release = Get-ArtCraftRelease -Repo 'storytold/soundcraft'
+            ($null -eq $release) | Should -Be $true
+        }
     }
 }
 

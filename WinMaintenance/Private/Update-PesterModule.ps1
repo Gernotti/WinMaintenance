@@ -68,7 +68,7 @@
     }
 
     try {
-        Install-Module -Name Pester -RequiredVersion $result.Available -Scope CurrentUser -Force -AllowClobber -SkipPublisherCheck -ErrorAction Stop
+        Install-Module -Name Pester -RequiredVersion $result.Available -Scope CurrentUser -Force -AllowClobber -ErrorAction Stop
     }
     catch {
         $result.Status = 'fehlgeschlagen'

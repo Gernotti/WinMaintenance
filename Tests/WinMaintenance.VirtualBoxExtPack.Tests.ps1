@@ -136,5 +136,54 @@ Describe 'Install-VirtualBoxExtensionPack' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'installiert nicht, wenn die Pruefsumme nicht abrufbar ist' {
+            Mock Get-FileHash { [pscustomobject]@{ Hash = ('E' * 64) } }
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                if ($Uri -like '*SHA256SUMS') {
+                    throw '503 Service Unavailable'
+                }
+                Set-Content -LiteralPath $OutFile -Value 'extpack' -NoNewline
+            }
+
+            $script:wmint_vbox_nosums_called = $false
+            function script:wmint_vboxmanage_nosums { $global:LASTEXITCODE = 0; $script:wmint_vbox_nosums_called = $true }
+
+            $logFile = New-TestLogPath
+            try {
+                $result = Install-VirtualBoxExtensionPack -VBoxManagePath 'wmint_vboxmanage_nosums' -Version '7.2.22' -LogPath $logFile
+
+                $result.Status | Should -Be 'uebersprungen'
+                $result.Reason | Should -Match 'Pruefsumme nicht verfuegbar'
+                $script:wmint_vbox_nosums_called | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath 'Function:\wmint_vboxmanage_nosums' -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name wmint_vbox_nosums_called -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'installiert nicht, wenn die Pruefsummenliste das Paket nicht nennt' {
+            Mock Invoke-WebRequest {
+                param($Uri, $OutFile)
+                if ($Uri -like '*SHA256SUMS') {
+                    return [pscustomobject]@{ Content = ('F' * 64) + "  Oracle_VM_VirtualBox_Extension_Pack-7.2.21.vbox-extpack" }
+                }
+                Set-Content -LiteralPath $OutFile -Value 'extpack' -NoNewline
+            }
+
+            $logFile = New-TestLogPath
+            try {
+                $result = Install-VirtualBoxExtensionPack -VBoxManagePath 'VBoxManage.exe' -Version '7.2.22' -LogPath $logFile
+
+                $result.Status | Should -Be 'uebersprungen'
+                $result.Reason | Should -Match 'Pruefsumme nicht verfuegbar'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

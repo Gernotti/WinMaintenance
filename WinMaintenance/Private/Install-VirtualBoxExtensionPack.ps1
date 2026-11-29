@@ -21,8 +21,10 @@
 
         Ein fehlgeschlagener Download oder eine fehlende Freigabe fuehrt zu
         Status 'uebersprungen', eine abweichende Pruefsumme oder ein Fehler
-        von VBoxManage zu Status 'fehlgeschlagen'. Der Aufrufer entscheidet,
-        ob das den Schritt scheitern laesst.
+        von VBoxManage zu Status 'fehlgeschlagen'. Ist die Pruefsumme nicht
+        abrufbar oder nennt sie das Paket nicht, wird nicht installiert
+        (Status 'uebersprungen'): VBoxManage fuehrt das Paket als SYSTEM aus.
+        Der Aufrufer entscheidet, ob das den Schritt scheitern laesst.
 
     .PARAMETER VBoxManagePath
         Vollstaendiger Pfad zu VBoxManage.exe.
@@ -145,7 +147,13 @@
             "Pruefsumme stimmt: $actualHash" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         else {
-            'Keine Pruefsumme verfuegbar - Installation ohne Verifikation.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            # Ohne Pruefsumme wird nicht installiert: VBoxManage fuehrt das
+            # Paket als SYSTEM aus, ein ungeprueftes Paket waere ein
+            # unmittelbarer Rechteuebergang.
+            $result.Status = 'uebersprungen'
+            $result.Reason = 'Pruefsumme nicht verfuegbar - Extension Pack nicht installiert.'
+            $result.Reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            return $result
         }
 
         # Erster Aufruf: Lizenz-digest aus der Ausgabe lesen.

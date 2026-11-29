@@ -74,6 +74,18 @@
             return $null
         }
 
+        # Der Asset-Name wird spaeter als Dateiname unter dem Arbeitsverzeichnis
+        # verwendet. Pfadtrenner, Laufwerksangaben und relative Anteile werden
+        # abgelehnt, damit der Release-Name nicht aus dem Ordner ausbricht.
+        $assetName = [string]$asset.name
+        if ([string]::IsNullOrWhiteSpace($assetName) -or
+            $assetName -ne [IO.Path]::GetFileName($assetName) -or
+            $assetName -match '[\\/]' -or
+            $assetName -eq '.' -or
+            $assetName -eq '..') {
+            return $null
+        }
+
         $sha256 = ''
         if ($null -ne $asset.PSObject.Properties['digest']) {
             $digest = [string]$asset.digest
