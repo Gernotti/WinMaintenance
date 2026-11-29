@@ -115,5 +115,74 @@ Describe 'Get-MaintenanceChildScriptText' {
 
             $text | Should -Match $pattern
         }
+
+        It 'baut die Aufrufzeile aus CommandName und Parameters' {
+            $text = Get-MaintenanceChildScriptText -ManifestPath 'C:\Modul\WinMaintenance.psd1' `
+                -CommandName 'Clear-TempDirectory' `
+                -Parameters @{ SkipElevation = $true; LogPath = 'C:\Logs\l.txt' }
+
+            $text | Should -Match 'Clear-TempDirectory'
+            $text | Should -Match '-SkipElevation'
+            $text | Should -Match "-LogPath 'C:\\Logs\\l\.txt'"
+        }
+    }
+}
+
+Describe 'Format-MaintenanceChildCall' {
+
+    InModuleScope WinMaintenance {
+
+        It 'quotet Zeichenketten und verdoppelt innere Anfuehrungszeichen' {
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{ LogPath = "C:\O'Brien\l.txt" }
+
+            $call | Should -Be "Test-Funktion -LogPath 'C:\O''Brien\l.txt'"
+        }
+
+        It 'gibt Schalter nur bei $true aus und ueberspringt $null' {
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{
+                Aktiv = $true
+                Inaktiv = $false
+                Leer = $null
+            }
+
+            $call | Should -Be 'Test-Funktion -Aktiv'
+        }
+
+        It 'serialisiert Arrays als Aufzaehlung mit einfachen Anfuehrungszeichen' {
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{ Name = @('a', "b'c") }
+
+            $call | Should -Be "Test-Funktion -Name @('a', 'b''c')"
+        }
+
+        It 'gibt Zahlen unveraendert aus' {
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{ TimeoutMinutes = 30 }
+
+            $call | Should -Be 'Test-Funktion -TimeoutMinutes 30'
+        }
+
+        It 'sortiert die Parameter nach Namen' {
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{ Zebra = 'z'; Alpha = 'a' }
+
+            $call | Should -Be "Test-Funktion -Alpha 'a' -Zebra 'z'"
+        }
+
+        It 'ist gegen Kommandozeilen-Einschleusung ueber Parameterwerte gefestigt' {
+            $boese = "C:\l.txt'; Remove-Item -Recurse C:\ -Force; '"
+            $call = Format-MaintenanceChildCall -CommandName 'Test-Funktion' -Parameters @{ LogPath = $boese }
+
+            # Die Aufrufzeile wird nur geparst, nicht ausgefuehrt. Ein einziger
+            # Parameter mit genau dem urspruenglichen Wert belegt, dass das
+            # Anfuehrungszeichen im Wert maskiert ist und nichts als Befehl
+            # interpretiert werden kann.
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseInput($call, [ref]$null, [ref]$errors)
+
+            $errors.Count | Should -Be 0
+            $commandAst = $ast.EndBlock.Statements[0].PipelineElements[0]
+            $commandAst.GetCommandName() | Should -Be 'Test-Funktion'
+            $commandAst.CommandElements.Count | Should -Be 3
+            $commandAst.CommandElements[1].ParameterName | Should -Be 'LogPath'
+            $commandAst.CommandElements[2].Value | Should -Be $boese
+        }
     }
 }

@@ -98,18 +98,25 @@
         $childScript = Join-Path $stagingDirectory 'clear-temp.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $nameArgument = ''
+        $childParameters = @{
+            SkipElevation = $true
+            LogPath = $LogPath
+        }
         if ($Name) {
-            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
-            $nameArgument = "-Name @($quotedNames)"
+            $childParameters.Name = @($Name)
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Clear-TempDirectory -SkipElevation -LogPath '$escapedLogPath' $nameArgument"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Clear-TempDirectory' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
+        $childScriptHandle = $null
         try {
+            # Inhaltsbindung fuer das Kindskript: Der erhoehte Wrapper startet
+            # es ueber den Pfad. Die Lesesperre verhindert ein Ersetzen
+            # zwischen Staging und Ausfuehrung.
+            $childScriptHandle = [IO.File]::Open($childScript, 'Open', 'Read', [IO.FileShare]::Read)
+
             $logOffsetBefore = 0
             if (Test-Path -LiteralPath $LogPath) {
                 $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
@@ -126,6 +133,9 @@
             }
         }
         finally {
+            if ($null -ne $childScriptHandle) {
+                $childScriptHandle.Dispose()
+            }
             Remove-Item -LiteralPath $stagingDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
 

@@ -261,6 +261,53 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             }
         }
 
+        It 'sperrt das erhoehte Kindskript gegen Ersetzen' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            New-Item -ItemType Directory -Path $userTemp -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $userTemp 'a.tmp') -Value 'x'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            $script:childScriptWriteBlocked = $false
+            Mock Invoke-ElevatedCommand {
+                $childScript = $null
+                for ($i = 0; $i -lt ($ArgumentList.Count - 1); $i++) {
+                    if ($ArgumentList[$i] -eq '-File') {
+                        $childScript = $ArgumentList[$i + 1]
+                    }
+                }
+                if ($childScript) {
+                    try {
+                        $handle = [IO.File]::Open($childScript, 'Open', 'Write', 'None')
+                        $handle.Dispose()
+                    }
+                    catch {
+                        $script:childScriptWriteBlocked = $true
+                    }
+                }
+                return 0
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                $script:childScriptWriteBlocked | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name childScriptWriteBlocked -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'ueberspringt gesperrte Dateien ohne Fehler und ohne Fehler-EventID' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }

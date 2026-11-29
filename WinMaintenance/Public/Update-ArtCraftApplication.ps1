@@ -99,14 +99,16 @@
         $childScript = Join-Path $tempDirectory 'update-artcraft.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
-        $nameArgument = ''
+
+        $childParameters = @{
+            SkipElevation = $true
+            LogPath = $LogPath
+        }
         if ($Name) {
-            $quotedNames = @($Name | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ', '
-            $nameArgument = "-Name @($quotedNames)"
+            $childParameters.Name = @($Name)
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-ArtCraftApplication -SkipElevation $nameArgument -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-ArtCraftApplication' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

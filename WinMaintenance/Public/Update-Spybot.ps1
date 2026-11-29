@@ -150,20 +150,24 @@
         $childScript = Join-Path $tempDirectory 'update-spybot.ps1'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $extraArguments = ''
+        $childParameters = @{
+            SkipElevation = $true
+            SignatureTimeoutMinutes = $SignatureTimeoutMinutes
+            ScanTimeoutMinutes = $ScanTimeoutMinutes
+            LogPath = $LogPath
+        }
         if ($Scan) {
-            $extraArguments += ' -Scan'
+            $childParameters.Scan = $true
         }
         if ($DeepScan) {
-            $extraArguments += ' -DeepScan'
+            $childParameters.DeepScan = $true
         }
         if ($SkipSignatureUpdate) {
-            $extraArguments += ' -SkipSignatureUpdate'
+            $childParameters.SkipSignatureUpdate = $true
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-Spybot -SkipElevation$extraArguments -SignatureTimeoutMinutes $SignatureTimeoutMinutes -ScanTimeoutMinutes $ScanTimeoutMinutes -LogPath '$escapedLogPath'"
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-Spybot' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

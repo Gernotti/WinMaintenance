@@ -134,9 +134,15 @@
         $childLog = Join-Path $tempDirectory 'child.log'
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
-        $escapedLogPath = $LogPath.Replace("'", "''")
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "Update-GameLauncher -SkipContextSwitch -SuppressElevationPrompt -TimeoutMinutes $effectiveTimeout -LogPath '$escapedLogPath'"
+        $childParameters = @{
+            SkipContextSwitch = $true
+            SuppressElevationPrompt = $true
+            TimeoutMinutes = $effectiveTimeout
+            LogPath = $LogPath
+        }
+
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-GameLauncher' -Parameters $childParameters
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

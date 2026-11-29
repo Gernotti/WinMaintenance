@@ -100,6 +100,7 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
         It 'startet den Wrapper ueber conhost --headless und gibt den Exit-Code zurueck' {
             $staging = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ctx_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $staging -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $staging 'invoke.ps1') -Value '# wrapper' -Encoding UTF8
             Set-Content -LiteralPath (Join-Path $staging 'exitcode.txt') -Value '0' -Encoding Ascii
             Mock New-ContextCommandWrapper {
                 [pscustomobject]@{
@@ -110,7 +111,16 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
                     ExitCodePath = (Join-Path $staging 'exitcode.txt')
                 }
             }
-            Mock Start-Process { }
+            $script:wrapperWriteBlocked = $false
+            Mock Start-Process {
+                try {
+                    $handle = [IO.File]::Open((Join-Path $staging 'invoke.ps1'), 'Open', 'Write', 'None')
+                    $handle.Dispose()
+                }
+                catch {
+                    $script:wrapperWriteBlocked = $true
+                }
+            }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_elevated_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
@@ -118,6 +128,7 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
                     -ArgumentList @('/c', 'exit 0') -LogFile $logFile
 
                 $code | Should -Be 0
+                $script:wrapperWriteBlocked | Should -Be $true
                 Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
                     $FilePath -eq (Join-Path $env:SystemRoot 'System32\conhost.exe') -and
                     $ArgumentList -match '^--headless' -and
@@ -127,12 +138,14 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
             finally {
                 Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name wrapperWriteBlocked -Scope Script -ErrorAction SilentlyContinue
             }
         }
 
         It 'bricht ab, wenn der Wrapper keine Markerdatei hinterlaesst' {
             $staging = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ctx_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $staging -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $staging 'invoke.ps1') -Value '# wrapper' -Encoding UTF8
             Mock New-ContextCommandWrapper {
                 [pscustomobject]@{
                     Directory = $staging
@@ -436,7 +449,7 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             try {
                 Update-CondaPackage -SkipEnvironments
 
-                $script:condaChildText | Should -Match 'Update-CondaPackage -SkipElevation -SkipEnvironments'
+                $script:condaChildText | Should -Match 'Update-CondaPackage .*-SkipElevation -SkipEnvironments'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
