@@ -240,6 +240,34 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'uebernimmt keine Dateien aus Verknuepfungen im Abschnitt' {
+            Mock Write-EventLog { }
+            Mock Write-MaintenanceEvent { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $logPath = Join-Path $work 'WinMaintenance_2026-11-29.log'
+            Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+            $section = Join-Path $staging 'abschnitt'
+            New-Item -ItemType Directory -Path $section -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $section 'echt.txt') -Value 'echt' -Encoding UTF8
+            $outside = Join-Path $work 'aussen'
+            New-Item -ItemType Directory -Path $outside -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $outside 'geheim.txt') -Value 'geheim' -Encoding UTF8
+            New-Item -ItemType Junction -Path (Join-Path $section 'link') -Target $outside | Out-Null
+
+            try {
+                $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
+                $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
+                ($names -contains 'abschnitt/echt.txt') | Should -Be $true
+                (@($names | Where-Object { $_ -match 'geheim' }).Count) | Should -Be 0
+                (Test-Path -LiteralPath (Join-Path $outside 'geheim.txt')) | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

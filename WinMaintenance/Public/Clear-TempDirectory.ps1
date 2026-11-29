@@ -177,6 +177,16 @@
                     continue
                 }
 
+                # Ist das Ziel selbst eine Verknuepfung (Junction/Symlink), darf
+                # der erhoehte Lauf nicht hineinlaufen; sonst leert er das Ziel
+                # eines von einem Benutzer gepflanzten Reparse-Points.
+                if ([bool]($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    'Ziel ist eine Verknuepfung (Reparse-Point) - Ziel wird nicht geleert.' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    $definitionSkipped++
+                    continue
+                }
+
                 # PowerShell 7 legt fuer die Kompatibilitaetsschicht der
                 # Windows-PowerShell-Module Proxy-Ordner in %TEMP% an
                 # (remoteIpMoProxy_*). Sie gehoeren zum laufenden Prozess;
@@ -198,20 +208,38 @@
                     # koennen sie weiterhin erzeugen.
                     $staleCutoff = (Get-Date).AddHours(-20)
                     $proxyDirectories = @(Get-ChildItem -LiteralPath $target.FullName -Directory -Filter 'remoteIpMoProxy_*' -Force -ErrorAction SilentlyContinue)
-                    $staleProxies = @($proxyDirectories | Where-Object { $_.LastWriteTime -lt $staleCutoff })
 
-                    foreach ($staleProxy in $staleProxies) {
-                        $proxyFiles = @(Get-ChildItem -LiteralPath $staleProxy.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
-                        $proxyBytes = [long]0
-                        foreach ($proxyFile in $proxyFiles) {
-                            $proxyBytes += [long]$proxyFile.Length
+                    foreach ($proxyDirectory in $proxyDirectories) {
+                        # Auch der Proxy-Ordner selbst kann eine Verknuepfung
+                        # sein. Dann nur den Link entfernen, nicht das Ziel
+                        # leeren (Remove-Item -Recurse wuerde folgen).
+                        $proxyItem = Get-Item -LiteralPath $proxyDirectory.FullName -Force -ErrorAction SilentlyContinue
+                        $proxyIsReparse = $false
+                        if ($null -ne $proxyItem) {
+                            $proxyIsReparse = [bool]($proxyItem.Attributes -band [IO.FileAttributes]::ReparsePoint)
+                        }
+
+                        # Junge, regulaere Proxy-Ordner gehoeren zur laufenden
+                        # Sitzung und bleiben stehen. Ein Reparse-Point ist
+                        # kein echter Proxy-Ordner und wird immer nur als Link
+                        # entfernt, unabhaengig vom Zeitstempel.
+                        if (-not $proxyIsReparse -and $proxyDirectory.LastWriteTime -ge $staleCutoff) {
+                            continue
                         }
 
                         try {
-                            Remove-Item -LiteralPath $staleProxy.FullName -Recurse -Force -ErrorAction Stop
-                            $result.DeletedFiles += $proxyFiles.Count
-                            $result.DeletedDirectories += 1
-                            $result.FreedBytes += $proxyBytes
+                            if ($proxyIsReparse) {
+                                [IO.Directory]::Delete($proxyDirectory.FullName, $false)
+                                $result.DeletedDirectories += 1
+                            }
+                            else {
+                                $proxyResult = Remove-TempDirectoryContent -Path $proxyDirectory.FullName
+                                [IO.Directory]::Delete($proxyDirectory.FullName, $false)
+                                $result.DeletedFiles += $proxyResult.DeletedFiles
+                                $result.DeletedDirectories += $proxyResult.DeletedDirectories + 1
+                                $result.SkippedItems += $proxyResult.SkippedItems
+                                $result.FreedBytes += $proxyResult.FreedBytes
+                            }
                         }
                         catch {
                             $result.SkippedItems += 1

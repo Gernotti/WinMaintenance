@@ -590,6 +590,57 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             $thrown | Should -Match 'Exit-Code\ 5'
         }
 
+        It 'lehnt einen Uninstall-Befehl aus einem benutzerbeschreibbaren Pfad ab' {
+            Mock Start-Process { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'Testprogramm'
+                UninstallString = ('"' + (Join-Path $env:TEMP 'boese.exe') + '" /S')
+                QuietUninstallString = ''
+            }
+
+            $thrown = $null
+            try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should -Match 'ausserhalb der erlaubten Verzeichnisse'
+            Should -Invoke Start-Process -Times 0 -Exactly
+        }
+
+        It 'lehnt cmd.exe als Deinstallations-Starter ab' {
+            Mock Start-Process { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'Testprogramm'
+                UninstallString = 'cmd.exe /c "C:\Program Files\Test\uninstall.exe"'
+                QuietUninstallString = ''
+            }
+
+            $thrown = $null
+            try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should -Match 'Skript-Interpreter'
+            Should -Invoke Start-Process -Times 0 -Exactly
+        }
+
+        It 'lehnt RunDll32 ausserhalb von System32 ab' {
+            Mock Start-Process { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Registry'
+                DisplayName = 'NVIDIA App'
+                UninstallString = ('"' + (Join-Path $env:TEMP 'RunDll32.EXE') + '" "C:\Program Files\NVIDIA Corporation\Installer2\InstallerCore\NVI2.DLL",UninstallPackage Display.NvApp')
+                QuietUninstallString = ''
+            }
+
+            $thrown = $null
+            try { Uninstall-BloatwareInstallation -Installation $installation } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should -Match 'RunDll32 liegt ausserhalb'
+            Should -Invoke Start-Process -Times 0 -Exactly
+        }
+
         It 'entfernt ein Appx-Paket und dessen Bereitstellung' {
             Mock Remove-AppxPackage { }
             Mock Get-AppxProvisionedPackage {
