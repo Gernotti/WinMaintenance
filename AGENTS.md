@@ -1,4 +1,4 @@
-﻿# AGENTS.md – WinMaintenance
+# AGENTS.md – WinMaintenance
 
 Anweisungen für KI-Agenten, die in diesem Repository arbeiten.
 
@@ -14,11 +14,10 @@ Erhöhung selbst per UAC neu; die Modulfunktionen setzen den passenden
 Rechtekontext (Choco erhöht; Conda inkl. aller Environments außer `base`,
 Store und Abschluss im Benutzerkontext).
 
-Das Projekt besteht ausschließlich aus diesem Verzeichnis (`PowerShell/`).
-Die benachbarten Ordner unter
-`C:\Users\Michael\Documents\QuellCode\OpenCode_default\` gehören zu
-unabhängigen Projekten: keine Bezüge, Kopien oder Abhängigkeiten zwischen
-ihnen herstellen.
+Das Projekt besteht ausschließlich aus diesem Verzeichnis (`WinMaintenance/`).
+Die benachbarten Ordner auf derselben Ebene gehören zu unabhängigen
+Projekten: keine Bezüge, Kopien oder Abhängigkeiten zwischen ihnen
+herstellen.
 
 ## Layout
 

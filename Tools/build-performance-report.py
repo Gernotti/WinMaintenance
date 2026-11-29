@@ -311,7 +311,7 @@ def build_odt(ctx, md_path, odt_path):
             "private:factory/swriter", "_blank", 0, ())
     doc.DocumentProperties.Title = "Performance-Test: Linting und Fehlertests"
     doc.DocumentProperties.Subject = "WinMaintenance 0.35.0, Messung 17.11.2026"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     styles = doc.StyleFamilies.getByName("PageStyles")
     style = styles.getByName("Standard") if styles.hasByName("Standard") else styles.getByName("Default")
@@ -429,7 +429,7 @@ def build_ods(ctx, csv_path, ods_path):
             "private:factory/scalc", "_blank", 0, ())
     doc.DocumentProperties.Title = "Performance-Messung 17.11.2026"
     doc.DocumentProperties.Subject = "WinMaintenance 0.35.0, Linting und Pester"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     seconds = number_format(doc, "0,000")
 

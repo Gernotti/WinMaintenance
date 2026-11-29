@@ -158,7 +158,7 @@ def build_odt(ctx):
     lo.page_style(doc, landscape=False)
     doc.DocumentProperties.Title = "Datentraegerbereinigung: Analyse der 372 Sekunden"
     doc.DocumentProperties.Subject = "WinMaintenance, Wartungslauf 12.11.2026"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     para(doc, "Datenträgerbereinigung: Analyse der 372 Sekunden",
          size=19, weight=150, color=lo.NAVY, after=70)
@@ -348,7 +348,7 @@ def build_ods(ctx):
     doc = lo.new_calc(ctx)
     doc.DocumentProperties.Title = "Datentraegerbereinigung: Messergebnisse 12.11.2026"
     doc.DocumentProperties.Subject = "WinMaintenance, Bisect-Messung der VolumeCaches-Handler"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     dec = cell_format(doc, "0,0")
     dec2 = cell_format(doc, "0,00")
