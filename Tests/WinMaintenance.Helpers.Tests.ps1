@@ -224,63 +224,76 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
-        It 'Get-MaintenanceLogArchivePath liefert a, b und aa als naechsten freien Suffix' {
-            $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $archiveDir | Out-Null
+        It 'New-MaintenanceLogPath nutzt Jahr-Monat-Tag_Stunde-Minute' {
+            $logDir = Join-Path ([IO.Path]::GetTempPath()) ('wmlog_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $logDir | Out-Null
 
             try {
-                $basePath = Join-Path $archiveDir 'WinMaintenance_2026-10-26.log'
-
-                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log')
-
-                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-10-26a.log') -Value 'belegt' -Encoding Ascii
-                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26b.log')
-
-                foreach ($letter in [char[]]'abcdefghijklmnopqrstuvwxyz') {
-                    $occupied = Join-Path $archiveDir ("WinMaintenance_2026-10-26{0}.log" -f $letter)
-                    if (-not (Test-Path -LiteralPath $occupied)) {
-                        Set-Content -LiteralPath $occupied -Value 'belegt' -Encoding Ascii
-                    }
-                }
-
-                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-26aa.log')
-
-                # Andere Tagesdateien belegen keinen Suffix der aktuellen Datei.
-                (Get-MaintenanceLogArchivePath -LogPath (Join-Path $archiveDir 'WinMaintenance_2026-10-27.log')) |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-10-27a.log')
+                $timestamp = Get-Date '2026-11-28 23:58:12'
+                (New-MaintenanceLogPath -Directory $logDir -Timestamp $timestamp) |
+                    Should -Be (Join-Path $logDir 'WinMaintenance_2026-11-28_23-58.log')
             }
             finally {
-                Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'Get-MaintenanceLogArchivePath meidet auch belegte Begleit-ZIPs' {
-            $archiveDir = Join-Path ([IO.Path]::GetTempPath()) ('wmarc_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $archiveDir | Out-Null
+        It 'New-MaintenanceLogPath ergaenzt bei Kollision die Sekunde, ohne Dateien umzubenennen' {
+            $logDir = Join-Path ([IO.Path]::GetTempPath()) ('wmlog_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $logDir | Out-Null
 
             try {
-                $basePath = Join-Path $archiveDir 'WinMaintenance_2026-11-17.log'
+                $timestamp = Get-Date '2026-11-28 23:58:12'
+                $minuteLog = Join-Path $logDir 'WinMaintenance_2026-11-28_23-58.log'
+                Set-Content -LiteralPath $minuteLog -Value 'lauf 1' -Encoding UTF8
 
-                # Ohne Begleitendung ist 'a.log' frei, obwohl 'a.zip' belegt ist.
-                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.zip') -Value 'zip' -Encoding Ascii
-                (Get-MaintenanceLogArchivePath -LogPath $basePath) |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17a.log')
+                $secondLog = New-MaintenanceLogPath -Directory $logDir -Timestamp $timestamp
+                $secondLog | Should -Be (Join-Path $logDir 'WinMaintenance_2026-11-28_23-58-12.log')
 
-                # Mit Begleitendung muss das Paar a.log/a.zip frei sein.
-                (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.log')
+                # Die bestehende Datei bleibt unveraendert; der naechste Name
+                # weicht auf den Zaehler aus, auch wenn nur die ZIP belegt ist.
+                (Get-Content -LiteralPath $minuteLog -Raw).Trim() | Should -Be 'lauf 1'
+                Set-Content -LiteralPath $secondLog -Value 'lauf 2' -Encoding UTF8
+                Set-Content -LiteralPath ([IO.Path]::ChangeExtension($secondLog, '.zip')) -Value 'zip' -Encoding Ascii
 
-                # Belegt auch b.zip, wandert die Paarung weiter.
-                Set-Content -LiteralPath (Join-Path $archiveDir 'WinMaintenance_2026-11-17b.zip') -Value 'zip' -Encoding Ascii
-                (Get-MaintenanceLogArchivePath -LogPath $basePath -CompanionExtension '.zip') |
-                    Should -Be (Join-Path $archiveDir 'WinMaintenance_2026-11-17c.log')
+                (New-MaintenanceLogPath -Directory $logDir -Timestamp $timestamp) |
+                    Should -Be (Join-Path $logDir 'WinMaintenance_2026-11-28_23-58-12_2.log')
+                (Test-Path -LiteralPath (Join-Path $logDir 'WinMaintenance_2026-11-28_23-58a.log')) | Should -Be $false
             }
             finally {
-                Remove-Item -LiteralPath $archiveDir -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
             }
+        }
+
+        It 'Remove-MaintenanceStackTrace entfernt Aufrufspuren und behaelt die Meldung' {
+            $text = @'
+Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen (E:).
+bei Optimize-Drive, C:\repo\Optimize-Drive.ps1: Zeile 188
+bei <ScriptBlock>, C:\Temp\WinMaintenanceStep_1234.ps1: Zeile 8
+    + CategoryInfo          : NotSpecified: (:) [], Exception
+    + FullyQualifiedErrorId : ScriptFailed
+'@
+
+            $filtered = Remove-MaintenanceStackTrace -Text $text
+            $filtered | Should -Match 'Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen \(E:\)\.'
+            $filtered | Should -Not -Match 'Optimize-Drive'
+            $filtered | Should -Not -Match 'WinMaintenanceStep_1234'
+            $filtered | Should -Not -Match 'CategoryInfo'
+            $filtered | Should -Not -Match 'FullyQualifiedErrorId'
+
+            # Ohne Aufrufspur bleibt der Text unveraendert.
+            (Remove-MaintenanceStackTrace -Text 'Nur eine Meldung.') | Should -Be 'Nur eine Meldung.'
+            (Remove-MaintenanceStackTrace -Text '') | Should -Be ''
+        }
+
+        It 'Get-MaintenanceProcessSnapshot nennt Phase, PID und markiert den Schritt-Prozess' {
+            $text = Get-MaintenanceProcessSnapshot -Phase 'Testaufnahme' -RootProcessId $PID
+
+            $text | Should -Match '# Prozessaufnahme: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'
+            $text | Should -Match '# Phase: Testaufnahme'
+            $text | Should -Match "# Schritt-Prozess \(PID\): $PID"
+            $text | Should -Match ([regex]::Escape("PID $PID,"))
+            $text | Should -Match '\[Schritt\]'
         }
 
         It 'Wait-StoreScanCacheRefresh wartet standardmaessig 15 Sekunden und bei Seconds 0 nicht' {
@@ -336,7 +349,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             (Compare-ApplicationVersion -Left '' -Right '1.0') | Should -Be -1
         }
 
-        It 'Write-MaintenanceStartFailureLog nutzt die freie Tageslogdatei' {
+        It 'Write-MaintenanceStartFailureLog nutzt die neue Logdatei' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
 
@@ -344,7 +357,7 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
                 $path = Write-MaintenanceStartFailureLog -Reason 'Die UAC-Abfrage wurde abgebrochen.' -Directory $root
 
                 [IO.Path]::GetDirectoryName($path) | Should -Be $root
-                [IO.Path]::GetFileName($path) | Should -Match '^WinMaintenance_\d{4}-\d{2}-\d{2}\.log$'
+                [IO.Path]::GetFileName($path) | Should -Match '^WinMaintenance_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.log$'
                 (Get-Content -LiteralPath $path -Raw) | Should -Match 'nicht gestartet: Die UAC-Abfrage wurde abgebrochen\. \(Exit-Code 99\)'
             }
             finally {
@@ -352,27 +365,24 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
             }
         }
 
-        It 'Write-MaintenanceStartFailureLog archiviert ein vorhandenes Tageslog nach dem ueblichen Schema' {
+        It 'Write-MaintenanceStartFailureLog laesst vorhandene Logs unveraendert' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_start_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
-            $dateSuffix = Get-Date -Format 'yyyy-MM-dd'
-            $daily = Join-Path $root ("WinMaintenance_{0}.log" -f $dateSuffix)
-            $dailyZip = Join-Path $root ("WinMaintenance_{0}.zip" -f $dateSuffix)
-            Set-Content -LiteralPath $daily -Value '=== abgeschlossener Lauf ===' -Encoding UTF8
-            Set-Content -LiteralPath $dailyZip -Value 'zip' -Encoding Ascii
+            $oldLog = Join-Path $root 'WinMaintenance_2000-01-01_00-00.log'
+            $oldZip = Join-Path $root 'WinMaintenance_2000-01-01_00-00.zip'
+            Set-Content -LiteralPath $oldLog -Value '=== frueherer Lauf ===' -Encoding UTF8
+            Set-Content -LiteralPath $oldZip -Value 'zip' -Encoding Ascii
 
             try {
                 $path = Write-MaintenanceStartFailureLog -Reason 'Die Erhoehung ist fehlgeschlagen.' -Directory $root
 
-                $path | Should -Be $daily
-                $archiveLog = Join-Path $root ("WinMaintenance_{0}a.log" -f $dateSuffix)
-                $archiveZip = Join-Path $root ("WinMaintenance_{0}a.zip" -f $dateSuffix)
-                (Test-Path -LiteralPath $archiveLog) | Should -Be $true
-                (Test-Path -LiteralPath $archiveZip) | Should -Be $true
-                (Test-Path -LiteralPath $dailyZip) | Should -Be $false
-                (Get-Content -LiteralPath $archiveLog -Raw) | Should -Match 'abgeschlossener Lauf'
-                (Get-Content -LiteralPath $daily -Raw) | Should -Match 'nicht gestartet: Die Erhoehung ist fehlgeschlagen\.'
-                (Get-Content -LiteralPath $daily -Raw) | Should -Not -Match 'abgeschlossener Lauf'
+                $path | Should -Not -Be $oldLog
+                (Test-Path -LiteralPath $oldLog) | Should -Be $true
+                (Test-Path -LiteralPath $oldZip) | Should -Be $true
+                (Get-Content -LiteralPath $oldLog -Raw) | Should -Match 'frueherer Lauf'
+                (Get-Content -LiteralPath $path -Raw) | Should -Match 'nicht gestartet: Die Erhoehung ist fehlgeschlagen\.'
+                (Get-Content -LiteralPath $path -Raw) | Should -Not -Match 'frueherer Lauf'
+                (@(Get-ChildItem -LiteralPath $root -Filter 'WinMaintenance_*a.log' -File).Count) | Should -Be 0
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

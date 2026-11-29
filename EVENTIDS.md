@@ -181,7 +181,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
   sie über den Meldungstext.
 - Ein `Skipped`-Ereignis (2) entsteht auch bei einem Benutzerabbruch
   (`ShouldProcess`/`WhatIf`) und bei einem Watchdog-Abbruch.
-- Die Konsole und die Tageslogdatei nennen zusätzlich den Klartext; die
+- Die Konsole und die Logdatei nennen zusätzlich den Klartext; die
   EventID allein ersetzt die Meldung nicht.
 
 ## 5. Pflege bei Skripterweiterungen

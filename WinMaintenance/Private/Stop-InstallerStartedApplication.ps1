@@ -26,7 +26,7 @@
         beendet.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Logzeilen. Ohne Angabe die Tageslogdatei.
+        Zieldatei fuer die Logzeilen. Ohne Angabe die Logdatei.
 
     .EXAMPLE
         Stop-InstallerStartedApplication -StartedAfter $start -RunningBefore @('ollama app')

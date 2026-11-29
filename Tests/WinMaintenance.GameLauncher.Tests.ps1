@@ -636,6 +636,56 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'meldet eine aeltere Build-Nummer als Rueckschritt statt als Update' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $logPath = Join-Path $root 'epic.log'
+            $script:EpicBefore = @([pscustomobject]@{
+                    AppName = 'FabPlugin_5.8'
+                    Version = '5.8.0-55116800+++UE5+Release-5.8-0.0.23-60393117-Windows'
+                })
+            $script:EpicAfter = @([pscustomobject]@{
+                    AppName = 'FabPlugin_5.8'
+                    Version = '5.8.0-55116800+++UE5+Release-5.8-0.0.21-59183337-Windows'
+                })
+            $script:EpicCalls = 0
+
+            Mock Get-EpicGamesLauncherInstallation {
+                [pscustomobject]@{
+                    LauncherPath = (Join-Path $root 'EpicGamesLauncher.exe')
+                    ManifestPath = (Join-Path $root 'LauncherInstalled.dat')
+                    Version = '1.3.135.0'
+                    LauncherVersion = '20.3.8'
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Get-EpicInstalledApplication {
+                $script:EpicCalls++
+                if ($script:EpicCalls -eq 1) { return $script:EpicBefore }
+                return $script:EpicAfter
+            }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath $logPath
+
+                $content = Get-Content -LiteralPath $logPath -Raw
+                $content | Should -Match '0\.0\.23-60393117-Windows -> .*0\.0\.21-59183337-Windows \(aeltere Version\)'
+                $content | Should -Match '1 Rueckschritt\(e\)'
+                $content | Should -Not -Match '1 aktualisiert'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name EpicBefore, EpicAfter, EpicCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

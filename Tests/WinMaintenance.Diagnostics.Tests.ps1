@@ -76,6 +76,7 @@ Describe 'New-MaintenanceDiagnosticSection' {
 
                 (Get-Content -LiteralPath (Join-Path $section 'aktion.ps1') -Raw) | Should -Match 'Invoke-SfcScan'
                 (Get-Content -LiteralPath (Join-Path $section 'schritt-ausgabe.txt') -Raw) | Should -Match 'Schrittausgabe'
+                (Get-Content -LiteralPath (Join-Path $section 'prozesse.txt') -Raw) | Should -Match '# Prozessaufnahme:'
 
                 # Keine Einzel-ZIP und kein Event pro Abschnitt.
                 (@(Get-ChildItem -LiteralPath $work -Filter '*.zip' -ErrorAction SilentlyContinue).Count) | Should -Be 0
@@ -103,6 +104,28 @@ Describe 'New-MaintenanceDiagnosticSection' {
                 $copied = @(Get-ChildItem -LiteralPath (Join-Path $section 'aufnahmen') -Recurse -Filter 'output.log' -File)
                 $copied.Count | Should -Be 1
                 (Get-Content -LiteralPath $copied[0].FullName -Raw).Trim() | Should -Be 'Kindprotokoll'
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'uebernimmt die Prozessaufnahme vor dem Abbruch' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $preSnapshot = Join-Path $work 'prozesse-vor-abbruch.txt'
+            Set-Content -LiteralPath $preSnapshot -Value @('# Phase: vor dem Beenden', 'cleanmgr (PID 4711, PPID 42)') -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+
+            try {
+                $section = New-MaintenanceDiagnosticSection -StepName 'Datentraegerbereinigung' -Status 'abgebrochen' `
+                    -Message 'Watchdog' -PreAbortProcessSnapshot $preSnapshot `
+                    -LogPath (Join-Path $work 'fehlt.log') -StagingRoot $staging
+
+                $target = Join-Path $section 'prozesse-vor-abbruch.txt'
+                (Test-Path -LiteralPath $target) | Should -Be $true
+                (Get-Content -LiteralPath $target -Raw) | Should -Match 'cleanmgr \(PID 4711'
+                (Get-Content -LiteralPath $target -Raw) | Should -Match '# Phase: vor dem Beenden'
             }
             finally {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

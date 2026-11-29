@@ -28,7 +28,7 @@
         Das zu protokollierende Pipeline-Objekt.
 
     .PARAMETER LogPath
-        Zieldatei. Ohne Angabe wird die Tageslogdatei des Moduls verwendet.
+        Zieldatei. Ohne Angabe wird die Logdatei des Moduls verwendet.
 
     .PARAMETER CollapseConsecutiveDuplicates
         Schreibt aufeinanderfolgende inhaltsgleiche Zeilen nur einmal. Das

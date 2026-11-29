@@ -27,7 +27,7 @@
     - BleachBit winapp2.ini aktualisieren (Benutzerkontext)
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
-    - Logdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
+    - Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
     - EventLog-Logging
     - Fehlerbehandlung
     - Zeitmessung
@@ -1118,7 +1118,10 @@ function Write-StepDiagnostic {
         [switch]$CollectSkipped,
 
         # Verzeichnis mit gesicherten Staging- und Kindprotokollen.
-        [string]$AdditionalFiles = ''
+        [string]$AdditionalFiles = '',
+
+        # Prozessaufnahme vor Karenz und Kill (Datei im Aufnahmeordner).
+        [string]$PreAbortProcessSnapshot = ''
     )
 
     # Integrationstests: keine Pakete im Benutzerprofil ablegen.
@@ -1139,12 +1142,12 @@ function Write-StepDiagnostic {
     try {
         $zipPath = [IO.Path]::ChangeExtension($session.LogPath, '.zip')
         $sectionPath = & $maintenanceModule {
-            param($Name, $State, $StepCode, $ProcessCode, $Text, $OutputText, $ActionText, $Duration, $LogPath, $ExtraFiles)
+            param($Name, $State, $StepCode, $ProcessCode, $Text, $OutputText, $ActionText, $Duration, $LogPath, $ExtraFiles, $PreSnapshot)
             New-MaintenanceDiagnosticSection -StepName $Name -Status $State -StepExitCode $StepCode `
                 -ProcessExitCode $ProcessCode -Message $Text -Output $OutputText -ActionText $ActionText `
                 -DurationSeconds $Duration -LogPath $LogPath -StagingRoot (Get-MaintenanceDiagnosticStagingRoot) `
-                -AdditionalFiles $ExtraFiles
-        } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath $AdditionalFiles
+                -AdditionalFiles $ExtraFiles -PreAbortProcessSnapshot $PreSnapshot
+        } $StepName $Status $StepExitCode $ProcessExitCode $Message $Output $ActionText $Seconds $session.LogPath $AdditionalFiles $PreAbortProcessSnapshot
 
         if (-not [string]::IsNullOrWhiteSpace($sectionPath)) {
             # Pro Abschnitt genau eine Logzeile; das gemeinsame Paket und
@@ -1519,7 +1522,7 @@ function Invoke-MaintenanceStep {
 
     # Watchdog aktiv: Aktion in separatem Prozess ausfuehren, damit sie bei
     # Ueberschreitung des Zeitlimits beendet werden kann. Der Kindprozess
-    # schreibt wie bisher in dieselbe Tageslogdatei; Standardausgabe und
+    # schreibt wie bisher in dieselbe Logdatei; Standardausgabe und
     # -fehlerausgabe werden zusaetzlich aufgefangen. Die Ausfuehrung nutzt
     # bewusst System.Diagnostics.Process, weil Start-Process bei Umleitung
     # keinen zuverlaessigen ExitCode liefert.
@@ -1607,6 +1610,30 @@ catch {
     $env:WINMAINTENANCE_DIAGNOSTIC_CAPTURE = $captureDirectory
     $env:WINMAINTENANCE_STEP_DONE_MARKER = $completionMarkerPath
 
+    # Aufnahme des Prozessbaums VOR Karenz und Kill. Sie zeigt, woran der
+    # Schritt haengt; die Aufnahme im Diagnose-Abschnitt entsteht erst nach dem
+    # Beenden und kann den haengenden Prozess nicht mehr enthalten.
+    $preAbortSnapshotPath = if ([string]::IsNullOrWhiteSpace($captureDirectory)) { '' } else { Join-Path $captureDirectory 'prozesse-vor-abbruch.txt' }
+    $preAbortSnapshotState = @{ Written = $false }
+    $writePreAbortSnapshot = {
+        param([string]$Phase)
+
+        if ($preAbortSnapshotState.Written -or [string]::IsNullOrWhiteSpace($preAbortSnapshotPath)) { return }
+        $preAbortSnapshotState.Written = $true
+        $processId = 0
+        try {
+            if ($null -ne $process) { $processId = $process.Id }
+            $snapshotText = & $maintenanceModule {
+                param($PhaseText, $RootProcessId)
+                Get-MaintenanceProcessSnapshot -Phase $PhaseText -RootProcessId $RootProcessId
+            } $Phase $processId
+            [IO.File]::WriteAllText($preAbortSnapshotPath, [string]$snapshotText, (New-Object Text.UTF8Encoding($true)))
+        }
+        catch {
+            Write-Verbose "Prozessaufnahme vor dem Abbruch nicht erstellbar: $($_.Exception.Message)"
+        }
+    }
+
     $process = $null
     $outTask = $null
     $errTask = $null
@@ -1662,6 +1689,7 @@ catch {
 
                 if (-not $script:watchdogDisabled -and $watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
                     $timedOut = $true
+                    & $writePreAbortSnapshot 'Watchdog-Zeitlimit erreicht'
                     break
                 }
             }
@@ -1696,6 +1724,7 @@ catch {
             # den Abbruch zurueck, wartet die Schleife normal weiter.
             $abortStage = [int]$script:abortState.stage
             if ($abortStage -eq 3) {
+                & $writePreAbortSnapshot 'Benutzerabbruch Stufe 3 (vor der Karenz)'
                 $abortMessage = Get-TuiAbortMessage -Stage 3
                 $abortStepMessage = "Schritt '$DisplayName' wird wegen Abbruch Stufe 3 nach $gracePeriodSeconds Sekunden Karenz beendet."
                 Write-Host $abortStepMessage -ForegroundColor Yellow
@@ -1718,6 +1747,7 @@ catch {
                 }
             }
             elseif ($abortStage -ge 4) {
+                & $writePreAbortSnapshot 'Benutzerabbruch Stufe 4 (vor dem Beenden)'
                 $abortMessage = Get-TuiAbortMessage -Stage 4
                 $abortStepMessage = "Schritt '$DisplayName' wird wegen Abbruch Stufe 4 sofort beendet."
                 Write-Host $abortStepMessage -ForegroundColor Red
@@ -1725,6 +1755,7 @@ catch {
                 $killed = $true
             }
             elseif ($skipStage -eq 1) {
+                & $writePreAbortSnapshot 'Ueberspringen Stufe 1 (vor der Karenz)'
                 $skipMessage = Get-TuiSkipMessage -Stage 1
                 $skipStepMessage = "Schritt '$DisplayName' wird wegen Ueberspringen Stufe 1 nach $gracePeriodSeconds Sekunden Karenz beendet; danach folgt der naechste Schritt."
                 Write-Host $skipStepMessage -ForegroundColor Yellow
@@ -1755,6 +1786,7 @@ catch {
                 }
             }
             elseif ($skipStage -ge 2) {
+                & $writePreAbortSnapshot 'Ueberspringen Stufe 2 (vor dem Beenden)'
                 $skipMessage = Get-TuiSkipMessage -Stage 2
                 $skipStepMessage = "Schritt '$DisplayName' wird wegen Ueberspringen Stufe 2 sofort beendet; danach folgt der naechste Schritt."
                 Write-Host $skipStepMessage -ForegroundColor Yellow
@@ -1882,11 +1914,17 @@ catch {
         if (-not [string]::IsNullOrWhiteSpace($capturedErr)) {
             $capturedParts += $capturedErr.TrimEnd("`r", "`n")
         }
+
+        # Vollstaendige Ausgabe fuer das Diagnose-Paket; im Tageslog entfallen
+        # die PowerShell-Aufrufspuren (interne Pfade und Zeilennummern).
+        $stepOutput = ($capturedParts -join [Environment]::NewLine)
         if ($capturedParts.Count -gt 0) {
-            ($capturedParts -join [Environment]::NewLine) |
+            & $maintenanceModule {
+                param($Text)
+                Remove-MaintenanceStackTrace -Text $Text
+            } $stepOutput |
                 Write-MaintenanceStepLog -LogPath $logPath -CollapseConsecutiveDuplicates
         }
-        $stepOutput = ($capturedParts -join [Environment]::NewLine)
 
         $processExitCode = $null
         if ($process.HasExited) {
@@ -1918,7 +1956,8 @@ catch {
                 Write-MaintenanceStepEvent -Message $completedNotice -EventID 2002 -Type Warning
                 Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
                     -ProcessExitCode -1 -Message $completedNotice -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-                    -AdditionalFiles $captureDirectory -CollectSkipped
+                    -AdditionalFiles $captureDirectory -CollectSkipped `
+                    -PreAbortProcessSnapshot $preAbortSnapshotPath
                 Clear-MaintenanceSkipState
                 return 0
             }
@@ -1930,7 +1969,8 @@ catch {
             # Diagnose-Abschnitt; ein sanftes Ueberspringen bleibt schlank.
             Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message $skipMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-                -AdditionalFiles $captureDirectory -CollectSkipped:($killed)
+                -AdditionalFiles $captureDirectory -CollectSkipped:($killed) `
+                -PreAbortProcessSnapshot $preAbortSnapshotPath
             Clear-MaintenanceSkipState
             return 0
         }
@@ -1952,7 +1992,13 @@ catch {
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'abgebrochen' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message $reason -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-                -AdditionalFiles $captureDirectory
+                -AdditionalFiles $captureDirectory -PreAbortProcessSnapshot $preAbortSnapshotPath
+            # Ein Watchdog-Abbruch ist ein Fehlschlag des Schritts und gehoert
+            # in die Zusammenfassung. Bei einem Benutzerabbruch steht dort der
+            # Exit-Code 97; der Schritt selbst wird nicht als Fehler gelistet.
+            if ([string]::IsNullOrWhiteSpace($abortMessage)) {
+                Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
+            }
             return $StepExitCode
         }
 
@@ -1963,7 +2009,7 @@ catch {
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
                 -ProcessExitCode -1 -Message 'Exit-Code nicht ermittelbar' -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-                -AdditionalFiles $captureDirectory
+                -AdditionalFiles $captureDirectory -PreAbortProcessSnapshot $preAbortSnapshotPath
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
@@ -1976,7 +2022,7 @@ catch {
             }
             Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
                 -ProcessExitCode $processExitCode -Message $failureSummary -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-                -AdditionalFiles $captureDirectory
+                -AdditionalFiles $captureDirectory -PreAbortProcessSnapshot $preAbortSnapshotPath
             Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
             Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
             return $StepExitCode
@@ -1999,7 +2045,7 @@ catch {
         }
         Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
             -ProcessExitCode -1 -Message $failureMessage -Output $stepOutput -ActionText $Action.ToString() -Seconds $seconds `
-            -AdditionalFiles $captureDirectory
+            -AdditionalFiles $captureDirectory -PreAbortProcessSnapshot $preAbortSnapshotPath
         Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
         Add-MaintenanceFailedStep -Name $DisplayName -Code $StepExitCode
         return $StepExitCode

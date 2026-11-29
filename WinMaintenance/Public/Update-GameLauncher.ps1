@@ -39,7 +39,7 @@
         Vorgabe, es gilt der Standard von 40 Minuten.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei
         verwendet.
 
     .PARAMETER SkipContextSwitch

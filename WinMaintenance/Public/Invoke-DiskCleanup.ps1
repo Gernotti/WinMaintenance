@@ -6,7 +6,7 @@
     .DESCRIPTION
         Aktiviert die VolumeCaches ueber den Registry-Wert StateFlags0001 und
         startet 'cleanmgr.exe /sagerun:1' (inklusive Systemdateien). Die Ausgabe
-        wird in die Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im
+        wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
         Benutzerprofil geschrieben.
 
         Der Handler 'DownloadsFolder' wird nie aktiviert: cleanmgr wuerde sonst

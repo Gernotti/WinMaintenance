@@ -1,19 +1,19 @@
 ﻿function Write-MaintenanceLogSection {
     <#
     .SYNOPSIS
-        Schreibt eine Abschnittsueberschrift in die Tageslogdatei.
+        Schreibt eine Abschnittsueberschrift in die Logdatei.
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Haengt eine Ueberschrift mit
         Zeitstempel an die Logdatei an. Alle Wartungsschritte schreiben ihre
         Ausgabe in dieselbe Tagesdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil.
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil.
 
     .PARAMETER Name
         Anzeigename des Abschnitts (z. B. 'SFC').
 
     .PARAMETER LogPath
-        Zieldatei. Ohne Angabe wird die Tageslogdatei des Moduls verwendet.
+        Zieldatei. Ohne Angabe wird die Logdatei des Moduls verwendet.
 
     .EXAMPLE
         Write-MaintenanceLogSection -Name 'SFC'

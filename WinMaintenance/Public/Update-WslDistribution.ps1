@@ -7,8 +7,8 @@
         Prueft, ob WSL nutzbar ist und die Distribution apt/apt-get
         bereitstellt, und fuehrt anschliessend 'apt-get update',
         'apt-get dist-upgrade', 'apt-get autoremove' und 'apt-get autoclean'
-        aus. Die Ausgabe wird in die Tageslogdatei
-        'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil geschrieben.
+        aus. Die Ausgabe wird in die Logdatei
+        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
 
         Die Rechteerhoehung erfolgt ausschliesslich per sudo innerhalb der
         Distribution; die WSL-Sitzung selbst laeuft im Benutzerkontext. Das
@@ -28,7 +28,7 @@
         Standardpfad des Moduls verwendet.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER TimeoutMinutes
         Maximale Laufzeit des Updates in Minuten (Standard 90).

@@ -19,7 +19,7 @@
         die Funktion im erhoehten Hauptprozess aus.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei
         verwendet.
 
     .EXAMPLE

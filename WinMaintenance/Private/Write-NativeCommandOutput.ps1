@@ -22,7 +22,7 @@
         Argumente fuer das Werkzeug.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe die Tageslogdatei.
+        Zieldatei fuer die Ausgabe. Ohne Angabe die Logdatei.
 
     .EXAMPLE
         Write-NativeCommandOutput -FilePath 'sfc' -ArgumentList @('/scannow')

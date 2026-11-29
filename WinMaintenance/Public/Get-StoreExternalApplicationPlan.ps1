@@ -17,7 +17,7 @@
         Zieldatei fuer den Plan.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .EXAMPLE
         Get-StoreExternalApplicationPlan -OutputPath "$env:TEMP\plan.txt"

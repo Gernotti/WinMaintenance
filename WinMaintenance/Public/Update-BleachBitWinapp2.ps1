@@ -16,7 +16,7 @@
         Optionaler Installationsordner von BleachBit.
 
     .PARAMETER LogPath
-        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Tageslogdatei verwendet.
+        Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.

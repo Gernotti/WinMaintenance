@@ -141,13 +141,14 @@ gefragt. `-SkipWslUpdate` überspringt die Prüfung vollständig.
 `-NoPasswordPrompt` prüft nur ein vorhandenes Passwort und deaktiviert das
 Ubuntu-Update sonst ohne jede Eingabe – gedacht für automatisierte Abläufe.
 
-Alle Ausgaben werden in die Tageslogdatei
-`%USERPROFILE%\WinMaintenance_YYYY-MM-DD.log` geschrieben. Pro Lauf entsteht
-eine eigene Datei: Eine bereits bestehende Tagesdatei wird beim Start
-archiviert, zuerst als `...a.log`, falls belegt als `...b.log` usw. (danach
-`aa`, `ab`, …). Die aktuelle Datei enthält damit immer den neuesten Lauf, `a`
-den ältesten des Tages. Die Kopfzeile jedes Laufs nennt Skriptversion und
-Startzeit, z. B. `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
+Alle Ausgaben werden in die Logdatei
+`%USERPROFILE%\WinMaintenance_YYYY-MM-DD_HH-mm.log` geschrieben. Der Name
+enthält die Startminute; jeder Lauf bekommt damit ohne Umbenennen eine eigene
+Datei. Liegt in derselben Minute bereits ein Log oder eine Begleit-ZIP, ergänzt
+der Name die Sekunde (`..._HH-mm-ss.log`), bei Bedarf mit Zähler. Bestehende
+Logs und ZIPs bleiben unverändert. Die Kopfzeile jedes Laufs nennt
+Skriptversion und Startzeit, z. B.
+`=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
 Läuft die Single-File-Variante aus dem Deploy-Ordner, nennt die Kopfzeile
 zusätzlich `(Single-File)`, z. B. `V0.43.1 (Single-File)`; das TUI zeigt
 weiterhin die Endung `sf` (z. B. `v0.43.1sf`), damit sich Logs beider
@@ -232,8 +233,11 @@ der Benutzerkontext-Lauf nutzt `-TimeoutMinutes`. Für Microsoft Store Updates
 gilt ein Grundbudget von 4 Minuten plus 3 Minuten je gefundenem Update
 (siehe Abschnitt Microsoft-Store-Updates). Beim Schritt `Defragmentierung` überwacht der
 Watchdog jedes Laufwerk separat: HDDs (Defrag) mit 15 Minuten, SSDs (Retrim)
-mit 4 Minuten. Ein hängendes Laufwerk wird abgebrochen, die übrigen werden
-weiter verarbeitet; der Schritt erscheint anschließend als `abgebrochen`.
+mit 4 Minuten, bei großen Volumes mehr (mindestens eine Minute je angefangenem
+Terabyte, z. B. 8 Minuten bei 7,2 TB). Ein hängendes Laufwerk wird abgebrochen,
+die übrigen werden weiter verarbeitet; nach einem harten Abbruch wartet der
+Schritt 30 Sekunden, damit sich der Laufwerkoptimierungsdienst fängt. Der
+Schritt erscheint anschließend als `abgebrochen`.
 
 Der Watchdog lässt sich für einen ganzen Lauf abschalten: mit
 `-DisableWatchdog` beim Start oder während des Laufs mit der Taste `t`; ein
@@ -340,20 +344,18 @@ gescheitert, Info, Warnung, Fehler).
 
 Scheitert ein Schritt oder läuft er in den Watchdog-Timeout, sammelt das
 Skript die Informationen zunächst in einem Staging-Ordner unter `%TEMP%` und
-fasst sie am Laufende zu **einer** ZIP unmittelbar neben dem Tageslog
-zusammen:
+fasst sie am Laufende zu **einer** ZIP unmittelbar neben dem Log zusammen:
 
 ```
-%USERPROFILE%\WinMaintenance_2026-11-17.zip
+%USERPROFILE%\WinMaintenance_2026-11-28_23-58.zip
 ```
 
 Es entsteht kein separates Diagnoseverzeichnis. Die ZIP trägt denselben
-Basisnamen wie die Logdatei. Beim Archivieren wandern Log und ZIP gemeinsam:
-`...a.log` gehört zu `...a.zip`, `...b.log` zu `...b.zip`; ein belegter
-Begleitname wird bei der Wahl des nächsten Suffixes berücksichtigt. Ein
-vorhandenes Altverzeichnis `%USERPROFILE%\WinMaintenance_Diagnose` wird beim
-Start unter `Altbestand_WinMaintenance_Diagnose\` in die ZIP übernommen und
-danach entfernt.
+Basisnamen wie die Logdatei. Da jeder Lauf einen eigenen Namen hat, werden
+weder Log noch ZIP umbenannt. Ein vorhandenes Altverzeichnis
+`%USERPROFILE%\WinMaintenance_Diagnose` wird beim Start unter
+`Altbestand_WinMaintenance_Diagnose\` in die ZIP übernommen und danach
+entfernt.
 
 Inhalt: je Fehler ein Abschnittsordner `<yyyy-MM-dd_HH-mm-ss>_<Schritt>\`
 mit den folgenden Dateien; im Wurzelverzeichnis zusätzlich `tageslog.txt` mit
@@ -363,7 +365,8 @@ der vollständigen Tagesdatei.
 |---|---|
 | `zusammenfassung.txt` | Schritt, Status, Schritt- und Kind-Exit-Code, Dauer, Meldung, Engine, Erhöhung, Modulversion, Git-Commit |
 | `umgebung.txt` | Betriebssystem, Kultur, Arbeitsverzeichnis, Laufwerke mit freiem Platz |
-| `prozesse.txt` | laufende Prozesse mit PID und Startzeit |
+| `prozesse.txt` | laufende Prozesse nach dem Abbruch (PID, Eltern-PID, Startzeit, Kommandozeile) |
+| `prozesse-vor-abbruch.txt` | dieselbe Aufnahme vor Karenz und Kill; zeigt den hängenden Prozessbaum (nur bei Watchdog-, Abbruch- oder Skip-Beendigung) |
 | `ereignisse.txt` | letzte 50 Ereignisse der Quelle `FullMaintenanceScript` (6 Stunden) |
 | `aktion.ps1` | Quelltext der ausgeführten Schrittaktion |
 | `schritt-ausgabe.txt` | eingefangene Standardausgabe und -fehler des Schritts |
@@ -458,13 +461,15 @@ FAT-, FAT32- und exFAT-SSDs bricht `defrag /L` mit `0x8900002F`
 Laufwerke vor dem Tool-Aufruf.
 
 Der Exit-Code von `defrag` wird je Laufwerk ausgewertet. Meldet `defrag`, dass
-auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`), wiederholt der
-Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler bestehen, gilt
-genau dieses Laufwerk als `uebersprungen` (Grund in der Tageslogdatei,
-Warnung 10505 im EventLog, Meldung `Defragmentierung: <Laufwerk> nicht
-bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet als
-`erledigt`. Anlass war der Lauf am 26.11.2026: Der Retrim auf `E:` wurde wegen
-eines laufenden Vorgangs nicht ausgeführt, galt aber als erledigt.
+auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`) oder dass die
+Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist (`0x89000010`),
+wiederholt der Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler
+bestehen, gilt genau dieses Laufwerk als `uebersprungen` (Grund in der
+Logdatei, Warnung 10505 im EventLog, Meldung `Defragmentierung: <Laufwerk>
+nicht bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet
+als `erledigt`. Anlass waren die Läufe am 26.11.2026 (Retrim auf `E:` wegen
+eines laufenden Vorgangs nicht ausgeführt, aber als erledigt gewertet) und am
+28.11.2026 (C: scheiterte nach dem Watchdog-Abbruch von E: mit `0x89000010`).
 
 `Update-CondaPackage` aktualisiert zuerst `conda` selbst und danach alle
 registrierten Environments außer `base` mit `conda update --all -y -p <Pfad>`.
@@ -1368,11 +1373,15 @@ nicht verfügbar.“
 `Write-MaintenanceEvent` (EventLog), `Start-MaintenanceStep` /
 `Complete-MaintenanceStep` (Zeitmessung + EventIDs des Schritts),
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
-`Write-MaintenanceLogSection` (Abschnittsüberschriften in der Tageslogdatei),
+`Write-MaintenanceLogSection` (Abschnittsüberschriften in der Logdatei),
 `Write-MaintenanceProgress` (zwei Fortschrittsbalken: Gesamt und aktueller
 Schritt),
-`Get-MaintenanceLogArchivePath` (Archivname `a`, `b`, …, `aa` für eine
-bestehende Tagesdatei),
+`New-MaintenanceLogPath` (freier Laufname `WinMaintenance_YYYY-MM-DD_HH-mm`,
+bei Kollision mit Sekunde und Zähler),
+`Get-MaintenanceProcessSnapshot` (Prozessaufnahme mit Eltern-PID und
+Kommandozeile für die Diagnose),
+`Remove-MaintenanceStackTrace` (entfernt PowerShell-Aufrufspuren aus dem
+Logtext; die Rohausgabe bleibt im Diagnose-Paket),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
 `Get-TempDirectoryDefinition` (Liste der temporären Verzeichnisse für
 `Clear-TempDirectory`), `Remove-TempDirectoryContent` (rekursives Löschen mit

@@ -36,7 +36,7 @@
 
     .PARAMETER LogPath
         Optionaler vollstaendiger Pfad der Logdatei. Ohne Angabe wird die
-        Tageslogdatei des Moduls verwendet.
+        Logdatei des Moduls verwendet.
 
     .EXAMPLE
         Update-StoreApplication

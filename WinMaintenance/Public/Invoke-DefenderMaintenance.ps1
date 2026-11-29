@@ -7,7 +7,7 @@
         Ruft 'Update-MpSignature' und anschliessend 'Start-MpScan -ScanType
         QuickScan' auf. Die Ausgaben und ein kurzes Ergebnis (Signaturversion
         bzw. Scan-Status) werden mit Abschnittsueberschriften in die
-        Tageslogdatei 'WinMaintenance_YYYY-MM-DD.log' im Benutzerprofil
+        Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
         geschrieben.
 
     .EXAMPLE

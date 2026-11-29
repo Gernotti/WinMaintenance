@@ -8,7 +8,7 @@
         aus dem Staging-Ordner in eine einzige Datei und legt sie unmittelbar
         neben das Tageslog:
 
-          <Logbasis>.zip   z. B. WinMaintenance_2026-11-17.zip
+          <Logbasis>.zip   z. B. WinMaintenance_2026-11-28_23-58.zip
 
         Die ZIP enthaelt je Fehler einen Ordner mit den Diagnosedateien sowie
         im Wurzelverzeichnis 'tageslog.txt' mit der vollstaendigen Tagesdatei.
@@ -21,7 +21,7 @@
         wirft nicht, damit die Abschlussmeldung des Laufs nicht scheitert.
 
     .PARAMETER LogPath
-        Tageslogdatei; die ZIP erhaelt denselben Basisnamen mit Endung '.zip'.
+        Logdatei; die ZIP erhaelt denselben Basisnamen mit Endung '.zip'.
 
     .PARAMETER StagingRoot
         Ordner mit den Abschnitten; ohne Angabe der Staging-Ordner des Laufs.

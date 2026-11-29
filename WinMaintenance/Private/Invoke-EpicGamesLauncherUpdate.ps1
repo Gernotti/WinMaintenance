@@ -14,6 +14,10 @@
         die Fenster von Launcher, WebHelper und Updater im Sekundentakt aus.
         Damit bleibt auch ein Popup wie 'Update verfuegbar' unsichtbar.
 
+        Versionsaenderungen werden numerisch verglichen. Meldet der Launcher
+        eine aeltere Build-Nummer, erscheint das als Rueckschritt und nicht
+        als Update.
+
         Laeuft der Launcher bereits, wird der Anbieter uebersprungen.
 
     .PARAMETER TimeoutMinutes
@@ -84,18 +88,42 @@
         $beforeByName = @{}
         foreach ($app in $before) { $beforeByName[$app.AppName] = $app.Version }
 
-        $updated = @()
+        $changed = @()
+        $upgraded = @()
+        $downgraded = @()
         foreach ($app in $after) {
             if ($beforeByName.ContainsKey($app.AppName) -and $beforeByName[$app.AppName] -ne $app.Version) {
-                $updated += $app
-                "$($app.AppName): $($beforeByName[$app.AppName]) -> $($app.Version)" |
+                $changed += $app
+                $previousVersion = [string]$beforeByName[$app.AppName]
+
+                # Nicht jede Versionsaenderung ist ein Update: Epic meldet
+                # gelegentlich eine aeltere Build-Nummer (Lauf 29.11.2026,
+                # FabPlugin 0.0.23 -> 0.0.21). Numerisch vergleichen und die
+                # Richtung im Log nennen.
+                $direction = 'geaendert'
+                $comparison = Compare-ApplicationVersion -Left $app.Version -Right $previousVersion
+                if ($comparison -gt 0) {
+                    $direction = 'aktualisiert'
+                    $upgraded += $app
+                }
+                elseif ($comparison -lt 0) {
+                    $direction = 'aeltere Version'
+                    $downgraded += $app
+                }
+
+                "$($app.AppName): $previousVersion -> $($app.Version) ($direction)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
         }
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
-        if ($updated.Count -gt 0) {
-            "Epic Games Launcher: $($updated.Count) Apps aktualisiert (Laufzeit $runtime)." |
+        if ($changed.Count -gt 0) {
+            $parts = @()
+            if ($upgraded.Count -gt 0) { $parts += "$($upgraded.Count) aktualisiert" }
+            if ($downgraded.Count -gt 0) { $parts += "$($downgraded.Count) Rueckschritt(e)" }
+            $neutralCount = $changed.Count - $upgraded.Count - $downgraded.Count
+            if ($neutralCount -gt 0) { $parts += "$neutralCount geaendert" }
+            "Epic Games Launcher: $($parts -join ', ') (Laufzeit $runtime)." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         elseif ($wait.TimedOut) {

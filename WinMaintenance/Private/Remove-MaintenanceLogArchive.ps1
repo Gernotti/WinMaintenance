@@ -18,7 +18,7 @@
         Zielverzeichnis. Standard ist das Benutzerprofil.
 
     .PARAMETER KeepPath
-        Logdatei, die erhalten bleibt. Standard ist die Tageslogdatei des
+        Logdatei, die erhalten bleibt. Standard ist die Logdatei des
         Moduls.
 
     .EXAMPLE

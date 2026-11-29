@@ -90,8 +90,10 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
 # Single-File-Build (Endung 'sf').
 $script:MaintenanceModuleRoot = $PSScriptRoot
 
-# Tageslog im Benutzerprofil: WinMaintenance_YYYY-MM-DD.log
-$script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd'))
+# Logdatei im Benutzerprofil: WinMaintenance_YYYY-MM-DD_HH-mm.log. Der
+# verbindliche Pfad wird beim Sitzungsstart von New-MaintenanceLogPath
+# bestimmt; dieser Wert ist nur der Fallback fuer Einzelfunktionen.
+$script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
 
 # WSL-sudo-Passwort: DPAPI-verschluesselt im Repo, per .gitignore ausgeschlossen.
 $script:WslSudoCredentialFile = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath '.secrets\wsl-sudo.credential'
