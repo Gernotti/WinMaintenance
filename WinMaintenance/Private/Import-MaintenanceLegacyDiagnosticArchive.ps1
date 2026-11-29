@@ -24,7 +24,7 @@
         '%USERPROFILE%\WinMaintenance_Diagnose'.
 
     .EXAMPLE
-        Import-MaintenanceLegacyDiagnosticArchive -LogPath 'C:\Users\Michael\WinMaintenance_2026-11-17.log'
+        Import-MaintenanceLegacyDiagnosticArchive -LogPath "$env:USERPROFILE\WinMaintenance_2026-11-17.log"
 
     .OUTPUTS
         System.String (Pfad der ZIP) oder $null, wenn kein Altbestand vorliegt.

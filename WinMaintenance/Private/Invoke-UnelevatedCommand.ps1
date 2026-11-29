@@ -33,7 +33,7 @@
         Maximale Wartezeit auf den Abschluss in Minuten (Standard 60).
 
     .EXAMPLE
-        Invoke-UnelevatedCommand -FilePath 'C:\ProgramData\miniconda3\Scripts\conda.exe' -ArgumentList @('update', 'conda', '-y') -LogFile 'C:\Users\Michael\WinMaintenance_2026-10-25.log'
+        Invoke-UnelevatedCommand -FilePath 'C:\ProgramData\miniconda3\Scripts\conda.exe' -ArgumentList @('update', 'conda', '-y') -LogFile "$env:USERPROFILE\WinMaintenance_2026-10-25.log"
 
     .OUTPUTS
         Int32. Exit-Code des ausgefuhrten Befehls.

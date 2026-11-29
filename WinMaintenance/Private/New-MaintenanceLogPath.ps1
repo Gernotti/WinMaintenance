@@ -24,7 +24,7 @@
 
     .EXAMPLE
         New-MaintenanceLogPath -Directory $env:USERPROFILE
-        # C:\Users\Michael\WinMaintenance_2026-11-28_23-58.log
+        # %USERPROFILE%\WinMaintenance_2026-11-28_23-58.log
 
     .OUTPUTS
         System.String mit dem vollstaendigen Pfad der neuen Logdatei.
