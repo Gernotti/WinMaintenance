@@ -261,7 +261,7 @@ def build_odt(ctx):
     lo.page_style(doc, landscape=False)
     doc.DocumentProperties.Title = "Programm- und Update-Inventar"
     doc.DocumentProperties.Subject = "WinMaintenance, systemweiter Scan C:/D:, Stand 17.11.2026"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     for kind, value in blocks:
         if kind == "heading":
@@ -377,7 +377,7 @@ def build_ods(ctx):
     doc = lo.new_calc(ctx)
     doc.DocumentProperties.Title = "Programm-Inventar 17.11.2026"
     doc.DocumentProperties.Subject = "WinMaintenance, installierte Programme und Update-Wege"
-    doc.DocumentProperties.Author = "Michael Quiel"
+    doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     headers = ["Name", "Version", "Hersteller", "Quelle", "Kategorie",
                "Installationsort", "Laufwerk", "Chocolatey", "winget-ID",
