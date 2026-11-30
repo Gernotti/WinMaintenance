@@ -407,7 +407,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
-| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, ohne DownloadsFolder und Recycle Bin); Papierkorb in eigenem Prozess |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
@@ -867,6 +867,27 @@ Dienste; im Log steht dann `Autostart-Eintraege werden nicht deaktiviert
 Unteroption aber aktiv, deaktiviert `Disable-BloatwareAutostart` die
 Autostart-Einträge unabhängig davon (eigener Abschnitt `Bloatware-Autostarts`
 im Log). Das erfordert weiterhin Administratorrechte.
+
+### VolumeCaches-Allowlist (cleanmgr)
+
+`Invoke-DiskCleanup` setzt `StateFlags0001` nur noch für die Handler einer
+festen Allowlist (28 Einträge, Stand 30.11.2026). Alle anderen
+`VolumeCaches`-Unterschlüssel werden auf 0 gesetzt und damit nicht
+ausgeführt – auch Handler, die erst durch ein Windows-Update oder von
+Drittanbietern hinzukommen. Das Log nennt die aktiven Handler und die
+abgewählten mit dem Hinweis `Abgewaehlt (nicht in Allowlist):`.
+
+Bewusst nicht in der Allowlist:
+
+| Handler | Grund |
+|---|---|
+| `DownloadsFolder` | würde den Inhalt des Downloads-Ordners löschen |
+| `Recycle Bin` | `Clear-RecycleBin -Force` leert den Papierkorb in Sekunden statt Minuten |
+| `Device Driver Packages` | entfernt Treiberpakete; kann Geräte funktionsunfähig machen |
+| `Language Pack` | entfernt Sprachdateien; kann die Anzeigesprache beschädigen |
+
+Neue, geprüfte Handler werden in `Invoke-DiskCleanup.ps1` in der Variablen
+`$allowedHandlers` ergänzt.
 
 ### Temporäre Verzeichnisse
 

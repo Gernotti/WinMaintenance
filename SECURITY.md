@@ -68,3 +68,20 @@ WinMaintenance ändert Systemzustand und startet fremde Programme mit erhöhten
 Rechten. Betreibe es nur auf Systemen, die du selbst administrierst, prüfe
 Release-Artefakte vor der Ausführung und halte Abhängigkeiten aktuell. Details
 zu Rechtekontexten und Verhalten stehen in `README.md` und `AGENTS.md`.
+
+### Abbruch- und Überspring-Signaldateien (bewusst akzeptiert)
+
+Der Lauf steuert Abbruch (Stufen 1 bis 3) und Überspringen über kleine
+Signaldateien im Verzeichnis `%TEMP%` (`WinMaintenance_Abort_*.txt`,
+`WinMaintenance_Skip_*.txt`). Ihr Pfad steht in den Umgebungsvariablen
+`WINMAINTENANCE_ABORT_SIGNAL` und `WINMAINTENANCE_SKIP_SIGNAL`. Jeder Prozess
+**desselben Benutzerkontos** kann diese Dateien lesen und schreiben.
+
+Das ist bewusst akzeptiert und keine Rechteausweitung: Der Wartungslauf und
+seine Kindprozesse laufen bereits unter demselben Konto. Wer die Datei
+beschreiben kann, könnte den Lauf auch selbst starten oder beenden. Erhöhte
+Schritte verlangen zusätzlich die UAC-Bestätigung dieses Kontos. Ein fremdes
+Standardkonto erreicht die Datei nicht, weil `%TEMP%` pro Benutzer getrennt und
+mit dessen Rechten geschützt ist. Ein exklusiver Handle oder eine Signatur auf
+der Datei würde den prozessübergreifenden Mechanismus erschweren, ohne eine
+echte Kontogrenze zu gewinnen.

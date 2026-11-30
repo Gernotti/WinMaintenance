@@ -165,7 +165,7 @@
                 # Watchdog greift je Laufwerk: HDD mit HddTimeoutMinutes,
                 # SSD mit SsdTimeoutMinutes.
                 $defragArguments = @("$($drive.DriveLetter):", $operation, '/V')
-                $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
+                $result = Invoke-ExternalCommandWithTimeout -FilePath (Resolve-SystemToolPath -Name 'defrag') -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
 
                 if ($result.TimedOut -and $result.Killed) {
                     $driveAborted = $true
@@ -201,7 +201,7 @@
                             Start-Sleep -Seconds 1
                         }
                         if (-not (Test-MaintenanceAbortRequested)) {
-                            $result = Invoke-ExternalCommandWithTimeout -FilePath 'defrag' -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
+                            $result = Invoke-ExternalCommandWithTimeout -FilePath (Resolve-SystemToolPath -Name 'defrag') -ArgumentList $defragArguments -TimeoutMinutes $timeoutMinutes -StepName $sectionName
                             $exitCodeText = if ($null -ne $result.ExitCode) { '{0:X8}' -f $result.ExitCode } else { $null }
                         }
                     }
