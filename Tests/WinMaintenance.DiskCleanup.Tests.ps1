@@ -20,7 +20,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
     InModuleScope WinMaintenance {
 
-        It 'aktiviert alle Handler ausser DownloadsFolder und Recycle Bin' {
+        It 'aktiviert nur Handler aus der Allowlist und deaktiviert unbekannte' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
             Mock Complete-MaintenanceStep { }
@@ -32,7 +32,6 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             $fakeProcess = [pscustomobject]@{ ExitCode = 0; Id = 4711; HasExited = $true }
             $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
             Mock Start-Process { $fakeProcess }
-            Mock Test-Path { $true } -ParameterFilter { $LiteralPath -like '*DownloadsFolder' -or $LiteralPath -like '*Recycle Bin' }
             Mock Get-ChildItem {
                 @(
                     [pscustomobject]@{
@@ -46,6 +45,10 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                     [pscustomobject]@{
                         PSChildName = 'Recycle Bin'
                         PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Recycle Bin'
+                    },
+                    [pscustomobject]@{
+                        PSChildName = 'ThirdParty Cache'
+                        PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\ThirdParty Cache'
                     }
                 )
             } -ParameterFilter { $Path -like '*VolumeCaches*' }
@@ -61,22 +64,34 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Should -Invoke New-ItemProperty -Times 0 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1 -and $Path -like '*Recycle Bin'
             }
+            Should -Invoke New-ItemProperty -Times 0 -Exactly -ParameterFilter {
+                $Name -eq 'StateFlags0001' -and $Value -eq -1 -and $Path -like '*ThirdParty Cache'
+            }
             Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*DownloadsFolder'
             }
             Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*Recycle Bin'
             }
+            Should -Invoke New-ItemProperty -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'StateFlags0001' -and $Value -eq 0 -and $Path -like '*ThirdParty Cache'
+            }
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
-                $InputObject -like 'VolumeCaches: 1 Handler aktiv; abgewaehlt: DownloadsFolder, Recycle Bin.*'
+                $InputObject -like 'VolumeCaches: 1 Handler aktiv, 3 abgewaehlt (Allowlist).*'
             }
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
                 $InputObject -like '*Temporary Files*'
             }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like 'Abgewaehlt (nicht in Allowlist):*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
+                $InputObject -like '*DownloadsFolder, Recycle Bin, ThirdParty Cache*'
+            }
             Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }
 
-        It 'protokolliert die aktiven Handler sortiert und ohne die Ausnahmen' {
+        It 'protokolliert aktive und abgewaehlte Handler sortiert' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
             Mock Complete-MaintenanceStep { }
@@ -87,25 +102,30 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
             Mock Get-ChildItem {
                 @(
+                    [pscustomobject]@{ PSChildName = 'Thumbnail Cache'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Thumbnail Cache' },
+                    [pscustomobject]@{ PSChildName = 'Temporary Files'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Temporary Files' },
                     [pscustomobject]@{ PSChildName = 'Zeta'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Zeta' },
                     [pscustomobject]@{ PSChildName = 'Alpha'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Alpha' },
                     [pscustomobject]@{ PSChildName = 'Recycle Bin'; PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Recycle Bin' }
                 )
             } -ParameterFilter { $Path -like '*VolumeCaches*' }
-            Mock Test-Path { $true } -ParameterFilter {
-                $LiteralPath -like '*Recycle Bin' -or $LiteralPath -like '*DownloadsFolder'
-            }
 
             Invoke-DiskCleanup
 
             Should -Invoke New-ItemProperty -Times 2 -Exactly -Scope It -ParameterFilter {
                 $Name -eq 'StateFlags0001' -and $Value -eq -1
             }
-            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                $InputObject -like 'VolumeCaches: 2 Handler aktiv*'
+            Should -Invoke New-ItemProperty -Times 3 -Exactly -Scope It -ParameterFilter {
+                $Name -eq 'StateFlags0001' -and $Value -eq 0
             }
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                $InputObject -like '*Alpha, Zeta*'
+                $InputObject -like 'VolumeCaches: 2 Handler aktiv, 3 abgewaehlt (Allowlist).*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like '*Temporary Files, Thumbnail Cache*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like '*Alpha, Recycle Bin, Zeta*'
             }
         }
 

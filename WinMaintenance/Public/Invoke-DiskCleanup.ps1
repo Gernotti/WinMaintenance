@@ -9,15 +9,19 @@
         wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
         Benutzerprofil geschrieben.
 
-        Der Handler 'DownloadsFolder' wird nie aktiviert: cleanmgr wuerde sonst
-        den Inhalt des Downloads-Ordners loeschen. Ein von frueheren Laeufen
-        gesetztes Flag wird auf 0 zurueckgesetzt.
+        Es gilt eine Allowlist: Nur die dort genannten Handler werden
+        aktiviert (StateFlags0001 = -1). Alle anderen VolumeCaches - auch neue
+        oder unbekannte Handler aus Windows-Updates und von Drittanbietern -
+        werden auf 0 gesetzt und damit nicht ausgefuehrt. Das Log nennt beide
+        Gruppen.
 
-        Der Handler 'Recycle Bin' wird ebenfalls abgewaehlt. cleanmgr braucht
-        fuer den Papierkorb gemessen mehrere Minuten (Bisect 12.11.2026: 390 s
-        fuer 1,4 GB); 'Clear-RecycleBin -Force' leert denselben Inhalt in
-        Sekunden. Der Papierkorb wird deshalb vor cleanmgr in einem eigenen,
-        versteckten PowerShell-Prozess geleert; das Log nennt Anzahl, Dauer und
+        Der Handler 'DownloadsFolder' steht bewusst nicht auf der Allowlist:
+        cleanmgr wuerde sonst den Inhalt des Downloads-Ordners loeschen. Auch
+        'Recycle Bin' fehlt. cleanmgr braucht fuer den Papierkorb gemessen
+        mehrere Minuten (Bisect 12.11.2026: 390 s fuer 1,4 GB);
+        'Clear-RecycleBin -Force' leert denselben Inhalt in Sekunden. Der
+        Papierkorb wird deshalb vor cleanmgr in einem eigenen, versteckten
+        PowerShell-Prozess geleert; das Log nennt Anzahl, Dauer und
         freigegebene Datenmenge. Ist der Papierkorb laut Shell bereits leer,
         startet kein Prozess.
 
@@ -45,39 +49,80 @@
     try {
         $stopwatch = Start-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung'
 
-        $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 setzen (ausser DownloadsFolder/Recycle Bin) und cleanmgr /sagerun:1 ausfuehren')
+        $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 nur fuer die Handler der Allowlist setzen und cleanmgr /sagerun:1 ausfuehren')
         if ($proceed) {
             $cleanFlags = 0xFFFFFFFF
             $disabledFlags = 0
             $statePath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
-            # Niemals leeren: cleanmgr wuerde den Downloads-Ordner sonst
-            # vollstaendig ausraeumen. 'Recycle Bin' leert der eigene
-            # Clear-RecycleBin-Prozess unten deutlich schneller.
-            $excludedHandlers = @('DownloadsFolder', 'Recycle Bin')
 
-            $handlerEntries = @(Get-ChildItem $statePath)
-            $activeHandlers = @($handlerEntries | Where-Object { $excludedHandlers -notcontains $_.PSChildName })
+            # Allowlist: Nur diese Handler werden aktiviert. Alles, was nicht
+            # hier steht - insbesondere neue Handler aus Windows-Updates oder
+            # von Drittanbietern - wird auf 0 gesetzt und damit nicht
+            # ausgefuehrt. DownloadsFolder wuerde den Downloads-Ordner leeren,
+            # 'Recycle Bin' leert der eigene Clear-RecycleBin-Prozess unten
+            # deutlich schneller. 'Device Driver Packages' und 'Language Pack'
+            # entfernen Treiber bzw. Sprachdateien und fehlen deshalb bewusst.
+            $allowedHandlers = @(
+                'Active Setup Temp Folders'
+                'BranchCache'
+                'Content Indexer Cleaner'
+                'D3D Shader Cache'
+                'Delivery Optimization Files'
+                'Diagnostic Data Viewer database files'
+                'Downloaded Program Files'
+                'Feedback Hub Archive log files'
+                'Internet Cache Files'
+                'Offline Pages Files'
+                'Old ChkDsk Files'
+                'Previous Installations'
+                'RetailDemo Offline Content'
+                'Setup Log Files'
+                'System error memory dump files'
+                'System error minidump files'
+                'Temporary Files'
+                'Temporary Setup Files'
+                'Temporary Sync Files'
+                'Thumbnail Cache'
+                'Update Cleanup'
+                'Upgrade Discarded Files'
+                'User file versions'
+                'Windows Defender'
+                'Windows Error Reporting Files'
+                'Windows ESD installation files'
+                'Windows Reset Log Files'
+                'Windows Upgrade Log Files'
+            )
 
-            foreach ($handler in $activeHandlers) {
-                New-ItemProperty -Path $handler.PsPath -Name 'StateFlags0001' -Value $cleanFlags -PropertyType DWord -Force | Out-Null
+            $allowedLookup = @{}
+            foreach ($allowedName in $allowedHandlers) {
+                $allowedLookup[$allowedName] = $true
             }
 
-            # Ein von frueheren Laeufen gesetztes Flag der Ausnahmen zuruecksetzen,
-            # damit auch ein manuelles cleanmgr /sagerun:1 den Ordner nicht leert.
-            foreach ($excludedHandler in $excludedHandlers) {
-                $excludedPath = Join-Path $statePath $excludedHandler
-                if (Test-Path -LiteralPath $excludedPath) {
-                    New-ItemProperty -Path $excludedPath -Name 'StateFlags0001' -Value $disabledFlags -PropertyType DWord -Force | Out-Null
+            $handlerEntries = @(Get-ChildItem $statePath)
+            $activeHandlers = @()
+            $skippedHandlers = @()
+
+            foreach ($handler in $handlerEntries) {
+                $isAllowed = $allowedLookup.ContainsKey($handler.PSChildName)
+                $flagValue = if ($isAllowed) { $cleanFlags } else { $disabledFlags }
+                New-ItemProperty -Path $handler.PsPath -Name 'StateFlags0001' -Value $flagValue -PropertyType DWord -Force | Out-Null
+                if ($isAllowed) {
+                    $activeHandlers += $handler
+                }
+                else {
+                    $skippedHandlers += $handler
                 }
             }
 
             Write-MaintenanceLogSection -Name 'Datentraegerbereinigung'
 
-            # Welche Handler cleanmgr tatsaechlich bearbeitet, steht sonst
-            # nirgends im Log. Bei langsamen Laeufen ist das die wichtigste
-            # Information; die Namen werden auf rund 100 Zeichen umbrochen.
+            # Welche Handler cleanmgr tatsaechlich bearbeitet und was die
+            # Allowlist ausschliesst, steht sonst nirgends im Log. Bei
+            # langsamen Laeufen ist das die wichtigste Information; die Namen
+            # werden auf rund 100 Zeichen umbrochen.
             $activeNames = @($activeHandlers | ForEach-Object { $_.PSChildName } | Sort-Object)
-            "VolumeCaches: $($activeNames.Count) Handler aktiv; abgewaehlt: $($excludedHandlers -join ', ')." |
+            $skippedNames = @($skippedHandlers | ForEach-Object { $_.PSChildName } | Sort-Object)
+            "VolumeCaches: $($activeNames.Count) Handler aktiv, $($skippedNames.Count) abgewaehlt (Allowlist)." |
                 Write-MaintenanceLogOutput | Out-Null
             $nameLine = '  '
             foreach ($handlerName in $activeNames) {
@@ -89,6 +134,20 @@
             }
             if ($nameLine.Trim().Length -gt 0) {
                 $nameLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+            }
+            if ($skippedNames.Count -gt 0) {
+                'Abgewaehlt (nicht in Allowlist):' | Write-MaintenanceLogOutput | Out-Null
+                $skipLine = '  '
+                foreach ($handlerName in $skippedNames) {
+                    if ($skipLine.Trim().Length -gt 0 -and ($skipLine.Length + $handlerName.Length + 2) -gt 100) {
+                        $skipLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+                        $skipLine = '  '
+                    }
+                    $skipLine += "$handlerName, "
+                }
+                if ($skipLine.Trim().Length -gt 0) {
+                    $skipLine.TrimEnd().TrimEnd(',') | Write-MaintenanceLogOutput | Out-Null
+                }
             }
 
             if ($DeleteOldLogs) {
@@ -180,7 +239,7 @@
                 }
             }
 
-            Write-NativeCommandOutput -FilePath 'cleanmgr.exe' -ArgumentList @('/sagerun:1')
+            Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'cleanmgr.exe') -ArgumentList @('/sagerun:1')
         }
 
         if ($proceed) {
