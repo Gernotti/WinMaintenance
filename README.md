@@ -281,14 +281,24 @@ EventID 2008 im Anwendungsprotokoll. Die Taste `t` schaltet den Watchdog für
 den restlichen Lauf aus und mit einem weiteren `t` wieder ein.
 
 Während des Laufs zeigt das Skript zwei Fortschrittsbalken: den
-Gesamtfortschritt (gewichtet nach den erwarteten Laufzeiten der Schritte) und
-den Fortschritt des aktuellen Schritts. Beide beziehen sich nur auf die in der
-TUI aktiven Schritte; die Statuszeile zeigt z. B. `Schritt 1/1`, wenn nur
-Spybot-Update ausgewählt ist. Meldet ein Werkzeug einen Prozentwert
-(`sfc`: „Überprüfung 31 % abgeschlossen.“, DISM: Fortschrittsbalken), wird
-dieser live übernommen; sonst schätzt der Balken anhand der erwarteten Dauer.
-Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder gesetztem
-`WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
+Gesamtfortschritt und den Fortschritt des aktuellen Schritts. Beide beziehen
+sich nur auf die in der TUI aktiven Schritte; die Statuszeile zeigt z. B.
+`Schritt 1/1`, wenn nur Spybot-Update ausgewählt ist.
+
+Die erwarteten Laufzeiten kommen aus einem rollierenden Median der jüngsten
+Tageslogs (bis zu 12 Läufe, je Schritt bis zu 10 Beispiele). Liegen weniger als
+zwei Läufe vor, gilt der eingebaute Vorgabewert. Der Balken folgt einer
+asymptotischen Zeitkurve: Bei der erwarteten Dauer steht er etwa bei 71 %,
+danach nähert er sich langsam 99 %. So bleibt er auch bei unbekannten
+Verläufen in Bewegung, ohne vorzeitig 100 % zu behaupten.
+
+Zwischenergebnisse korrigieren ihn nach oben: ein vom Werkzeug gemeldeter
+Prozentwert (`sfc`: „Überprüfung 31 % abgeschlossen.“, DISM:
+Fortschrittsbalken), der Abschluss eines Unterabschnitts (z. B. Steam innerhalb
+von „Spiele aktualisieren“) mit seinem historischen Zeitanteil, und die
+tatsächliche Dauer bereits erledigter Schritte im Gesamtbalken. Der angezeigte
+Prozentwert fällt nie zurück. Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder
+gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
