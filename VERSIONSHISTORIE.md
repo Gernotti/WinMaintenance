@@ -1,0 +1,525 @@
+# WinMaintenance – Versionshistorie
+
+Stand: 1. Dezember 2026 · Aktuelle Version: 0.45.0
+
+Diese Datei führt alle Versionen von 0.1.0 bis 0.45.0 in antichronologischer
+Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
+`ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
+Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
+Modulmanifest. Nicht jede Version wurde als Tag oder GitHub-Release
+veröffentlicht; die Versionsnummer im Commit ist daher die Leitangabe.
+
+Hinweise:
+
+- Das Datum ist der Tag des Versionsbumps; bei getaggten Versionen der Tag/Release.
+- Tags sind ab v0.36.4 durchgehend vorhanden (zusätzlich v0.1.0). GitHub-Releases
+  gibt es nur für einen Teil der Versionen. Maßgeblich ist die `ModuleVersion` im
+  jeweiligen Commit.
+- 0.38.4 und 0.38.5 sind nur in den ReleaseNotes überliefert und wurden keinem
+  eigenen Commit zugeordnet; als Datum gilt der 22.11.2026.
+- Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
+  Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
+  zusammengefasst oder ausgelassen.
+
+## 0.45.0 – 2026-12-01
+
+- Fortschrittsanzeige: dynamischer Zeitfortschritt aus Tageslogs.
+
+## 0.44.8 – 2026-11-30
+
+- Release der für 0.44.7 vorgesehenen Härtung: VolumeCaches-Allowlist und feste Systemtool-Pfade.
+
+## 0.44.7 – 2026-11-30
+
+- Security-Audit 21.11.2026: VolumeCaches-Allowlist und Systemtool-Pfade.
+
+## 0.44.6 – 2026-11-29
+
+- Security-Audit 21.11.2026: Downloads nur mit Pruefsumme.
+
+## 0.44.5 – 2026-11-29
+
+- Security-Audit 21.11.2026: WSL-Quoting, Passwortdatei und Bundle-Extraktion.
+
+## 0.44.4 – 2026-11-29
+
+- Security-Audit 21.11.2026: Inhaltsbindung und strukturierte Kindskript-Aufrufe.
+
+## 0.44.3 – 2026-11-29
+
+- Drift-Check: Payload-Hash direkt aus der ZIP.
+
+## 0.44.2 – 2026-11-29
+
+- Security-Audit 21.11.2026: Reparse-Points, Bloatware-Allowlist und Drift-Check.
+
+## 0.44.1 – 2026-11-29
+
+- Security-Audit 21.11.2026: Rai-Pal-Pruefsumme, Marker und Lauf-Kennung.
+
+## 0.44.0 – 2026-11-29
+
+- Logschema mit Startminute, Prozessaufnahme vor dem Kill und Logauswertung 28./29.11.2026.
+
+## 0.43.3 – 2026-11-27
+
+- Spiele-Schritt: Knossos.NET ergaenzt, E/A-Zaehler ueber CIM.
+
+## 0.43.2 – 2026-11-27
+
+- Logauswertung 26./27.11.2026: Retrim-Fehler, Logtext und Spiele-Diagnose.
+
+## 0.43.1 – 2026-11-26
+
+- Logauswertung: Versionserkennung, Fehlerliste und Encoding korrigiert.
+
+## 0.43.0 – 2026-11-26
+
+- Wartungsschritt mit Taste n ueberspringen.
+
+## 0.42.0 – 2026-11-26
+
+- Watchdog per -DisableWatchdog und Taste t abschaltbar.
+
+## 0.41.4 – 2026-11-25
+
+- Datentraegerbereinigung: Watchdog auf 11 Minuten, openspec mit Versionspruefung.
+
+## 0.41.3 – 2026-11-25
+
+- PowerShell-7-Kompatibilitaetsproxys in WinMaintenance vermeiden.
+
+## 0.41.2 – 2026-11-25
+
+- Kontext-Wrapper gegen blockierende Enkelprozesse absichern.
+
+## 0.41.1 – 2026-11-23
+
+- TUI-Legende um Tab erweitern und Rahmen rechtsbuendig ausrichten.
+
+## 0.41.0 – 2026-11-22
+
+- Hilfe-Parameter und Aliase fuer die Kommandozeile ergaenzen.
+
+## 0.40.0 – 2026-11-22
+
+- Kommandozeilenparameter auf PowerShell-Konventionen umstellen.
+
+## 0.39.0 – 2026-11-22
+
+- Kommandozeilenoptionen fuer die Wartung einfuehren.
+
+## 0.38.6 – 2026-11-22
+
+- WSL-Ablauf, eingeschraenkter Modus und entkoppelte Optionen.
+
+## 0.38.5 – 2026-11-22
+
+- Nachbesserung des eingeschränkten Modus: Defender und Spybot laufen ohne UAC; die Log-Bereinigung ist von der Datenträgerbereinigung entkoppelt.
+
+## 0.38.4 – 2026-11-22
+
+- Start ohne UAC: Bei abgebrochener oder abgelehnter Erhöhung läuft das Skript im eingeschränkten Benutzermodus weiter; erhöhte Schritte werden deaktiviert.
+
+## 0.38.3 – 2026-11-22
+
+- Alte WinMaintenance-Logs aufraeumen, Startfehler im Tageslog.
+
+## 0.38.2 – 2026-11-22
+
+- Unvollstaendige letzte Logdatei auswerten, Exit-Code 21 dokumentieren.
+
+## 0.38.1 – 2026-11-22
+
+- Startzeile mit Version, TUI-Fokus, Ollama nach Chocolatey beenden.
+
+## 0.38.0 – 2026-11-21
+
+- Conda-Environments optional, Esc nimmt Abbruch zurueck.
+
+## 0.37.0 – 2026-11-21
+
+- Esc bricht waehrend des Laufs sanft auf Stufe 2 ab.
+
+## 0.36.9 – 2026-11-21
+
+- Deploy-Drift im Release-Workflow beseitigt.
+
+## 0.36.8 – 2026-11-21
+
+- Shutdown und Neustart nach der Wartung korrigiert.
+
+## 0.36.7 – 2026-11-21
+
+- Parallele Tests über Pester Run.Parallel und Engine All.
+
+## 0.36.6 – 2026-11-21
+
+- Single-File-Kennung sf und Logpflege nach Realdurchlaeufen.
+
+## 0.36.5 – 2026-11-20
+
+- TUI-Version im Bundle und Neustart mit r.
+
+## 0.36.4 – 2026-11-20
+
+- TUI-Legende einzeilig, Abbruchmeldung nach F2, IDEAS sortiert.
+
+## 0.36.3 – 2026-11-20
+
+- Starthinweis, Abbruch-Exit 97 und Integrationstest.
+
+## 0.36.2 – 2026-11-20
+
+- Gestufter Abbruch (c/Strg+C), Shutdown-Taste und TUI-Fokus.
+
+## 0.36.1 – 2026-11-20
+
+- TUI-Version aus Manifest, Lint und StoreCliCommand-Test stabilisieren.
+
+## 0.36.0 – 2026-11-19
+
+- Pester-Aktualisierung in Schritt 13 (6.x je Engine)
+
+## 0.35.5 – 2026-11-19
+
+- Datentraegerbereinigung: Papierkorb-Bilanz ohne Int32-Ueberlauf.
+
+## 0.35.4 – 2026-11-19
+
+- Doppellizenz MIT OR Apache-2.0 aufgenommen.
+
+## 0.35.3 – 2026-11-19
+
+- Native Werkzeuge: stderr beendet den Aufruf auch unter PowerShell 5.1 nicht mehr.
+
+## 0.35.2 – 2026-11-19
+
+- Conda: stderr-Zeilen beenden das Update nicht mehr, Temp-Proxy-Ordner erhalten.
+
+## 0.35.1 – 2026-11-18
+
+- Java-Architekturen beim Update erhalten, Papierkorb-Fehlalarm, Store-Status und Spinner-Frames korrigiert.
+
+## 0.35.0 – 2026-11-17
+
+- Zentrale EventID- und Exit-Code-Uebersicht, EventIDs an Schritt-IDs ausgerichtet.
+
+## 0.34.6 – 2026-11-17
+
+- Diagnose-Pakete zu einer ZIP neben dem Tageslog zusammenfassen.
+
+## 0.34.5 – 2026-11-17
+
+- Launcher-Fenster ausblenden, pip-stderr und Store-Nachkontrolle korrigiert.
+
+## 0.34.4 – 2026-11-17
+
+- Diagnose-Paket bei Fehlern und Timeouts, Leertaste in der TUI-Legende.
+
+## 0.34.3 – 2026-11-16
+
+- VolumeCaches-Handler im Log nennen.
+
+## 0.34.2 – 2026-11-16
+
+- Teil-Exit-Codes in allen Schritten, Steam-Zurueckstellung, Papierkorb und UAC-Abbruch.
+
+## 0.34.1 – 2026-11-16
+
+- TUI zusammengefasst, Conda umbenannt, UAC-Abbruch mit Exit 99.
+
+## 0.34.0 – 2026-11-16
+
+- Recycle Bin aus cleanmgr geloest, JDownloader und BleachBit als Schritte 20/21.
+
+## 0.33.1 – 2026-11-16
+
+- Erhoehte Kindprozesse ohne Fenster ueber conhost --headless.
+
+## 0.33.0 – 2026-11-16
+
+- Steam: von Steam zurueckgestellte Updates per steam://validate ausloesen.
+
+## 0.32.3 – 2026-11-16
+
+- Store-CLI: irrefuehrende Rueckfragezeilen aus dem Log entfernt.
+
+## 0.32.2 – 2026-11-16
+
+- Datentraegerbereinigung 9 Minuten, harter Watchdog-Abbruch, doppelte Logzeilen entfernt.
+
+## 0.32.1 – 2026-11-15
+
+- Rai Pal ohne UAC-Abfrage, Ubisoft-Fenster ausgeblendet, Conda-Watchdog 7 Minuten.
+
+## 0.32.0 – 2026-11-15
+
+- Spiele aktualisieren um Steam, Ubisoft, Epic und Rai Pal erweitert.
+
+## 0.31.0 – 2026-11-15
+
+- TUI: Spybot-Timeout dynamisch, Legende und Fensterfokus.
+
+## 0.30.0 – 2026-11-15
+
+- ArtCraft-Suite inkl. ArtCraft selbst, Schrittfolge und Spiele-Schritt.
+
+## 0.29.0 – 2026-11-15
+
+- Steam-Client und Spiel-Downloads aktualisieren, Launcher-Ideen ergaenzt.
+
+## 0.28.0 – 2026-11-15
+
+- ArtCraft-Launcher und Apps headless aktualisieren.
+
+## 0.27.10 – 2026-11-15
+
+- CLI-Tools unterscheiden aktualisiert/bereits aktuell, Schrittnamen vereinheitlicht.
+
+## 0.27.9 – 2026-11-14
+
+- Store-Angebote mit lokalisiertem Anzeigenamen zuordnen.
+
+## 0.27.8 – 2026-11-14
+
+- Benutzerkontext ohne Fenster, Spybot-Liste vollstaendig.
+
+## 0.27.7 – 2026-11-14
+
+- Spybot bereinigt ueber SDScan.exe /autoclean.
+
+## 0.27.6 – 2026-11-13
+
+- Fortschritt nach aktiven Schritten, Store-Guard, Spybot-Quoting.
+
+## 0.27.5 – 2026-11-13
+
+- TUI-Countdown und Bildschirmreste, VirtualBox als Schritt 10, Spybot-Auftrag.
+
+## 0.27.4 – 2026-11-13
+
+- Spybot-Bereinigung mit Auftragsdatei, VirtualBox-Leerarray, TUI-Zeilen.
+
+## 0.27.3 – 2026-11-13
+
+- Private Modulfunktion ueber Modulkontext, TUI-Ausrichtung.
+
+## 0.27.2 – 2026-11-13
+
+- TUI-Unteroptionen im Watchdog-Kindprozess, Bloatware-Option, VBoxManage-Diagnose.
+
+## 0.27.1 – 2026-11-13
+
+- TUI-Anzeige repariert: Zeichenfunktionen nach TUI.Render.ps1 zurueckgeholt.
+
+## 0.27.0 – 2026-11-13
+
+- Spybot-Scan ueber SDScan.exe, ExtPack-Fallback, TUI-Tests, Funde im Log.
+
+## 0.26.0 – 2026-11-13
+
+- Spybot als Update-Schritt mit optionalem System-Scan (Unteroption), VirtualBox aktiviert VBoxSDS nur fuer die Dauer des Schritts.
+
+## 0.25.0 – 2026-11-13
+
+- VirtualBox-Update inkl. Extension Pack und Spybot-Scan als Schritte 16/17 (Store ist 18)
+
+## 0.25.1 – 2026-11-13
+
+- VirtualBox: Ein deaktivierter Dienst VBoxSDS wird für die Dauer des Schritts auf Manuell gestellt und gestartet; am Ende wird er gestoppt und wieder deaktiviert.
+
+## 0.24.4 – 2026-11-12
+
+- Gesamtzeit enthaelt den Store-Schritt.
+- Regressionstest fuer die Zeitmessung.
+
+## 0.24.3 – 2026-11-12
+
+- Store-Scan-Wartezeit gekapselt.
+- Testsuite von ~500 s auf ~76 s beschleunigt.
+
+## 0.24.2 – 2026-11-12
+
+- Windows-Update-Cache sicher leeren als TUI-Unteroption (Standard aus)
+
+## 0.24.1 – 2026-11-11
+
+- Disk-Cleanup-Timeout 7min, Store-Scan-Task vor Store-Updates, TUI-Cursor-Fixes, F5-Standardwerte, README-Luecken-Doku.
+
+## 0.24.0 – 2026-11-11
+
+- Store-Nachkontrolle gegen veraltete Angebote (Stale-Cache), Exit-Code-System 1-89 Schritte/90-99 skripteigene Codes, StrictMode-Fix Regressionstests.
+
+## 0.23.0 – 2026-11-10
+
+- Store-Unteroption fuer Store-fremde Apps (Plan im Benutzerkontext, winget im erhoehten Lauf, keine UAC-Abfrage, Ortspruefung), PS5/PS7-Tests.
+
+## 0.22.7 – 2026-11-10
+
+- Store-Updates auf installierbaren Store-Anteil umstellen (Parser-Fix, Nachkontrolle, Tests, Version)
+
+## 0.22.6 – 2026-11-09
+
+- TUI umbenannt (TUI-Mockups -> TUI) und Mockup-Hinweis entfernt.
+
+## 0.22.5 – 2026-11-09
+
+- Abgewaehlte Unteroptionen im TUI abgedunkelt darstellen.
+
+## 0.22.4 – 2026-11-09
+
+- Java-Unteroption 'forciert beenden' logisch an Java-Updates-Hauptpunkt koppeln.
+
+## 0.22.3 – 2026-11-09
+
+- Microsoft Store: `store.exe` statt eingeschränkter `winget`-msstore-Suche; dynamischer Installations-Watchdog.
+- Versionsnummer in Manifest, Skriptkopf, TUI und ReleaseNotes vereinheitlicht.
+- Der am 09.11.2026 kurzzeitig gesetzte Stand 0.23.0 wurde auf 0.22.3 zurücknummeriert.
+
+## 0.22.2 – 2026-11-09
+
+- Bereinigungsablauf und Abschlussmeldung verbessern.
+
+## 0.22.1 – 2026-11-07
+
+- Bloatware: NVIDIA-NVI2-Deinstallation korrigieren.
+
+## 0.22.0 – 2026-11-07
+
+- Java-Updates: Oracle JRE 8 x64/x86 ueber winget aktualisieren.
+
+## 0.21.0 – 2026-11-07
+
+- Bloatware: Autostart-Eintraege deaktivieren (jusched, EnableJavaUpdate)
+
+## 0.20.0 – 2026-11-06
+
+- MiKTeX: Update-MikTexPackage mit 5-Minuten-Watchdog als Schritt 8.
+
+## 0.19.0 – 2026-11-06
+
+- Bloatware: Remove-Bloatware mit Existenzpruefung und Bewertungszeile.
+
+## 0.18.0 – 2026-11-06
+
+- PowerShell 7: Engine-Erkennung zu Skriptbeginn, PS7 bevorzugen.
+
+## 0.17.0 – 2026-11-06
+
+- Defragmentierung: Watchdog je Laufwerk (HDD 15, SSD 4 Minuten)
+
+## 0.16.0 – 2026-11-06
+
+- Watchdog: Zeitlimit je Wartungsschritt mit sanftem Abbruch und Prozessbaum-Kill.
+
+## 0.15.1 – 2026-11-06
+
+- Logdatei: kosmetische Leerzeilen nach Kopfzeile und vor Zusammenfassung.
+
+## 0.15.0 – 2026-11-06
+
+- Logging: Schritt-Abschlusszeilen, Skip-/Fehler-Gruende und granularere EventLog-Events.
+
+## 0.14.1 – 2026-11-06
+
+- Log-Kopfzeile: Skriptversion ergaenzen, Modulversion 0.14.1.
+
+## 0.14.0 – 2026-11-02
+
+- Update-CliTool: llama entfernt, pi update und pi update --extensions ergaenzt.
+
+## 0.13.0 – 2026-11-02
+
+- Log-Ausgabe: ANSI/OSC-Sequenzen entfernen, Choco-Fortschritt kompaktieren, Codepage fuer SFC/CLI/Store korrigieren.
+
+## 0.12.0 – 2026-11-02
+
+- Fortschrittsanzeige: zwei Balken fuer Gesamt und aktuellen Schritt.
+
+## 0.11.0 – 2026-10-26
+
+- Clear-TempDirectory: temporaere Verzeichnisse leeren.
+
+## 0.10.2 – 2026-10-26
+
+- Update-CliTool: llmfit-Modelldatenbank aktualisieren.
+
+## 0.10.1 – 2026-10-26
+
+- Update-CliTool: openspec-Aktualisierung ueber npm ergaenzt.
+
+## 0.10.0 – 2026-10-26
+
+- Ubuntu-Update ueber WSL: apt-Schritt, DPAPI-Passwortdatei mit Prompt-Fallback.
+
+## 0.9.0 – 2026-10-26
+
+- Schrittfolge neu ordnen, Exit-Code = Schrittposition (Store und Zusammenfassung getrennt)
+
+## 0.8.0 – 2026-10-26
+
+- Update-CliTool: llama und opencode aktualisieren (erweiterbare Definition, Benutzerkontext)
+
+## 0.7.0 – 2026-10-26
+
+- Clear-DevCache: pip- und NuGet-Caches leeren (erweiterbare Definition, Benutzerkontext)
+
+## 0.6.3 – 2026-10-26
+
+- Bestehende Tageslogdatei beim Start als a/b/c archivieren (UTF-16 vorher nach UTF-8)
+
+## 0.6.2 – 2026-10-26
+
+- Sichtbare Statuszeile je Schritt mit Dauer und Exit-Code.
+
+## 0.6.1 – 2026-10-26
+
+- Logausgabe bereinigen: NULs, Fortschrittsbalken, Defender-Ergebnisse, Store-UTF-8, Zusammenfassung.
+
+## 0.6.0 – 2026-10-25
+
+- Erweitertes Conda-Update: alle Environments ausser base aktualisieren.
+
+## 0.5.1 – 2026-10-25
+
+- Logdatei als UTF-8 (mit BOM) schreiben.
+
+## 0.5.0 – 2026-10-25
+
+- Logausgabe in Tagesdatei WinMaintenance_YYYY-MM-DD.log zusammenfassen.
+
+## 0.4.1 – 2026-10-25
+
+- Store-Update und Abschluss im Benutzerkontext ausfuehren.
+
+## 0.4.0 – 2026-10-25
+
+- WinMaintenance.ps1: Start in jedem UAC-Level (Selbst-Erhoehung per UAC)
+
+## 0.3.1 – 2026-10-25
+
+- Conda-Installation automatisch ermitteln (CONDA_EXE, _CONDA_ROOT, Standardorte)
+
+## 0.3.0 – 2026-10-25
+
+- Choco erhoehen und Conda im Benutzerkontext ausfuehren (Task Scheduler)
+
+## 0.2.2 – 2026-10-25
+
+- Optimize-Drive: HDDs defragmentieren, SSDs trimmen, Dateisysteme einschraenken.
+
+## 0.2.1 – 2026-10-25
+
+- Install-PendingWindowsUpdate: PSWindowsUpdate-Verfuegbarkeit pruefen, Schritt sonst mit Warnung ueberspringen.
+
+## 0.2.0 – 2026-10-12
+
+- Wartungsschritte als Modulfunktionen auslagern.
+- Skript auf Orchestrierung reduzieren, Tests und Version 0.2.0 anpassen.
+
+## 0.1.0 – 2026-09-06
+
+- Initiale Projektstruktur mit Modul, Skripten, Tests und OpenCode-Konfiguration.
+- Tests für Helferfunktionen und das Gesamtskript; Version 0.1.0 im Skript gesetzt.
+
