@@ -1071,9 +1071,38 @@ foreach ($stepId in $stepDisplayNames.Keys) {
     }
 }
 
+# Erwartete Dauern aus den juengsten Tageslogs (rollierender Median).
+# Die Tabelle oben ist der Rueckfall, solange weniger als zwei Laeufe
+# vorliegen oder die Logs nicht lesbar sind. Unterabschnitte (z. B. Steam
+# innerhalb von "Spiele aktualisieren") liefern die Zeitanteile fuer
+# Zwischenkorrekturen im laufenden Schritt.
+$script:progressTiming = @{}
+try {
+    $progressLogDirectory = Split-Path -Parent $session.LogPath
+    $progressTiming = & $maintenanceModule {
+        param($Directory, $Names)
+        Get-MaintenanceProgressTiming -LogDirectory $Directory -StepNames $Names
+    } $progressLogDirectory @($stepDisplayNames.Values)
+    if ($null -ne $progressTiming) {
+        $script:progressTiming = $progressTiming
+        foreach ($name in @($progressTiming.Keys)) {
+            $timingEntry = $progressTiming[$name]
+            if ($null -ne $timingEntry -and [int]$timingEntry.SampleCount -ge 2 -and [double]$timingEntry.MedianSeconds -ge 1) {
+                $stepExpectedMinutes[$name] = [double]$timingEntry.MedianSeconds / 60
+            }
+        }
+    }
+}
+catch {
+    Write-Verbose "Fortschrittsdauern nicht ermittelbar: $($_.Exception.Message)"
+}
+
+$stepExpectedSecondsMap = @{}
 $totalExpectedSeconds = 0
 foreach ($activeStepName in $activeStepNames) {
-    $totalExpectedSeconds += $stepExpectedMinutes[$activeStepName] * 60
+    $expectedSeconds = [double]$stepExpectedMinutes[$activeStepName] * 60
+    $stepExpectedSecondsMap[$activeStepName] = $expectedSeconds
+    $totalExpectedSeconds += $expectedSeconds
 }
 
 # Zaehler fuer die Statuszeile des Gesamtbalkens.
@@ -1092,7 +1121,7 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
 }
 
 & (Get-Module -Name 'WinMaintenance') {
-    param($Enabled, $TotalSeconds, $StepCount)
+    param($Enabled, $TotalSeconds, $StepCount, $ExpectedMap, $ActiveNames)
     $script:ProgressState = [pscustomobject]@{
         Enabled = $Enabled
         TotalExpectedSeconds = $TotalSeconds
@@ -1103,8 +1132,17 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
         StepName = ''
         StepIndex = 0
         StepCount = $StepCount
+        StepSubSteps = $null
+        StepCompletedShare = 0.0
+        StepLogOffset = 0L
+        StepPartialLine = ''
+        CompletedSubSteps = @{}
+        CompletedStepNames = @()
+        StepExpectedSeconds = $ExpectedMap
+        ActiveStepNames = @($ActiveNames)
+        OverallPercent = 0
     }
-} $progressEnabled $totalExpectedSeconds $activeStepNames.Count
+} $progressEnabled $totalExpectedSeconds $activeStepNames.Count $stepExpectedSecondsMap $activeStepNames
 
 # ------------------------------------------------------------
 # Hilfsfunktion: Diagnose-Abschnitt nach einem Schrittfehler sammeln
@@ -1519,10 +1557,17 @@ function Invoke-MaintenanceStep {
         $expectedMinutes = $stepExpectedMinutes[$DisplayName]
     }
     $module = Get-Module -Name 'WinMaintenance'
+    $subSteps = @{}
+    if ($null -ne $script:progressTiming -and $script:progressTiming.ContainsKey($DisplayName)) {
+        $timingEntry = $script:progressTiming[$DisplayName]
+        if ($null -ne $timingEntry -and $null -ne $timingEntry.SubSteps) {
+            $subSteps = $timingEntry.SubSteps
+        }
+    }
     & $module {
-        param($Name, $Seconds, $Index)
-        Write-MaintenanceProgress -StepName $Name -ExpectedSeconds $Seconds -StepIndex $Index
-    } $DisplayName ($expectedMinutes * 60) $script:stepCounter
+        param($Name, $Seconds, $Index, $SubSteps)
+        Write-MaintenanceProgress -StepName $Name -ExpectedSeconds $Seconds -StepIndex $Index -SubSteps $SubSteps
+    } $DisplayName ($expectedMinutes * 60) $script:stepCounter $subSteps
 
     if ($useSynchronous) {
         # Testkontext: synchron ausfuehren, damit die Mocks greifen.
@@ -2522,10 +2567,17 @@ if ($storeEnabled) {
     Write-Host "`n>>> Starte: Microsoft Store Updates" -ForegroundColor Yellow
 
     $script:stepCounter = $script:stepCounter + 1
+    $storeSubSteps = @{}
+    if ($null -ne $script:progressTiming -and $script:progressTiming.ContainsKey('Microsoft Store Updates')) {
+        $storeTiming = $script:progressTiming['Microsoft Store Updates']
+        if ($null -ne $storeTiming -and $null -ne $storeTiming.SubSteps) {
+            $storeSubSteps = $storeTiming.SubSteps
+        }
+    }
     & $module {
-        param($Index, $Seconds)
-        Write-MaintenanceProgress -StepName 'Microsoft Store Updates' -ExpectedSeconds $Seconds -StepIndex $Index
-    } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60)
+        param($Index, $Seconds, $SubSteps)
+        Write-MaintenanceProgress -StepName 'Microsoft Store Updates' -ExpectedSeconds $Seconds -StepIndex $Index -SubSteps $SubSteps
+    } $script:stepCounter ($stepExpectedMinutes['Microsoft Store Updates'] * 60) $storeSubSteps
 }
 else {
     $storeSkipMessage = if (Test-TuiAbortStopAfterStep -State $script:abortState) {

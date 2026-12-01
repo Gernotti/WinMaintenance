@@ -93,7 +93,7 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
             $script:ProgressState = $null
         }
 
-        It 'schliesst den Schrittbalken ab und zaehlt die erwartete Dauer' {
+        It 'schliesst den Schrittbalken ab und zaehlt die tatsaechliche Dauer' {
             Mock Write-Progress { }
             $script:ProgressState = [pscustomobject]@{
                 Enabled = $true
@@ -108,11 +108,181 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
             }
 
             Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
+            $script:ProgressState.StepStart = [datetime]::UtcNow.AddSeconds(-12)
             Write-MaintenanceProgress -CompleteStep
 
-            $script:ProgressState.CompletedSeconds | Should -Be 300
+            $script:ProgressState.CompletedSeconds | Should -BeGreaterOrEqual 11
+            ($script:ProgressState.CompletedStepNames -contains 'SFC') | Should -Be $true
             Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 2 -and $Completed -eq $true }
             $script:ProgressState = $null
+        }
+
+        It 'bewegt den Balken bei unbekanntem Verlauf mit der Zeitkurve' {
+            Mock Write-Progress { }
+            $script:ProgressState = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 300
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 1
+                StepSubSteps = $null
+                StepCompletedShare = 0.0
+                StepLogOffset = 0L
+                StepPartialLine = ''
+                CompletedSubSteps = @{}
+                CompletedStepNames = @()
+                StepExpectedSeconds = @{ 'SFC' = 300.0 }
+                ActiveStepNames = @('SFC')
+                OverallPercent = 0
+            }
+
+            Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
+            $script:ProgressState.StepStart = [datetime]::UtcNow.AddSeconds(-150)
+            Write-MaintenanceProgress
+
+            # 50 % der erwarteten Dauer ergeben rund 46 % (1 - exp(-0,625)).
+            Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 2 -and $PercentComplete -ge 40 -and $PercentComplete -le 50 }
+            Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 1 -and $PercentComplete -ge 40 -and $PercentComplete -le 50 }
+            $script:ProgressState = $null
+        }
+
+        It 'hebt den Balken auf den Zeitanteil abgeschlossener Unterabschnitte' {
+            Mock Write-Progress { }
+            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wm-progress-test-' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLogPath = $script:MaintenanceLogFile
+            try {
+                [IO.File]::WriteAllText($logPath, "start`r`n", (New-Object Text.UTF8Encoding $true))
+                $script:MaintenanceLogFile = $logPath
+                $script:ProgressState = [pscustomobject]@{
+                    Enabled = $true
+                    TotalExpectedSeconds = 600
+                    CompletedSeconds = 0
+                    CurrentExpectedSeconds = 0
+                    StepStart = $null
+                    StepPercent = -1
+                    StepName = ''
+                    StepIndex = 0
+                    StepCount = 1
+                    StepSubSteps = $null
+                    StepCompletedShare = 0.0
+                    StepLogOffset = 0L
+                    StepPartialLine = ''
+                    CompletedSubSteps = @{}
+                    CompletedStepNames = @()
+                    StepExpectedSeconds = @{ 'Spiele aktualisieren' = 600.0 }
+                    ActiveStepNames = @('Spiele aktualisieren')
+                    OverallPercent = 0
+                }
+                $subSteps = @{
+                    'Steam' = 0.5
+                    'Ubisoft Connect' = 0.333
+                    'Epic Games Launcher' = 0.167
+                }
+
+                Write-MaintenanceProgress -StepName 'Spiele aktualisieren' -ExpectedSeconds 600 -StepIndex 1 -SubSteps $subSteps
+                [IO.File]::AppendAllText($logPath, "=== Steam erledigt nach 00:05:00.0 | 2026-12-01 12:00:00 ===`r`n", (New-Object Text.UTF8Encoding $false))
+                Write-MaintenanceProgress
+
+                Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 2 -and $PercentComplete -ge 50 }
+                Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 1 -and $PercentComplete -ge 50 }
+
+                [IO.File]::AppendAllText($logPath, "=== Ubisoft Connect erledigt nach 00:03:20.0 | 2026-12-01 12:03:20 ===`r`n", (New-Object Text.UTF8Encoding $false))
+                Write-MaintenanceProgress
+
+                Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter { $Id -eq 2 -and $PercentComplete -ge 80 }
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLogPath
+                Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+                $script:ProgressState = $null
+            }
+        }
+    }
+}
+
+Describe 'Get-MaintenanceMedian' {
+
+    InModuleScope WinMaintenance {
+
+        It 'bildet den Median ungerader und gerader Folgen' {
+            Get-MaintenanceMedian -Values @(100, 120, 110) | Should -Be 110
+            Get-MaintenanceMedian -Values @(100, 120) | Should -Be 110
+        }
+
+        It 'begrenzt auf das rollierende Fenster (erste Werte sind die neuesten)' {
+            Get-MaintenanceMedian -Values @(10, 20, 30, 40) -MaxSamples 2 | Should -Be 15
+        }
+
+        It 'ignoriert leere und ungueltige Folgen' {
+            Get-MaintenanceMedian -Values @(0, -5) | Should -Be 0
+            Get-MaintenanceMedian -Values @() | Should -Be 0
+        }
+    }
+}
+
+Describe 'Get-MaintenanceProgressTiming' {
+
+    BeforeAll {
+        $script:timingLogDir = Join-Path $TestDrive 'timing-logs'
+        New-Item -ItemType Directory -Path $script:timingLogDir -Force | Out-Null
+
+        $script:timingLogNew = @"
+=== SFC | 2026-11-30 10:00:00 ===
+=== SFC erledigt nach 00:01:40.0 | 2026-11-30 10:01:40 ===
+=== Spiele aktualisieren | 2026-11-30 10:02:00 ===
+=== Steam | 2026-11-30 10:02:01 ===
+=== Steam erledigt nach 00:05:00.0 | 2026-11-30 10:07:01 ===
+=== Ubisoft Connect | 2026-11-30 10:07:02 ===
+=== Ubisoft Connect erledigt nach 00:03:20.0 | 2026-11-30 10:10:22 ===
+=== Epic Games Launcher | 2026-11-30 10:10:23 ===
+=== Epic Games Launcher erledigt nach 00:01:40.0 | 2026-11-30 10:12:03 ===
+=== Spiele aktualisieren erledigt nach 00:10:03.0 | 2026-11-30 10:12:03 ===
+"@
+        $script:timingLogOld = @"
+=== SFC | 2026-11-29 10:00:00 ===
+=== SFC erledigt nach 00:02:00.0 | 2026-11-29 10:02:00 ===
+=== Spiele aktualisieren | 2026-11-29 10:02:00 ===
+=== Steam | 2026-11-29 10:02:01 ===
+=== Steam erledigt nach 00:05:00.0 | 2026-11-29 10:07:01 ===
+=== Ubisoft Connect | 2026-11-29 10:07:02 ===
+=== Ubisoft Connect erledigt nach 00:03:20.0 | 2026-11-29 10:10:22 ===
+=== Epic Games Launcher | 2026-11-29 10:10:23 ===
+=== Epic Games Launcher erledigt nach 00:01:40.0 | 2026-11-29 10:12:03 ===
+=== Spiele aktualisieren erledigt nach 00:10:00.0 | 2026-11-29 10:12:00 ===
+"@
+        $newPath = Join-Path $script:timingLogDir 'WinMaintenance_2026-11-30_10-00.log'
+        $oldPath = Join-Path $script:timingLogDir 'WinMaintenance_2026-11-29_10-00.log'
+        [IO.File]::WriteAllText($newPath, $script:timingLogNew, (New-Object Text.UTF8Encoding $true))
+        [IO.File]::WriteAllText($oldPath, $script:timingLogOld, (New-Object Text.UTF8Encoding $true))
+        (Get-Item -LiteralPath $oldPath).LastWriteTime = (Get-Date).AddMinutes(-10)
+    }
+
+    It 'bildet den Median der letzten Laeufe und die Zeitanteile der Unterabschnitte' {
+        InModuleScope WinMaintenance -Parameters @{ LogDir = $script:timingLogDir } {
+            param($LogDir)
+
+            $timing = Get-MaintenanceProgressTiming -LogDirectory $LogDir -StepNames @('SFC', 'Spiele aktualisieren') -MaxLogs 2
+
+            $timing['SFC'].MedianSeconds | Should -Be 110
+            $timing['SFC'].SampleCount | Should -Be 2
+            $timing['Spiele aktualisieren'].MedianSeconds | Should -Be 601.5
+            $timing['Spiele aktualisieren'].SubSteps['Steam'] | Should -Be 0.5
+            $timing['Spiele aktualisieren'].SubSteps['Ubisoft Connect'] | Should -BeGreaterThan 0.32
+            $timing['Spiele aktualisieren'].SubSteps['Epic Games Launcher'] | Should -BeGreaterThan 0.16
+        }
+    }
+
+    It 'liefert Vorgabewerte ohne Logs' {
+        InModuleScope WinMaintenance {
+            $missing = Join-Path ([IO.Path]::GetTempPath()) ('wm-missing-' + [guid]::NewGuid().ToString('N'))
+            $timing = Get-MaintenanceProgressTiming -LogDirectory $missing -StepNames @('SFC')
+
+            $timing['SFC'].MedianSeconds | Should -Be 0
+            $timing['SFC'].SampleCount | Should -Be 0
         }
     }
 }
@@ -128,7 +298,13 @@ Describe 'Fortschrittszaehlung des Gesamtskripts' {
         $skript.Contains('$activeStepNames = @()') | Should -Be $true
         $skript.Contains('} $progressEnabled $totalExpectedSeconds $activeStepNames.Count') | Should -Be $true
         $skript.Contains('$stepExpectedMinutes.Count') | Should -Be $false
-        $skript | Should -Match '(?s)\$totalExpectedSeconds = 0\s+foreach \(\$activeStepName in \$activeStepNames\)'
+        $skript | Should -Match '(?s)\$stepExpectedSecondsMap = @\{\}\s+\$totalExpectedSeconds = 0\s+foreach \(\$activeStepName in \$activeStepNames\)'
+    }
+
+    It 'uebernimmt den Median aus den Tageslogs und die Unterabschnitte' {
+        $skript.Contains('Get-MaintenanceProgressTiming -LogDirectory $Directory -StepNames $Names') | Should -Be $true
+        $skript.Contains('$stepExpectedMinutes[$name] = [double]$timingEntry.MedianSeconds / 60') | Should -Be $true
+        $skript.Contains('-SubSteps $SubSteps') | Should -Be $true
     }
 
     It 'fuehrt den Store-Schritt nur bei aktiver TUI-Auswahl aus' {
