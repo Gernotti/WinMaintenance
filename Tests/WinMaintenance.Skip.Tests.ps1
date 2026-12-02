@@ -128,3 +128,35 @@ Describe 'Modul: De-elevierte Warteschleife' {
         $scriptText.Contains('-EventID 2014') | Should -Be $true
     }
 }
+
+Describe 'Skript: Abbruch aus Kindprozess und Ausgabe-Drain' {
+
+    It 'zieht die Abbruchstufe aus der Signaldatei nach' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('function Sync-MaintenanceAbortState') | Should -Be $true
+        $scriptText.Contains('Sync-TuiAbortState -State $script:abortState') | Should -Be $true
+        $scriptText.Contains('$syncedAbortStage = Sync-MaintenanceAbortState') | Should -Be $true
+    }
+
+    It 'begrenzt das Einsammeln der Schrittausgabe und meldet EventID 2016' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('function Wait-MaintenanceOutputTask') | Should -Be $true
+        $scriptText.Contains('-Task $outTask') | Should -Be $true
+        $scriptText.Contains('-Task $errTask') | Should -Be $true
+        $scriptText.Contains('-EventID 2016') | Should -Be $true
+        $scriptText.Contains('GetAwaiter().GetResult()') | Should -Be $true
+    }
+
+    It 'wertet den Aktionsende-Marker des Kindprozesses aus' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('WinMaintenance_ActionDone_') | Should -Be $true
+        $scriptText.Contains('$actionCompletedSilently') | Should -Be $true
+        $scriptText.Contains('Aktion von') | Should -Be $true
+    }
+}

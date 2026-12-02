@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 1. Dezember 2026 · Aktuelle Version: 0.45.0
+Stand: 2. Dezember 2026 · Aktuelle Version: 0.45.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.45.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.45.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.45.1 – 2026-12-02
+
+- Abbruch aus de-elevierten Kindprozessen wird über die Signaldatei an den Hauptprozess zurückgegeben; ein einzelnes `c` geht nicht mehr verloren.
+- Ausgabe-Drain nach Schrittende auf 10 Sekunden begrenzt (Warnung EventID 2016), damit ein Enkelprozess mit offener Pipe den Lauf nicht mehr blockiert.
+- Meldet ein Schritt das Ende seiner Aktion, wird ein danach hängender Prozess nach 30 Sekunden beendet und der Schritt als erledigt gewertet.
+- De-elevierte Kindskripte übernehmen den Logpfad des Laufs; keine verwaisten 81-Byte-Logs mehr.
 
 ## 0.45.0 – 2026-12-01
 

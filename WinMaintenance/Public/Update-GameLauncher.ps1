@@ -142,7 +142,7 @@
             LogPath = $LogPath
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-GameLauncher' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-GameLauncher' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

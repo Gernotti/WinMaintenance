@@ -167,7 +167,7 @@
             $childParameters.SkipSignatureUpdate = $true
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-Spybot' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-Spybot' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

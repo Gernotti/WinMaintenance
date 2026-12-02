@@ -203,6 +203,38 @@ Describe 'TUI: Gestufter Abbruch' {
         (Test-TuiAbortSoftStop -State $state) | Should -Be $false
         (Test-TuiAbortHardStop -State $state) | Should -Be $true
     }
+
+    It 'uebernimmt eine hoehere Abbruchstufe aus der Signaldatei' {
+        $state = New-TuiAbortState
+        $t0 = [datetime]'2026-12-02T12:00:00'
+
+        (Sync-TuiAbortState -State $state -Stage 1 -Now $t0) | Should -Be 1
+        $state.stage | Should -Be 1
+        $state.lastKey | Should -Be $t0
+
+        (Sync-TuiAbortState -State $state -Stage 3 -Now $t0.AddSeconds(1)) | Should -Be 3
+        $state.stage | Should -Be 3
+        $state.lastKey | Should -Be $t0.AddSeconds(1)
+    }
+
+    It 'nimmt eine niedrigere Signalstufe nicht zurueck' {
+        $state = New-TuiAbortState
+        $state.stage = 3
+
+        (Sync-TuiAbortState -State $state -Stage 1) | Should -Be 0
+        $state.stage | Should -Be 3
+    }
+
+    It 'begrenzt die uebernommene Stufe auf 4 und ignoriert negative Werte' {
+        $state = New-TuiAbortState
+
+        (Sync-TuiAbortState -State $state -Stage 9) | Should -Be 4
+        $state.stage | Should -Be 4
+
+        $other = New-TuiAbortState
+        (Sync-TuiAbortState -State $other -Stage -2) | Should -Be 0
+        $other.stage | Should -Be 0
+    }
 }
 
 Describe 'Wartungsskript: Aktion nach Wartungsende' {

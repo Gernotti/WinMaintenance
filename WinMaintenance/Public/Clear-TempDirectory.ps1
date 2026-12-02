@@ -107,7 +107,7 @@
             $childParameters.Name = @($Name)
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Clear-TempDirectory' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Clear-TempDirectory' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         $childScriptHandle = $null

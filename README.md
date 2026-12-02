@@ -266,7 +266,14 @@ laufenden Schritts; dreimal `c` beendet den laufenden Schritt nach 30 Sekunden
 Karenz; viermal `c` beendet den Prozessbaum sofort. `Strg+C` wirkt wie die
 vierte Stufe. `Esc` nimmt einen Abbruch der Stufen 1 bis 3 zurück, solange der
 laufende Schritt noch nicht beendet ist; bei Stufe 3 gilt das während der
-Karenz. Stufe 4 lässt sich nicht zurücknehmen. Die Taste `s` während des Laufs schaltet den Shutdown nach
+Karenz. Stufe 4 lässt sich nicht zurücknehmen. Ein in einem de-elevierten
+Kindprozess gelesenes `c` wird über die Signaldatei an den Hauptprozess
+weitergegeben, damit die Stufe nicht verloren geht. Nach dem Ende des
+Schrittprozesses wird dessen Ausgabe höchstens 10 Sekunden eingesammelt; hält
+ein Enkelprozess die Pipe offen, erscheint eine Warnung (EventID 2016) und der
+Lauf fährt fort, statt zu blockieren. Meldet der Kindprozess das Ende seiner
+Aktion, aber der Prozess läuft weiter, wird er nach 30 Sekunden Nachfrist
+beendet und der Schritt als erledigt gewertet. Die Taste `s` während des Laufs schaltet den Shutdown nach
 Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
 stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
 zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion

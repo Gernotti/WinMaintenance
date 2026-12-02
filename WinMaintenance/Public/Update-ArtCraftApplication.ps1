@@ -108,7 +108,7 @@
             $childParameters.Name = @($Name)
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-ArtCraftApplication' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-ArtCraftApplication' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

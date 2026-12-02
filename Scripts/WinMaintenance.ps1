@@ -910,8 +910,8 @@ function Invoke-UserContextScript {
 
             $outContent = ''
             $errContent = ''
-            try { if ($null -ne $outTask) { $outContent = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
-            try { if ($null -ne $errTask) { $errContent = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
+            $outContent = Wait-MaintenanceOutputTask -Task $outTask -StepName 'Benutzerkontext-Aufruf' -StreamName 'Standardausgabe'
+            $errContent = Wait-MaintenanceOutputTask -Task $errTask -StepName 'Benutzerkontext-Aufruf' -StreamName 'Standardfehlerausgabe'
 
             if (-not [string]::IsNullOrWhiteSpace($outContent)) {
                 [IO.File]::AppendAllText($LogFile, $outContent, (New-Object Text.UTF8Encoding($true)))
@@ -1282,6 +1282,36 @@ function Sync-MaintenanceSkipState {
     }
 }
 
+function Sync-MaintenanceAbortState {
+    <#
+    .SYNOPSIS
+        Uebernimmt die Abbruchstufe aus der Signaldatei.
+
+    .DESCRIPTION
+        Ein de-elevierter Kindprozess kann die Taste 'c' selbst verarbeiten
+        und die Signaldatei erhoehen. Vor jeder Tastenauswertung im
+        Elternprozess wird die Stufe deshalb nachgezogen. Uebernommen wird
+        nur eine hoehere Stufe; ein zuvor per Escape zurueckgenommener
+        Abbruch bleibt damit zurueckgenommen.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+
+    if ([string]::IsNullOrWhiteSpace($script:abortSignalPath)) { return 0 }
+    try {
+        if (-not (Test-Path -LiteralPath $script:abortSignalPath)) { return 0 }
+        $stage = 0
+        $text = (Get-Content -LiteralPath $script:abortSignalPath -Raw).Trim()
+        if (-not [int]::TryParse($text, [ref]$stage)) { return 0 }
+        return (Sync-TuiAbortState -State $script:abortState -Stage $stage)
+    }
+    catch {
+        Write-Verbose "Abbruch-Zustand nicht lesbar: $($_.Exception.Message)"
+        return 0
+    }
+}
+
 function Clear-MaintenanceSkipState {
     <#
     .SYNOPSIS
@@ -1327,6 +1357,19 @@ function Read-MaintenanceAbortKey {
 
     Sync-MaintenanceWatchdogState
     Sync-MaintenanceSkipState
+
+    # Ein de-elevierter Kindprozess kann das 'c' selbst gelesen und die
+    # Signaldatei erhoeht haben. Die Stufe vor der eigenen Tastenauswertung
+    # uebernehmen, damit der Abbruch nicht verloren geht.
+    $syncedAbortStage = Sync-MaintenanceAbortState
+    if ($syncedAbortStage -gt 0) {
+        $syncedMessage = Get-TuiAbortMessage -Stage $syncedAbortStage
+        if (-not [string]::IsNullOrWhiteSpace($syncedMessage)) {
+            Write-Host $syncedMessage -ForegroundColor Yellow
+            Write-MaintenanceInteractionLog -Message $syncedMessage
+            Write-MaintenanceStepEvent -Message $syncedMessage -EventID 2006 -Type Warning
+        }
+    }
 
     # Testhaken: Abbruchstufe ohne echte Tastatur setzen (Integrationstest).
     $testStage = $env:WINMAINTENANCE_TEST_ABORT_STAGE
@@ -1460,6 +1503,75 @@ function Read-MaintenanceAbortKey {
     Write-Host $message -ForegroundColor Yellow
     Write-MaintenanceInteractionLog -Message $message
     Write-MaintenanceStepEvent -Message $message -EventID 2006 -Type Warning
+}
+
+function Wait-MaintenanceOutputTask {
+    <#
+    .SYNOPSIS
+        Liest die Ausgabe eines Schrittprozesses mit Zeitlimit ein.
+
+    .DESCRIPTION
+        'ReadToEndAsync' wird erst fertig, wenn alle Schreibenden die Pipe
+        geschlossen haben. Ein Enkelprozess, der die Handles erbt, kann sie
+        nach dem Ende des Schrittprozesses offen halten; ohne Limit blockiert
+        der Elternprozess dann beliebig lange und liest in dieser Zeit keine
+        Abbruchtasten (Lauf 02.12.2026: rund 21 Minuten).
+
+        Die Funktion wartet hoechstens TimeoutSeconds, verarbeitet in dieser
+        Zeit weiter Tasten und meldet eine nicht vollstaendig gelesene
+        Ausgabe als Warnung. Der Lauf faehrt anschliessend fort.
+
+    .PARAMETER Task
+        Laufende Aufgabe aus 'StandardOutput.ReadToEndAsync()' oder
+        'StandardError.ReadToEndAsync()'.
+
+    .PARAMETER StepName
+        Anzeigename des Schritts fuer die Meldung.
+
+    .PARAMETER StreamName
+        Bezeichnung des Stroms (Standardausgabe/Standardfehlerausgabe).
+
+    .PARAMETER TimeoutSeconds
+        Maximale Wartezeit; Standard 10 Sekunden.
+
+    .OUTPUTS
+        System.String - gelesene Ausgabe oder leer bei Zeitueberschreitung.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        $Task,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StepName,
+
+        [string]$StreamName = 'Ausgabe',
+
+        [int]$TimeoutSeconds = 10
+    )
+
+    if ($null -eq $Task) { return '' }
+
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not $Task.IsCompleted -and $watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        Read-MaintenanceAbortKey
+        Start-Sleep -Milliseconds 100
+    }
+
+    if ($Task.IsCompleted) {
+        try { return [string]$Task.GetAwaiter().GetResult() }
+        catch {
+            Write-Verbose "Schrittausgabe nicht lesbar: $($_.Exception.Message)"
+            return ''
+        }
+    }
+
+    $elapsed = [int][Math]::Ceiling($watch.Elapsed.TotalSeconds)
+    $message = "Schrittausgabe ($StreamName) von '$StepName' nach $elapsed s nicht vollstaendig gelesen; ein Enkelprozess haelt die Pipe offen. Der Lauf faehrt fort."
+    Write-Host "  $message" -ForegroundColor Yellow
+    $message | Write-MaintenanceStepLog -LogPath $session.LogPath
+    Write-MaintenanceStepEvent -Message $message -EventID 2016 -Type Warning
+    return ''
 }
 
 function Remove-MaintenanceContextTask {
@@ -1633,6 +1745,14 @@ function Invoke-MaintenanceStep {
     $preludeText = $preludeLines -join "`r`n"
 
     $failureMarker = & $maintenanceModule { Get-MaintenanceFailureMarker }
+
+    # Marker, den der Kindprozess unmittelbar nach der Rueckkehr seiner
+    # Aktion setzt. Bleibt der Prozess danach beim Beenden haengen, kann der
+    # Elternprozess die Arbeit als erledigt werten und den Rest beenden
+    # (Lauf 26.11.2026: Abschluss gemeldet, Prozess lief weiter).
+    $actionDoneMarkerPath = Join-Path $env:TEMP ('WinMaintenance_ActionDone_' + [guid]::NewGuid().ToString('N') + '.txt')
+    $escapedActionDoneMarkerPath = $actionDoneMarkerPath.Replace("'", "''")
+
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedModulePath' -Force
@@ -1642,6 +1762,7 @@ try {
     & {
 $($Action.ToString())
     } | Out-Null
+    [IO.File]::WriteAllText('$escapedActionDoneMarkerPath', 'ok')
     exit 0
 }
 catch {
@@ -1738,6 +1859,8 @@ catch {
         $abortMessage = $null
         $skipMessage = $null
         $skipStage = 0
+        $actionDoneSeenAt = $null
+        $actionCompletedSilently = $false
 
         do {
             $abortWithdrawn = $false
@@ -1754,6 +1877,28 @@ catch {
                 if (Test-TuiAbortSoftStop -State $script:abortState) { break }
                 if (Test-TuiSkipHardStop -State $script:skipState) { $skipStage = 2; break }
                 if (Test-TuiSkipSoftStop -State $script:skipState) { $skipStage = 1; break }
+
+                # Die Aktion hat sich beendet, der Prozess laeuft aber weiter
+                # (z. B. ein Enkelprozess haelt ihn fest). Nach einer Nachfrist
+                # wird der Prozessbaum beendet; die Arbeit ist erledigt.
+                if (Test-Path -LiteralPath $actionDoneMarkerPath) {
+                    if ($null -eq $actionDoneSeenAt) {
+                        $actionDoneSeenAt = Get-Date
+                        $actionDoneNotice = "Aktion von '$DisplayName' ist abgeschlossen, der Schrittprozess laeuft aber weiter. Nachfrist $gracePeriodSeconds Sekunden, danach wird der Prozessbaum beendet."
+                        Write-Host $actionDoneNotice -ForegroundColor Yellow
+                        Write-MaintenanceStepEvent -Message $actionDoneNotice -EventID 2002 -Type Warning
+                        $actionDoneNotice | Write-MaintenanceStepLog -LogPath $session.LogPath
+                    }
+                    elseif (((Get-Date) - $actionDoneSeenAt).TotalSeconds -ge $gracePeriodSeconds) {
+                        $actionCompletedSilently = $true
+                        $killed = $true
+                        $actionDoneStopMessage = "Aktion von '$DisplayName' ist abgeschlossen, der Schrittprozess reagiert nicht; der Prozessbaum wird beendet."
+                        Write-Host $actionDoneStopMessage -ForegroundColor Yellow
+                        Write-MaintenanceStepEvent -Message $actionDoneStopMessage -EventID 2002 -Type Warning
+                        $actionDoneStopMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+                        break
+                    }
+                }
 
                 # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
                 try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
@@ -1962,8 +2107,8 @@ catch {
         # Standardausgabe und -fehlerausgabe einsammeln (falls nicht leer).
         $capturedOut = ''
         $capturedErr = ''
-        try { if ($null -ne $outTask) { $capturedOut = $outTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardausgabe nicht lesbar: $($_.Exception.Message)" }
-        try { if ($null -ne $errTask) { $capturedErr = $errTask.GetAwaiter().GetResult() } } catch { Write-Verbose "Standardfehlerausgabe nicht lesbar: $($_.Exception.Message)" }
+        $capturedOut = Wait-MaintenanceOutputTask -Task $outTask -StepName $DisplayName -StreamName 'Standardausgabe'
+        $capturedErr = Wait-MaintenanceOutputTask -Task $errTask -StepName $DisplayName -StreamName 'Standardfehlerausgabe'
 
         # Die Markerzeile des Kindprozesses nennt den gescheiterten Teil in der
         # Konsole; im Log steht sie ohne Marker.
@@ -2051,6 +2196,16 @@ catch {
         }
 
         if ($killed) {
+            if ($actionCompletedSilently -and [string]::IsNullOrWhiteSpace($abortMessage)) {
+                # Die Aktion war bereits vollstaendig zurueckgekehrt; nur der
+                # Prozess blieb haengen. Das ist kein Fehlschlag des Schritts.
+                $silentFinishMessage = "Aktion von '$DisplayName' war abgeschlossen; verbliebene Prozesse wurden nach der Nachfrist beendet."
+                Write-Host "$DisplayName in $seconds Sekunden abgeschlossen (Aktion beendet, Prozess nach Nachfrist beendet), Exit-Code = 0" -ForegroundColor Green
+                Write-MaintenanceStepEvent -Message $silentFinishMessage -EventID 2002 -Type Warning
+                $silentFinishMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+                return 0
+            }
+
             if (-not [string]::IsNullOrWhiteSpace($abortMessage)) {
                 $reason = $abortMessage
             }
@@ -2130,6 +2285,7 @@ catch {
             $process.Dispose()
         }
         Remove-Item -LiteralPath $tempScriptPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $actionDoneMarkerPath -Force -ErrorAction SilentlyContinue
         # Aufnahmeordner und Marker nur fuer diesen Schritt; die
         # Umgebungsvariablen werden auf ihren vorherigen Stand zurueckgesetzt.
         if ($null -eq $previousCaptureDirectory) {

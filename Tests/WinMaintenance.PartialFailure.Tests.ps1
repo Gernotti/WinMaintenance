@@ -125,6 +125,22 @@ Describe 'Get-MaintenanceChildScriptText' {
             $text | Should -Match '-SkipElevation'
             $text | Should -Match "-LogPath 'C:\\Logs\\l\.txt'"
         }
+
+        It 'setzt den Logpfad des Laufs im Kindprozess' {
+            $text = Get-MaintenanceChildScriptText -ManifestPath 'C:\Modul\WinMaintenance.psd1' `
+                -CommandName 'Update-CondaPackage' `
+                -Parameters @{ LogPath = "C:\O'Brien\l.txt" } `
+                -LogPath "C:\O'Brien\l.txt"
+
+            $text | Should -Match ([regex]::Escape("`$script:MaintenanceLogFile = `$Path"))
+            $text | Should -Match ([regex]::Escape("'C:\O''Brien\l.txt'"))
+        }
+
+        It 'laesst den Logpfad ohne -LogPath unveraendert' {
+            $text = Get-MaintenanceChildScriptText -ManifestPath 'C:\Modul\WinMaintenance.psd1' -Call 'Get-Date'
+
+            $text | Should -Not -Match ([regex]::Escape('$script:MaintenanceLogFile'))
+        }
     }
 }
 
