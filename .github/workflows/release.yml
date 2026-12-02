@@ -20,8 +20,19 @@ jobs:
         shell: pwsh
         run: ./Build/Build-Deploy.ps1 -Check
 
+      - name: Release-ZIP der aktuellen Version auswaehlen
+        shell: pwsh
+        run: |
+          $version = [string](Import-PowerShellDataFile -LiteralPath ./WinMaintenance/WinMaintenance.psd1).ModuleVersion
+          $source = Join-Path ./Deploy "WinMaintenance-$version.zip"
+          if (-not (Test-Path -LiteralPath $source)) {
+            throw "Release-ZIP fehlt: $source"
+          }
+          New-Item -ItemType Directory -Path ./.release -Force | Out-Null
+          Copy-Item -LiteralPath $source -Destination ./.release/
+
       - name: Release mit ZIP-Asset
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
-          files: Deploy/WinMaintenance-*.zip
+          files: .release/WinMaintenance-*.zip
           generate_release_notes: true

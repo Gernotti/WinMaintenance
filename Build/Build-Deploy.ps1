@@ -10,6 +10,7 @@
 
     Erzeugt zusaetzlich Deploy/SHA256SUMS.txt und die ZIP
     Deploy/WinMaintenance-<version>.zip mit Bundle, README und Lizenzen.
+    ZIPs aelterer Versionen werden dabei aus Deploy entfernt.
 
 .PARAMETER Check
     Prueft nur, ob das vorhandene Bundle zum Quellstand passt (Drift-Check),
@@ -416,6 +417,13 @@ $hash = (Get-FileHash -LiteralPath $deployScript -Algorithm SHA256).Hash
 # ZIP mit Bundle, README, Lizenzen und Hashes.
 $deployZip = Join-Path $deployRoot ("WinMaintenance-{0}.zip" -f $version)
 Compress-Archive -Path @($deployScript, $deployReadme, $deployLicenseMit, $deployLicenseApache, $shaPath) -DestinationPath $deployZip -Force
+
+# Nur die ZIP der aktuellen Version bleibt im Deploy-Ordner. Die GitHub-
+# Releases behalten ihre Assets; alte ZIPs wuerden sonst bei jedem Release
+# erneut mit hochgeladen (Vorfall v0.45.1: 0.45.0-ZIP am neuen Release).
+Get-ChildItem -LiteralPath $deployRoot -File -Filter 'WinMaintenance-*.zip' |
+    Where-Object { $_.FullName -ne $deployZip } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host ("Deploy-Bundle erzeugt: {0}" -f $deployScript) -ForegroundColor Green
 Write-Host ("Version: {0} (ModuleVersion {1}); Quell-Hash: {2}" -f $versionLabel, $version, $sourceHash) -ForegroundColor Green
