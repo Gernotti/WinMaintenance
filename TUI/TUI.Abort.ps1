@@ -108,6 +108,61 @@ function Update-TuiAbortState {
     return [int]$State.stage
 }
 
+function Sync-TuiAbortState {
+    <#
+    .SYNOPSIS
+        Uebernimmt eine Abbruchstufe aus der Signaldatei in den Zustand.
+
+    .DESCRIPTION
+        Ein de-elevierter Kindprozess kann die Taste 'c' selbst verarbeiten
+        und die Signaldatei erhoehen. Der Elternprozess zieht die Stufe vor
+        jeder eigenen Tastenauswertung nach.
+
+        Uebernommen wird nur eine hoehere Stufe; ein Abbruch wird dadurch nie
+        versehentlich zurueckgenommen. Die uebernommene Stufe gilt als
+        frischer Tastendruck, damit ein folgendes 'c' die naechste Stufe
+        erreicht. Der Rueckgabewert ist die uebernommene Stufe oder 0, wenn
+        sich nichts geaendert hat.
+
+    .PARAMETER State
+        Abbruchzustand aus New-TuiAbortState.
+
+    .PARAMETER Stage
+        Stufe aus der Signaldatei (0 bis 4).
+
+    .PARAMETER Now
+        Zeitpunkt des Tastendrucks; Standard ist der aktuelle Zeitpunkt.
+
+    .EXAMPLE
+        $stage = Sync-TuiAbortState -State $abort -Stage 1
+
+    .OUTPUTS
+        System.Int32
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([int])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Stage,
+
+        [datetime]$Now = (Get-Date)
+    )
+
+    $Stage = [Math]::Max(0, [Math]::Min(4, $Stage))
+    if ($Stage -gt [int]$State.stage) {
+        $State.stage = $Stage
+        $State.lastKey = $Now
+        return $Stage
+    }
+
+    return 0
+}
+
 function Update-TuiPowerActionState {
     <#
     .SYNOPSIS

@@ -133,7 +133,7 @@
             LogPath = $LogPath
         }
 
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-SteamClient' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-SteamClient' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {

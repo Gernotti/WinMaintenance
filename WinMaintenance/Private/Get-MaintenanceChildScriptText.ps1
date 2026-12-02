@@ -53,7 +53,13 @@
         [string]$CommandName,
 
         [Parameter(ParameterSetName = 'Command')]
-        [hashtable]$Parameters = @{}
+        [hashtable]$Parameters = @{},
+
+        # Logdatei des laufenden Laufs. Wird im Kindprozess als Modul-Logpfad
+        # gesetzt, damit Aufrufe ohne eigenes -LogPath (z. B.
+        # Complete-MaintenanceStep in Update-CondaPackage) in dasselbe
+        # Tageslog schreiben und keine neue Datei anlegen.
+        [string]$LogPath
     )
 
     if ($PSCmdlet.ParameterSetName -eq 'Command') {
@@ -63,9 +69,16 @@
     $escapedManifest = $ManifestPath.Replace("'", "''")
     $marker = Get-MaintenanceFailureMarker
 
+    $logAssignment = ''
+    if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
+        $escapedLogPath = $LogPath.Replace("'", "''")
+        $logAssignment = "& (Get-Module -Name 'WinMaintenance') { param(`$Path) `$script:MaintenanceLogFile = `$Path } '$escapedLogPath'"
+    }
+
     return @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedManifest' -Force
+$logAssignment
 try {
 $Call
     exit 0
