@@ -115,6 +115,23 @@ Describe 'Skript: spaetes Ueberspringen und Aufnahmen' {
     }
 }
 
+Describe 'Skript: Uebersprungene Schritte im Tageslog' {
+
+    It 'schreibt die Skip-Meldung mit Grund in die Logdatei' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $start = $scriptText.IndexOf('function Write-MaintenanceStepSkip')
+        $end = $scriptText.IndexOf('if ($restrictedMode)', $start)
+        $start | Should -BeGreaterThan -1
+        $end | Should -BeGreaterThan $start
+
+        $block = $scriptText.Substring($start, $end - $start)
+        $block | Should -Match '\[string\]\$Reason'
+        $block | Should -Match 'Write-MaintenanceStepLog -LogPath \$session\.LogPath'
+    }
+}
+
 Describe 'Modul: De-elevierte Warteschleife' {
 
     It 'verarbeitet die Taste n und reicht das Ueberspringen weiter' {

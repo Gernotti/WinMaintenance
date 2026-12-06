@@ -122,6 +122,9 @@ $env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
 # Store-Schritt laeuft in einem eigenen Kindprozess: dort weder den echten
 # Scan-Task starten noch 15 Sekunden auf die Cache-Aktualisierung warten.
 $env:WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT = '1'
+# Store-Nachkontrolle und MSI-Guard im Test ohne echte Wartezeiten.
+$env:WINMAINTENANCE_TEST_NO_STORE_WAIT = '1'
+$env:WINMAINTENANCE_TEST_NO_MSI_WAIT = '1'
 # Bloatware-Liste durch harmlose, nirgends installierte Testeintraege ersetzen.
 $env:WINMAINTENANCE_TEST_BLOATWARE = '1'
 # Java-Erkennung durch feste Testinstallationen ersetzen.

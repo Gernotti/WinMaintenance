@@ -52,28 +52,56 @@
             }
             $upgradeStartedAt = Get-Date
 
-            try {
+            # Einmaliger Choco-Lauf, getrennt vom Fehlerpfad: Exit-Code 1618
+            # (ein anderer Installationsvorgang laeuft) wird nach dem Warten
+            # auf dessen Ende genau einmal wiederholt.
+            $runChocoUpgrade = {
                 if ($script:MaintenanceForceCurrentContext -or (Test-IsElevated)) {
                     Write-NativeCommandOutput -FilePath 'choco' -ArgumentList @('upgrade', 'all', '-y')
 
-                    $chocoExitCode = 0
                     if (Test-Path -LiteralPath variable:LASTEXITCODE) {
-                        $chocoExitCode = $LASTEXITCODE
+                        return [int]$LASTEXITCODE
                     }
+                    return 0
+                }
 
-                    if ($chocoExitCode -ne 0) {
-                        throw "choco upgrade all -y ist mit Exit-Code $chocoExitCode fehlgeschlagen."
+                if ($chocoCommand.CommandType -ne 'Application') {
+                    throw "choco ist keine ausfuehrbare Datei ('$($chocoCommand.CommandType)') und kann nicht erhoeht gestartet werden."
+                }
+
+                return [int](Invoke-ElevatedCommand -FilePath $chocoCommand.Source -ArgumentList @('upgrade', 'all', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE)
+            }
+
+            try {
+                $chocoExitCode = & $runChocoUpgrade
+
+                if ($chocoExitCode -eq 1618) {
+                    'Chocolatey meldet Exit-Code 1618 (ein anderer Installationsvorgang laeuft). Warte auf das Ende des Installers und wiederhole das Upgrade einmal.' |
+                        Write-MaintenanceLogOutput -LogPath $script:MaintenanceLogFile | Out-Null
+
+                    if (Wait-MsiInstallIdle -TimeoutSeconds 180 -LogPath $script:MaintenanceLogFile -Context 'Chocolatey-Wiederholung') {
+                        $chocoExitCode = & $runChocoUpgrade
                     }
                 }
-                else {
-                    if ($chocoCommand.CommandType -ne 'Application') {
-                        throw "choco ist keine ausfuehrbare Datei ('$($chocoCommand.CommandType)') und kann nicht erhoeht gestartet werden."
+
+                if ($chocoExitCode -eq 1618) {
+                    $pendingReboot = Test-PendingReboot
+                    $rebootHint = if ($pendingReboot.Pending) {
+                        " Ein Neustart ist ausstehend ($($pendingReboot.Reasons -join ', '))."
+                    }
+                    else {
+                        ' Ein Neustart ist nicht erforderlich; der externe Installationsvorgang muss enden.'
                     }
 
-                    $exitCode = Invoke-ElevatedCommand -FilePath $chocoCommand.Source -ArgumentList @('upgrade', 'all', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE
-                    if ($exitCode -ne 0) {
-                        throw "choco upgrade all -y ist mit Exit-Code $exitCode fehlgeschlagen."
-                    }
+                    $skipReason = "Chocolatey: Ein externer Installationsvorgang blockiert mindestens ein Paket (Exit-Code 1618).$rebootHint Beim naechsten Lauf erneut versuchen."
+                    $skipReason | Write-MaintenanceLogOutput -LogPath $script:MaintenanceLogFile | Out-Null
+                    Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
+                    Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $skipReason
+                    return
+                }
+
+                if ($chocoExitCode -ne 0) {
+                    throw "choco upgrade all -y ist mit Exit-Code $chocoExitCode fehlgeschlagen."
                 }
             }
             finally {

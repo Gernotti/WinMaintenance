@@ -142,6 +142,22 @@
         return
     }
 
+    # Ein laufender Windows-Installer kann seine Payload unter %TEMP% oder
+    # %SystemRoot%\Temp abgelegt haben. Dann wird die Bereinigung nicht
+    # angefasst; der Schritt endet als uebersprungen, nicht als Fehler.
+    if (-not (Wait-MsiInstallIdle -TimeoutSeconds 60 -LogPath $LogPath -Context 'Temp-Bereinigung')) {
+        $skipReason = 'Windows Installer aktiv (Global\_MSIExecute); Temp-Bereinigung uebersprungen, um laufende Installationen nicht zu stoeren.'
+        if ($SkipStepLog) {
+            "Temp-Bereinigung uebersprungen: $skipReason" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
+        }
+        Write-MaintenanceEvent -Message "Temp-Bereinigung uebersprungen: $skipReason" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Skipped) -Type Warning
+        return
+    }
+
     try {
         $currentPart = $null
         $stepName = 'Temporaere Verzeichnisse leeren'

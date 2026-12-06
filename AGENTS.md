@@ -62,7 +62,11 @@ Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 per UAC neu startet, und `WINMAINTENANCE_TEST_NO_WSL=1`, damit der WSL-Schritt
 ohne echtes WSL als übersprungen gilt. `WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT=1`
 verhindert im Kindprozess des Store-Schritts den Start des echten Scan-Tasks und
-die 15-sekündige Cache-Wartezeit.
+die 15-sekündige Cache-Wartezeit. `WINMAINTENANCE_TEST_NO_STORE_WAIT=1`
+überspringt die Wartezeiten der Store-Nachkontrolle;
+`WINMAINTENANCE_TEST_NO_MSI_WAIT=1` überspringt den MSI-Guard der
+Temp-Bereinigung, damit ein echter Installer auf dem Testrechner den Lauf
+nicht beeinflusst.
 
 **Erhöhte Tests bündeln:** UAC-Dialoge haben ein Zeitlimit von rund zwei Minuten
 und brechen dann ab. Wenn mehrere Tests Erhöhung brauchen, nicht pro Test einen

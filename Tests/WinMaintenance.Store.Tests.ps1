@@ -1,6 +1,9 @@
 ﻿# Unit-Tests für Update-StoreApplication, kompatibel mit Pester 6.
 # Store-CLI und Appx-Abfragen werden vollständig simuliert; keine echten Updates.
 
+# Keine echten Wartezeiten im Unit-Test: Polling und Start-Sleep entfallen.
+$env:WINMAINTENANCE_TEST_NO_STORE_WAIT = '1'
+
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
 
@@ -297,6 +300,28 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12001 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+        }
+
+        It 'pollt nach der Installation, bis die asynchrone Store-Installation abgeschlossen ist' {
+            Initialize-StoreTest
+            $bar = [char]0x2502
+            $genuine = @(
+                'Checking for updates.'
+                'Updates available (1 found)'
+                'Store-managed update available'
+                "$bar Test.App $bar Microsoft Corporation $bar 3.0.0.0 $bar 2026-11-10 $bar"
+                'Would you like to install the 1 Store update(s) now? [y/n] (y): '
+            ) -join "`r`n"
+            $script:StoreTestResponses[2].Output = $genuine
+            $script:StoreTestResponses += [pscustomobject]@{ ExitCode = 0; Output = 'No updates found.' }
+
+            { Update-StoreApplication -LogPath $script:StoreTestLog -Confirm:$false -CompletionTimeoutSeconds 1800 -MaxCompletionChecks 2 -PollIntervalSeconds 0 } |
+                Should -Not -Throw
+
+            $script:StoreTestCliCalls | Should -Be 4
+            $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
+            $log | Should -Match 'warte bis zu 1800 Sekunden'
+            $log | Should -Match 'Microsoft Store Updates erledigt'
         }
 
         It 'schliesst bei erfolgreichen CLI-Aufrufen ohne Versionsanstieg als erledigt mit Warnung ab' {

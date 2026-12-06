@@ -16,6 +16,10 @@
         werden aus dem Log entfernt (siehe Remove-StoreCliInteractivePrompt).
         Das Installationslimit betraegt 120 Sekunden
         plus 180 Sekunden je installierbarem Update (maximal 1000).
+        Nach 'store updates --apply' wartet die Nachkontrolle bis zu
+        CompletionTimeoutSeconds auf den Abschluss der asynchronen
+        Appx-Installation; erst danach wird das Ergebnis bewertet. Ein
+        Store-Neustart (0xC000013A) wird bis zu dreimal wiederholt.
 
         Die Kopfzeile "Updates available (N found)" zaehlt auch externe
         Anwendungen (z. B. winget-Apps), die die Store-CLI erkennbar nicht
@@ -50,7 +54,18 @@
 
         # Optionale Datei fuer das dynamische aeussere Watchdog-Budget.
         # Der Kindprozess schreibt dort genau einmal die Anzahl gefundener Updates.
-        [string]$WatchdogStatusPath = ''
+        [string]$WatchdogStatusPath = '',
+
+        # Wartezeit fuer asynchrone Appx-Installationen nach --apply.
+        [ValidateRange(0, 1800)]
+        [int]$CompletionTimeoutSeconds = 300,
+
+        [ValidateRange(0, 60)]
+        [int]$PollIntervalSeconds = 15,
+
+        # Obergrenze fuer Nachkontrollen (0 = nur durch die Wartezeit begrenzt).
+        [ValidateRange(0, 100)]
+        [int]$MaxCompletionChecks = 0
     )
 
     try {
@@ -173,9 +188,34 @@
         $currentPart = 'Store-Nachkontrolle'
         '--- store updates (Nachkontrolle) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $statusControlCExit = -1073741510   # 0xC000013A: Abbruch durch Konsolen-/Store-Neustart
-        $verifyAttempts = 3
+
+        # Die Appx-Installation laeuft nach '--apply' asynchron weiter. Die
+        # Nachkontrolle pollt deshalb, bis die Liste leer ist, nur veraltete
+        # Angebote enthaelt oder die Wartezeit abgelaufen ist.
+        $testNoStoreWait = ($env:WINMAINTENANCE_TEST_NO_STORE_WAIT -eq '1')
+        $effectivePollSeconds = if ($testNoStoreWait) { 0 } else { $PollIntervalSeconds }
+        $effectiveCompletionSeconds = if ($testNoStoreWait -and -not $PSBoundParameters.ContainsKey('CompletionTimeoutSeconds')) {
+            0
+        }
+        else {
+            $CompletionTimeoutSeconds
+        }
+        $restartWaitSeconds = if ($testNoStoreWait) { 0 } else { 10 }
+
+        "Store-Nachkontrolle: warte bis zu $effectiveCompletionSeconds Sekunden auf den Abschluss der asynchronen Installation." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
         $verify = $null
-        for ($attempt = 1; $attempt -le $verifyAttempts; $attempt++) {
+        $restartAttempts = 0
+        $completionChecks = 0
+        $completionDeadline = (Get-Date).AddSeconds($effectiveCompletionSeconds)
+
+        while ($true) {
+            if ($effectivePollSeconds -gt 0) {
+                Start-Sleep -Seconds $effectivePollSeconds
+            }
+            $completionChecks++
+
             $verify = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 30
             (Remove-StoreCliInteractivePrompt -Output $verify.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             if (-not $interactiveNoticeLogged -and $verify.Output -match 'Failed to read input in non-interactive mode') {
@@ -185,19 +225,34 @@
             "Store-Nachkontrolle Exit-Code: $($verify.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
             if ($verify.ExitCode -eq 0) {
-                break
+                if (Test-StoreUpdatesComplete -Output $verify.Output) {
+                    break
+                }
             }
-            if ($verify.ExitCode -ne $statusControlCExit -or $attempt -eq $verifyAttempts) {
+            elseif ($verify.ExitCode -eq $statusControlCExit -and $restartAttempts -lt 2) {
+                # Aktualisiert sich der Microsoft Store selbst, beendet der
+                # Store-Neustart die CLI mit 0xC000013A. Nach kurzer Wartezeit
+                # ist die Nachkontrolle wieder ausfuehrbar.
+                $restartAttempts++
+                "Store-Nachkontrolle wurde beim Store-Neustart beendet (0xC000013A); neuer Versuch nach 10 Sekunden ($restartAttempts/3)." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                if ($restartWaitSeconds -gt 0) {
+                    Start-Sleep -Seconds $restartWaitSeconds
+                }
+                continue
+            }
+            else {
                 break
             }
 
-            # Aktualisiert sich der Microsoft Store selbst, beendet der
-            # Store-Neustart die CLI mit 0xC000013A. Nach kurzer Wartezeit
-            # ist die Nachkontrolle wieder ausfuehrbar.
-            "Store-Nachkontrolle wurde beim Store-Neustart beendet (0xC000013A); neuer Versuch nach 10 Sekunden ($attempt/$verifyAttempts)." |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Start-Sleep -Seconds 10
+            if ($MaxCompletionChecks -gt 0 -and $completionChecks -ge $MaxCompletionChecks) {
+                break
+            }
+            if ((Get-Date) -ge $completionDeadline) {
+                break
+            }
         }
+
         if ($verify.ExitCode -ne 0) {
             throw "Store-Update-Nachkontrolle fehlgeschlagen (Exit-Code $($verify.ExitCode))."
         }

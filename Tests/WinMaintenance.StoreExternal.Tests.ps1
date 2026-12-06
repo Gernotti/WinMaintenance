@@ -220,6 +220,29 @@ External application updates available
             ($script:ExternalEvents -join ' ') -match 'fehlgeschlagen' | Should -Be $true
         }
 
+        It 'Plan: wiederholt die Store-Suche nach einem Store-Neustart (0xC000013A)' {
+            Initialize-ExternalTest
+            Mock Get-Command { [pscustomobject]@{ CommandType = 'Application'; Source = 'C:\store.exe'; Name = 'store.exe' } } -ParameterFilter { $Name -eq 'store.exe' }
+            Mock Start-Sleep { }
+            $script:ExternalStoreResponses = @(
+                [pscustomobject]@{ ExitCode = -1073741510; Output = '' }
+                [pscustomobject]@{ ExitCode = 0; Output = $script:ExternalStoreOutput }
+            )
+            $script:ExternalStoreIndex = 0
+            Mock Invoke-StoreCliCommand {
+                $script:ExternalStoreCalls++
+                $response = $script:ExternalStoreResponses[$script:ExternalStoreIndex]
+                $script:ExternalStoreIndex++
+                $response
+            }
+
+            Get-StoreExternalApplicationPlan -OutputPath $script:ExternalPlanFile -LogPath $script:ExternalTestLog
+
+            $script:ExternalStoreCalls | Should -Be 2
+            ([IO.File]::ReadAllLines($script:ExternalPlanFile) -join ',') | Should -Be 'KeePassXC'
+            (Get-Content -LiteralPath $script:ExternalTestLog -Raw) | Should -Match 'Store-Neustart'
+        }
+
         It 'Ausfuehrung: aktualisiert KeePassXC im erhoehten Prozess und behaelt den Installationsort' {
             Initialize-ExternalTest
             Write-ExternalPlan

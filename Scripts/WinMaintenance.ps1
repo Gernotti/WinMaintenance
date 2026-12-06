@@ -942,6 +942,23 @@ $session = Start-WindowsMaintenance
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
 Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
+# Neustart-Status einmal am Anfang ermitteln. Exit-Code 1618 bedeutet
+# "ein anderer Installationsvorgang laeuft" und ist kein Neustart-Signal;
+# echte Neustart-Codes sind 3010/1641 und die Registry-Marker.
+$pendingRebootState = [pscustomobject]@{ Pending = $false; Reasons = @() }
+try {
+    $pendingRebootState = & $maintenanceModule { Test-PendingReboot }
+}
+catch {
+    Write-Verbose "Neustart-Status nicht ermittelbar: $($_.Exception.Message)"
+}
+if ($pendingRebootState.Pending) {
+    $pendingRebootMessage = "Neustart ausstehend ($($pendingRebootState.Reasons -join ', ')). Installer-Updates koennen mit Exit-Code 1618 oder 3010 enden; ein Neustart vor dem naechsten Lauf wird empfohlen."
+    Write-Host $pendingRebootMessage -ForegroundColor Yellow
+    $pendingRebootMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+    Write-MaintenanceStepEvent -Message $pendingRebootMessage -EventID 2017 -Type Warning
+}
+
 # ------------------------------------------------------------
 # Fortschrittsanzeige: zwei Balken (Gesamt und aktueller Schritt)
 # ------------------------------------------------------------
@@ -1009,21 +1026,32 @@ function Write-MaintenanceStepSkip {
         Meldet einen uebersprungenen Schritt mit dem passenden Grund.
 
     .DESCRIPTION
-        Grund ist entweder die Auswahl im TUI oder - bei fehlender
-        UAC-Freigabe - die fehlenden Administratorrechte.
+        Grund ist entweder die Auswahl im TUI, eine fehlende UAC-Freigabe
+        oder ein externer Vorgang (z. B. ein laufender Windows Installer).
+        Die Meldung geht auf die Konsole und in das Tageslog, damit die
+        Schrittauswahl im Log nachvollziehbar bleibt.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$DisplayName
+        [string]$DisplayName,
+
+        [string]$Reason
     )
 
     $stepId = $script:stepIdByDisplayName[$DisplayName]
     if ($null -ne $stepId -and $script:uacRestrictedSteps.ContainsKey($stepId)) {
-        Write-Host "$DisplayName uebersprungen (ohne UAC nicht verfuegbar)." -ForegroundColor Gray
-        return
+        $message = "$DisplayName uebersprungen (ohne UAC nicht verfuegbar)."
     }
-    Write-Host "$DisplayName uebersprungen (TUI)." -ForegroundColor Gray
+    elseif (-not [string]::IsNullOrWhiteSpace($Reason)) {
+        $message = "$DisplayName uebersprungen: $Reason"
+    }
+    else {
+        $message = "$DisplayName uebersprungen (TUI)."
+    }
+
+    Write-Host $message -ForegroundColor Gray
+    $message | Write-MaintenanceStepLog -LogPath $session.LogPath
 }
 
 if ($restrictedMode) {
@@ -2794,6 +2822,13 @@ try {
             Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
         }
 
+        # Der Store-Schritt schreibt seinen Fehler ueber exitcode.txt in den
+        # Elternprozess. Der Exit-Code allein nennt den Schritt nicht; die
+        # Zusammenfassung muss ihn deshalb ausdruecklich aufnehmen.
+        if ($storeExitCode -ne 0 -and -not $storeUserSkip -and -not (Test-TuiAbortStopAfterStep -State $script:abortState)) {
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+        }
+
         # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
         # Hauptprozess ausfuehren (keine zusaetzliche UAC-Abfrage).
         if ($script:storeExternalUpdates -and (Test-Path -LiteralPath $userExternalPlanFile)) {
@@ -2968,6 +3003,12 @@ else {
 Write-Host "Zusammenfassung in $summaryRoundedSeconds Sekunden abgeschlossen, Exit-Code = $ExitCode" -ForegroundColor $summaryColor
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
+
+if ($pendingRebootState.Pending) {
+    $pendingRebootSummary = "Neustart ausstehend: $($pendingRebootState.Reasons -join ', '). Ein Neustart vor dem naechsten Lauf wird empfohlen."
+    Write-Host $pendingRebootSummary -ForegroundColor Yellow
+    $pendingRebootSummary | Write-MaintenanceStepLog -LogPath $session.LogPath
+}
 
 # Shutdown oder Neustart nach der Vollwartung, wenn im Lauf mit s bzw. r gewaehlt.
 # Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum Feierabend;

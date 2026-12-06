@@ -268,6 +268,71 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             }
         }
 
+        It 'wiederholt nach Exit-Code 1618 einmal und schliesst dann erfolgreich ab' {
+            Mock Write-EventLog { }
+            Mock Get-Command { [pscustomobject]@{ Name = 'choco'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\choco.exe' } } -ParameterFilter { $Name -eq 'choco' }
+            Mock Test-IsElevated { $true }
+            Mock Stop-InstallerStartedApplication { }
+            Mock Wait-MsiInstallIdle { $true }
+            $script:testChocoCalls = 0
+            Mock choco {
+                $script:testChocoCalls++
+                $global:LASTEXITCODE = if ($script:testChocoCalls -eq 1) { 1618 } else { 0 }
+                'Mock: choco upgrade'
+            }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-ChocolateyPackage } | Should -Not -Throw
+
+                Should -Invoke choco -Times 2 -Exactly
+                Should -Invoke Wait-MsiInstallIdle -Times 1 -Exactly
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Exit-Code 1618'
+                $content | Should -Match 'wiederhole das Upgrade einmal'
+                $content | Should -Match 'Chocolatey Upgrade erledigt'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 10601 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt bei erneutem Exit-Code 1618 statt den Lauf scheitern zu lassen' {
+            Mock Write-EventLog { }
+            Mock Get-Command { [pscustomobject]@{ Name = 'choco'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\choco.exe' } } -ParameterFilter { $Name -eq 'choco' }
+            Mock Test-IsElevated { $true }
+            Mock Stop-InstallerStartedApplication { }
+            Mock Wait-MsiInstallIdle { $true }
+            Mock Test-PendingReboot { [pscustomobject]@{ Pending = $true; Reasons = @('Windows Update') } }
+            Mock choco { $global:LASTEXITCODE = 1618; 'Mock: choco upgrade' }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-ChocolateyPackage } | Should -Not -Throw
+
+                Should -Invoke choco -Times 2 -Exactly
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Neustart ist ausstehend'
+                $content | Should -Match 'Beim naechsten Lauf erneut versuchen'
+                $content | Should -Match '=== Chocolatey Upgrade uebersprungen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 10602 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'wirft bei einem Exit-Code ungleich 0' {
             Mock Write-EventLog { }
             Mock Get-Command { [pscustomobject]@{ Name = 'choco'; CommandType = [System.Management.Automation.CommandTypes]::Application; Source = 'C:\fake\choco.exe' } } -ParameterFilter { $Name -eq 'choco' }

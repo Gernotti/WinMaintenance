@@ -459,6 +459,15 @@ nach einem fehlgeschlagenen Upgrade und schreibt eine Zeile ins Tageslog
 (`Ollama: vom Installer gestartet und wieder beendet …` bzw.
 `Ollama: lief bereits vor dem Update - nicht beendet.`).
 
+Antwortet Windows Installer mit **1618** („ein anderer
+Installationsvorgang läuft“), wartet der Schritt bis zu drei Minuten auf
+dessen Ende und wiederholt `choco upgrade all -y` genau einmal. Bleibt es
+bei 1618, endet der Schritt als `übersprungen`, nicht als Fehler; der Lauf
+setzt fort und der nächste Lauf versucht es erneut. 1618 ist **kein**
+Neustart-Signal. Ein tatsächlich ausstehender Neustart wird separat über
+`Test-PendingReboot` (Component Based Servicing, Windows Update,
+`PendingFileRenameOperations`) erkannt und mit EventID 2017 empfohlen.
+
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
@@ -941,6 +950,14 @@ geleert: Der erhöhte Lauf folgt keinem Reparse-Point, sondern überspringt das
 Ziel und protokolliert es. Bei den Proxy-Ordnern wird ein Link nur als Link
 entfernt, nie das dahinterliegende Verzeichnis.
 
+Läuft ein Windows-Installer (Mutex `Global\_MSIExecute` oder eine aktive
+`msiexec.exe`-Installation), wartet `Clear-TempDirectory` bis zu 60 Sekunden
+und überspringt die Bereinigung dann mit einer Warnung. Ein Setup kann seine
+Payload unter `%TEMP%` oder `%SystemRoot%\Temp` abgelegt haben; ein Löschen
+während der Installation würde es beschädigen. Der Schritt endet als
+`übersprungen`, nicht als Fehler, und der Lauf macht mit der
+Datenträgerbereinigung weiter.
+
 Weiterhin `cleanmgr` vorbehalten und deshalb hier nicht enthalten:
 
 | cleanmgr-Handler | abgedeckte Pfade |
@@ -1077,13 +1094,17 @@ Ablauf ohne Namens- oder Herausgeberfilter:
    geschrieben, damit ältere CLI-Versionen, die noch nachfragen, ebenfalls
    installieren. Danach wird die Standardeingabe geschlossen.
 4. `store updates` zur Nachkontrolle (maximal 30 Sekunden) und erneuter
-   Appx-Versionsvergleich. Aktualisiert sich der Microsoft Store selbst,
-   beendet der Store-Neustart die CLI mit `0xC000013A`; die Nachkontrolle
-   wird in diesem Fall nach 10 Sekunden wiederholt (bis zu drei Versuche).
+   Appx-Versionsvergleich. Die Installation läuft nach `--apply` asynchron
+   weiter; die Nachkontrolle pollt deshalb bis zu fünf Minuten (Vorgabe
+   `CompletionTimeoutSeconds`, 15 Sekunden Abstand) und bewertet erst
+   danach. Aktualisiert sich der Microsoft Store selbst, beendet der
+   Store-Neustart die CLI mit `0xC000013A`; die Nachkontrolle wird in
+   diesem Fall nach 10 Sekunden wiederholt (bis zu drei Versuche).
    Der äußere Watchdog beginnt mit vier Minuten und
    wird nach der Suche um drei Minuten je installierbarem Update erweitert.
-   Die Nachkontrolle ist ein dritter Aufruf derselben Liste; bleibt ein
+   Die Nachkontrolle ist ein weiterer Aufruf derselben Liste; bleibt ein
    veraltetes Angebot im Cache, wiederholt sich dessen Tabelle deshalb.
+   Die Store-fremde Suche wiederholt `0xC000013A` ebenfalls bis zu dreimal.
 
 Die Kopfzeile „Updates available (N found)" zählt auch externe Anwendungen
 mit (etwa winget-Apps wie KeePassXC); die Store-CLI installiert erkennbar
