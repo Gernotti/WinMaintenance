@@ -249,7 +249,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
     }
 
     It 'dokumentiert die generischen Ereignisse' {
-        foreach ($id in @(1000, 1001, 1999, 2002, 2003, 2004, 2005, 2010, 2011)) {
+        foreach ($id in @(1000, 1001, 1999, 2002, 2003, 2004, 2005, 2010, 2011, 2017)) {
             $doc | Should -Match ('\b' + $id + '\b')
         }
     }

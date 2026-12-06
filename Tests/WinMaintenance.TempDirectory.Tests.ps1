@@ -74,6 +74,11 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
 
     InModuleScope WinMaintenance {
 
+        BeforeEach {
+            # Die Tests laufen nicht waehrend einer echten MSI-Installation.
+            Mock Wait-MsiInstallIdle { $true }
+        }
+
         It 'leert Verzeichnisse inklusive Platzhaltertreffern und protokolliert die Zusammenfassung' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }
@@ -379,6 +384,38 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
             try { Clear-TempDirectory -Name 'gibt-es-nicht' } catch { $thrown = $_.Exception.Message }
 
             $thrown | Should -Match 'Unbekannte\ Temp-Namen'
+        }
+
+        It 'ueberspringt die Bereinigung, solange der Windows Installer laeuft' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            Mock Wait-MsiInstallIdle { $false }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_msi_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+            New-Item -ItemType Directory -Path $userTemp -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $userTemp 'keep.tmp') -Value 'bleibt'
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath (Join-Path $userTemp 'keep.tmp')) | Should -Be $true
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Temp-Bereinigung uebersprungen'
+                $log | Should -Match '=== Temporaere Verzeichnisse leeren uebersprungen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10102 }
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
         }
 
         It 'erhoeht sich per UAC, wenn der Prozess nicht erhoeht ist' {

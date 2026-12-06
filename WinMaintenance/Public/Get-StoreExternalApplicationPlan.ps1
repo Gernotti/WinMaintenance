@@ -40,7 +40,22 @@
     }
     else {
         $storePath = if ($storeCommand.CommandType -eq 'Application') { $storeCommand.Source } else { $storeCommand.Name }
-        $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
+
+        # Aktualisiert sich der Microsoft Store selbst, beendet der
+        # Store-Neustart die CLI mit 0xC000013A. Die Suche wird nach kurzer
+        # Wartezeit bis zu dreimal wiederholt.
+        $statusControlCExit = -1073741510
+        $scan = $null
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $scan = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates') -TimeoutSeconds 60
+            if ($scan.ExitCode -ne $statusControlCExit -or $attempt -eq 3) {
+                break
+            }
+            "Store-Suche wurde beim Store-Neustart beendet (0xC000013A); neuer Versuch nach 10 Sekunden ($attempt/3)." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Start-Sleep -Seconds 10
+        }
+
         (Remove-StoreCliInteractivePrompt -Output $scan.Output) | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         if ($scan.Output -match 'Failed to read input in non-interactive mode') {
             'Hinweis: Die Store-CLI kann im nicht-interaktiven Betrieb nicht nach einer Installation fragen; die Liste ist vollstaendig (Exit-Code 0).' |

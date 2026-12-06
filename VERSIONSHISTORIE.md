@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 2. Dezember 2026 · Aktuelle Version: 0.45.1
+Stand: 6. Dezember 2026 · Aktuelle Version: 0.45.2
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.45.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.45.2 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.45.2 – 2026-12-06
+
+- Temp-Bereinigung prüft den Windows Installer (`Global\_MSIExecute` und `msiexec.exe`), wartet kurz und überspringt den Schritt, statt die Payload eines laufenden Setups zu löschen.
+- Chocolatey behandelt Exit-Code 1618 als externen Installationsvorgang: einmaliges Warten und Wiederholen, danach `übersprungen` statt Schrittfehler.
+- 1618 wird nicht mehr als Neustart-Signal missverstanden; ein ausstehender Neustart wird separat über Registry-Marker erkannt und mit EventID 2017 empfohlen.
+- Store-Nachkontrolle pollt auf asynchrone Appx-Installationen; 0xC000013A wird auch bei der Store-fremden Suche wiederholt.
+- Die Zusammenfassung listet den Store-Schritt als gescheitert; übersprungene Schritte erscheinen im Tageslog.
 
 ## 0.45.1 – 2026-12-02
 

@@ -66,6 +66,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2014 | Warning | Überspringen: neue Überspringstufe (Taste n); nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
 | 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2016 | Warning | Schrittausgabe nach dem Prozessende nicht vollständig gelesen (ein Enkelprozess hält die Pipe offen); der Lauf fährt fort | `Wait-MaintenanceOutputTask` in `Scripts/WinMaintenance.ps1` |
+| 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen | `Test-PendingReboot` in `WinMaintenance/Private`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -112,6 +113,17 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
 | 20 | 20 | Microsoft Store Updates | `Update-StoreApplication` | 12000–12006 |
 | 21 | 21 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
+
+### Exit-Code 1618 (Windows Installer)
+
+`1618` (`ERROR_INSTALL_ALREADY_RUNNING`) bedeutet, dass ein anderer
+Installationsvorgang läuft. Er ist **kein** Neustart-Signal; Neustart-Codes
+sind `3010` (Erfolg, Neustart erforderlich) und `1641` (Erfolg, Neustart
+eingeleitet). Chocolatey wartet bei 1618 auf das Ende des externen
+Installers und wiederholt das Upgrade einmal. Bleibt es bei 1618, endet der
+Schritt als `übersprungen` (Skipped-EventID), nicht als Fehler; der Lauf
+setzt fort. Ein tatsächlich ausstehender Neustart wird unabhängig davon
+über `Test-PendingReboot` erkannt und mit EventID `2017` gemeldet.
 
 ## 3. Teil-Exit-Codes (Exit-Subcodes)
 
