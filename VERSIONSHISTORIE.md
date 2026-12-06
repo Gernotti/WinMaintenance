@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 6. Dezember 2026 · Aktuelle Version: 0.45.2
+Stand: 6. Dezember 2026 · Aktuelle Version: 0.45.3
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.45.2 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.45.3 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.45.3 – 2026-12-06
+
+- Neustart-Erkennung prüft `PendingFileRenameOperations` paarweise: Nur echte Umbenennungen (Quelle und Ziel) gelten als Neustart-Signal.
+- Reine Löschvormerkungen ohne Ziel werden ignoriert. Sie blockieren keinen Installer, und Dienste wie Gaming Services legen sie bei jedem Start neu an (`gamingservicesproxy_*.dll.0`); die Warnung erschien dadurch nach jedem Neustart erneut.
+- Der Neustart-Status wird vor dem TUI ermittelt und als dauerhafte Hinweiszeile im Auswahlbild angezeigt; im laufenden Skript erscheint die Meldung nur noch im Log und EventLog (EventID 2017) sowie in der Zusammenfassung, die zusätzlich die auslösenden Einträge nennt.
 
 ## 0.45.2 – 2026-12-06
 

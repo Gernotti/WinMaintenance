@@ -22,11 +22,23 @@ param(
     [switch]$WslUnavailable,
     [string]$WslBlockedReason,
     [switch]$SkipElevation,
-    [switch]$DisableWatchdog
+    [switch]$DisableWatchdog,
+    [string]$PendingRebootReason = ''
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
     $WslBlockedReason = 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+}
+
+# Dauerhafter Hinweis im Auswahlbild: Der Neustart-Status wird vor dem Start
+# des TUI ermittelt und hier angezeigt, damit die Warnung nicht erst im
+# bereits laufenden Wartungsskript erscheint.
+$noticeLines = @()
+if (-not [string]::IsNullOrWhiteSpace($PendingRebootReason)) {
+    $noticeLines = @(
+        "Neustart ausstehend: $PendingRebootReason.",
+        'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
+    )
 }
 
 . (Join-Path $PSScriptRoot 'TUI.State.ps1')
@@ -131,6 +143,7 @@ while (-not $started -and -not $script:cancelled) {
         -CountdownSeconds $countdownSeconds `
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -StatusMessage $statusMessage -StatusColor $statusColor `
+        -NoticeLines $noticeLines `
         -JsonLines $jsonLines -JsonProgress $jsonProgress
 
     Write-TuiScreen -Rows $rows

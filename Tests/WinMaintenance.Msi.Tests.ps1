@@ -102,14 +102,44 @@ Describe 'Test-PendingReboot' {
             (Test-PendingReboot).Pending | Should -Be $false
         }
 
-        It 'erkennt PendingFileRenameOperations' {
+        It 'erkennt PendingFileRenameOperations als Umbenennung' {
             Mock Test-Path { $false }
-            Mock Get-ItemProperty { [pscustomobject]@{ PendingFileRenameOperations = @('\??\C:\a.tmp', '') } }
+            Mock Get-ItemProperty { [pscustomobject]@{ PendingFileRenameOperations = @('\??\C:\a.tmp', '\??\C:\b.tmp') } }
 
             $state = Test-PendingReboot
 
             $state.Pending | Should -Be $true
             ($state.Reasons -join ',') | Should -Match 'PendingFileRenameOperations'
+            ($state.Details -join ';') | Should -Match 'a.tmp -> .*b.tmp'
+        }
+
+        It 'ignoriert reine Loeschvormerkungen ohne Zielpfad' {
+            Mock Test-Path { $false }
+            Mock Get-ItemProperty {
+                [pscustomobject]@{
+                    PendingFileRenameOperations = @('*1\??\C:\Windows\System32\gamingservicesproxy_17.dll.0', '')
+                }
+            }
+
+            (Test-PendingReboot).Pending | Should -Be $false
+        }
+
+        It 'wertet auch bei gemischten Paaren nur Umbenennungen als Neustart' {
+            Mock Test-Path { $false }
+            Mock Get-ItemProperty {
+                [pscustomobject]@{
+                    PendingFileRenameOperations = @(
+                        '\??\C:\Windows\Temp\alt.dll', '',
+                        '\??\C:\Program Files\App\app.exe', '\??\C:\Program Files\App\app.exe.old'
+                    )
+                }
+            }
+
+            $state = Test-PendingReboot
+
+            $state.Pending | Should -Be $true
+            @($state.Details).Count | Should -Be 1
+            $state.Details[0] | Should -Match 'app.exe.old'
         }
     }
 }

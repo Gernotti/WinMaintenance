@@ -467,6 +467,20 @@ if (-not $restrictedMode -and
 }
 
 # ------------------------------------------------------------
+# Neustart-Status einmal vor TUI und Lauf ermitteln. Exit-Code 1618 bedeutet
+# "ein anderer Installationsvorgang laeuft" und ist kein Neustart-Signal;
+# echte Neustart-Codes sind 3010/1641 und die Registry-Marker. Das Ergebnis
+# geht an das TUI (Hinweiszeile) und in Log und EventLog des Laufs.
+# ------------------------------------------------------------
+$pendingRebootState = [pscustomobject]@{ Pending = $false; Reasons = @(); Details = @() }
+try {
+    $pendingRebootState = & $maintenanceModule { Test-PendingReboot }
+}
+catch {
+    Write-Verbose "Neustart-Status nicht ermittelbar: $($_.Exception.Message)"
+}
+
+# ------------------------------------------------------------
 # Hilfsfunktionen: private Modulfunktionen aus dem Skript aufrufen
 # (private Funktionen sind nicht exportiert und nur ueber das Modul
 # erreichbar)
@@ -663,6 +677,9 @@ if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
             }
             if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
             if ($DisableWatchdog) { $tuiArgList += '-DisableWatchdog' }
+            if ($pendingRebootState.Pending) {
+                $tuiArgList += @('-PendingRebootReason', ($pendingRebootState.Reasons -join ', '))
+            }
             $tuiLaunched = $true
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
@@ -942,19 +959,14 @@ $session = Start-WindowsMaintenance
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
 Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
-# Neustart-Status einmal am Anfang ermitteln. Exit-Code 1618 bedeutet
-# "ein anderer Installationsvorgang laeuft" und ist kein Neustart-Signal;
-# echte Neustart-Codes sind 3010/1641 und die Registry-Marker.
-$pendingRebootState = [pscustomobject]@{ Pending = $false; Reasons = @() }
-try {
-    $pendingRebootState = & $maintenanceModule { Test-PendingReboot }
-}
-catch {
-    Write-Verbose "Neustart-Status nicht ermittelbar: $($_.Exception.Message)"
-}
+# Neustart-Status aus der Vorabpruefung (vor dem TUI) melden. Im
+# interaktiven Lauf hat das TUI den Hinweis bereits dauerhaft angezeigt;
+# dort bleibt es bei Log- und EventLog-Eintrag.
 if ($pendingRebootState.Pending) {
     $pendingRebootMessage = "Neustart ausstehend ($($pendingRebootState.Reasons -join ', ')). Installer-Updates koennen mit Exit-Code 1618 oder 3010 enden; ein Neustart vor dem naechsten Lauf wird empfohlen."
-    Write-Host $pendingRebootMessage -ForegroundColor Yellow
+    if (-not $tuiLaunched) {
+        Write-Host $pendingRebootMessage -ForegroundColor Yellow
+    }
     $pendingRebootMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
     Write-MaintenanceStepEvent -Message $pendingRebootMessage -EventID 2017 -Type Warning
 }
@@ -3008,6 +3020,11 @@ if ($pendingRebootState.Pending) {
     $pendingRebootSummary = "Neustart ausstehend: $($pendingRebootState.Reasons -join ', '). Ein Neustart vor dem naechsten Lauf wird empfohlen."
     Write-Host $pendingRebootSummary -ForegroundColor Yellow
     $pendingRebootSummary | Write-MaintenanceStepLog -LogPath $session.LogPath
+    foreach ($pendingDetail in @($pendingRebootState.Details)) {
+        if (-not [string]::IsNullOrWhiteSpace($pendingDetail)) {
+            ("Neustart-Grund: $pendingDetail") | Write-MaintenanceStepLog -LogPath $session.LogPath
+        }
+    }
 }
 
 # Shutdown oder Neustart nach der Vollwartung, wenn im Lauf mit s bzw. r gewaehlt.

@@ -459,6 +459,24 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $tuiText.Contains('New-TuiState -ElevationAvailable:(-not $SkipElevation)') | Should -Be $true
     }
 
+    It 'reicht den Neustart-Status an die TUI weiter' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        # Die Pruefung laeuft vor dem TUI und vor dem Sitzungsstart.
+        $pruefung = $scriptText.IndexOf('$pendingRebootState = & $maintenanceModule { Test-PendingReboot }')
+        $tuiStart = $scriptText.IndexOf("`$tuiScript = Join-Path `$PSScriptRoot '..\TUI\TUI.ps1'")
+        $sitzung = $scriptText.IndexOf('$session = Start-WindowsMaintenance')
+        $pruefung | Should -BeGreaterThan -1
+        $pruefung | Should -BeLessThan $tuiStart
+        $pruefung | Should -BeLessThan $sitzung
+
+        $scriptText.Contains("'-PendingRebootReason'") | Should -Be $true
+
+        $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+        $tuiText.Contains('[string]$PendingRebootReason') | Should -Be $true
+        $tuiText.Contains('-NoticeLines $noticeLines') | Should -Be $true
+    }
+
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
         foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'ConvertTo-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
             (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty
@@ -475,5 +493,26 @@ Describe 'TUI-Statuszeile' {
 
         $text.Contains('Ubuntu-Update deaktiviert: kein Passwort.') | Should -Be $true
         $text.Contains('Start der Wartung in') | Should -Be $false
+    }
+
+    It 'zeigt einen ausstehenden Neustart als dauerhaften Hinweis' {
+        $state = New-TuiState
+        $notice = @(
+            'Neustart ausstehend: PendingFileRenameOperations.'
+            'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
+        )
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 `
+                -CountdownSeconds 5 -NoticeLines $notice)
+
+        $text.Contains('Neustart ausstehend: PendingFileRenameOperations.') | Should -Be $true
+        $text.Contains('Installer-Updates: 1618/3010') | Should -Be $true
+        # Der Hinweis steht ueber der Statuszeile und verdeckt den Countdown nicht.
+        $text.Contains('Start der Wartung in') | Should -Be $true
+    }
+
+    It 'zeigt ohne ausstehenden Neustart keinen Neustart-Hinweis' {
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State (New-TuiState) -Width 120 -Height 40)
+
+        $text.Contains('Neustart ausstehend') | Should -Be $false
     }
 }

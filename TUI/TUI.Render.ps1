@@ -88,6 +88,8 @@ function ConvertTo-TuiScreen {
 
         CountdownSeconds kleiner 0 blendet den Countdown aus. Sind JsonLines
         gesetzt, wird statt der Schrittliste die JSON-Vorschau gezeigt.
+        NoticeLines sind dauerhafte Hinweiszeilen ueber der Statuszeile
+        (z. B. ein ausstehender Neustart).
 
     .EXAMPLE
         $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height 30 -Title 'Titel'
@@ -112,6 +114,8 @@ function ConvertTo-TuiScreen {
         [string]$StatusMessage = '',
 
         [string]$StatusColor = 'Yellow',
+
+        [string[]]$NoticeLines,
 
         [string[]]$JsonLines,
 
@@ -203,6 +207,13 @@ function ConvertTo-TuiScreen {
     $rows += New-Row ''
     if (-not $State.elevationAvailable) {
         $rows += New-Row 'Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.' 'Yellow'
+    }
+    # Dauerhafte Hinweise (z. B. ausstehender Neustart) stehen ueber der
+    # Statuszeile und bleiben waehrend der gesamten Auswahl sichtbar.
+    foreach ($noticeLine in @($NoticeLines)) {
+        if (-not [string]::IsNullOrWhiteSpace($noticeLine)) {
+            $rows += New-Row $noticeLine 'Yellow'
+        }
     }
     $statusText = ''
     $statusColor = 'White'
