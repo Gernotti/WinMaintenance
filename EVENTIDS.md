@@ -66,7 +66,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2014 | Warning | Überspringen: neue Überspringstufe (Taste n); nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
 | 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2016 | Warning | Schrittausgabe nach dem Prozessende nicht vollständig gelesen (ein Enkelprozess hält die Pipe offen); der Lauf fährt fort | `Wait-MaintenanceOutputTask` in `Scripts/WinMaintenance.ps1` |
-| 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen | `Test-PendingReboot` in `WinMaintenance/Private`, `Scripts/WinMaintenance.ps1` |
+| 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder eine echte Umbenennung in PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen. Reine Löschvormerkungen ohne Ziel zählen nicht. Der Hinweis erscheint vor dem Start im TUI, außerdem im Log und in der Zusammenfassung | `Test-PendingReboot` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -123,7 +123,20 @@ eingeleitet). Chocolatey wartet bei 1618 auf das Ende des externen
 Installers und wiederholt das Upgrade einmal. Bleibt es bei 1618, endet der
 Schritt als `übersprungen` (Skipped-EventID), nicht als Fehler; der Lauf
 setzt fort. Ein tatsächlich ausstehender Neustart wird unabhängig davon
-über `Test-PendingReboot` erkannt und mit EventID `2017` gemeldet.
+über `Test-PendingReboot` erkannt und mit EventID `2017` gemeldet. Der
+Status wird bereits vor dem TUI ermittelt und dort als Hinweiszeile
+angezeigt; im Log und in der Zusammenfassung stehen zusätzlich die
+auslösenden Einträge.
+
+### PendingFileRenameOperations
+
+`PendingFileRenameOperations` ist eine Folge von Paaren (Quelle, Ziel). Nur
+ein Paar mit Ziel ist eine echte Umbenennung und damit ein Neustart-Signal.
+Ein leeres Ziel ist eine reine Löschvormerkung: Sie blockiert keinen
+Installer, und Windows sowie Dienste wie Gaming Services legen sie bei jedem
+Start neu an (typisch `\??\C:\Windows\System32\gamingservicesproxy_*.dll.0`).
+Solche Einträge werden ignoriert, damit die Warnung nicht nach jedem
+Neustart erneut erscheint.
 
 ## 3. Teil-Exit-Codes (Exit-Subcodes)
 

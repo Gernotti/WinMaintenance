@@ -104,6 +104,9 @@ Update-WslDistribution
 Ohne Parameter startet das Skript ein TUI mit 10-Sekunden-Countdown. Auswahl
 mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
 `←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau.
+Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
+über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
+vor dem Auswahlbild, nicht erst im laufenden Skript.
 Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 
 | Option | Wirkung |
@@ -465,8 +468,17 @@ dessen Ende und wiederholt `choco upgrade all -y` genau einmal. Bleibt es
 bei 1618, endet der Schritt als `übersprungen`, nicht als Fehler; der Lauf
 setzt fort und der nächste Lauf versucht es erneut. 1618 ist **kein**
 Neustart-Signal. Ein tatsächlich ausstehender Neustart wird separat über
-`Test-PendingReboot` (Component Based Servicing, Windows Update,
-`PendingFileRenameOperations`) erkannt und mit EventID 2017 empfohlen.
+`Test-PendingReboot` erkannt (Component Based Servicing, Windows Update und
+`PendingFileRenameOperations`) und vor dem TUI als Hinweiszeile angezeigt;
+im Tageslog und in der Zusammenfassung stehen zusätzlich die auslösenden
+Einträge, im EventLog die Warnung 2017.
+
+`PendingFileRenameOperations` wird paarweise ausgewertet: Nur eine echte
+Umbenennung (Quelle und Ziel) gilt als Neustart-Signal. Ein leeres Ziel ist
+eine reine Löschvormerkung, die keinen Installer blockiert - Windows und
+Dienste wie Gaming Services legen sie bei jedem Start neu an (typisch
+`gamingservicesproxy_*.dll.0`). Solche Einträge lösen deshalb keine Warnung
+mehr aus.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt
