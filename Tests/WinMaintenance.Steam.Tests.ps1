@@ -31,6 +31,10 @@ Describe 'Get-SteamInstallation' {
                     RunningAppID = 0
                 }
             }
+            # Get-SteamInstallation prueft die Existenz von steam.exe. Der Test
+            # wertet nur die Registrierungswerte aus und darf keine echte
+            # Steam-Installation auf dem Testrechner voraussetzen.
+            Mock Test-Path { $true }
 
             $installation = Get-SteamInstallation
             $installation.SteamPath | Should -Be 'c:\program files (x86)\steam'
