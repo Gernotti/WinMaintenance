@@ -374,6 +374,26 @@ Describe 'Invoke-ArtCraftInstallation' {
     }
 }
 
+Describe 'Test-TransientNetworkError' {
+
+    InModuleScope WinMaintenance {
+
+        It 'erkennt einen Verbindungs-Timeout' {
+            $exception = New-Object System.Net.WebException('Ein Verbindungsversuch ist fehlgeschlagen, da die Gegenstelle nach einer bestimmten Zeitspanne nicht richtig reagiert hat.')
+            $record = New-Object System.Management.Automation.ErrorRecord($exception, 'test', [System.Management.Automation.ErrorCategory]::ConnectionError, $null)
+
+            Test-TransientNetworkError -ErrorRecord $record | Should -Be $true
+        }
+
+        It 'lehnt einen gewoehnlichen Anwendungsfehler ab' {
+            $exception = New-Object System.InvalidOperationException('ungueltige Version')
+            $record = New-Object System.Management.Automation.ErrorRecord($exception, 'test', [System.Management.Automation.ErrorCategory]::InvalidData, $null)
+
+            Test-TransientNetworkError -ErrorRecord $record | Should -Be $false
+        }
+    }
+}
+
 Describe 'Update-ArtCraftApplication' {
 
     InModuleScope WinMaintenance {
@@ -394,6 +414,40 @@ Describe 'Update-ArtCraftApplication' {
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'Keine ArtCraft-Anwendung installiert'
                 $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'behandelt einen Netzwerkfehler bei der Release-Abfrage als Warnung' {
+            Mock Get-ArtCraftInstallation {
+                @([pscustomobject]@{
+                        Name = 'SoundCraft'
+                        Id = 'soundcraft'
+                        Repo = 'storytold/soundcraft'
+                        ProcessName = 'soundcraft'
+                        Kind = 'App'
+                        Version = '0.20.1'
+                        Scope = 'PerMachine'
+                    })
+            }
+            Mock Get-Process { @() }
+            Mock Get-ArtCraftRelease {
+                throw (New-Object System.Net.WebException('Ein Verbindungsversuch ist fehlgeschlagen, da die Gegenstelle nach einer bestimmten Zeitspanne nicht richtig reagiert hat.'))
+            }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                { Update-ArtCraftApplication -SkipElevation -LogPath $log } | Should -Not -Throw
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should -Match 'Release-Abfrage wegen Netzwerkfehler uebersprungen'
+                $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen, 1 Netzwerkfehler'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue

@@ -14,6 +14,58 @@
     Das Skript wird von den Werkzeugen unter Tools\ dot-sourced.
 #>
 
+function Get-ToolPesterVersion {
+    <#
+    .SYNOPSIS
+        Liest die im Modulmanifest gepinnte Pester-Version.
+
+    .DESCRIPTION
+        Werkzeughelfer fuer die Skripte unter Tools\. Die verbindliche Version
+        steht in 'PrivateData.WinMaintenance.PesterVersion'. PowerShell 7 liest
+        sie ueber 'Import-PowerShellDataFile'; Windows PowerShell 5.1 kennt das
+        Cmdlet nicht in jeder Installation und verwendet deshalb denselben
+        Text-Fallback wie das Modul.
+
+    .PARAMETER ManifestPath
+        Pfad zum Modulmanifest.
+
+    .EXAMPLE
+        Get-ToolPesterVersion -ManifestPath .\WinMaintenance\WinMaintenance.psd1
+
+    .OUTPUTS
+        System.Version.
+    #>
+    [CmdletBinding()]
+    [OutputType([version])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ManifestPath
+    )
+
+    if (Test-Path -LiteralPath $ManifestPath) {
+        if (Get-Command -Name 'Import-PowerShellDataFile' -ErrorAction SilentlyContinue) {
+            $data = Import-PowerShellDataFile -LiteralPath $ManifestPath -ErrorAction Stop
+            $privateData = $data['PrivateData']
+            if ($privateData -is [hashtable] -and $privateData.ContainsKey('WinMaintenance')) {
+                $projectData = $privateData['WinMaintenance']
+                if ($projectData -is [hashtable] -and $projectData.ContainsKey('PesterVersion')) {
+                    $value = [string]$projectData['PesterVersion']
+                    if (-not [string]::IsNullOrWhiteSpace($value)) {
+                        return [version]$value
+                    }
+                }
+            }
+        }
+
+        $text = Get-Content -LiteralPath $ManifestPath -Raw
+        if ($text -match "(?m)^\s*PesterVersion\s*=\s*'([^']+)'") {
+            return [version]$Matches[1]
+        }
+    }
+
+    throw "Pester-Version nicht im Manifest gefunden: $ManifestPath"
+}
+
 function Resolve-ToolLocalAppData {
     <#
     .SYNOPSIS

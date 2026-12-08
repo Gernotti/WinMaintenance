@@ -55,7 +55,7 @@ Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Man
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```
 
-Testversion ist Pester 6.2.0 (Assertion-Syntax `Should -Be`). Installation im Benutzerkontext: `Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser`. Die alte Pester-3.4-Kopie unter `Program Files` wird nach dem Backup-Zeitraum entfernt (siehe lokale Backlog-Sammlung `IDEAS.md`).
+Testversion ist Pester 6.2.0 (Assertion-Syntax `Should -Be`). Die verbindliche Version steht zentral im Modulmanifest unter `PrivateData.WinMaintenance.PesterVersion`; CLI-Aktualisierung, `Tools/Invoke-TestsParallel.ps1`, `Tools/measure-performance.ps1` und die Dokumentation lesen diesen Wert. Installation im Benutzerkontext: `Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser`. Bei einem Versionswechsel muss nur der Manifestwert angepasst werden; die genannten Stellen ziehen automatisch mit. Pester 3.4 wurde von diesem Rechner entfernt. Höhere 6.x-Versionen als der Pin entfernt `Update-PesterModule` nach erfolgreicher Prüfung, damit ein einfaches `Import-Module Pester` nicht die ungetestete Version lädt.
 Der Integrationstest setzt `WINMAINTENANCE_TEST_CONTEXT=Current`, um den
 Rechtekontextwechsel im Kindprozess zu überspringen, sowie
 `WINMAINTENANCE_TEST_NO_ELEVATION=1`, damit sich das Skript im Kindprozess nicht

@@ -1,11 +1,12 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fuehrt die Pester-Testdateien mit Pester 6 parallel aus (Run.Parallel).
+    Fuehrt die Pester-Testdateien mit der gepinnten Pester-Version parallel aus (Run.Parallel).
 
 .DESCRIPTION
-    Werkzeug ausserhalb des Moduls. Es nutzt die experimentelle
-    Parallelisierung von Pester 6.2: Jede Testdatei laeuft in einem eigenen
+    Werkzeug ausserhalb des Moduls. Die Pester-Version steht im Modulmanifest
+    unter 'PrivateData.WinMaintenance.PesterVersion'. Es nutzt die
+    Parallelisierung dieser Version: Jede Testdatei laeuft in einem eigenen
     Runspace, Pester fuehrt Discover/Run zusammen und mischt die Ergebnisse.
     Gegenueber vielen Einzelprozessen spart es Prozessstarts und
     Modulimporte; die Testdateien bleiben durch den eigenen Runspace
@@ -74,8 +75,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$manifestPath = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 
 . (Join-Path $PSScriptRoot 'ToolEnvironment.ps1')
+$pesterVersion = Get-ToolPesterVersion -ManifestPath $manifestPath
 Initialize-ToolEnvironment -RepositoryRoot $repoRoot
 
 function Initialize-DesktopModulePath {
@@ -96,7 +99,10 @@ function Initialize-DesktopModulePath {
 
 if ($Run) {
     Initialize-DesktopModulePath
-    Import-Module Pester -MinimumVersion 6.2 -MaximumVersion 6.99.99 -ErrorAction Stop
+    if (-not (Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -eq [version]$pesterVersion })) {
+        throw "Pester $pesterVersion ist nicht installiert. Installation: Install-Module Pester -RequiredVersion $pesterVersion -Scope CurrentUser"
+    }
+    Import-Module Pester -RequiredVersion $pesterVersion -ErrorAction Stop
 
     $testPaths = @((Join-Path $repoRoot 'Tests'))
     if (-not [string]::IsNullOrWhiteSpace($PathList)) {

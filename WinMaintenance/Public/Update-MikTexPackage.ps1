@@ -4,11 +4,17 @@
         Aktualisiert die MiKTeX-/LaTeX-Paketdatenbank und die Pakete.
 
     .DESCRIPTION
-        Fuehrt fuer die systemweite MiKTeX-Installation drei Schritte aus:
+        Fuehrt fuer die gefundene MiKTeX-Installation drei Schritte aus:
 
-        1. 'miktex --admin packages update-package-database'
-        2. 'miktex --admin packages update'
-        3. 'miktex --admin fndb refresh'
+        1. 'miktex packages update-package-database'
+        2. 'miktex packages update'
+        3. 'miktex fndb refresh'
+
+        Ist MiKTeX als Shared-Setup installiert, wird zusaetzlich '--admin'
+        verwendet. Bei einer Benutzerinstallation unter '%LOCALAPPDATA%'
+        entfaellt '--admin', weil MiKTeX es dort mit
+        'option --admin only makes sense for a shared MiKTeX setup' ablehnt.
+        Die Erkennung uebernimmt 'Test-MikTexSharedSetup'.
 
         Die Option '--admin' erfordert Administratorrechte. Laeuft der Aufrufer
         nicht erhoeht, wird der gesamte Ablauf ueber 'Invoke-ElevatedCommand' in
@@ -52,22 +58,26 @@
         return
     }
 
-    $commands = @(
-        @('--admin', 'packages', 'update-package-database'),
-        @('--admin', 'packages', 'update'),
-        @('--admin', 'fndb', 'refresh')
-    )
-
-    # Anzeigenamen fuer die Teilliste (Bitfolge = Reihenfolge hier).
-    $commandLabels = @{
-        '--admin packages update-package-database' = 'Paketdatenbank'
-        '--admin packages update' = 'Paket-Update'
-        '--admin fndb refresh' = 'FNDB'
+    $useAdmin = Test-MikTexSharedSetup -MikTexCommand $mikTexCommand
+    $commandPrefix = @()
+    if ($useAdmin) {
+        $commandPrefix = @('--admin')
     }
-    $partNames = @($commands | ForEach-Object {
-            $key = ($_ -join ' ')
-            if ($commandLabels.ContainsKey($key)) { $commandLabels[$key] } else { $key }
-        })
+    $commandDefinitions = @(
+        @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('packages', 'update-package-database') }
+        @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('packages', 'update') }
+        @{ Name = 'FNDB'; Bit = 4; Arguments = @('fndb', 'refresh') }
+    )
+    $commands = New-Object System.Collections.Generic.List[object]
+    foreach ($definition in $commandDefinitions) {
+        $commands.Add([string[]](@($commandPrefix) + @($definition.Arguments)))
+    }
+    $commands = $commands.ToArray()
+    $partNames = @($commandDefinitions | ForEach-Object { $_.Name })
+    $commandLabels = @{}
+    for ($index = 0; $index -lt $commandDefinitions.Count; $index++) {
+        $commandLabels[($commands[$index] -join ' ')] = $commandDefinitions[$index].Name
+    }
 
     if (-not $PSCmdlet.ShouldProcess('MiKTeX/LaTeX-Pakete', 'Paketdatenbank und Pakete aktualisieren')) {
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
@@ -79,6 +89,15 @@
         $stopwatch = Start-MaintenanceStep -StepId 8 -Name 'MiKTeX/LaTeX Update'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
 
+        if ($useAdmin) {
+            'MiKTeX: Shared-Setup erkannt - Befehle laufen mit --admin.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            'MiKTeX: Benutzer-Setup erkannt - Befehle laufen ohne --admin.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
         if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
             # Gesamten Ablauf erhoeht ausfuehren (drei Befehle, nur eine UAC-Abfrage).
             $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
@@ -87,12 +106,19 @@
 
             $escapedCommand = $mikTexCommand.Replace("'", "''")
             $marker = Get-MaintenanceFailureMarker
+            $childCommandLines = for ($index = 0; $index -lt $commandDefinitions.Count; $index++) {
+                $definition = $commandDefinitions[$index]
+                $argumentList = @(@($commandPrefix) + @($definition.Arguments)) | ForEach-Object {
+                    "'" + ([string]$_).Replace("'", "''") + "'"
+                }
+                $suffix = if ($index -lt ($commandDefinitions.Count - 1)) { ',' } else { '' }
+                "    @{ Name = '$($definition.Name)'; Bit = $($definition.Bit); Arguments = @($($argumentList -join ', ')) }$suffix"
+            }
+            $childCommandBlock = $childCommandLines -join [Environment]::NewLine
             $childText = @"
 `$ErrorActionPreference = 'Stop'
 `$commands = @(
-    @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('--admin', 'packages', 'update-package-database') },
-    @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('--admin', 'packages', 'update') },
-    @{ Name = 'FNDB'; Bit = 4; Arguments = @('--admin', 'fndb', 'refresh') }
+$childCommandBlock
 )
 `$exitCode = 0
 `$failed = @()

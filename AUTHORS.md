@@ -32,12 +32,14 @@ Entwicklung; das Modul setzt sie zur Laufzeit nicht voraus.
 
 | Werkzeug | Version | Lizenz | Quelle |
 | --- | --- | --- | --- |
-| Pester | 6.2.0 | Apache 2.0 | Pester Team, <https://github.com/Pester/Pester>; im Benutzerkontext aus der PowerShell Gallery installiert |
+| Pester | 6.2.0 (Manifest-Pin) | Apache 2.0 | Pester Team, <https://github.com/Pester/Pester>; im Benutzerkontext aus der PowerShell Gallery installiert. Die verbindliche Version steht in `WinMaintenance.psd1` unter `PrivateData.WinMaintenance.PesterVersion`. |
 | PSScriptAnalyzer | 1.25.0 | MIT | Microsoft, <https://github.com/PowerShell/PSScriptAnalyzer>; über die PowerShell Gallery bezogen |
 
 - **Pester** führt die Tests unter `Tests/` aus, einzeln oder über
-  `Tools/Invoke-TestsParallel.ps1`. Die Suite läuft auf Pester 6.2
-  (Assertion-Syntax `Should -Be`).
+  `Tools/Invoke-TestsParallel.ps1`. Die Suite läuft auf der im Manifest
+  gepinnten Version (derzeit 6.2.0) mit der Assertion-Syntax `Should -Be`.
+  Bei einem Versionswechsel genügt die Änderung des Manifestwerts; Test-Runner,
+  Performance-Messung und CLI-Aktualisierung lesen ihn aus demselben Feld.
 - **PSScriptAnalyzer** prüft das Repository statisch, gesteuert über
   `Tools/Invoke-Lint.ps1` und `PSScriptAnalyzerSettings.psd1`. Beide Engines
   (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden.

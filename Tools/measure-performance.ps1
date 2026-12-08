@@ -83,6 +83,7 @@ $manifestPath = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
 $analyzerSettings = Join-Path $repoRoot 'PSScriptAnalyzerSettings.psd1'
 
 . (Join-Path $PSScriptRoot 'ToolEnvironment.ps1')
+$pesterVersion = Get-ToolPesterVersion -ManifestPath $manifestPath
 Initialize-ToolEnvironment -RepositoryRoot $repoRoot
 
 function ConvertTo-SecondValue {
@@ -154,7 +155,7 @@ function Invoke-FileChild {
     Initialize-DesktopModulePath
     $script:engineName = if ($PSVersionTable.PSVersion.Major -eq 5) { 'PS51' } else { 'PS7' }
 
-    Import-Module Pester -MinimumVersion 6.0 -MaximumVersion 6.99.99 -ErrorAction Stop
+    Import-Module Pester -RequiredVersion $pesterVersion -ErrorAction Stop
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $result = Invoke-Pester -Path $TestFilePath -PassThru -Output None
     $watch.Stop()
@@ -273,7 +274,7 @@ function Invoke-ChildMeasurement {
     # Vollstaendiger Lauf als Gegenprobe zur Summe der Einzeldateien.
     if (-not $SkipFullSuite) {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        Import-Module Pester -MinimumVersion 6.0 -MaximumVersion 6.99.99 -ErrorAction Stop
+        Import-Module Pester -RequiredVersion $pesterVersion -ErrorAction Stop
         $full = Invoke-Pester -Path (Join-Path $repoRoot 'Tests') -PassThru -Output None
         $watch.Stop()
         $status = ('{0} bestanden, {1} fehlgeschlagen' -f $full.PassedCount, $full.FailedCount)

@@ -14,8 +14,11 @@
         einem de-elevierten Kindprozess ausgefuehrt.
 
         Fehlt ein Werkzeug, wird der zugehoerige Eintrag uebersprungen
-        (Warnung des Schritts 15). Faellt eine Bereinigung fehl, werden die uebrigen
-        weiterhin versucht; der Schritt schlaegt am Ende fehl (Fehler des Schritts 15).
+        (Warnung des Schritts 15). Ein Eintrag kann eine Voraussetzung nennen
+        (z. B. 'RequiresDotNetSdk' fuer 'dotnet nuget locals') und einen
+        CachePath, der ohne verfuegbares Werkzeug direkt geleert wird. Faellt
+        eine Bereinigung fehl, werden die uebrigen weiterhin versucht; der
+        Schritt schlaegt am Ende fehl (Fehler des Schritts 15).
 
         Weitere Cache-Bereinigungen werden ausschliesslich in
         'Get-DevCacheDefinition' ergaenzt (ein Eintrag pro Befehl).
@@ -121,10 +124,82 @@
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 break
             }
-            $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
-            if (-not $foundCommand) {
+            $candidateNames = @($definition.Command)
+            if ($definition.PSObject.Properties.Name -contains 'CommandCandidates') {
+                $candidateNames += @($definition.CommandCandidates)
+            }
+            $candidateNames = @($candidateNames |
+                    Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
+                    Select-Object -Unique)
+
+            $foundCommand = $null
+            foreach ($candidateName in $candidateNames) {
+                $foundCommand = Get-Command -Name $candidateName -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($null -ne $foundCommand) {
+                    break
+                }
+            }
+
+            if ($null -eq $foundCommand) {
+                # Manche Caches lassen sich ohne das Werkzeug direkt leeren
+                # (z. B. der pip-Cache). Fehlt das Werkzeug, ist das Verzeichnis
+                # der gleiche Cache; es wird deshalb als Fallback verwendet.
+                $cachePath = $null
+                if ($definition.PSObject.Properties.Name -contains 'CachePath') {
+                    $cachePath = [string]$definition.CachePath
+                }
+
+                if (-not [string]::IsNullOrWhiteSpace($cachePath)) {
+                    $expandedCachePath = [Environment]::ExpandEnvironmentVariables($cachePath)
+                    $cacheItem = Get-Item -LiteralPath $expandedCachePath -Force -ErrorAction SilentlyContinue
+                    if ($null -eq $cacheItem) {
+                        $skippedCount++
+                        "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden, Cache-Verzeichnis nicht vorhanden)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if ($cacheItem -isnot [IO.DirectoryInfo]) {
+                        $skippedCount++
+                        "$($definition.Name): uebersprungen (Cache-Pfad ist kein Verzeichnis)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    if ([bool]($cacheItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        $skippedCount++
+                        "$($definition.Name): uebersprungen (Cache-Verzeichnis ist eine Verknuepfung)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        continue
+                    }
+
+                    try {
+                        Remove-Item -LiteralPath $expandedCachePath -Recurse -Force -ErrorAction Stop
+                        $clearedCount++
+                        "$($definition.Name): Befehl '$($definition.Command)' nicht gefunden - Cache-Verzeichnis direkt geleert." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    catch {
+                        $failedCaches += $definition.Name
+                        "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    continue
+                }
+
                 $skippedCount++
                 "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            $prerequisiteName = $null
+            if ($definition.PSObject.Properties.Name -contains 'RequiresDotNetSdk' -and $definition.RequiresDotNetSdk) {
+                $prerequisiteName = 'DotNetSdk'
+            }
+            if ($null -ne $prerequisiteName -and -not (Test-DevCachePrerequisite -Name $prerequisiteName)) {
+                $skippedCount++
+                "$($definition.Name): uebersprungen (.NET-SDK nicht gefunden)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 continue
             }

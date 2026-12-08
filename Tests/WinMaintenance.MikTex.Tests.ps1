@@ -56,9 +56,24 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        It 'erkennt eine Benutzerinstallation am Pfad, wenn initexmf fehlt' {
+            $directory = Join-Path $env:LOCALAPPDATA ('wmint_miktex_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $directory -Force | Out-Null
+            $mikTexPath = Join-Path $directory 'miktex.exe'
+            Set-Content -LiteralPath $mikTexPath -Value 'dummy' -Encoding Ascii
+
+            try {
+                Test-MikTexSharedSetup -MikTexCommand $mikTexPath | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'erzeugt fuer den erhoehten Lauf ein Kindskript mit Marker und Teil-Codes' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $false }
             Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
             $script:miktexChildText = ''
@@ -82,6 +97,7 @@ Describe 'Update-MikTexPackage' {
                 $script:miktexChildText | Should -Match 'Bit = 4'
                 $script:miktexChildText.Contains('exit $exitCode') | Should -Be $true
                 $script:miktexChildText | Should -Match 'update-package-database'
+                $script:miktexChildText | Should -Match '--admin'
 
                 # Das erzeugte Kindskript muss ausfuehrbar sein; es wird hier
                 # nur auf Syntaxfehler geprueft.
@@ -95,9 +111,43 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        It 'erzeugt fuer eine Benutzerinstallation ein Kindskript ohne --admin' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $false }
+            Mock Test-IsElevated { $false }
+            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            $script:miktexChildText = ''
+            Mock Invoke-ElevatedCommand {
+                $script:miktexChildText = [IO.File]::ReadAllText($ArgumentList[-1])
+                0
+            }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-MikTexPackage -LogPath $logFile
+
+                $script:miktexChildText | Should -Not -Match '--admin'
+                $script:miktexChildText | Should -Match 'packages'
+                $script:miktexChildText | Should -Match 'fndb'
+                $parseErrors = $null
+                [void][System.Management.Automation.Language.Parser]::ParseInput($script:miktexChildText, [ref]$null, [ref]$parseErrors)
+                $parseErrors.Count | Should -Be 0
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'aktualisiert Paketdatenbank, Pakete und fndb erfolgreich' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $true }
             Mock miktex {
                 $global:LASTEXITCODE = 0
@@ -114,10 +164,37 @@ Describe 'Update-MikTexPackage' {
                 Should -Invoke miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'update-package-database' }
                 Should -Invoke miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'update' }
                 Should -Invoke miktex -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'refresh' }
+                Should -Invoke miktex -Times 3 -Exactly -Scope It -ParameterFilter { $Arguments -contains '--admin' }
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen'
+                $log | Should -Match 'Shared-Setup erkannt.*--admin'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10801 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'verwendet bei einer Benutzerinstallation kein --admin' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $false }
+            Mock Test-IsElevated { $true }
+            Mock miktex {
+                $global:LASTEXITCODE = 0
+                'Mock miktex'
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-MikTexPackage -LogPath $logFile
+
+                Should -Invoke miktex -Times 3 -Exactly -Scope It -ParameterFilter { $Arguments -notcontains '--admin' }
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Benutzer-Setup erkannt.*ohne --admin'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -127,6 +204,7 @@ Describe 'Update-MikTexPackage' {
         It 'meldet einen Fehler, wenn ein Befehl fehlschlaegt' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $true }
             Mock miktex {
                 if ($Arguments -contains 'update') {
@@ -158,6 +236,7 @@ Describe 'Update-MikTexPackage' {
         It 'fuehrt bei -WhatIf keine Befehle aus' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $true }
             Mock miktex { 'Mock miktex' }
 

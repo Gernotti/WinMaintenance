@@ -14,9 +14,13 @@ menschliche Autor. Commits tragen die Kennzeichnung `Assisted-by: OpenCode`;
 das konkrete Modell wird bewusst nicht genannt. Details und Begründung
 stehen in [AUTHORS.md](AUTHORS.md).
 
-Für Tests und statische Analyse werden außerdem **Pester** 6.2.0 (Apache 2.0)
-und **PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Beide sind reine
-Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht voraus.
+Für Tests und statische Analyse werden außerdem **Pester** (Apache 2.0) und
+**PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Die verbindliche
+Pester-Version steht im Modulmanifest unter
+`PrivateData.WinMaintenance.PesterVersion` (derzeit 6.2.0); CLI-Aktualisierung,
+Test-Runner, Performance-Messung und diese Dokumentation lesen denselben Wert.
+Beide sind reine Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht
+voraus.
 
 ## Struktur
 
@@ -427,18 +431,18 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
-| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
-| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (`miktex --admin`, erhöht) |
+| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin`, Benutzer-Setup ohne; erhöht) |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
-| `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; Benutzerkontext)       |
+| `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
@@ -521,10 +525,12 @@ Schlägt ein Environment fehl, werden die übrigen weiterhin versucht; der Schri
 schlägt am Ende fehl. Fehlerausgaben von conda – auch Fortschritts- und
 Wiederholungshinweise wie ein urllib3-Retry bei einem Verbindungsabbruch –
 werden ins Log geschrieben, beenden den Aufruf aber nicht; maßgeblich ist der
-Exit-Code. Die Zeilen stehen als lesbarer Text im Log: leere stderr-Zeilen
-erzeugen unter Windows PowerShell 5.1 keinen Typnamen
-`System.Management.Automation.RemoteException` mehr, und `\uXXXX`-Sequenzen
-der Fehlermeldung werden aufgelöst. Anlass war der Lauf am 19.11.2026: Windows PowerShell 5.1 wertete
+Exit-Code. Direkt aufeinanderfolgende identische Ausgabezeilen werden
+zusammengefasst; das hält insbesondere lange Solver-Meldungen wie „the
+constraint python 3.15.* cannot be fulfilled“ lesbar. Die Zeilen stehen als
+lesbarer Text im Log: leere stderr-Zeilen erzeugen unter Windows PowerShell 5.1
+keinen Typnamen `System.Management.Automation.RemoteException` mehr, und
+`\uXXXX`-Sequenzen der Fehlermeldung werden aufgelöst. Anlass war der Lauf am 19.11.2026: Windows PowerShell 5.1 wertete
 die erste stderr-Zeile („Retrying … after“) als abbrechende Ausnahme, obwohl
 conda weiter versucht hätte. Der Watchdog beträgt **7 Minuten**: Das Auflösen
 und Entpacken großer Environments (im Referenzsystem `radioconda` mit rund 300
@@ -534,10 +540,17 @@ Transaktion eine Minute später abschloss; der Schritt galt dadurch fälschlich
 als fehlgeschlagen.
 
 `Clear-DevCache` führt die in `Private/Get-DevCacheDefinition.ps1` hinterlegten
-Cache-Bereinigungen aus (derzeit `python -m pip cache purge` und
-`dotnet nuget locals all --clear`). Eine weitere Cache-Bereinigung ergänzt man
-durch einen zusätzlichen Eintrag in dieser Liste; `Clear-DevCache` selbst muss
-nicht geändert werden:
+Cache-Bereinigungen aus (derzeit `python -m pip cache purge` mit den
+Kandidaten `python`, `python3` und `py` sowie `dotnet nuget locals all
+--clear`). Eine weitere Cache-Bereinigung ergänzt man durch einen zusätzlichen
+Eintrag in dieser Liste; `Clear-DevCache` selbst muss nicht geändert werden.
+Optionale Felder:
+
+- `CommandCandidates`: weitere Befehlsnamen, die der Reihe nach probiert werden.
+- `RequiresDotNetSdk`: der Befehl braucht ein installiertes .NET SDK, nicht nur
+  die Runtime. Fehlt es, wird der Eintrag übersprungen.
+- `CachePath`: Verzeichnis, das ohne verfügbares Kommando direkt geleert wird
+  (für pip ist das `%LOCALAPPDATA%\pip\Cache`).
 
 ```powershell
 [pscustomobject]@{
@@ -548,10 +561,11 @@ nicht geändert werden:
 }
 ```
 
-Fehlt ein Werkzeug, wird der Eintrag übersprungen; schlägt eine Bereinigung
-fehl, laufen die übrigen weiter und der Schritt schlägt am Ende fehl. Der
-Abschluss steht als Zeile `Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen`
-im Log.
+Fehlt ein Werkzeug, wird der Eintrag übersprungen; fehlt beim NuGet-Eintrag
+das .NET SDK (nur die Runtime ist vorhanden), gilt er ebenfalls als
+übersprungen. Schlägt eine Bereinigung fehl, laufen die übrigen weiter und der
+Schritt schlägt am Ende fehl. Der Abschluss steht als Zeile
+`Caches: X bereinigt, Y übersprungen, Z fehlgeschlagen` im Log.
 
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und nicht als PowerShell-Ausnahme gewertet. Der Aufruf läuft dafür mit
@@ -559,17 +573,20 @@ und nicht als PowerShell-Ausnahme gewertet. Der Aufruf läuft dafür mit
 Windows PowerShell 5.1 ein `pip cache purge` mit leerem Cache als
 `NativeCommandError` abbrechen, obwohl pip mit Exit-Code 0 endet.
 
-`Update-MikTexPackage` aktualisiert die systemweite MiKTeX-Installation in drei
-Schritten: `miktex --admin packages update-package-database`,
-`miktex --admin packages update` und `miktex --admin fndb refresh`. Die Option
-`--admin` erfordert Administratorrechte; läuft der Aufrufer nicht erhöht, wird
-der gesamte Ablauf über einen erhöhten Kindprozess ausgeführt (eine UAC-Abfrage
-für alle drei Befehle). Fehlt MiKTeX, wird der Schritt mit einer Warnung
-übersprungen (Warnung des Schritts 8). Schlägt ein Befehl fehl, laufen die übrigen
-weiter; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der Abschluss steht
-als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y fehlgeschlagen.` im
-Log. Der Schritt läuft mit einem Watchdog von 5 Minuten, damit ein hängendes
-Update abgebrochen wird.
+`Update-MikTexPackage` aktualisiert die gefundene MiKTeX-Installation in drei
+Schritten: Paketdatenbank, Pakete und FNDB. `Test-MikTexSharedSetup` wertet
+`initexmf --report` aus (Zeile `SharedSetup: yes|no`) und entscheidet, ob die
+Befehle mit `--admin` laufen. Bei einer Benutzerinstallation unter
+`%LOCALAPPDATA%` entfällt `--admin`, weil MiKTeX es dort mit „option --admin
+only makes sense for a shared MiKTeX setup“ ablehnt. Die Option `--admin`
+erfordert Administratorrechte; läuft der Aufrufer nicht erhöht, wird der
+gesamte Ablauf über einen erhöhten Kindprozess ausgeführt (eine UAC-Abfrage für
+alle drei Befehle). Fehlt MiKTeX, wird der Schritt mit einer Warnung
+übersprungen (Warnung des Schritts 8). Schlägt ein Befehl fehl, laufen die
+übrigen weiter; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der
+Abschluss steht als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y
+fehlgeschlagen.` im Log. Der Schritt läuft mit einem Watchdog von 5 Minuten,
+damit ein hängendes Update abgebrochen wird.
 
 `Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** - getrennt
 für x64 und x86 - über
@@ -682,8 +699,13 @@ Version reduziert. Laufende Programme werden
 übersprungen, damit Windows Installer die Dateien ersetzen kann. Antwortet
 Windows Installer mit **1618** („ein anderer Installationsvorgang läuft“), gilt
 das Paket ebenfalls als übersprungen, nicht als fehlgeschlagen; der nächste Lauf
-versucht es erneut. Der Abschluss steht als `ArtCraft: X aktualisiert, Y bereits
-aktuell, Z übersprungen, W fehlgeschlagen.` im Log.
+versucht es erneut. Vorübergehende Netzwerkfehler bei der Release-Abfrage oder
+beim Download (Zeitüberschreitung, nicht auflösbarer Host, abgelehnte
+Verbindung) zählen nicht als Anwendungsfehler: Sie werden als Warnung
+(EventID 11005) protokolliert, das betroffene Programm wird übersprungen und
+der Schritt läuft weiter. Ein HTTP-Status 4xx (außer 408/429) bleibt dagegen ein
+echter Fehler. Der Abschluss steht als `ArtCraft: X aktualisiert, Y bereits
+aktuell, Z übersprungen, W fehlgeschlagen, V Netzwerkfehler.` im Log.
 
 Geprüft am 15.11.2026: `--install-msis` mit dem SoundCraft-MSI lief ohne
 Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
@@ -926,6 +948,13 @@ Bewusst nicht in der Allowlist:
 
 Neue, geprüfte Handler werden in `Invoke-DiskCleanup.ps1` in der Variablen
 `$allowedHandlers` ergänzt.
+
+Den Papierkorb leert `Invoke-RecycleBinClear` vor cleanmgr in einem eigenen,
+versteckten Windows-PowerShell-Prozess. Das Zeitlimit beträgt **120 Sekunden je
+Versuch**. Läuft es ab, wird der Vorgang genau einmal wiederholt. Bleiben
+danach Einträge übrig, nennt das Log die verbleibende Anzahl und der Schritt
+scheitert sichtbar in der Zusammenfassung; cleanmgr läuft vorher noch. Damit
+fällt ein nicht geleerter Papierkorb nicht mehr nur als Warnung durch.
 
 ### Temporäre Verzeichnisse
 
@@ -1461,10 +1490,16 @@ Kommandozeile für die Diagnose),
 `Remove-MaintenanceStackTrace` (entfernt PowerShell-Aufrufspuren aus dem
 Logtext; die Rohausgabe bleibt im Diagnose-Paket),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
+`Test-DevCachePrerequisite` (prüft z. B. das .NET SDK),
 `Get-TempDirectoryDefinition` (Liste der temporären Verzeichnisse für
 `Clear-TempDirectory`), `Remove-TempDirectoryContent` (rekursives Löschen mit
 Zählung der übersprungenen Einträge),
+`Invoke-RecycleBinClear` (Papierkorb-Leerung mit Zeitlimit),
 `Get-CliToolDefinition` (Liste der CLI-Aktualisierungen für `Update-CliTool`),
+`Get-RequiredPesterVersion` (liest den Manifest-Pin),
+`Remove-HigherPesterVersion` (entfernt höhere 6.x-Versionen),
+`Test-MikTexSharedSetup` (Shared- oder Benutzerinstallation),
+`Test-TransientNetworkError` (trennt Netzwerk- von Anwendungsfehlern),
 `Get-WslDistribution` / `Test-WslAptDistribution` (WSL-Distribution und
 apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Test-WslSudoPassword` (DPAPI-Passwortdatei und Prüfung) sowie
@@ -1537,7 +1572,8 @@ Issue-Bereich.
 # Falls die Execution Policy AllSigned/Restricted ist, nur für diese Sitzung freischalten:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
-# Tests (Pester 6.2.0; Installation: Install-Module Pester -MinimumVersion 6.2.0 -Scope CurrentUser)
+# Tests (Pester-Version aus PrivateData.WinMaintenance.PesterVersion, derzeit 6.2.0;
+# Installation: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser)
 Invoke-Pester -Path .\Tests
 
 # Tests parallel über Pester Run.Parallel (Runspace je Testdatei, kürzere Wandzeit)
