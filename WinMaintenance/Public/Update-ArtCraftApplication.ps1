@@ -28,7 +28,10 @@
 
         Laufende Programme werden uebersprungen, damit ihre Dateien nicht
         gesperrt sind. Fehler werden gesammelt; der Schritt schlaegt am Ende
-        fehl.
+        fehl. Voruebergehende Netzwerkfehler bei der Release-Abfrage oder beim
+        Download sind davon ausgenommen: Sie werden als Warnung protokolliert
+        (EventID 11005) und lassen den Schritt weiterlaufen, weil sie nicht die
+        Anwendung betreffen.
 
     .PARAMETER Name
         Optional: nur die genannten Anwendungen (Anzeigename oder Id)
@@ -161,6 +164,7 @@
         $targets = @()
         $currentCount = 0
         $skippedCount = 0
+        $networkWarnings = @()
         $failed = @()
 
         $abortParts = Test-MaintenanceAbortRequested
@@ -191,6 +195,14 @@
                 }
             }
             catch {
+                if (Test-TransientNetworkError -ErrorRecord $_) {
+                    $networkWarnings += $installation.Name
+                    $networkMessage = "$($installation.Name): Release-Abfrage wegen Netzwerkfehler uebersprungen: $($_.Exception.Message)"
+                    $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                    continue
+                }
+
                 $failed += $installation.Name
                 "$($installation.Name) fehlgeschlagen: Release-Abfrage: $($_.Exception.Message)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -267,10 +279,18 @@
                         }
                     }
                     catch {
+                        Remove-Item -LiteralPath $filePath -Force -ErrorAction SilentlyContinue
+                        if (Test-TransientNetworkError -ErrorRecord $_) {
+                            $networkWarnings += $target.Name
+                            $networkMessage = "$($target.Name): Download wegen Netzwerkfehler uebersprungen: $($_.Exception.Message)"
+                            $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                            Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                            continue
+                        }
+
                         $failed += $target.Name
                         "$($target.Name) fehlgeschlagen: Download/Pruefsumme: $($_.Exception.Message)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                        Remove-Item -LiteralPath $filePath -Force -ErrorAction SilentlyContinue
                         continue
                     }
 
@@ -395,7 +415,7 @@
             return
         }
 
-        "ArtCraft: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failed.Count) fehlgeschlagen." |
+        "ArtCraft: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failed.Count) fehlgeschlagen, $($networkWarnings.Count) Netzwerkfehler." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failed.Count -gt 0) {

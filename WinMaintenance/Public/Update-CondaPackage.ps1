@@ -129,7 +129,7 @@
             $ErrorActionPreference = 'Continue'
             & $condaPath update conda -y *>&1 |
                 ForEach-Object { ConvertTo-MaintenanceLogText -InputObject $_ } |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceLogOutput -LogPath $LogPath -CollapseConsecutiveDuplicates | Out-Null
         }
         finally {
             $ErrorActionPreference = $previousErrorAction

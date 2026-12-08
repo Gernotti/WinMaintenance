@@ -461,6 +461,36 @@ Describe 'Update-CondaPackage (erweitertes Update)' {
             }
         }
 
+        It 'fasst wiederholte Conda-Zeilen im Log zusammen' {
+            Mock Write-EventLog { }
+
+            $workDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_conda_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $workDir | Out-Null
+            $condaMock = Join-Path $workDir 'conda.cmd'
+            $logFile = Join-Path $workDir 'log.txt'
+            $environmentPath = Join-Path $workDir 'envs\EnvA'
+            $repeatedLine = 'the constraint python 3.15.* cannot be fulfilled'
+            $content = @"
+@echo off
+echo $repeatedLine
+echo $repeatedLine
+echo $repeatedLine
+exit /b 0
+"@
+            [IO.File]::WriteAllText($condaMock, $content, (New-Object Text.UTF8Encoding $false))
+
+            try {
+                $result = Update-CondaEnvironment -CondaPath $condaMock -EnvironmentPath $environmentPath -LogPath $logFile
+
+                $result.Success | Should -Be $true
+                $log = Get-Content -LiteralPath $logFile -Raw
+                ([regex]::Matches($log, [regex]::Escape($repeatedLine))).Count | Should -Be 1
+            }
+            finally {
+                Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'aktualisiert mit -SkipEnvironments nur conda selbst' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $false }

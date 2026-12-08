@@ -165,8 +165,9 @@ weiterhin der Schrittposition.
 | 19 Spybot | Signaturupdate, Scan |
 | 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
 
-Papierkorb- und Extension-Pack-Fehler sind Warnungen und belegen keinen
-Teil-Code. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
+Ein Papierkorb-Fehler belegt keinen Teil-Code; bleibt der Papierkorb auch
+nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 1).
+Extension-Pack-Fehler bleiben Warnungen. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
 Konsole erhält die Meldung über die Markerzeile aus
 `Get-MaintenanceChildScriptText` und `Get-MaintenanceFailureSummary`.
 
@@ -177,21 +178,21 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 
 | Schritt | Start | Abschluss | Übersprungen/abgebrochen | Gescheitert | Detail-Info | Warnung | Fehler | Typische Meldungen (Warnung/Fehler) |
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1 | 10100 | 10101 | 10102 | 10103 | 10104 | 10105 | 10106 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis |
+| 1 | 10100 | 10101 | 10102 | 10103 | 10104 | 10105 | 10106 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
 | 2 | 10200 | 10201 | 10202 | 10203 | 10204 | 10205 | 10206 | `sfc /scannow`-Fehler |
 | 3 | 10300 | 10301 | 10302 | 10303 | 10304 | 10305 | 10306 | DISM-Fehler |
 | 4 | 10400 | 10401 | 10402 | 10403 | 10404 | 10405 | 10406 | `sfc /scannow`-Fehler im zweiten Lauf |
 | 5 | 10500 | 10501 | 10502 | 10503 | 10504 | 10505 | 10506 | Laufwerk, Watchdog, `defrag` |
 | 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
-| 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | MiKTeX fehlt, Admin-Befehl |
+| 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | MiKTeX fehlt, Shared-/Benutzer-Setup, Admin-Befehl, Befehlsfehler |
 | 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
-| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Keine Installation, MSI/NSIS, Download |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Steam, Ubisoft, Epic, Rai Pal, zurückgestellte Updates |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Keine Installation, winget, laufende VM, Extension Pack |
-| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung nicht moeglich (Warnung), Pester-Fehler (Fehler) |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | Conda fehlt, Environment-Update |
-| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, Cache-Bereinigung |
+| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
 | 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
 | 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan |

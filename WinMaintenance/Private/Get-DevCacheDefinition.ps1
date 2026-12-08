@@ -9,6 +9,15 @@
         Arguments und Description. 'Clear-DevCache' fuehrt die Eintraege der
         Reihe nach aus.
 
+        Optionale Felder:
+
+        - CommandCandidates: weitere Befehlsnamen, die der Reihe nach probiert
+          werden, wenn Command nicht gefunden wird.
+        - RequiresDotNetSdk: der Befehl braucht ein installiertes .NET SDK
+          (nicht nur die Runtime).
+        - CachePath: Verzeichnis, das ohne verfuegbares Kommando direkt
+          geleert werden kann.
+
         Erweiterung: Fuer eine weitere Cache-Bereinigung genuegt ein
         zusaetzlicher Eintrag in der Liste unten. 'Clear-DevCache' muss dafuer
         nicht angepasst werden. Vorlage:
@@ -27,7 +36,7 @@
 
     .OUTPUTS
         PSCustomObject[] mit den Eigenschaften Name, Command, Arguments und
-        Description.
+        Description sowie optionalen Zusatzfeldern.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -37,13 +46,16 @@
         [pscustomobject]@{
             Name = 'pip'
             Command = 'python'
+            CommandCandidates = @('python3', 'py')
             Arguments = @('-m', 'pip', 'cache', 'purge')
+            CachePath = '%LOCALAPPDATA%\pip\Cache'
             Description = 'Python-pip-Paketcache'
         },
         [pscustomobject]@{
             Name = 'NuGet'
             Command = 'dotnet'
             Arguments = @('nuget', 'locals', 'all', '--clear')
+            RequiresDotNetSdk = $true
             Description = 'NuGet-Caches der dotnet-CLI'
         }
     )

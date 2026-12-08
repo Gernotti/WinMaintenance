@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 6. Dezember 2026 · Aktuelle Version: 0.45.3
+Stand: 8. Dezember 2026 · Aktuelle Version: 0.46.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.45.3 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.46.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,16 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.46.0 – 2026-12-08
+
+- Pester wird projektweit auf die im Manifest hinterlegte Version gepinnt (`PrivateData.WinMaintenance.PesterVersion`, derzeit 6.2.0). CLI-Aktualisierung, Test-Runner, Performance-Messung und Doku lesen denselben Wert.
+- `Update-PesterModule` entfernt nach erfolgreicher Prüfung höhere 6.x-Versionen, damit ein einfaches `Import-Module Pester` nicht die vom Projekt nicht getestete Version lädt. Ältere 6.x-Versionen bleiben als Rückfallebene.
+- MiKTeX erkennt Shared- und Benutzerinstallationen über `initexmf --report` (Rückfall: Installationspfad). `--admin` wird nur noch bei einem Shared-Setup verwendet.
+- Entwickler-Caches prüfen pip-Kandidaten und das .NET SDK; der pip-Cache lässt sich ohne Python direkt über `%LOCALAPPDATA%\pip\Cache` leeren. Fehlende optionale Werkzeuge werden übersprungen statt als Fehler gezählt.
+- Der Papierkorb wird bei einem Timeout nach 120 Sekunden genau einmal wiederholt. Bleiben danach Einträge übrig, nennt das Log die Anzahl und der Schritt scheitert sichtbar in der Zusammenfassung; cleanmgr läuft vorher noch.
+- Wiederholte Conda-Ausgabezeilen werden direkt zusammengefasst; lange Solver-Meldungen bleiben lesbar.
+- ArtCraft behandelt vorübergehende Netzwerkfehler bei Release-Abfrage und Download als Warnung (EventID 11005) statt als Schrittfehler; HTTP-Status 4xx bleibt ein echter Fehler.
 
 ## 0.45.3 – 2026-12-06
 

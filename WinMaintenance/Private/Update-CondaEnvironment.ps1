@@ -53,7 +53,7 @@
         $ErrorActionPreference = 'Continue'
         & $CondaPath update --all -y -p $EnvironmentPath *>&1 |
             ForEach-Object { ConvertTo-MaintenanceLogText -InputObject $_ } |
-            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceLogOutput -LogPath $LogPath -CollapseConsecutiveDuplicates | Out-Null
     }
     finally {
         $ErrorActionPreference = $previousErrorAction

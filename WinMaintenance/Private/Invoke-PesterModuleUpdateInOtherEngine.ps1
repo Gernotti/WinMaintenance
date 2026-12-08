@@ -33,7 +33,7 @@
     $module = Get-Module -Name WinMaintenance | Where-Object { -not [string]::IsNullOrWhiteSpace($_.ModuleBase) } | Select-Object -First 1
     if ($null -eq $module) { return $null }
     $moduleBase = [string]$module.ModuleBase
-    $helpers = @('Update-PesterModule.ps1', 'Test-PesterModuleLoad.ps1') |
+    $helpers = @('Get-RequiredPesterVersion.ps1', 'Update-PesterModule.ps1', 'Test-PesterModuleLoad.ps1') |
         ForEach-Object { Join-Path $moduleBase ('Private\' + $_) }
 
     $lines = @()

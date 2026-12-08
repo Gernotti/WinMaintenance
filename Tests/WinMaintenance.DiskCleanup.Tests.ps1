@@ -227,7 +227,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             }
         }
 
-        It 'meldet Exit-Code 1 weiterhin als Warnung, wenn Eintraege verbleiben' {
+        It 'meldet Exit-Code 1 als Schrittfehler, wenn Eintraege verbleiben' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
             Mock Complete-MaintenanceStep { }
@@ -241,12 +241,80 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Start-Process { $fakeProcess }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
 
-            Invoke-DiskCleanup
+            $thrown = $null
+            try { Invoke-DiskCleanup } catch { $thrown = $_.Exception.Message }
 
+            $thrown | Should -Match 'Papierkorb konnte nicht vollstaendig geleert werden: 2 Eintraege verbleiben'
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
-                $InputObject -like 'Papierkorb konnte nicht vollstaendig geleert werden (Exit-Code 1).*'
+                $InputObject -like 'Papierkorb konnte nicht vollstaendig geleert werden: 2 Eintraege verbleiben nach 1 Versuch (Exit-Code 1).*'
             }
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10105 }
+            Should -Invoke cleanmgr.exe -Times 1 -Exactly
+        }
+
+        It 'wiederholt die Papierkorb-Leerung nach einem Timeout genau einmal' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+
+            $script:recycleClearCalls = 0
+            Mock Invoke-RecycleBinClear {
+                $script:recycleClearCalls++
+                if ($script:recycleClearCalls -eq 1) {
+                    [pscustomobject]@{ ExitCode = -1; TimedOut = $true; ErrorText = ''; Simulated = $false }
+                }
+                else {
+                    [pscustomobject]@{ ExitCode = 0; TimedOut = $false; ErrorText = ''; Simulated = $false }
+                }
+            }
+
+            $script:recycleStateCalls = 0
+            Mock Get-RecycleBinState {
+                $script:recycleStateCalls++
+                switch ($script:recycleStateCalls) {
+                    1 { [pscustomobject]@{ ItemCount = 10; SizeBytes = 10485760 } }
+                    2 { [pscustomobject]@{ ItemCount = 5; SizeBytes = 5242880 } }
+                    default { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+                }
+            }
+
+            Invoke-DiskCleanup
+
+            Should -Invoke Invoke-RecycleBinClear -Times 2 -Exactly
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: Zeitlimit ueberschritten - Startet einen zweiten Versuch.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: 10 Eintraege vorgefunden, 10 MB freigegeben*2 Versuche*Exit-Code 0*'
+            }
+        }
+
+        It 'scheitert sichtbar, wenn auch der zweite Papierkorb-Versuch das Zeitlimit reisst' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 2; SizeBytes = 104857 } }
+            Mock Invoke-RecycleBinClear {
+                [pscustomobject]@{ ExitCode = -1; TimedOut = $true; ErrorText = ''; Simulated = $false }
+            }
+
+            $thrown = $null
+            try { Invoke-DiskCleanup } catch { $thrown = $_.Exception.Message }
+
+            $thrown | Should -Match '2 Eintraege verbleiben nach 2 Versuche'
+            $thrown | Should -Match 'Zeitlimit von 120 s ueberschritten'
+            Should -Invoke Invoke-RecycleBinClear -Times 2 -Exactly
+            Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }
 
         It 'leert den Papierkorb in einem eigenen PowerShell-Prozess' {

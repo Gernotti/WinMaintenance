@@ -213,5 +213,73 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'leert den pip-Cache direkt, wenn python fehlt, aber das Cache-Verzeichnis existiert' {
+            Mock Write-EventLog { }
+            $cacheDirectory = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_pip_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $cacheDirectory -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $cacheDirectory 'paket.whl') -Value 'x' -Encoding Ascii
+            $script:devCacheFallbackPath = $cacheDirectory
+            Mock Get-DevCacheDefinition {
+                @([pscustomobject]@{
+                        Name = 'pip'
+                        Command = 'wmint-gibt-es-nicht'
+                        Arguments = @('-m', 'pip', 'cache', 'purge')
+                        CachePath = $script:devCacheFallbackPath
+                        Description = 'Test'
+                    })
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-DevCache
+
+                (Test-Path -LiteralPath $cacheDirectory) | Should -Be $false
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Cache-Verzeichnis direkt geleert'
+                $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $cacheDirectory -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt NuGet ohne installiertes .NET-SDK' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @([pscustomobject]@{
+                        Name = 'NuGet'
+                        Command = 'cmd.exe'
+                        Arguments = @('/c', 'echo Mock-nuget-cache')
+                        RequiresDotNetSdk = $true
+                        Description = 'Test'
+                    })
+            }
+            Mock Test-DevCachePrerequisite { $false }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Clear-DevCache -WarningAction SilentlyContinue } | Should -Not -Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'NuGet: uebersprungen \(\.NET-SDK nicht gefunden\)'
+                $log | Should -Match 'Caches: 0 bereinigt, 1 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
