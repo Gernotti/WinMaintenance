@@ -22,7 +22,7 @@ sie beim Start automatisch lädt – sie ersetzt sie nicht und wiederholt sie ni
   BOM-lose Dateien als ANSI und bricht an Zeichen wie `→` oder `–`.
 - **Zwei Engines:** Jede Änderung muss unter Windows PowerShell 5.1 und unter
   PowerShell 7 laufen. Die Tests laufen auf der im Modulmanifest gepinnten
-  Pester-Version (`PrivateData.WinMaintenance.PesterVersion`, derzeit 6.2.0)
+  Pester-Version (`PrivateData.WinMaintenance.PesterVersion`, derzeit 6.3.0)
   mit `Should -Be`; `Should -Throw` ist nicht geprueft, Ausnahmen daher per
   try/catch. Pester 3.4.0 ist von diesem Rechner entfernt. Höhere 6.x-Versionen
   als der Pin entfernt `Update-PesterModule` nach erfolgreicher Prüfung.

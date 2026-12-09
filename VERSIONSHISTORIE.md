@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 9. Dezember 2026 · Aktuelle Version: 0.46.1
+Stand: 9. Dezember 2026 · Aktuelle Version: 0.46.2
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.46.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.46.2 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,11 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.46.2 – 2026-12-09
+
+- Pester wird von 6.2.0 auf 6.3.0 angehoben – die höchste Version, die sowohl Windows PowerShell 5.1 als auch PowerShell 7 unterstützt. 6.3.0 behebt die Probleme des experimentellen Parallel-Runners (eigener Session-State je Worker, keine doppelten Warnungen, übernommene Preference-Variablen) und verschärft Assertions- und Konfigurationsprüfungen.
+- Pester 3.4.0 wird erneut aus dem Systempfad entfernt; auch 6.2.0 wird deinstalliert, sodass pro Engine nur noch 6.3.0 vorhanden ist. Die Pin-Tests bilden jetzt 6.3.0 und die höhere Testversion 6.4.0 ab.
 
 ## 0.46.1 – 2026-12-09
 
