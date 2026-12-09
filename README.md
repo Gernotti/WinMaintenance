@@ -17,7 +17,7 @@ stehen in [AUTHORS.md](AUTHORS.md).
 Für Tests und statische Analyse werden außerdem **Pester** (Apache 2.0) und
 **PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Die verbindliche
 Pester-Version steht im Modulmanifest unter
-`PrivateData.WinMaintenance.PesterVersion` (derzeit 6.2.0); CLI-Aktualisierung,
+`PrivateData.WinMaintenance.PesterVersion` (derzeit 6.3.0); CLI-Aktualisierung,
 Test-Runner, Performance-Messung und diese Dokumentation lesen denselben Wert.
 Beide sind reine Entwicklungswerkzeuge; das Modul setzt sie zur Laufzeit nicht
 voraus.
@@ -1580,8 +1580,8 @@ Issue-Bereich.
 # Falls die Execution Policy AllSigned/Restricted ist, nur für diese Sitzung freischalten:
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
-# Tests (Pester-Version aus PrivateData.WinMaintenance.PesterVersion, derzeit 6.2.0;
-# Installation: Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser)
+# Tests (Pester-Version aus PrivateData.WinMaintenance.PesterVersion, derzeit 6.3.0;
+# Installation: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser)
 Invoke-Pester -Path .\Tests
 
 # Tests parallel über Pester Run.Parallel (Runspace je Testdatei, kürzere Wandzeit)
