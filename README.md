@@ -437,7 +437,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
-| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin`, Benutzer-Setup ohne; erhöht) |
+| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext) |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
@@ -578,15 +578,20 @@ Schritten: Paketdatenbank, Pakete und FNDB. `Test-MikTexSharedSetup` wertet
 `initexmf --report` aus (Zeile `SharedSetup: yes|no`) und entscheidet, ob die
 Befehle mit `--admin` laufen. Bei einer Benutzerinstallation unter
 `%LOCALAPPDATA%` entfällt `--admin`, weil MiKTeX es dort mit „option --admin
-only makes sense for a shared MiKTeX setup“ ablehnt. Die Option `--admin`
-erfordert Administratorrechte; läuft der Aufrufer nicht erhöht, wird der
-gesamte Ablauf über einen erhöhten Kindprozess ausgeführt (eine UAC-Abfrage für
-alle drei Befehle). Fehlt MiKTeX, wird der Schritt mit einer Warnung
-übersprungen (Warnung des Schritts 8). Schlägt ein Befehl fehl, laufen die
-übrigen weiter; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der
+only makes sense for a shared MiKTeX setup“ ablehnt. Der Kontext folgt dem
+Setup: Ein Shared-Setup läuft erhöht (bei Bedarf über einen erhöhten
+Kindprozess, eine UAC-Abfrage für alle drei Befehle). Ein Benutzer-Setup läuft
+im Benutzerkontext; ist der Aufrufer erhöht, wird der Ablauf de-eleviert.
+Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage, und MiKTeX
+meldet nicht „security risk: running with elevated privileges“. Fehlt MiKTeX,
+wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 8).
+Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
+Timeout was reached“), wird er als Warnung protokolliert (EventID 10805) und
+der Schritt läuft weiter. Andere Befehlsfehler lassen die übrigen Befehle
+weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der
 Abschluss steht als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y
-fehlgeschlagen.` im Log. Der Schritt läuft mit einem Watchdog von 5 Minuten,
-damit ein hängendes Update abgebrochen wird.
+fehlgeschlagen, Z übersprungen, N Netzwerkwarnungen.` im Log. Der Schritt läuft
+mit einem Watchdog von 5 Minuten, damit ein hängendes Update abgebrochen wird.
 
 `Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** - getrennt
 für x64 und x86 - über
@@ -704,8 +709,11 @@ beim Download (Zeitüberschreitung, nicht auflösbarer Host, abgelehnte
 Verbindung) zählen nicht als Anwendungsfehler: Sie werden als Warnung
 (EventID 11005) protokolliert, das betroffene Programm wird übersprungen und
 der Schritt läuft weiter. Ein HTTP-Status 4xx (außer 408/429) bleibt dagegen ein
-echter Fehler. Der Abschluss steht als `ArtCraft: X aktualisiert, Y bereits
-aktuell, Z übersprungen, W fehlgeschlagen, V Netzwerkfehler.` im Log.
+echter Fehler. Der Download hat ein hartes Zeitlimit von fünf Minuten; ein
+hängender Download endet dadurch als Warnung und nicht erst nach dem
+25-Minuten-Watchdog des Schritts. Der Abschluss steht als `ArtCraft: X
+aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen, V
+Netzwerkfehler.` im Log.
 
 Geprüft am 15.11.2026: `--install-msis` mit dem SoundCraft-MSI lief ohne
 Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben

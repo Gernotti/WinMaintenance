@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 8. Dezember 2026 · Aktuelle Version: 0.46.0
+Stand: 9. Dezember 2026 · Aktuelle Version: 0.46.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.46.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.46.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.46.1 – 2026-12-09
+
+- Entwickler-Caches führen den tatsächlich gefundenen Befehl aus; fehlt `python`, aber `py` ist vorhanden, läuft nicht mehr der nicht vorhandene Name.
+- ArtCraft lädt Pakete mit einem harten Fünf-Minuten-Timeout. Ein hängender Download endet als Netzwerkwarnung (EventID 11005) statt den Schritt bis zum 25-Minuten-Watchdog zu blockieren.
+- MiKTeX wertet einen Repository-Timeout („Sorry, but: Timeout was reached“) als Warnung (EventID 10805) statt als Schrittfehler.
+- Ein MiKTeX-Benutzer-Setup läuft vollständig im Benutzerkontext ohne Adminrechte und ohne UAC; nur ein Shared-Setup wird erhöht und verwendet `--admin`.
 
 ## 0.46.0 – 2026-12-08
 

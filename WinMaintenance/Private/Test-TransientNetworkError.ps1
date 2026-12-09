@@ -14,24 +14,36 @@
     .PARAMETER ErrorRecord
         Der im catch-Block empfangene ErrorRecord.
 
+    .PARAMETER Text
+        Ausgabe eines externen Werkzeugs, die auf einen Netzwerkfehler
+        geprueft werden soll (z. B. 'Sorry, but: Timeout was reached').
+
     .EXAMPLE
         try { Invoke-RestMethod ... } catch { Test-TransientNetworkError -ErrorRecord $_ }
+
+    .EXAMPLE
+        Test-TransientNetworkError -Text 'Sorry, but: Timeout was reached'
 
     .OUTPUTS
         System.Boolean.
     #>
-    [CmdletBinding()]
+    [CmdletBinding(DefaultParameterSetName = 'ErrorRecord')]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $true)]
-        [System.Management.Automation.ErrorRecord]$ErrorRecord
+        [Parameter(Mandatory = $true, ParameterSetName = 'ErrorRecord')]
+        [System.Management.Automation.ErrorRecord]$ErrorRecord,
+
+        [Parameter(Mandatory = $true, ParameterSetName = 'Text')]
+        [string]$Text
     )
 
     $chain = New-Object System.Collections.Generic.List[object]
-    $exception = $ErrorRecord.Exception
-    while ($null -ne $exception) {
-        $chain.Add($exception)
-        $exception = $exception.InnerException
+    if ($PSCmdlet.ParameterSetName -eq 'ErrorRecord') {
+        $exception = $ErrorRecord.Exception
+        while ($null -ne $exception) {
+            $chain.Add($exception)
+            $exception = $exception.InnerException
+        }
     }
 
     # HTTP-Status zuerst auswerten: 4xx ist kein voruebergehender Netzwerkfehler.
@@ -63,7 +75,12 @@
         }
     }
 
-    $text = (@($chain | ForEach-Object { [string]$_.Message }) -join ' ') + ' ' + [string]$ErrorRecord
+    if ($PSCmdlet.ParameterSetName -eq 'Text') {
+        $text = $Text
+    }
+    else {
+        $text = (@($chain | ForEach-Object { [string]$_.Message }) -join ' ') + ' ' + [string]$ErrorRecord
+    }
     $patterns = @(
         'Verbindungsversuch',
         'nicht richtig reagiert',

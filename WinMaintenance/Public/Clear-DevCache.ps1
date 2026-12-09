@@ -228,7 +228,10 @@
                 # Aufrufs deshalb 'Continue'; die Bewertung erfolgt ueber
                 # $LASTEXITCODE.
                 $ErrorActionPreference = 'Continue'
-                & $definition.Command @commandArguments *>&1 |
+                # Den aufgeloesten Befehl ausfuehren, nicht den Wunschnamen:
+                # Fehlt z. B. 'python', aber 'py' ist vorhanden, liefe sonst
+                # weiterhin der nicht vorhandene Name.
+                & $foundCommand @commandArguments *>&1 |
                     ForEach-Object {
                         if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
                     } |
