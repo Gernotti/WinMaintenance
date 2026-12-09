@@ -391,6 +391,14 @@ Describe 'Test-TransientNetworkError' {
 
             Test-TransientNetworkError -ErrorRecord $record | Should -Be $false
         }
+
+        It 'erkennt einen Timeout in der Werkzeugausgabe' {
+            Test-TransientNetworkError -Text 'Sorry, but: Timeout was reached' | Should -Be $true
+        }
+
+        It 'lehnt eine gewoehnliche Werkzeugausgabe ab' {
+            Test-TransientNetworkError -Text 'Der Befehl ist fehlgeschlagen.' | Should -Be $false
+        }
     }
 }
 
@@ -454,6 +462,47 @@ Describe 'Update-ArtCraftApplication' {
             }
         }
 
+        It 'behandelt einen Download-Timeout als Warnung' {
+            Mock Get-ArtCraftInstallation {
+                @([pscustomobject]@{
+                        Name = 'SoundCraft'
+                        Id = 'soundcraft'
+                        Repo = 'storytold/soundcraft'
+                        ProcessName = 'soundcraft'
+                        Kind = 'App'
+                        Version = '0.20.1'
+                        Scope = 'PerMachine'
+                    })
+            }
+            Mock Get-ArtCraftRelease {
+                [pscustomobject]@{
+                    Version = '0.21.0'
+                    AssetName = 'soundcraft-0.21.0-windows-x64.msi'
+                    AssetUrl = 'https://example.invalid/soundcraft.msi'
+                    Sha256 = ('9' * 64)
+                    SizeBytes = 16000000
+                }
+            }
+            Mock Save-ArtCraftAsset { throw (New-Object System.TimeoutException('Download-Timeout')) }
+            Mock Get-Process { @() }
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_artcraft_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                { Update-ArtCraftApplication -SkipElevation -LogPath $log } | Should -Not -Throw
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should -Match 'Download wegen Netzwerkfehler uebersprungen'
+                $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen, 1 Netzwerkfehler'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'meldet bereits aktuelle Anwendungen ohne Download' {
             Mock Get-ArtCraftInstallation {
                 @([pscustomobject]@{
@@ -469,7 +518,7 @@ Describe 'Update-ArtCraftApplication' {
             Mock Get-ArtCraftRelease {
                 [pscustomobject]@{ Version = '0.20.1'; AssetName = 'soundcraft.msi'; AssetUrl = 'https://example.invalid/x'; Sha256 = ('f' * 64); SizeBytes = 1 }
             }
-            Mock Invoke-WebRequest { throw 'Download darf nicht stattfinden' }
+            Mock Save-ArtCraftAsset { throw 'Download darf nicht stattfinden' }
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }
 
@@ -479,7 +528,7 @@ Describe 'Update-ArtCraftApplication' {
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'SoundCraft: bereits aktuell'
                 $content | Should -Match 'ArtCraft: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
-                Should -Invoke Invoke-WebRequest -Times 0 -Exactly
+                Should -Invoke Save-ArtCraftAsset -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -522,7 +571,7 @@ Describe 'Update-ArtCraftApplication' {
                     SizeBytes = 16000000
                 }
             }
-            Mock Invoke-WebRequest {
+            Mock Save-ArtCraftAsset {
                 param($Uri, $OutFile)
                 $null = $Uri
                 Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii
@@ -586,7 +635,7 @@ Describe 'Update-ArtCraftApplication' {
                     SizeBytes = 47058944
                 }
             }
-            Mock Invoke-WebRequest {
+            Mock Save-ArtCraftAsset {
                 param($Uri, $OutFile)
                 $null = $Uri
                 Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii
@@ -659,7 +708,7 @@ Describe 'Update-ArtCraftApplication' {
                     SizeBytes = 41991072
                 }
             }
-            Mock Invoke-WebRequest {
+            Mock Save-ArtCraftAsset {
                 param($Uri, $OutFile)
                 $null = $Uri
                 Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii
@@ -712,7 +761,7 @@ Describe 'Update-ArtCraftApplication' {
                     SizeBytes = 16000000
                 }
             }
-            Mock Invoke-WebRequest {
+            Mock Save-ArtCraftAsset {
                 param($Uri, $OutFile)
                 $null = $Uri
                 Set-Content -LiteralPath $OutFile -Value 'dummy' -Encoding Ascii

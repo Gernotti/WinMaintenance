@@ -192,6 +192,35 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             $thrown | Should -Match 'Unbekannte\ Cache-Namen'
         }
 
+        It 'fuehrt den gefundenen Kandidaten aus, wenn der Hauptbefehl fehlt' {
+            Mock Write-EventLog { }
+            Mock Get-DevCacheDefinition {
+                @([pscustomobject]@{
+                        Name = 'pip'
+                        Command = 'wmint-gibt-es-nicht'
+                        CommandCandidates = @('cmd.exe')
+                        Arguments = @('/c', 'echo Kandidat-ausgefuehrt')
+                        Description = 'Test'
+                    })
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_devcache_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-DevCache
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Kandidat-ausgefuehrt'
+                $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'de-eleviert den Ablauf, wenn der Prozess erhoeht ist' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $true }

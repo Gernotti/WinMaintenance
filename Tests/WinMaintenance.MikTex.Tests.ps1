@@ -5,7 +5,9 @@
 # - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 10805)
 # - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 10801
 # - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 10806)
+# - Netzwerk-Timeout: Warnung statt Schrittfehler (EventID 10805)
 # - -WhatIf: keine Befehle, Abschluss als abgebrochen
+# - Shared-Setup wird erhoeht, Benutzer-Setup de-eleviert ausgefuehrt
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -70,7 +72,7 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
-        It 'erzeugt fuer den erhoehten Lauf ein Kindskript mit Marker und Teil-Codes' {
+        It 'erzeugt fuer ein Shared-Setup im nicht erhoehten Lauf ein erhoehtes Kindskript' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
             Mock Test-MikTexSharedSetup { $true }
@@ -90,20 +92,18 @@ Describe 'Update-MikTexPackage' {
             try {
                 Update-MikTexPackage -LogPath $logFile
 
-                $marker = Get-MaintenanceFailureMarker
-                $script:miktexChildText.Contains($marker) | Should -Be $true
-                $script:miktexChildText | Should -Match 'Bit = 1'
-                $script:miktexChildText | Should -Match 'Bit = 2'
-                $script:miktexChildText | Should -Match 'Bit = 4'
-                $script:miktexChildText.Contains('exit $exitCode') | Should -Be $true
-                $script:miktexChildText | Should -Match 'update-package-database'
-                $script:miktexChildText | Should -Match '--admin'
+                $script:miktexChildText | Should -Match 'Import-Module'
+                $script:miktexChildText | Should -Match 'Update-MikTexPackage'
+                $script:miktexChildText | Should -Match '-SkipElevation'
+                $script:miktexChildText | Should -Not -Match '--admin'
 
-                # Das erzeugte Kindskript muss ausfuehrbar sein; es wird hier
-                # nur auf Syntaxfehler geprueft.
                 $parseErrors = $null
                 [void][System.Management.Automation.Language.Parser]::ParseInput($script:miktexChildText, [ref]$null, [ref]$parseErrors)
                 $parseErrors.Count | Should -Be 0
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Shared-Setup erkannt - Ablauf wird erhoeht ausgefuehrt'
+                Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -Scope It
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -111,15 +111,14 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
-        It 'erzeugt fuer eine Benutzerinstallation ein Kindskript ohne --admin' {
+        It 'fuehrt ein Benutzer-Setup im erhoehten Lauf de-eleviert aus' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }
             Mock Test-MikTexSharedSetup { $false }
-            Mock Test-IsElevated { $false }
-            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            Mock Test-IsElevated { $true }
             $script:miktexChildText = ''
-            Mock Invoke-ElevatedCommand {
-                $script:miktexChildText = [IO.File]::ReadAllText($ArgumentList[-1])
+            Mock Invoke-UnelevatedScript {
+                $script:miktexChildText = [IO.File]::ReadAllText($ScriptPath)
                 0
             }
             $previousForce = $script:MaintenanceForceCurrentContext
@@ -131,12 +130,14 @@ Describe 'Update-MikTexPackage' {
             try {
                 Update-MikTexPackage -LogPath $logFile
 
-                $script:miktexChildText | Should -Not -Match '--admin'
-                $script:miktexChildText | Should -Match 'packages'
-                $script:miktexChildText | Should -Match 'fndb'
-                $parseErrors = $null
-                [void][System.Management.Automation.Language.Parser]::ParseInput($script:miktexChildText, [ref]$null, [ref]$parseErrors)
-                $parseErrors.Count | Should -Be 0
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $ScriptPath -like '*.ps1'
+                }
+                $script:miktexChildText | Should -Match 'Update-MikTexPackage'
+                $script:miktexChildText | Should -Match '-SkipElevation'
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Benutzer-Setup erkannt - Ablauf wird im Benutzerkontext ohne Adminrechte ausgefuehrt'
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -153,6 +154,8 @@ Describe 'Update-MikTexPackage' {
                 $global:LASTEXITCODE = 0
                 'Mock miktex'
             }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -172,6 +175,7 @@ Describe 'Update-MikTexPackage' {
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10801 }
             }
             finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
@@ -185,6 +189,10 @@ Describe 'Update-MikTexPackage' {
                 $global:LASTEXITCODE = 0
                 'Mock miktex'
             }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            # Direkten Ablauf erzwingen, damit der Test die Befehlszeile prueft
+            # und nicht den de-elevierten Kindprozess.
+            $script:MaintenanceForceCurrentContext = $true
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -197,6 +205,7 @@ Describe 'Update-MikTexPackage' {
                 $log | Should -Match 'Benutzer-Setup erkannt.*ohne --admin'
             }
             finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
@@ -215,6 +224,8 @@ Describe 'Update-MikTexPackage' {
                 }
                 'Mock miktex'
             }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -229,6 +240,45 @@ Describe 'Update-MikTexPackage' {
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10806 }
             }
             finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'wertet einen Netzwerk-Timeout des Paket-Updates als Warnung' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
+            Mock Test-IsElevated { $true }
+            Mock miktex {
+                if ($Arguments -contains 'update') {
+                    $global:LASTEXITCODE = 1
+                    'Sorry, but: Timeout was reached'
+                }
+                else {
+                    $global:LASTEXITCODE = 0
+                    'OK'
+                }
+            }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-MikTexPackage -LogPath $logFile -WarningAction SilentlyContinue } | Should -Not -Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Netzwerk-Timeout, als Warnung gewertet'
+                $log | Should -Match '1 Netzwerkwarnungen'
+                $log | Should -Not -Match 'MiKTeX/LaTeX Update gescheitert'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 10805 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
@@ -239,6 +289,8 @@ Describe 'Update-MikTexPackage' {
             Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $true }
             Mock miktex { 'Mock miktex' }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
@@ -252,6 +304,7 @@ Describe 'Update-MikTexPackage' {
                 $log | Should -Match 'MiKTeX/LaTeX Update abgebrochen'
             }
             finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }

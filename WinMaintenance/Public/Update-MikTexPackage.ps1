@@ -16,9 +16,18 @@
         'option --admin only makes sense for a shared MiKTeX setup' ablehnt.
         Die Erkennung uebernimmt 'Test-MikTexSharedSetup'.
 
-        Die Option '--admin' erfordert Administratorrechte. Laeuft der Aufrufer
-        nicht erhoeht, wird der gesamte Ablauf ueber 'Invoke-ElevatedCommand' in
-        einem erhoehten Prozess ausgefuehrt (UAC-Bestaetigung erforderlich).
+        Der Kontext richtet sich nach dem Setup: Ein Shared-Setup laeuft
+        erhoeht (bei Bedarf ueber 'Invoke-ElevatedCommand', eine UAC-Abfrage).
+        Ein Benutzer-Setup laeuft im Benutzerkontext; ist der Aufrufer
+        erhoeht, wird der Ablauf ueber 'Invoke-UnelevatedScript' de-eleviert.
+        Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage und
+        MiKTeX meldet nicht 'security risk: running with elevated privileges'.
+
+        Meldet ein Befehl einen voruebergehenden Netzwerk-Timeout (z. B.
+        'Sorry, but: Timeout was reached'), wird er als Warnung protokolliert
+        (EventID 10805) und der Schritt laeuft weiter. Andere Befehlsfehler
+        lassen den Schritt am Ende scheitern.
+
         Fehlt MiKTeX auf dem System, wird der Schritt mit einer Warnung
         uebersprungen (Warnung des Schritts 8).
 
@@ -30,7 +39,7 @@
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .PARAMETER SkipElevation
-        Intern: verhindert eine erneute Erhoehung im Kindprozess.
+        Intern: verhindert einen erneuten Kontextwechsel im Kindprozess.
 
     .EXAMPLE
         Update-MikTexPackage
@@ -85,6 +94,59 @@
         return
     }
 
+    # Kontextwechsel vor dem Schrittstart: Ein Kindskript uebernimmt
+    # Start-/Abschlussmarker und die Ergebnisbewertung selbst. Ein
+    # Benutzer-Setup laeuft nie erhoeht, ein Shared-Setup nie ohne die
+    # benoetigten Administratorrechte.
+    if (-not $SkipElevation -and -not $script:MaintenanceForceCurrentContext) {
+        $isElevated = Test-IsElevated
+        $useElevatedChild = $useAdmin -and -not $isElevated
+        $useUnelevatedChild = -not $useAdmin -and $isElevated
+
+        if ($useElevatedChild -or $useUnelevatedChild) {
+            $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
+            $childScript = Join-Path $tempDirectory 'update-miktex.ps1'
+            $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
+
+            $childParameters = @{
+                SkipElevation = $true
+                LogPath = $LogPath
+            }
+            $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-MikTexPackage' -Parameters $childParameters -LogPath $LogPath
+            [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+            try {
+                if ($useElevatedChild) {
+                    'MiKTeX: Shared-Setup erkannt - Ablauf wird erhoeht ausgefuehrt (eine UAC-Abfrage).' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    $preferredPowerShell = Get-PreferredPowerShellExecutable
+                    if ($null -ne $preferredPowerShell) {
+                        $powerShellPath = $preferredPowerShell.Path
+                    }
+                    else {
+                        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                    }
+                    $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
+                }
+                else {
+                    'MiKTeX: Benutzer-Setup erkannt - Ablauf wird im Benutzerkontext ohne Adminrechte ausgefuehrt.' |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $LogPath -TimeoutMinutes 30
+                }
+
+                if ($exitCode -ne 0) {
+                    throw (New-MaintenanceContextFailureException -FunctionName 'MiKTeX-Aktualisierung' -ExitCode $exitCode -ChildLog $LogPath)
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+
+            return
+        }
+    }
+
     try {
         $stopwatch = Start-MaintenanceStep -StepId 8 -Name 'MiKTeX/LaTeX Update'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
@@ -98,86 +160,8 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
-            # Gesamten Ablauf erhoeht ausfuehren (drei Befehle, nur eine UAC-Abfrage).
-            $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
-            $childScript = Join-Path $tempDirectory 'update-miktex.ps1'
-
-            $escapedCommand = $mikTexCommand.Replace("'", "''")
-            $marker = Get-MaintenanceFailureMarker
-            $childCommandLines = for ($index = 0; $index -lt $commandDefinitions.Count; $index++) {
-                $definition = $commandDefinitions[$index]
-                $argumentList = @(@($commandPrefix) + @($definition.Arguments)) | ForEach-Object {
-                    "'" + ([string]$_).Replace("'", "''") + "'"
-                }
-                $suffix = if ($index -lt ($commandDefinitions.Count - 1)) { ',' } else { '' }
-                "    @{ Name = '$($definition.Name)'; Bit = $($definition.Bit); Arguments = @($($argumentList -join ', ')) }$suffix"
-            }
-            $childCommandBlock = $childCommandLines -join [Environment]::NewLine
-            $childText = @"
-`$ErrorActionPreference = 'Stop'
-`$commands = @(
-$childCommandBlock
-)
-`$exitCode = 0
-`$failed = @()
-foreach (`$command in `$commands) {
-    `$previousErrorAction = `$ErrorActionPreference
-    try {
-        `$ErrorActionPreference = 'Continue'
-        & '$escapedCommand' @(`$command.Arguments) 2>&1 | ForEach-Object {
-            if (`$_ -is [System.Management.Automation.ErrorRecord]) { `$_.ToString() } else { `$_ }
-        } | Out-String | Write-Output
-    }
-    finally {
-        `$ErrorActionPreference = `$previousErrorAction
-    }
-    if (`$LASTEXITCODE -ne 0) {
-        `$exitCode = `$exitCode -bor `$command.Bit
-        `$failed += `$command.Name
-    }
-}
-if (`$exitCode -ne 0) {
-    [Console]::Error.WriteLine('$marker' + ('MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: ' + (`$failed -join ', ')))
-    exit `$exitCode
-}
-exit 0
-"@
-            [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
-
-            try {
-                $logOffsetBefore = 0
-                if (Test-Path -LiteralPath $LogPath) {
-                    $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
-                }
-
-                $preferredPowerShell = Get-PreferredPowerShellExecutable
-                if ($null -ne $preferredPowerShell) {
-                    $powerShellPath = $preferredPowerShell.Path
-                }
-                else {
-                    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                }
-
-                $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
-                if ($exitCode -ne 0) {
-                    $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
-                    throw (New-MaintenanceContextFailureException -FunctionName 'MiKTeX-Aktualisierung' -ExitCode $exitCode -Text $appendedText)
-                }
-
-                "MiKTeX/LaTeX: $($commands.Count) von $($commands.Count) Befehlen erfolgreich, 0 fehlgeschlagen." |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            }
-            finally {
-                Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
-            }
-
-            Complete-MaintenanceStep -StepId 8 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath
-            return
-        }
-
         $failedCommands = @()
+        $networkWarnings = @()
         $processedCommands = 0
         foreach ($arguments in $commands) {
             if (Test-MaintenanceAbortRequested) {
@@ -188,6 +172,11 @@ exit 0
             $processedCommands++
             "--- miktex $($arguments -join ' ') ---" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $global:LASTEXITCODE = 0
+
+            $logOffsetBefore = 0
+            if (Test-Path -LiteralPath $LogPath) {
+                $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
+            }
 
             try {
                 Write-NativeCommandOutput -FilePath $mikTexCommand -ArgumentList $arguments -LogPath $LogPath
@@ -204,13 +193,26 @@ exit 0
             }
 
             if ($commandExitCode -ne 0) {
-                $failedCommands += ($arguments -join ' ')
-                "Fehlgeschlagen (Exit-Code $commandExitCode)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $commandKey = $arguments -join ' '
+                $outputText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
+                if (Test-TransientNetworkError -Text $outputText) {
+                    $networkWarnings += $commandKey
+                    $commandName = $commandLabels[$commandKey]
+                    $networkMessage = "MiKTeX: $commandName - Netzwerk-Timeout, als Warnung gewertet."
+                    $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
+                    Write-Warning $networkMessage
+                }
+                else {
+                    $failedCommands += $commandKey
+                    "Fehlgeschlagen (Exit-Code $commandExitCode)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
             }
         }
 
         $skippedCommands = $commands.Count - $processedCommands
-        "MiKTeX/LaTeX: $($processedCommands - $failedCommands.Count) von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen." |
+        $succeededCommands = $processedCommands - $failedCommands.Count - $networkWarnings.Count
+        "MiKTeX/LaTeX: $succeededCommands von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen, $($networkWarnings.Count) Netzwerkwarnungen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failedCommands.Count -gt 0) {

@@ -31,7 +31,9 @@
         fehl. Voruebergehende Netzwerkfehler bei der Release-Abfrage oder beim
         Download sind davon ausgenommen: Sie werden als Warnung protokolliert
         (EventID 11005) und lassen den Schritt weiterlaufen, weil sie nicht die
-        Anwendung betreffen.
+        Anwendung betreffen. Der Download hat ein hartes Zeitlimit von fuenf
+        Minuten; ein haengender Download endet dadurch als Warnung und nicht
+        erst nach dem 25-Minuten-Watchdog des Schritts.
 
     .PARAMETER Name
         Optional: nur die genannten Anwendungen (Anzeigename oder Id)
@@ -272,7 +274,11 @@
                     "$($target.Name): Update auf $($target.Version) ($sizeMb MB) wird geladen..." |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     try {
-                        Invoke-WebRequest -Uri $target.AssetUrl -OutFile $filePath -UseBasicParsing -TimeoutSec 600 -ErrorAction Stop
+                        # Harter Timeout fuer den gesamten Download. Ein
+                        # haengender Download wird so als Netzwerkfehler
+                        # erkannt, statt den Schritt bis zum Watchdog zu
+                        # blockieren.
+                        Save-ArtCraftAsset -Uri $target.AssetUrl -OutFile $filePath -ErrorAction Stop
                         $actualHash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
                         if ($actualHash -ne $target.Sha256.ToLowerInvariant()) {
                             throw "SHA-256 weicht ab (erwartet $($target.Sha256), erhalten $actualHash)."

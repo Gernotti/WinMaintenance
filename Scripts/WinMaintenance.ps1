@@ -11,7 +11,7 @@
     - Systemdateireparatur (SFC -> DISM -> SFC)
     - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
-    - MiKTeX-/LaTeX-Paketupdates (laeuft im erhoehten Kontext)
+    - MiKTeX-/LaTeX-Paketupdates (Shared-Setup erhoeht, Benutzer-Setup im Benutzerkontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
     - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
     - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal)
@@ -2463,7 +2463,8 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
 
 # ============================================================
 # 8. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
-#    (Exit-Code 8). Benoetigt Administratorrechte (miktex --admin);
+#    (Exit-Code 8). Shared-Setup: erhoeht mit 'miktex --admin'.
+#    Benutzer-Setup: im Benutzerkontext ohne --admin und ohne UAC.
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
