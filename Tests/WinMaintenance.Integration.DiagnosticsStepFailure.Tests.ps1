@@ -36,10 +36,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             try {
                 $names = @($archive.Entries | ForEach-Object { $_.FullName })
                 ($names -contains 'tageslog.txt') | Should -Be $true
-                # Beide SFC-Runden schlagen fehl: je ein Abschnittsordner.
-                (@($names | Where-Object { $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should -Be 2
-                (@($names | Where-Object { $_ -match 'SFC' -and $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should -Be 2
-                (@($names | Where-Object { $_ -match '[/\\]schritt-ausgabe\.txt$' }).Count) | Should -Be 2
+                # SFC ScanNow schlaegt fehl; der zweite Durchlauf entfaellt,
+                # weil SFC und DISM keine Reparatur gemeldet haben.
+                (@($names | Where-Object { $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should -Be 1
+                (@($names | Where-Object { $_ -match 'SFC' -and $_ -match '[/\\]zusammenfassung\.txt$' }).Count) | Should -Be 1
+                (@($names | Where-Object { $_ -match '[/\\]schritt-ausgabe\.txt$' }).Count) | Should -Be 1
             }
             finally {
                 $archive.Dispose()

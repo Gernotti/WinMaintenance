@@ -102,7 +102,7 @@
     $previousEncoding = [Console]::OutputEncoding
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 15 -Name 'Entwickler-Caches leeren'
+        $stopwatch = Start-MaintenanceStep -StepId 16 -Name 'Entwickler-Caches leeren'
         Write-MaintenanceLogSection -Name 'Entwickler-Caches leeren' -LogPath $LogPath | Out-Null
 
         # dotnet gibt seine Ausgabe als UTF-8 aus; PowerShell dekodiert native
@@ -270,7 +270,7 @@
         $stepReason = $null
         if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
             $message = 'Keiner der konfigurierten Cache-Befehle wurde gefunden - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
@@ -280,11 +280,11 @@
             throw (New-MaintenanceFailureException -Message "Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen: $($failedCaches -join ', ')" -Part @($definitions.Name) -FailedPart $failedCaches)
         }
 
-        Complete-MaintenanceStep -StepId 15 -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 16 -Name 'Entwickler-Caches leeren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Entwickler-Caches leeren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Cache-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Error) -Type Error
         throw
     }
     finally {

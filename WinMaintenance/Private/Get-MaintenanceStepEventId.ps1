@@ -10,7 +10,7 @@
             EventID = 10000 + (Schritt-ID * 100) + Versatz
 
         Schritt 1 belegt damit 10100 bis 10106, Schritt 2 10200 bis 10206,
-        ... Schritt 20 12000 bis 12006. Der Versatz trennt die Ereignisart:
+        ... Schritt 21 12100 bis 12106. Der Versatz trennt die Ereignisart:
 
             0  Start          (Information)
             1  Abschluss      (Information)
@@ -32,8 +32,8 @@
         Error.
 
     .EXAMPLE
-        Get-MaintenanceStepEventId -StepId 13 -Kind Warning
-        # liefert 11305
+        Get-MaintenanceStepEventId -StepId 14 -Kind Warning
+        # liefert 11405
 
     .OUTPUTS
         System.Int32 (EventID).

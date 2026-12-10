@@ -24,6 +24,11 @@
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe die Logdatei.
 
+    .PARAMETER PassThru
+        Gibt die geschriebenen Zeilen zusaetzlich als String-Array zurueck.
+        Der Aufrufer kann sie damit auswerten, ohne die Logausgabe zu
+        unterdruecken.
+
     .EXAMPLE
         Write-NativeCommandOutput -FilePath 'sfc' -ArgumentList @('/scannow')
     #>
@@ -34,19 +39,33 @@
 
         [string[]]$ArgumentList = @(),
 
-        [string]$LogPath = $script:MaintenanceLogFile
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        # Gibt die geschriebenen Zeilen zusaetzlich als Objekte zurueck.
+        # Die Logausgabe bleibt zeilenweise und fortlaufend.
+        [switch]$PassThru
     )
 
     $previousErrorAction = $ErrorActionPreference
+    $captured = New-Object System.Collections.Generic.List[string]
     try {
         $ErrorActionPreference = 'Continue'
         & $FilePath @ArgumentList *>&1 |
             ForEach-Object {
                 if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
             } |
+            ForEach-Object {
+                $line = [string]$_
+                $captured.Add($line)
+                $line
+            } |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
     }
     finally {
         $ErrorActionPreference = $previousErrorAction
+    }
+
+    if ($PassThru) {
+        return @($captured)
     }
 }

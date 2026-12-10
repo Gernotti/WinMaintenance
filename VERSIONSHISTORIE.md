@@ -1,8 +1,8 @@
-# WinMaintenance – Versionshistorie
+﻿# WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.46.3
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.46.3 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.0 - 2026-12-10
+
+- SFC ScanNow und DISM RestoreHealth sind im TUI eine Zeile mit Unteroption; DISM ist standardmaessig aus und setzt SFC davor voraus.
+- SFC und DISM werten ihre Ausgabe aus (Clean/Repaired/Failed/Unknown). DISM prueft zuerst mit ScanHealth und ruft RestoreHealth nur bei einem reparierbaren Store auf; die Ergebnisse stehen im Log.
+- Der zweite SFC-Durchlauf hat keine eigene TUI-Option mehr und laeuft nur, wenn SFC und DISM aktiv sind und mindestens einer tatsaechlich repariert hat.
+- Neuer TUI-Schritt DISM Komponentenspeicherbereinigung (StartComponentCleanup) nach Bloatware, standardmaessig aus, 60 Minuten Watchdog und dieselbe Servicing-Sperre wie SFC/DISM.
+- Die Schritte ab MiKTeX ruecken um eins nach hinten (MiKTeX 9 bis Store 21, Zusammenfassung 22); EventIDs, EVENTIDS.md, README und Tests sind angepasst.
 
 ## 0.46.3 - 2026-12-10
 

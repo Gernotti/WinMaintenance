@@ -128,7 +128,7 @@
     es im eingeschraenkten Benutzermodus weiter; Schritte mit erhoehten
     Rechten bleiben dann aus.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 20; 21 = Zusammenfassung nicht erreicht, harter
+    Schritts (aktuell 1 bis 21; 22 = Zusammenfassung nicht erreicht, harter
     Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen
     (reserviert; die Wartung laeuft stattdessen eingeschraenkt),
@@ -451,8 +451,8 @@ if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -e
             $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), unvollstaendig und stark beschaedigt (vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.Incomplete) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
-            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 21 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 22 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 22 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.ExitCode -eq 0) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
@@ -546,7 +546,7 @@ else {
 }
 
 if ($servicingState.Active) {
-    $preflightMessages.Add("Windows-Servicing: aktiv ($($servicingState.Reasons -join '; ')) SFC, DISM und SFC (zweiter Durchlauf) sind fuer diesen Lauf deaktiviert.") | Out-Null
+    $preflightMessages.Add("Windows-Servicing: aktiv ($($servicingState.Reasons -join '; ')) SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert.") | Out-Null
     foreach ($servicingDetail in @($servicingState.Details)) {
         $preflightMessages.Add("  - $servicingDetail") | Out-Null
     }
@@ -696,16 +696,18 @@ $preflightMessages.Add($wslPreflightText) | Out-Null
 
 # Standardkonfiguration (alle Schritte aktiv, Default-Timeouts)
 $script:stepEnabled = @{
-    'DiskCleanup' = $true; 'Sfc1' = $true; 'Dism' = $true; 'Sfc2' = $true;
-    'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true; 'MikTex' = $true;
-    'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
+    'DiskCleanup' = $true; 'Sfc1' = $true; 'Dism' = $false; 'Sfc2' = $false;
+    'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true;
+    'ComponentCleanup' = $false;
+    'MikTex' = $true; 'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
     'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
-    'DiskCleanup' = 11; 'Sfc1' = 4; 'Dism' = 16; 'Sfc2' = 4;
-    'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0; 'MikTex' = 5;
-    'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
+    'DiskCleanup' = 11; 'Sfc1' = 4; 'Dism' = 25; 'Sfc2' = 4;
+    'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0;
+    'ComponentCleanup' = 60;
+    'MikTex' = 5; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
@@ -833,6 +835,11 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     foreach ($stepId in @($script:stepEnabled.Keys)) {
         $script:stepEnabled[$stepId] = $true
     }
+    # Die Komponentenspeicherbereinigung ist irreversibel und bleibt deshalb
+    # auch bei -AllSteps aus; nur -IncludeAllOptions aktiviert sie mit.
+    if (-not $IncludeAllOptions) {
+        $script:stepEnabled['ComponentCleanup'] = $false
+    }
     $enableAllOptions = $IncludeAllOptions.IsPresent
     $script:javaStopProcesses = $enableAllOptions
     $script:bloatAutostartDisable = $enableAllOptions
@@ -843,11 +850,20 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     $script:cleanupOldLogs = $enableAllOptions
 }
 
+# DISM ist eine Unteroption von SFC ScanNow: Ist sie aktiv, laeuft SFC
+# immer davor. Der zweite SFC-Durchlauf ist nur bei aktiven SFC+DISM
+# moeglich; ob er tatsaechlich laeuft, entscheidet spaeter das Reparatur-
+# ergebnis.
+if ($script:stepEnabled['Dism']) {
+    $script:stepEnabled['Sfc1'] = $true
+}
+$script:stepEnabled['Sfc2'] = [bool]($script:stepEnabled['Sfc1'] -and $script:stepEnabled['Dism'])
+
 # Aktives Windows-Servicing: SFC und DISM wuerden auf die CBS-Sperre warten
-# und im Watchdog enden. Die drei Schritte bleiben fuer diesen Lauf hart aus;
-# die gespeicherte Auswahl in der JSON wird nicht veraendert.
+# und im Watchdog enden. Die Reparaturschritte bleiben fuer diesen Lauf hart
+# aus; die gespeicherte Auswahl in der JSON wird nicht veraendert.
 if ($servicingState.Active) {
-    foreach ($stepId in @('Sfc1', 'Dism', 'Sfc2')) {
+    foreach ($stepId in @('Sfc1', 'Dism', 'Sfc2', 'ComponentCleanup')) {
         $script:stepEnabled[$stepId] = $false
         $script:servicingRestrictedSteps[$stepId] = $true
     }
@@ -1090,7 +1106,7 @@ if ($pendingRebootState.Pending) {
 }
 
 if ($servicingState.Active) {
-    $servicingMessage = "Windows-Servicing ist aktiv ($($servicingState.Reasons -join '; ')). SFC, DISM RestoreHealth und SFC (zweiter Durchlauf) sind fuer diesen Lauf deaktiviert; nach einem Neustart stehen sie wieder zur Verfuegung."
+    $servicingMessage = "Windows-Servicing ist aktiv ($($servicingState.Reasons -join '; ')). SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert; nach einem Neustart stehen sie wieder zur Verfuegung."
     if (-not $tuiLaunched) {
         Write-Host $servicingMessage -ForegroundColor Yellow
     }
@@ -1105,12 +1121,13 @@ if ($servicingState.Active) {
 # Schaetzung fuer den Zeitfortschritt des aktuellen Schritts.
 $stepExpectedMinutes = @{
     'Datentraegerbereinigung' = 6.52
-    'SFC' = 4.99
+    'SFC ScanNow' = 4.99
     'DISM RestoreHealth' = 14.34
     'SFC (zweiter Durchlauf)' = 1.01
     'Defragmentierung' = 0.86
     'Chocolatey Upgrade' = 1.74
     'Bloatware deinstallieren' = 1.0
+    'DISM Komponentenspeicherbereinigung' = 15.0
     'MiKTeX/LaTeX Update' = 2.0
     'Java-Updates' = 3.0
     'ArtCraft-Apps aktualisieren' = 10.0
@@ -1131,12 +1148,13 @@ $stepExpectedMinutes = @{
 # zaehlen Gesamtbalken und Statuszeile nur die im TUI aktiven Schritte.
 $stepDisplayNames = @{
     'DiskCleanup' = 'Datentraegerbereinigung'
-    'Sfc1' = 'SFC'
+    'Sfc1' = 'SFC ScanNow'
     'Dism' = 'DISM RestoreHealth'
     'Sfc2' = 'SFC (zweiter Durchlauf)'
     'Defrag' = 'Defragmentierung'
     'Choco' = 'Chocolatey Upgrade'
     'Bloatware' = 'Bloatware deinstallieren'
+    'ComponentCleanup' = 'DISM Komponentenspeicherbereinigung'
     'MikTex' = 'MiKTeX/LaTeX Update'
     'Java' = 'Java-Updates'
     'ArtCraft' = 'ArtCraft-Apps aktualisieren'
@@ -2476,6 +2494,45 @@ catch {
 }
 
 # ============================================================
+# Reparaturergebnisse von SFC/DISM fuer die Entscheidung ueber den
+# zweiten SFC-Durchlauf. Die Funktionen schreiben ihren Status als JSON;
+# der Elternprozess liest ihn nach dem Schritt. Die Dateien liegen im
+# TEMP-Verzeichnis des Laufs und werden vor dem Start entfernt.
+# ============================================================
+$script:sfcResultPath = Join-Path $env:TEMP ('WinMaintenance_SfcResult_' + [guid]::NewGuid().ToString('N') + '.json')
+$script:dismResultPath = Join-Path $env:TEMP ('WinMaintenance_DismResult_' + [guid]::NewGuid().ToString('N') + '.json')
+Remove-Item -LiteralPath $script:sfcResultPath, $script:dismResultPath -Force -ErrorAction SilentlyContinue
+
+function Read-MaintenanceRepairResult {
+    [CmdletBinding()]
+    param(
+        [string]$Path
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) { return $null }
+    try {
+        return (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json)
+    }
+    catch {
+        Write-Verbose "Reparaturergebnis nicht lesbar ($Path): $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Format-MaintenanceRepairResult {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [string]$Tool,
+        $Result
+    )
+
+    if ($null -eq $Result) { return "$Tool-Ergebnis: unbekannt (kein Ergebnis)." }
+    $repairedText = if ([bool]$Result.Repaired) { 'ja' } else { 'nein' }
+    return "$Tool-Ergebnis: $($Result.Status) (Repariert: $repairedText, Exit-Code $($Result.ExitCode))."
+}
+
+# ============================================================
 # 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
 #    Verzeichnisse (Exit-Code 1)
 #    Der Watchdog beendet bei Zeitueberschreitung sofort (-ImmediateKillOnTimeout):
@@ -2494,39 +2551,62 @@ if ($script:stepEnabled['DiskCleanup']) {
 }
 
 # ============================================================
-# 2. SFC - prueft und repariert Systemdateien (Exit-Code 2)
+# 2. SFC ScanNow - prueft und repariert Systemdateien (Exit-Code 2)
+#    DISM RestoreHealth ist eine Unteroption und laeuft nur, wenn sie im
+#    TUI aktiviert wurde. Der zweite SFC-Durchlauf folgt nur bei einer
+#    nachgewiesenen Reparatur (siehe Schritt 4).
 # ============================================================
+$sfcResult = $null
 if ($script:stepEnabled['Sfc1']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
-        Invoke-SfcScan -StepName 'SFC' -StepId 2
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC ScanNow' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
+        Invoke-SfcScan -StepName 'SFC ScanNow' -StepId 2 -ResultPath $script:sfcResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    $sfcResult = Read-MaintenanceRepairResult -Path $script:sfcResultPath
+    (Format-MaintenanceRepairResult -Tool 'SFC' -Result $sfcResult) | Write-MaintenanceStepLog -LogPath $session.LogPath
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'SFC'
+    Write-MaintenanceStepSkip -DisplayName 'SFC ScanNow'
 }
 
 # ============================================================
 # 3. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 3)
+#    Die Funktion prueft zuerst mit ScanHealth und ruft RestoreHealth nur
+#    bei einem reparierbaren Store auf. Das Ergebnis entscheidet mit ueber
+#    den zweiten SFC-Durchlauf.
 # ============================================================
+$dismResult = $null
 if ($script:stepEnabled['Dism']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Dism'] -Action {
-        Repair-ComponentStore
+        Repair-ComponentStore -ResultPath $script:dismResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    $dismResult = Read-MaintenanceRepairResult -Path $script:dismResultPath
+    (Format-MaintenanceRepairResult -Tool 'DISM' -Result $dismResult) | Write-MaintenanceStepLog -LogPath $session.LogPath
 } else {
     Write-MaintenanceStepSkip -DisplayName 'DISM RestoreHealth'
 }
 
 # ============================================================
-# 4. SFC (zweiter Durchlauf) - nutzt reparierten Komponentenstore (Exit-Code 4)
+# 4. SFC (zweiter Durchlauf) - nur wenn SFC und DISM aktiv sind und
+#    mindestens einer von beiden tatsaechlich repariert hat (Exit-Code 4).
 # ============================================================
-if ($script:stepEnabled['Sfc2']) {
+$sfcRepaired = ($null -ne $sfcResult -and [bool]$sfcResult.Repaired)
+$dismRepaired = ($null -ne $dismResult -and [bool]$dismResult.Repaired)
+$sfc2Reason = ''
+if (-not $script:stepEnabled['Sfc2']) {
+    $sfc2Reason = 'SFC 2 setzt SFC ScanNow und DISM RestoreHealth voraus.'
+}
+elseif (-not ($sfcRepaired -or $dismRepaired)) {
+    $sfc2Reason = 'SFC und DISM haben keine Reparatur gemeldet.'
+}
+
+if ([string]::IsNullOrWhiteSpace($sfc2Reason)) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
         Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'SFC (zweiter Durchlauf)'
+    Write-MaintenanceStepSkip -DisplayName 'SFC (zweiter Durchlauf)' -Reason $sfc2Reason
 }
 
 # ============================================================
@@ -2591,13 +2671,28 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
 }
 
 # ============================================================
-# 8. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
-#    (Exit-Code 8). Shared-Setup: erhoeht mit 'miktex --admin'.
+# 8. DISM Komponentenspeicherbereinigung - entfernt abgeloeste
+#    Komponenten aus WinSxS (Exit-Code 8). Standardmaessig aus; nur auf
+#    ausdrueckliche Auswahl. Der Watchdog ist grosszuegig, weil der Lauf
+#    auch nach Patchtagen lange dauern kann.
+# ============================================================
+if ($script:stepEnabled['ComponentCleanup']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM Komponentenspeicherbereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -Action {
+        Invoke-ComponentStoreCleanup
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'DISM Komponentenspeicherbereinigung'
+}
+
+# ============================================================
+# 9. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
+#    (Exit-Code 9). Shared-Setup: erhoeht mit 'miktex --admin'.
 #    Benutzer-Setup: im Benutzerkontext ohne --admin und ohne UAC.
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['MikTex'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -Action {
         Update-MikTexPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2606,13 +2701,13 @@ if ($script:stepEnabled['MikTex']) {
 }
 
 # ============================================================
-# 9. Java-Updates - Oracle JRE 8 x64/x86 (Exit-Code 9).
+# 10. Java-Updates - Oracle JRE 8 x64/x86 (Exit-Code 10).
 #    Benoetigt Administratorrechte; Watchdog 7 Minuten fuer Download
 #    und MSI-Installation je Architektur. Laufen Java-Prozesse der
 #    JRE-8-Installationen, wird mit Warnung uebersprungen.
 # ============================================================
 if ($script:stepEnabled['Java']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['Java'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['Java'] -Action {
         if ($script:javaStopProcesses) { Update-JavaRuntime -StopJavaProcesses } else { Update-JavaRuntime }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2621,11 +2716,11 @@ if ($script:stepEnabled['Java']) {
 }
 
 # ============================================================
-# 10. ArtCraft-Apps aktualisieren - ArtCraft-Suite inklusive ArtCraft
-#     selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 10)
+# 11. ArtCraft-Apps aktualisieren - ArtCraft-Suite inklusive ArtCraft
+#     selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 11)
 # ============================================================
 if ($script:stepEnabled['ArtCraft']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
         Update-ArtCraftApplication
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2634,12 +2729,12 @@ if ($script:stepEnabled['ArtCraft']) {
 }
 
 # ============================================================
-# 11. Spiele aktualisieren - Steam, Ubisoft Connect, Epic und Rai Pal
-#     in dieser Reihenfolge (Exit-Code 11)
+# 12. Spiele aktualisieren - Steam, Ubisoft Connect, Epic und Rai Pal
+#     in dieser Reihenfolge (Exit-Code 12)
 # ============================================================
 $script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
 if ($script:stepEnabled['Games']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:gamesTimeoutMinutes -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -Action {
         Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2648,12 +2743,12 @@ if ($script:stepEnabled['Games']) {
 }
 
 # ============================================================
-# 12. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 12).
+# 13. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 13).
 #    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
 #    Version; laufende virtuelle Maschinen fuehren zum Skip.
 # ============================================================
 if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
         Update-VirtualBox
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2662,13 +2757,13 @@ if ($script:stepEnabled['VirtualBox']) {
 }
 
 # ============================================================
-# 13. CLI-Tools, JDownloader und BleachBit (Exit-Code 13)
+# 14. CLI-Tools, JDownloader und BleachBit (Exit-Code 14)
 #    JDownloader und BleachBit haben keinen eigenen TUI-Eintrag; sie
 #    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, zwischen
 #    den CLI-Tools und Conda.
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
         Update-CliTool
         Update-JDownloader
         Update-BleachBitWinapp2
@@ -2679,11 +2774,11 @@ if ($script:stepEnabled['CliTools']) {
 }
 
 # ============================================================
-# 14. Conda - aktualisiert Conda selbst, optional alle Environments
-#     (laeuft im Benutzerkontext, Exit-Code 14)
+# 15. Conda - aktualisiert Conda selbst, optional alle Environments
+#     (laeuft im Benutzerkontext, Exit-Code 15)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
         Update-CondaPackage -SkipEnvironments:(-not $script:condaAllEnvironments)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2692,10 +2787,10 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 15. Entwickler-Caches leeren - pip, NuGet (Exit-Code 15)
+# 16. Entwickler-Caches leeren - pip, NuGet (Exit-Code 16)
 # ============================================================
 if ($script:stepEnabled['DevCache']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2704,10 +2799,10 @@ if ($script:stepEnabled['DevCache']) {
 }
 
 # ============================================================
-# 16. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 16)
+# 17. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 17)
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
         Update-WslDistribution -NoPasswordPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2716,10 +2811,10 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 17. Windows Update - OS-Updates installieren (Exit-Code 17)
+# 18. Windows Update - OS-Updates installieren (Exit-Code 18)
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
         try {
@@ -2742,10 +2837,10 @@ if ($script:stepEnabled['WinUpdate']) {
 }
 
 # ============================================================
-# 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
+# 19. Defender - Signaturen + Schnellscan (Exit-Code 19)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
         Invoke-DefenderMaintenance
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2754,13 +2849,13 @@ if ($script:stepEnabled['Defender']) {
 }
 
 # ============================================================
-# 19. Spybot - Signaturen und Programm aktualisieren (Exit-Code 19).
+# 20. Spybot - Signaturen und Programm aktualisieren (Exit-Code 20).
 #    Der System-Scan mit Bereinigung ist die TUI-Unteroption
 #    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
 #    der Watchdog deckt auch lange Scans ab.
 # ============================================================
 if ($script:stepEnabled['Spybot']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
         if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2769,10 +2864,10 @@ if ($script:stepEnabled['Spybot']) {
 }
 
 # ============================================================
-# 20. Microsoft Store Updates (Benutzerkontext, Exit-Code 20)
-# 21. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 21. Microsoft Store Updates (Benutzerkontext, Exit-Code 21)
+# 22. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 20 (Store-Updates) und wird
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 21 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -2841,7 +2936,7 @@ if ($storeEnabled -and (Test-TuiSkipRequested -State $script:skipState)) {
     $storeEnabled = $false
     Write-Host 'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
     Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
     Clear-MaintenanceSkipState
 }
 
@@ -2858,7 +2953,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 20
+    `$storeExit = 21
     `$storeErrorText = if (`$null -ne `$_.Exception -and -not [string]::IsNullOrWhiteSpace(`$_.Exception.Message)) { `$_.Exception.Message } else { `$_.ToString() }
     `$storeErrorLine = (`$storeErrorText + [Environment]::NewLine + `$_.ScriptStackTrace).TrimEnd()
     [IO.File]::AppendAllText('$escapedDailyLog', (`$storeErrorLine + [Environment]::NewLine), (New-Object Text.UTF8Encoding `$true))
@@ -2886,7 +2981,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 20: Microsoft Store Updates im Benutzerkontext.
+# Schritt 21: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -2920,7 +3015,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 20
+$storeExitCode = 21
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -2936,7 +3031,7 @@ try {
         $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
         $storeExitCode = 0
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         Clear-MaintenanceSkipState
     }
@@ -2951,7 +3046,7 @@ try {
             if (Test-Path -LiteralPath $userChildLog) {
                 $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
             }
-            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 20 `
+            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 21 `
                 -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
                 -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
         }
@@ -2960,15 +3055,15 @@ try {
             $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
         }
         elseif ($childExit -ne 0) {
-            $ExitCode = 20
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            $ExitCode = 21
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
         }
 
         # Der Store-Schritt schreibt seinen Fehler ueber exitcode.txt in den
         # Elternprozess. Der Exit-Code allein nennt den Schritt nicht; die
         # Zusammenfassung muss ihn deshalb ausdruecklich aufnehmen.
         if ($storeExitCode -ne 0 -and -not $storeUserSkip -and -not (Test-TuiAbortStopAfterStep -State $script:abortState)) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
         }
 
         # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -3043,7 +3138,7 @@ catch {
         $storeSkipReason = Get-TuiSkipMessage -Stage $skipStage
         $storeExitCode = 0
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         Clear-MaintenanceSkipState
     }
@@ -3066,13 +3161,13 @@ catch {
         if (Test-Path -LiteralPath $userChildLog) {
             $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
         }
-        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 20 `
+        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 21 `
             -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
             -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
         $ExitCode = if ($isAbort) { 97 } else { 20 }
         if (-not $isAbort) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
         }
     }
 }
@@ -3107,7 +3202,7 @@ if ($storeEnabled) {
     }
 }
 
-# Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 22: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
@@ -3247,5 +3342,8 @@ Remove-Item Env:\WINMAINTENANCE_SKIP_SIGNAL -ErrorAction SilentlyContinue
 # Watchdog-Signal aufraeumen.
 Remove-Item -LiteralPath $script:watchdogSignalPath -Force -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_WATCHDOG_SIGNAL -ErrorAction SilentlyContinue
+
+# Reparaturergebnisse von SFC/DISM aufraeumen.
+Remove-Item -LiteralPath $script:sfcResultPath, $script:dismResultPath -Force -ErrorAction SilentlyContinue
 
 exit $ExitCode

@@ -33,6 +33,29 @@ function Get-StepEventIdSet {
     return @(1..89 | ForEach-Object { [string](10000 + ($_ * 100) + $Offset) })
 }
 
+function Write-IntegrationConfig {
+    <#
+    .SYNOPSIS
+        Schreibt eine Konfiguration mit allen Schritten fuer den Sandkasten.
+    .DESCRIPTION
+        Die Integrationstests sollen alle Schritte ausfuehren. Die neuen
+        Standardwerte lassen DISM und die Komponentenspeicherbereinigung aus;
+        deshalb wird hier eine JSON mit allen Schritten erzeugt. Unteroptionen
+        bleiben auf ihren Standardwerten.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    . (Join-Path $repoRoot 'TUI\TUI.State.ps1')
+    $state = New-TuiState
+    $state.dismRestoreHealth = $true
+    foreach ($step in $state.steps) { $step.enabled = $true }
+    ConvertTo-TuiConfigObject -State $state | ConvertTo-Json -Depth 5 |
+        Set-Content -LiteralPath $Path -Encoding UTF8
+}
+
 function Export-MaintenanceTestWrapper {
     param(
         [string]$WrapperPath,
@@ -78,7 +101,9 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics, [string]$AbortStage = '', [switch]$ServicingActive)
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics, [string]$AbortStage = '', [switch]$ServicingActive, [switch]$MockSfcRepair, [switch]$MockDismRepair)
+$global:SimulateSfcRepair = $MockSfcRepair.IsPresent
+$global:SimulateDismRepair = $MockDismRepair.IsPresent
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
@@ -239,9 +264,19 @@ function global:Install-WindowsUpdate { return 'Mock: Install-WindowsUpdate' }
 
 function global:sfc {
     if ($FailSfc) { throw 'Mock-Fehler in sfc' }
+    if ($global:SimulateSfcRepair) { return 'Der Windows-Ressourcenschutz hat beschaedigte Dateien gefunden und erfolgreich repariert.' }
     return 'Mock: sfc /scannow'
 }
-function global:DISM { return 'Mock: DISM /RestoreHealth' }
+function global:DISM {
+    $global:LASTEXITCODE = 0
+    $joined = $args -join ' '
+    if ($joined -match 'ScanHealth') {
+        if ($global:SimulateDismRepair) { return 'Der Komponentenspeicher ist reparierbar.' }
+        return 'Keine Komponentenspeicherbeschaedigung erkannt.'
+    }
+    if ($joined -match 'RestoreHealth') { return 'Der Wiederherstellungsvorgang wurde erfolgreich abgeschlossen.' }
+    return 'The operation completed successfully.'
+}
 function global:defrag { return 'Mock: defrag' }
 function global:choco { $global:LASTEXITCODE = 0; return 'Mock: choco upgrade' }
 function global:miktex { $global:LASTEXITCODE = 0; return 'Mock: miktex --admin update' }
@@ -272,6 +307,7 @@ exit $LASTEXITCODE
     # Rechtepruefung wird ueber WINMAINTENANCE_TEST_NO_ELEVATION uebersprungen.
     $scriptCopy = Join-Path $scriptsDir 'WinMaintenance.ps1'
     Copy-Item -LiteralPath $scriptPath -Destination $scriptCopy -Force
+    Write-IntegrationConfig -Path (Join-Path $scriptsDir 'WinMaintenance.json')
 
     $wrapperText = $wrapperText.Replace('__SANDBOX__', $SandboxPath)
     $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)

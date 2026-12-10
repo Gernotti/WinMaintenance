@@ -55,7 +55,7 @@
     function Write-ExternalWarning {
         param([string]$Message)
         $Message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message $Message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $Message -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
         Write-Warning $Message
     }
 

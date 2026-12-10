@@ -130,7 +130,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Spybot: nicht installiert.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -198,7 +198,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 19 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 20 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         if (-not [string]::IsNullOrWhiteSpace($installation.Version)) {
@@ -233,7 +233,7 @@
             }
             else {
                 $updateText = "Signaturupdate fehlgeschlagen (Exit-Code $($updateResult.ExitCode))"
-                Write-MaintenanceEvent -Message "Spybot: Signaturupdate meldet Exit-Code $($updateResult.ExitCode)." -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message "Spybot: Signaturupdate meldet Exit-Code $($updateResult.ExitCode)." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             }
             "$updateText." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
@@ -249,7 +249,7 @@
         if (-not $Scan) {
             $summary = "Spybot: $updateText, kein System-Scan (Unteroption aus)."
             $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 19 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
 
@@ -258,10 +258,10 @@
             $null -eq (Get-Command -Name $scanCommandPath -ErrorAction SilentlyContinue)) {
             'SDScan.exe nicht gefunden - System-Scan uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message 'Spybot: SDScan.exe nicht gefunden, System-Scan uebersprungen.' -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message 'Spybot: SDScan.exe nicht gefunden, System-Scan uebersprungen.' -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             $summary = "Spybot: $updateText, Scan uebersprungen (SDScan.exe fehlt)."
             $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 19 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
 
@@ -339,7 +339,7 @@
             if ($cleaningProven) {
                 "SDScan.exe meldet Exit-Code $scanExitCode, die Bereinigung ist aber belegt (Bereinigungsdatei vorhanden)." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message "Spybot: SDScan.exe meldet Exit-Code $scanExitCode nach belegter Bereinigung." -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message "Spybot: SDScan.exe meldet Exit-Code $scanExitCode nach belegter Bereinigung." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             }
             else {
                 throw (New-MaintenanceFailureException -Message "Spybot-Scan meldet Exit-Code $scanExitCode (Scan fehlgeschlagen)." -Part @('Signaturupdate', 'Scan') -FailedPart @('Scan'))
@@ -359,21 +359,21 @@
         else {
             'Bereinigung ohne Wirkung: keine neue Bereinigungsdatei unter Cleaning.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message "Spybot: $($report.Found) Funde, aber keine Bereinigung nachgewiesen." -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message "Spybot: $($report.Found) Funde, aber keine Bereinigung nachgewiesen." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
         }
 
         $summary = "Spybot: $updateText, Scan: $scanText ($cleaningText, Dauer $('{0:hh\:mm\:ss}' -f $scanDuration))."
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($null -ne $report -and $report.Found -gt 0) {
-            Write-MaintenanceEvent -Message "Spybot-Scan: $($report.Found) Funde, $($report.Cleaned) bereinigt." -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Info) -Type Information
+            Write-MaintenanceEvent -Message "Spybot-Scan: $($report.Found) Funde, $($report.Cleaned) bereinigt." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Info) -Type Information
         }
 
-        Complete-MaintenanceStep -StepId 19 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Spybot-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Spybot-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Error) -Type Error
         throw
     }
 }

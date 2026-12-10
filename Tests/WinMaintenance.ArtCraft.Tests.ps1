@@ -454,7 +454,7 @@ Describe 'Update-ArtCraftApplication' {
                 $content | Should -Match 'Release-Abfrage wegen Netzwerkfehler uebersprungen'
                 $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen, 1 Netzwerkfehler'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -495,7 +495,7 @@ Describe 'Update-ArtCraftApplication' {
                 $content | Should -Match 'Download wegen Netzwerkfehler uebersprungen'
                 $content | Should -Match 'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen, 1 Netzwerkfehler'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

@@ -62,7 +62,7 @@
         $message = 'MiKTeX (miktex) nicht gefunden - Schritt uebersprungen.'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'MiKTeX/LaTeX Update' -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -148,7 +148,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 8 -Name 'MiKTeX/LaTeX Update'
+        $stopwatch = Start-MaintenanceStep -StepId 9 -Name 'MiKTeX/LaTeX Update'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
 
         if ($useAdmin) {
@@ -200,7 +200,7 @@
                     $commandName = $commandLabels[$commandKey]
                     $networkMessage = "MiKTeX: $commandName - Netzwerk-Timeout, als Warnung gewertet."
                     $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
                     Write-Warning $networkMessage
                 }
                 else {
@@ -222,11 +222,11 @@
             throw (New-MaintenanceFailureException -Message "MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
         }
 
-        Complete-MaintenanceStep -StepId 8 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 9 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'MiKTeX/LaTeX Update' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "MiKTeX-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "MiKTeX-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Error) -Type Error
         throw
     }
 }

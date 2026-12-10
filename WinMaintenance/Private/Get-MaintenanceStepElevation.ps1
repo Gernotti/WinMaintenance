@@ -34,6 +34,7 @@
         'Defrag' = $true
         'Choco' = $true
         'Bloatware' = $true
+        'ComponentCleanup' = $true
         'MikTex' = $true
         'Java' = $true
         'ArtCraft' = $true

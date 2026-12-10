@@ -3,14 +3,14 @@
 #
 # Geprueft wird:
 # - Erkennung ueber die Deinstallationseintraege bzw. Standardverzeichnisse
-# - Skip ohne Installation (EventID 11905)
+# - Skip ohne Installation (EventID 12005)
 # - Standardlauf: nur Signatur-/Programmupdate, kein Scan
 # - -Scan: System-Scan und Bereinigung in einem Aufruf
 #   (SDScan.exe /scan /autoclean ...); kein SDScanCmd.exe, kein SDCleaner.exe
 # - Zusammenfassung mit Fundzahl, Bereinigungsstatus und Dauer
 # - Wirkungskontrolle: ohne neue Bereinigungsdatei gilt die Bereinigung als
-#   wirkungslos (Warnung 11905), auch wenn der Scan Exit-Code 0 meldet
-# - Fehler des Scans (Exit-Code) und Zeitlimit fuehren zum Abbruch (11906);
+#   wirkungslos (Warnung 12005), auch wenn der Scan Exit-Code 0 meldet
+# - Fehler des Scans (Exit-Code) und Zeitlimit fuehren zum Abbruch (12006);
 #   die Spybot-Codes 2, 4 und 6 bedeuten Funde und sind Erfolg
 # - -SkipSignatureUpdate und -DeepScan wirken auf die Argumente
 # - -WhatIf fuehrt keine Aktionen aus
@@ -169,7 +169,7 @@ Describe 'Update-Spybot' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Spybot - Search & Destroy ist nicht installiert'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -301,7 +301,7 @@ Describe 'Update-Spybot' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Bereinigung ohne Wirkung: keine neue Bereinigungsdatei unter Cleaning\.'
                 $log | Should -Match 'Scan: 3 Funde, 0 bereinigt \(Bereinigung ohne Wirkung, Dauer'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -323,7 +323,7 @@ Describe 'Update-Spybot' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'keine Funde zu loesen'
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11905 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -345,7 +345,7 @@ Describe 'Update-Spybot' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Funde: 2 \(bereinigt 2, Fehler 0\)'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11904 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12004 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -367,7 +367,7 @@ Describe 'Update-Spybot' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Scan: 0 Funde, 0 bereinigt'
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11904 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12004 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -423,14 +423,14 @@ Describe 'Update-Spybot' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'meldet Exit-Code -1073741819, die Bereinigung ist aber belegt'
                 $log | Should -Match 'Scan: 7 Funde, 7 bereinigt \(Bereinigung ausgefuehrt'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'protokolliert einen Scan-Fehler mit EventID 11906' {
+        It 'protokolliert einen Scan-Fehler mit EventID 12006' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
             Mock Invoke-ExternalCommandWithTimeout {
@@ -451,7 +451,7 @@ Describe 'Update-Spybot' {
                 $thrown | Should -Not -BeNullOrEmpty
                 $thrown | Should -Match 'Exit-Code 1'
 
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11906 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -481,7 +481,7 @@ Describe 'Update-Spybot' {
                 $thrown | Should -Not -BeNullOrEmpty
                 $thrown | Should -Match 'Zeitlimit'
 
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11906 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12006 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

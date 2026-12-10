@@ -90,7 +90,7 @@ Import-Module .\WinMaintenance\WinMaintenance.psd1
 .\Scripts\WinMaintenance.ps1
 
 # Einzelschritte (als Administrator) direkt aufrufen
-Invoke-SfcScan -StepName 'SFC'
+Invoke-SfcScan -StepName 'SFC ScanNow'
 Repair-ComponentStore
 Invoke-DiskCleanup
 Clear-TempDirectory
@@ -116,7 +116,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | Option | Wirkung |
 |---|---|
 | `-UseSavedConfig` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
-| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. |
+| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. Die irreversible Komponentenspeicherbereinigung bleibt aus und wird nur mit `-IncludeAllOptions` aktiviert. |
 | `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` alle Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
@@ -193,7 +193,7 @@ Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
 Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
 unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
-Error-Code 21 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+Error-Code 22 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
 und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
@@ -258,7 +258,7 @@ wieder, sobald `t` den Watchdog erneut einschaltet. Das Umschalten erscheint
 als EventID 2013 im Anwendungsprotokoll.
 
 Nach jedem Schritt erscheint im Konsolenfenster eine Statuszeile mit Dauer und
-Exit-Code, z. B. `SFC in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
+Exit-Code, z. B. `SFC ScanNow in 12,3 Sekunden abgeschlossen, Exit-Code = 0`.
 
 Während des Laufs bricht die Taste `n` den aktuellen Schritt ab und überspringt
 ihn; danach läuft die Wartung mit dem nächsten Schritt weiter. Einmal `n`
@@ -318,7 +318,7 @@ gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
-Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM,
+Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM, DISM-Komponentenspeicherbereinigung,
 Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
 Windows Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
 TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
@@ -336,8 +336,8 @@ bleibt für eine abgebrochene Erhöhung reserviert.
 
 ### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Position
-21 ist die Zusammenfassung). **21** bedeutet: Der Lauf endete vor der
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–22; Position
+22 ist die Zusammenfassung). **22** bedeutet: Der Lauf endete vor der
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
@@ -358,8 +358,8 @@ gescheitert, Info, Warnung, Fehler).
 | Bereich | Bedeutung |
 |---:|---|
 | 0 | Erfolg |
-| 1–20 | Position des Schritts im Ablauf |
-| 21 | Zusammenfassung nicht erreicht (harter Abbruch) |
+| 1–21 | Position des Schritts im Ablauf |
+| 22 | Zusammenfassung nicht erreicht (harter Abbruch) |
 | 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
 | 99 | reserviert (UAC-Erhöhung abgebrochen; Wartung läuft eingeschränkt) |
@@ -429,8 +429,9 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | Funktion                       | Zweck                                                        |
 |--------------------------------|--------------------------------------------------------------|
 | `Start-WindowsMaintenance`     | Sitzung starten: EventLog-Quelle, Logverzeichnis, Stopwatch  |
-| `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`)                          |
-| `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /RestoreHealth`)          |
+| `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`), Ergebnisauswertung Clean/Repaired/Failed/Unknown |
+| `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /ScanHealth`, bei Bedarf `RestoreHealth`), Ergebnisauswertung |
+| `Invoke-ComponentStoreCleanup` | Komponentenspeicher bereinigen (`DISM /Online /Cleanup-Image /StartComponentCleanup`), standardmaessig aus |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
@@ -450,11 +451,11 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
-| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
-| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 14 (CLI-Tools) |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 14 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 21: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 `Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
@@ -492,7 +493,7 @@ vor dem TUI die Prozesse `TiWorker.exe`, `TrustedInstaller.exe` und
 CBS-Sitzungen, einen von CBS gemeldeten Haenger (`HangDetect`), einen
 haengenden `wuauserv` (`StopPending`) und die Update-Orchestrierung
 (`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, deaktiviert der Lauf
-SFC, DISM und den zweiten SFC-Durchlauf temporaer; die TUI zeigt die Zeilen
+SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die Komponentenspeicherbereinigung temporaer; die TUI zeigt die Zeilen
 abgewaehlt und nennt den Grund, das Log und EventID 2018 halten den Befund
 fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim naechsten
 Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen diese Sperre
@@ -1094,7 +1095,7 @@ erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **14**
 ### JDownloader 2
 
 `Update-JDownloader` läuft mit dem TUI-Schalter **CLI-Tools aktualisieren**
-(Schritt 13), zwischen den CLI-Tool-Updates und dem Conda-Update; einen
+(Schritt 14), zwischen den CLI-Tool-Updates und dem Conda-Update; einen
 eigenen TUI-Eintrag gibt es nicht. Es erkennt die Installation an
 `JDownloader.jar` und
 `build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
@@ -1119,7 +1120,7 @@ Benutzerkontext; ein erhöhter Aufrufer wird de-eleviert.
 ### BleachBit winapp2.ini
 
 `Update-BleachBitWinapp2` läuft ebenfalls mit dem Schalter **CLI-Tools
-aktualisieren** (Schritt 13). Es ruft `bleachbit_console.exe
+aktualisieren** (Schritt 14). Es ruft `bleachbit_console.exe
 --update-winapp2` auf.
 BleachBit legt die Datei im Benutzerprofil unter
 `%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
@@ -1245,7 +1246,7 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 20.
+1.1.57.0, also Warnung statt Exit-Code 21.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
@@ -1488,7 +1489,7 @@ nicht verfügbar.“
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 20 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 21 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt
@@ -1561,7 +1562,7 @@ fasst sie zu einer ZIP neben dem Tageslog zusammen und
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 
-Schritte 1–3 der Vollwartung stimmen mit dem manuellen Ablauf überein. Die
+Die SFC/DISM-Gruppe (Schritte 2–4) folgt dem manuellen Ablauf überein. Die
 Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
 (auf einer **erhöhten** Eingabeaufforderung):
 
@@ -1582,6 +1583,20 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
    - DISM-Log: `C:\Windows\Logs\DISM\dism.log`
    - SFC-Log: `C:\Windows\Logs\CBS\CBS.log`
    - Darin nach `Cannot repair member file` oder `0x800f081f` suchen.
+
+Die Vollwartung bildet diesen Ablauf seit 0.47.0 so ab: **SFC ScanNow** ist
+der Hauptschritt, **DISM RestoreHealth** eine standardmaessig deaktivierte
+Unteroption. DISM prueft zuerst mit `ScanHealth` und ruft `RestoreHealth` nur
+bei einem reparierbaren Store auf. Der zweite SFC-Durchlauf hat keine eigene
+TUI-Option mehr und laeuft nur, wenn SFC und DISM aktiv sind und mindestens
+einer von beiden tatsaechlich repariert hat. Die Auswertung steht als
+`SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog.
+
+Die **DISM Komponentenspeicherbereinigung** (`StartComponentCleanup`) ist ein
+eigener, standardmaessig deaktivierter TUI-Schritt nach Bloatware. Sie entfernt
+abgeloeste Komponenten, macht installierte Updates gegebenenfalls nicht mehr
+deinstallierbar und laeuft deshalb nur auf ausdrueckliche Auswahl. Bei aktivem
+Windows-Servicing wird sie wie SFC/DISM gesperrt.
 
 ## Ideen & Backlog
 

@@ -319,7 +319,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log | Should -Match 'Mock-llama-update'
                 $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11306 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
+                    $EventId -eq 11406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen*'
                 }
             }
@@ -328,7 +328,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11305, wenn keines vorhanden ist' {
+        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11405, wenn keines vorhanden ist' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
@@ -346,7 +346,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match "llama: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11305 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11405 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

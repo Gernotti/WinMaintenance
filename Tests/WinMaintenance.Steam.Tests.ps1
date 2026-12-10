@@ -454,7 +454,7 @@ Describe 'Update-SteamClient' {
                 $content | Should -Match 'SpaceEngine: Update von Steam zurueckgestellt bis'
                 $content | Should -Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
                 $content | Should -Match 'erledigt nach'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11105 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue

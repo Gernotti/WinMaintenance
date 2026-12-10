@@ -119,7 +119,7 @@
     $previousTerm = $env:TERM
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+        $stopwatch = Start-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren'
         Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
 
         # Die Werkzeuge geben ihre Ausgabe als UTF-8 aus; PowerShell dekodiert
@@ -272,7 +272,7 @@
                 "Pester ($($pesterResult.Engine)): $($pesterResult.Status)$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 if ($pesterResult.Status -in 'nicht installiert', 'zurueckgerollt', 'fehlgeschlagen') {
                     $message = "Pester-Aktualisierung ($($pesterResult.Engine)): $($pesterResult.Reason)"
-                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
                     Write-Warning $message
                 }
             }
@@ -285,7 +285,7 @@
         $stepReason = $null
         if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
             $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
@@ -295,11 +295,11 @@
             throw (New-MaintenanceFailureException -Message "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')" -Part @($definitions.Name) -FailedPart $failedTools)
         }
 
-        Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
         throw
     }
     finally {

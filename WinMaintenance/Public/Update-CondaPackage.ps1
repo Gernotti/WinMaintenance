@@ -63,7 +63,7 @@
         $message = 'Conda nicht gefunden - Schritt uebersprungen. Installationsort ggf. mit -CondaRoot angeben.'
         Write-MaintenanceLogSection -Name 'Conda Update (Python)' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -117,7 +117,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 14 -Name 'Conda Update (Python)'
+        $stopwatch = Start-MaintenanceStep -StepId 15 -Name 'Conda Update (Python)'
         Write-MaintenanceLogSection -Name 'Conda Update (Python)' -LogPath $LogPath | Out-Null
 
         $previousErrorAction = $ErrorActionPreference
@@ -179,11 +179,11 @@
             }
         }
 
-        Complete-MaintenanceStep -StepId 14 -Name 'Conda Update (Python)' -Stopwatch $stopwatch
+        Complete-MaintenanceStep -StepId 15 -Name 'Conda Update (Python)' -Stopwatch $stopwatch
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Conda Update (Python)' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Conda Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Conda Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 15 -Kind Error) -Type Error
         throw
     }
 }

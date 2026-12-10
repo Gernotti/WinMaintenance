@@ -4,12 +4,12 @@
 # Geprueft wird:
 # - Versionsabruf (LATEST.TXT) inkl. Fehlerfall
 # - Erkennung der Installation ueber die Registrierung
-# - Skip ohne Installation bzw. ohne winget (EventID 11205)
+# - Skip ohne Installation bzw. ohne winget (EventID 11305)
 # - keine winget-Aktion, wenn die Installation bereits aktuell ist
-# - Skip bei laufenden virtuellen Maschinen (EventID 11205)
+# - Skip bei laufenden virtuellen Maschinen (EventID 11305)
 # - Update ueber winget inkl. Extension Pack und Abschlusszeile
 # - nicht ermittelbares Extension Pack: Warnung, Schritt bleibt erfolgreich
-# - Fehler von winget: EventID 11206
+# - Fehler von winget: EventID 11306
 # - -WhatIf fuehrt keine Aenderungen aus
 
 BeforeDiscovery {
@@ -265,7 +265,7 @@ Describe 'Update-VirtualBox' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'VirtualBox ist nicht installiert'
                 $log | Should -Match 'VirtualBox: nicht installiert\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -286,7 +286,7 @@ Describe 'Update-VirtualBox' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'winget nicht gefunden'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -337,7 +337,7 @@ Describe 'Update-VirtualBox' {
                 Should -Invoke winget -Times 0 -Exactly -Scope It
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Laufende virtuelle Maschinen: TestVM'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -394,14 +394,14 @@ Describe 'Update-VirtualBox' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Extension Pack: Status nicht ermittelbar - uebersprungen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11305 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'protokolliert einen winget-Fehler mit EventID 11206' {
+        It 'protokolliert einen winget-Fehler mit EventID 11306' {
             Mock Write-EventLog { }
             Mock Get-WingetCommand { 'winget' }
             Mock Get-VirtualBoxInstallation { New-TestVirtualBoxInstallation -Version '7.2.22' }
@@ -420,7 +420,7 @@ Describe 'Update-VirtualBox' {
                 $thrown | Should -Not -BeNullOrEmpty
                 $thrown | Should -Match 'Exit-Code 1'
 
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11206 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11306 }
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'winget upgrade meldet Exit-Code 1\.'
             }
