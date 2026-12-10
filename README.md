@@ -319,7 +319,7 @@ gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
 Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM, DISM WinSxS-Bereinigung,
-Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
+Defragmentierung, Chocolatey, Bloatware, Java, ArtCraft, VirtualBox,
 Windows Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
 TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
 ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Unteroption) aus. Die
@@ -333,6 +333,15 @@ Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
 JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
 und die Abschlussmeldung. Einen eigenen Exit-Code gibt es dafür nicht; **99**
 bleibt für eine abgebrochene Erhöhung reserviert.
+
+MiKTeX bildet einen Sonderfall: Das Skript ermittelt **vor** der TUI und vor
+der Rechteprüfung, ob ein Shared-Setup oder ein Benutzer-Setup vorliegt
+(`Get-MikTexCommand` und `Test-MikTexSharedSetup`, Ergebnis im Vorab-Log). Ein
+Benutzer-Setup läuft ohne `--admin` im Benutzerkontext und bleibt deshalb auch
+ohne UAC wählbar; der TUI erhält dafür `-MikTexNoElevation`. Gesperrt wird
+MiKTeX nur bei einem Shared-Setup oder wenn das Setup nicht ermittelbar ist
+(konservativ). EventID 2010 nennt MiKTeX entsprechend nur in diesen Fällen als
+nicht verfügbar.
 
 ### Exit-Codes und EventIDs
 

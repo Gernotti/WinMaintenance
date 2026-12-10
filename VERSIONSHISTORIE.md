@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.1
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.2
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.2 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.2 - 2026-12-10
+
+- MiKTeX-Sonderfall im eingeschraenkten Modus: Das Skript ermittelt vor TUI und Rechtepruefung, ob ein Shared- oder Benutzer-Setup vorliegt.
+- Ein Benutzer-Setup bleibt ohne UAC waehlbar und laeuft im Benutzerkontext; gesperrt wird nur ein Shared-Setup oder ein nicht ermittelbares Setup.
+- `Get-MaintenanceStepElevation` kennt dafuer `-MikTexSetup`; der TUI erhaelt `-MikTexNoElevation`, das Vorab-Log nennt das erkannte Setup.
 
 ## 0.47.1 - 2026-12-10
 

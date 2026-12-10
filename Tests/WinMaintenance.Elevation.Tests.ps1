@@ -54,6 +54,16 @@ Describe 'Rechtebedarf je Wartungsschritt' {
             $map['Spybot'] | Should -Be $false
             $map['Store'] | Should -Be $false
         }
+
+        It 'stuft ein MiKTeX-Benutzer-Setup als Benutzerkontext ein' {
+            (Get-MaintenanceStepElevation -MikTexSetup 'User')['MikTex'] | Should -Be $false
+            (Get-MaintenanceStepElevation -MikTexSetup 'NotInstalled')['MikTex'] | Should -Be $false
+        }
+
+        It 'verlangt fuer ein MiKTeX-Shared-Setup weiterhin Erhoehung' {
+            (Get-MaintenanceStepElevation -MikTexSetup 'Shared')['MikTex'] | Should -Be $true
+            (Get-MaintenanceStepElevation -MikTexSetup 'Unknown')['MikTex'] | Should -Be $true
+        }
     }
 }
 
@@ -75,6 +85,20 @@ Describe 'TUI ohne UAC-Freigabe' {
         (Test-TuiStepAvailable -State $state -Index $games) | Should -Be $true
         # Gespeicherte Auswahl bleibt erhalten (gilt beim naechsten Lauf).
         $state.steps[$sfc].enabled | Should -Be $true
+    }
+
+    It 'laesst ein MiKTeX-Benutzer-Setup ohne UAC zu' {
+        $state = New-TuiState -ElevationAvailable $false -MikTexRequiresElevation $false
+        $mikTex = Find-TuiStepIndex -State $state -Id 'MikTex'
+
+        (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $true
+    }
+
+    It 'sperrt ein MiKTeX-Shared-Setup ohne UAC' {
+        $state = New-TuiState -ElevationAvailable $false -MikTexRequiresElevation $true
+        $mikTex = Find-TuiStepIndex -State $state -Id 'MikTex'
+
+        (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $false
     }
 
     It 'laesst einen erhoehten Schritt nicht mit der Leertaste einschalten' {
@@ -169,5 +193,44 @@ Describe 'TUI ohne UAC-Freigabe' {
         $descriptor.Effective | Should -Be $false
         # Gespeicherte Auswahl bleibt erhalten.
         $descriptor.Enabled | Should -Be $true
+    }
+}
+
+Describe 'MiKTeX-Sonderfall ohne UAC' {
+
+    It 'schaltet ein MiKTeX-Benutzer-Setup ohne UAC mit der Leertaste um' {
+        $state = New-TuiState -ElevationAvailable $false -MikTexRequiresElevation $false
+        $mikTex = Find-TuiStepIndex -State $state -Id 'MikTex'
+        $state.steps[$mikTex].enabled = $false
+        $state.cursor = $mikTex
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
+
+        $state.steps[$mikTex].enabled | Should -Be $true
+    }
+
+    It 'behaelt die MiKTeX-Verfuegbarkeit bei F5' {
+        $state = New-TuiState -ElevationAvailable $false -MikTexRequiresElevation $false
+        Invoke-TuiKey -State $state -Key ([System.ConsoleKeyInfo]::new([char]0, 'F5', $false, $false, $false)) | Out-Null
+
+        $state.mikTexRequiresElevation | Should -Be $false
+        $mikTex = Find-TuiStepIndex -State $state -Id 'MikTex'
+        (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $true
+    }
+
+    It 'ermittelt das MiKTeX-Setup vor TUI und Rechtepruefung' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $erkennung = $scriptText.IndexOf('$mikTexSetup = & $maintenanceModule {')
+        $tuiStart = $scriptText.IndexOf("`$tuiScript = Join-Path `$PSScriptRoot '..\TUI\TUI.ps1'")
+        $deaktivierung = $scriptText.IndexOf('Get-MaintenanceStepElevation -MikTexSetup $MikTexSetup')
+
+        $erkennung | Should -BeGreaterThan -1
+        $erkennung | Should -BeLessThan $tuiStart
+        $erkennung | Should -BeLessThan $deaktivierung
+        $scriptText.Contains("'-MikTexNoElevation'") | Should -Be $true
+        $scriptText.Contains('MiKTeX: Benutzer-Setup erkannt') | Should -Be $true
+        $scriptText.Contains('MiKTeX: Shared-Setup erkannt') | Should -Be $true
     }
 }

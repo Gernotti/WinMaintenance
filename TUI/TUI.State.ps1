@@ -172,7 +172,8 @@ function New-TuiState {
         [bool]$WslPasswordRequired = $false,
         [string]$WslBlockedReason = '',
         [bool]$DisableWatchdog = $false,
-        [hashtable]$BlockedSteps = @{}
+        [hashtable]$BlockedSteps = @{},
+        [bool]$MikTexRequiresElevation = $true
     )
 
     return @{
@@ -185,6 +186,7 @@ function New-TuiState {
         condaAllEnvironments = $true
         cleanupOldLogs = $false
         elevationAvailable = $ElevationAvailable
+        mikTexRequiresElevation = $MikTexRequiresElevation
         wslAvailable = $WslAvailable
         wslPasswordRequired = $WslPasswordRequired
         wslBlockedReason = $WslBlockedReason
@@ -287,6 +289,11 @@ function Test-TuiStepAvailable {
         SFC und DISM bei aktivem Windows-Servicing. Auch sie erscheinen
         abgewaehlt, ohne die gespeicherte Auswahl zu veraendern.
 
+        MiKTeX bildet einen Sonderfall: Ein Benutzer-Setup laeuft ohne
+        Administratorrechte, ein Shared-Setup nicht. Das Feld
+        'mikTexRequiresElevation' des Zustands ueberschreibt deshalb den
+        statischen Wert aus der Schrittdefinition.
+
     .EXAMPLE
         Test-TuiStepAvailable -State $state -Index 0
     #>
@@ -302,8 +309,12 @@ function Test-TuiStepAvailable {
 
     if ($Index -lt 0 -or $Index -ge $State.steps.Count) { return $false }
     if ($State.blockedSteps -and $State.blockedSteps.ContainsKey([string]$State.steps[$Index].id)) { return $false }
+    $requiresElevation = [bool]$State.steps[$Index].requiresElevation
+    if ($State.steps[$Index].id -eq 'MikTex' -and $State.ContainsKey('mikTexRequiresElevation')) {
+        $requiresElevation = [bool]$State.mikTexRequiresElevation
+    }
     if ([bool]$State.elevationAvailable) { return $true }
-    return -not [bool]$State.steps[$Index].requiresElevation
+    return -not $requiresElevation
 }
 
 function Get-TuiOptionRow {
@@ -610,6 +621,7 @@ function Reset-TuiState {
     )
 
     $elevationAvailable = [bool]$State.elevationAvailable
+    $mikTexRequiresElevation = [bool]$State.mikTexRequiresElevation
     $wslAvailable = [bool]$State.wslAvailable
     $wslPasswordRequired = [bool]$State.wslPasswordRequired
     $wslBlockedReason = [string]$State.wslBlockedReason
@@ -622,6 +634,7 @@ function Reset-TuiState {
     # Die Verfuegbarkeit der Erhoehung und der WSL-Status sind
     # Eigenschaften des Laufs, keine Auswahl: F5 darf sie nicht zuruecksetzen.
     $State.elevationAvailable = $elevationAvailable
+    $State.mikTexRequiresElevation = $mikTexRequiresElevation
     $State.wslAvailable = $wslAvailable
     $State.wslPasswordRequired = $wslPasswordRequired
     $State.wslBlockedReason = $wslBlockedReason

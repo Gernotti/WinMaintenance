@@ -16,15 +16,28 @@
         Schritte mit $true und laeuft im eingeschraenkten Benutzermodus
         weiter.
 
+    .PARAMETER MikTexSetup
+        Ergebnis der MiKTeX-Setup-Erkennung. 'User' und 'NotInstalled' setzen
+        den Schritt auf Benutzerkontext; 'Shared' und der konservative
+        Standard 'Unknown' verlangen erhoehte Rechte.
+
     .EXAMPLE
         (Get-MaintenanceStepElevation)['Sfc1']
+
+    .EXAMPLE
+        (Get-MaintenanceStepElevation -MikTexSetup 'User')['MikTex']
 
     .OUTPUTS
         Hashtable Schritt-Id -> System.Boolean.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
-    param()
+    param(
+        [ValidateSet('Unknown', 'NotInstalled', 'Shared', 'User')]
+        [string]$MikTexSetup = 'Unknown'
+    )
+
+    $mikTexRequiresElevation = $MikTexSetup -notin @('User', 'NotInstalled')
 
     return @{
         'DiskCleanup' = $true
@@ -35,7 +48,7 @@
         'Choco' = $true
         'Bloatware' = $true
         'ComponentCleanup' = $true
-        'MikTex' = $true
+        'MikTex' = $mikTexRequiresElevation
         'Java' = $true
         'ArtCraft' = $true
         'Games' = $false
