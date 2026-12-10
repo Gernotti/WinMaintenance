@@ -44,6 +44,12 @@ Describe 'New-MaintenanceDiagnosticSection' {
 
     InModuleScope WinMaintenance {
 
+        BeforeEach {
+            # Die echte CIM-Prozessaufnahme kann unter Last mehrere Sekunden
+            # dauern; fuer die Abschnittspruefung genuegt ein Stub.
+            Mock Get-MaintenanceProcessSnapshot { '# Prozessaufnahme: Test' }
+        }
+
         It 'schreibt einen Abschnittsordner ohne eigene ZIP-Datei' {
             Mock Write-EventLog { }
             $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
@@ -155,6 +161,11 @@ Describe 'New-MaintenanceDiagnosticSection' {
 Describe 'Complete-MaintenanceDiagnosticArchive' {
 
     InModuleScope WinMaintenance {
+
+        BeforeEach {
+            # Siehe New-MaintenanceDiagnosticSection: CIM-Aufnahme stubben.
+            Mock Get-MaintenanceProcessSnapshot { '# Prozessaufnahme: Test' }
+        }
 
         It 'fasst Abschnitte und Tageslog zu einer ZIP neben dem Log zusammen' {
             Mock Write-EventLog { }

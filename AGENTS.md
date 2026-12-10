@@ -50,7 +50,7 @@ neuer Prozess, daher Skript-Aufrufe immer so einleiten:
 Invoke-Pester -Path .\Tests                                               # Tests
 .\Tools\Invoke-TestsParallel.ps1                                          # Tests parallel (Pester Run.Parallel)
 .\Tools\Invoke-TestsParallel.ps1 -Engine All                              # PS 5.1 und 7 gleichzeitig (6 Runspaces je Engine)
-.\Tools\Invoke-Lint.ps1                                                   # Lint (erster Lauf ~35-48 s, warm ~2-3 s)
+.\Tools\Invoke-Lint.ps1                                                   # Lint (kalt ~55-65 s, mit Cache ~1-3 s; -NoCache erzwingt kalt)
 Test-ModuleManifest .\WinMaintenance\WinMaintenance.psd1                   # Manifest prüfen
 .\Tools\measure-performance.ps1                                           # Zeitanalyse beider Engines
 ```

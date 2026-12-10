@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.3
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.4
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.3 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.4 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.4 - 2026-12-10
+
+- Lint-Cache je Datei (Dateiinhalt, relativer Pfad, Einstellungen, PSScriptAnalyzer-Version und Engine): wiederholte Laeufe sinken von rund 55-65 s auf 1-3 s; `-NoCache` erzwingt den kalten Lauf.
+- `Reports\` und `Deploy\` werden nicht mehr gelintet; der Lint fand dadurch zwei fehlende Suppression-Attribute an den PowerShell-7-Shims (`Write-EventLog`, `New-EventLog`), die ergaenzt wurden.
+- Das Deploy-Bundle entpackt mit `ZipFile.ExtractToDirectory` statt `Expand-Archive` (PS 5.1: 3,4 s -> 0,2 s).
+- Die Diagnose-Prozessaufnahme ist auf 3 s begrenzt; die Unit-Tests verwenden einen Stub. Der Diagnostics-Test sank unter Last von 145 s auf 12 s, die beiden Integrationstests von 79-99 s auf 28-30 s.
+- Neuer Test `WinMaintenance.LintCache.Tests.ps1`; Suite 893/893 in beiden Engines, 6 Runspaces je Engine bleiben das Optimum.
 
 ## 0.47.3 - 2026-12-10
 

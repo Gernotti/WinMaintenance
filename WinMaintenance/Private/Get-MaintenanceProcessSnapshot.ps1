@@ -49,7 +49,9 @@
 
     $processes = @()
     try {
-        $processes = @(Get-CimInstance -ClassName Win32_Process -OperationTimeoutSec 10 -ErrorAction Stop)
+        # Kurzes Zeitlimit: Die Diagnose darf einen belasteten Lauf nicht
+        # blockieren. Bei Zeitueberschreitung greift die Ersatzaufnahme.
+        $processes = @(Get-CimInstance -ClassName Win32_Process -OperationTimeoutSec 3 -ErrorAction Stop)
     }
     catch {
         $lines.Add('# CIM-Abfrage fehlgeschlagen: ' + $_.Exception.Message)

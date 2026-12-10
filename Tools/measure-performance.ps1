@@ -33,6 +33,10 @@
 .PARAMETER SkipPerFileAnalyzer
     Laesst die Analyse je Einzeldatei aus (spart etwa eine Minute je Engine).
 
+.PARAMETER SkipCachedAnalyzer
+    Laesst den zweiten, cachegestuetzten Lint-Lauf aus. Der kalte Lauf wird
+    immer gemessen.
+
 .PARAMETER SkipFullSuite
     Laesst den vollstaendigen Pester-Lauf aus.
 
@@ -61,6 +65,8 @@ param(
     [string]$OutputDirectory,
 
     [switch]$SkipPerFileAnalyzer,
+
+    [switch]$SkipCachedAnalyzer,
 
     [switch]$SkipFullSuite,
 
@@ -114,7 +120,7 @@ function Get-PowerShellSourceFile {
     $files = @()
     foreach ($extension in $extensions) {
         $files += Get-ChildItem -LiteralPath $repoRoot -Recurse -File -Filter $extension |
-            Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' }
+            Where-Object { $_.FullName -notmatch '[\\/](\.git|Deploy|Reports)[\\/]' }
     }
     return @($files | Sort-Object FullName -Unique)
 }
@@ -201,10 +207,21 @@ function Invoke-ChildMeasurement {
     $analyzerAvailable = $null -ne (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue)
     if ($analyzerAvailable) {
         $lintScript = Join-Path $repoRoot 'Tools\Invoke-Lint.ps1'
+
+        # Kalter Lauf: Cache ignorieren, damit die Messung die vollstaendige
+        # Analyse zeigt.
         $analyzerTotalWatch = [System.Diagnostics.Stopwatch]::StartNew()
-        $analyzerFindings = @(& $lintScript -Path $repoRoot -Settings $analyzerSettings -PassThru)
+        $analyzerFindings = @(& $lintScript -Path $repoRoot -Settings $analyzerSettings -PassThru -NoCache)
         $analyzerTotalWatch.Stop()
         $records.Add((ConvertTo-MeasurementRecord -Phase 'analyzer-total' -Area 'lint' -File $repoRoot -Test ('Befunde: ' + $analyzerFindings.Count) -Seconds $analyzerTotalWatch.Elapsed.TotalSeconds -Result 'ok'))
+
+        if (-not $SkipCachedAnalyzer) {
+            # Warmer Lauf: derselbe Prozess, Cache aus dem kalten Lauf.
+            $analyzerCachedWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            $cachedFindings = @(& $lintScript -Path $repoRoot -Settings $analyzerSettings -PassThru)
+            $analyzerCachedWatch.Stop()
+            $records.Add((ConvertTo-MeasurementRecord -Phase 'analyzer-cached' -Area 'lint' -File $repoRoot -Test ('Befunde: ' + $cachedFindings.Count) -Seconds $analyzerCachedWatch.Elapsed.TotalSeconds -Result 'ok'))
+        }
     }
     else {
         $records.Add((ConvertTo-MeasurementRecord -Phase 'analyzer-total' -Area 'lint' -File $repoRoot -Test 'PSScriptAnalyzer nicht installiert' -Seconds 0 -Result 'uebersprungen'))
@@ -357,6 +374,7 @@ foreach ($engineInfo in $engines) {
         @('-File', $PSCommandPath, '-Child', '-ChildOutputJson', $jsonPath)
     )
     if ($SkipPerFileAnalyzer) { $childArguments += '-SkipPerFileAnalyzer' }
+    if ($SkipCachedAnalyzer) { $childArguments += '-SkipCachedAnalyzer' }
     if ($SkipFullSuite) { $childArguments += '-SkipFullSuite' }
     if ($SkipPerFileTests) { $childArguments += '-SkipPerFileTests' }
 
@@ -407,9 +425,18 @@ $exportRows = foreach ($record in $allRecords) {
         Result = $record.Result
     }
 }
+$csvParameters = @{
+    LiteralPath = $csvPath
+    Encoding = 'UTF8'
+    Delimiter = ','
+}
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    # Windows PowerShell 5.1 schreibt sonst eine #TYPE-Zeile.
+    $csvParameters.NoTypeInformation = $true
+}
 $exportRows |
     Sort-Object Engine, Phase, File, Test |
-    Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8 -Delimiter ','
+    Export-Csv @csvParameters
 
 [pscustomobject]@{
     GeneratedAt = (Get-Date).ToString('o')

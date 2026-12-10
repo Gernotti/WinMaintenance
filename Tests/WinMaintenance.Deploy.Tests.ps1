@@ -76,18 +76,14 @@ exit `$LASTEXITCODE
             $bundleVersion | Should -Be $sourceVersion
 
             $tuiState = Join-Path $tuiRoot 'TUI.State.ps1'
-            $command = "& { . '$tuiState'; Resolve-TuiModuleManifest -TuiRoot '$tuiRoot' }"
-            $resolved = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
-            $resolved | Should -Be $manifestPath
-
-            # TUI und Modul zeigen im Bundle die Endung 'sf'.
-            $command = "& { . '$tuiState'; Get-TuiBuildSuffix -ModuleManifest '$manifestPath' }"
-            $tuiSuffix = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
-            $tuiSuffix | Should -Be 'sf'
-
-            $command = "& { Import-Module '$manifestPath' -Force; & (Get-Module WinMaintenance) { Get-MaintenanceBuildSuffix } }"
-            $moduleSuffix = (& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim()
-            $moduleSuffix | Should -Be 'sf'
+            # Alle drei Bundle-Pruefungen in einem Kindprozess: Resolver,
+            # TUI-Suffix und Modul-Suffix. Drei einzelne Engine-Starts waeren
+            # nur zusaetzlicher Prozess- und Importaufwand.
+            $command = "& { . '$tuiState'; `$resolved = Resolve-TuiModuleManifest -TuiRoot '$tuiRoot'; `$tuiSuffix = Get-TuiBuildSuffix -ModuleManifest '$manifestPath'; Import-Module '$manifestPath' -Force; `$moduleSuffix = & (Get-Module WinMaintenance) { Get-MaintenanceBuildSuffix }; '{0}|{1}|{2}' -f `$resolved, `$tuiSuffix, `$moduleSuffix }"
+            $bundleInfo = @((& $engine -NoProfile -ExecutionPolicy Bypass -Command $command | Out-String).Trim() -split '\|')
+            $bundleInfo[0] | Should -Be $manifestPath
+            $bundleInfo[1] | Should -Be 'sf'
+            $bundleInfo[2] | Should -Be 'sf'
         }
         finally {
             Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue

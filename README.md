@@ -1647,8 +1647,11 @@ Invoke-Pester -Path .\Tests
 .\Tools\Invoke-TestsParallel.ps1 -Engine All
 
 # Statische Analyse (einmalig: Install-Module PSScriptAnalyzer -Scope CurrentUser)
-# Der erste Lauf kostet rund 35-48 s, weitere im selben Prozess rund 2-3 s.
+# Kalt (oder mit -NoCache) rund 55-65 s, mit Datei-Cache rund 1-3 s.
 .\Tools\Invoke-Lint.ps1
+
+# Lint-Cache ignorieren und alle Dateien neu analysieren
+.\Tools\Invoke-Lint.ps1 -NoCache
 
 # Zeitanalyse von Linting und Tests (beide Engines)
 .\Tools\measure-performance.ps1
@@ -1661,6 +1664,12 @@ relativ, entsteht der Pfad im Arbeitsverzeichnis. Die Skripte unter `Tools\`
 normalisieren `LOCALAPPDATA`, binden den Cache für Kindprozesse an den
 Benutzerordner und entfernen Reste im Repository; die `.gitignore`-Regel bleibt
 als Sicherheitsnetz.
+
+Der Lint-Cache liegt unter `%LOCALAPPDATA%\WinMaintenance\LintCache` und wird
+über Dateiinhalt, relativen Pfad, Einstellungen, PSScriptAnalyzer-Version und
+PowerShell-Engine invalidiert. Geänderte Dateien werden einzeln neu analysiert;
+`-NoCache` erzwingt einen vollständigen Lauf. `Reports\` und `Deploy\` werden
+nicht gelintet (lokale Auditartefakte bzw. generiertes Bundle).
 
 Neue Funktionen kommen als eigene Datei nach `WinMaintenance\Public\<Verb-Noun>.ps1`
 und werden in `FunctionsToExport` im Manifest eingetragen.
