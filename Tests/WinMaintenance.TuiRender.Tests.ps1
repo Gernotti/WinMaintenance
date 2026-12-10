@@ -477,6 +477,42 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $tuiText.Contains('-NoticeLines $noticeLines') | Should -Be $true
     }
 
+    It 'reicht den Servicing-Status an die TUI weiter und sperrt die Reparaturschritte' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $pruefung = $scriptText.IndexOf('$servicingState = & $maintenanceModule { Get-ServicingState }')
+        $tuiStart = $scriptText.IndexOf("`$tuiScript = Join-Path `$PSScriptRoot '..\TUI\TUI.ps1'")
+        $sitzung = $scriptText.IndexOf('$session = Start-WindowsMaintenance')
+        $pruefung | Should -BeGreaterThan -1
+        $pruefung | Should -BeLessThan $tuiStart
+        $pruefung | Should -BeLessThan $sitzung
+
+        $scriptText.Contains("'-ServicingActiveReason'") | Should -Be $true
+        $scriptText.Contains("foreach (`$stepId in @('Sfc1', 'Dism', 'Sfc2'))") | Should -Be $true
+
+        $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+        $tuiText.Contains('[switch]$ServicingActive') | Should -Be $true
+        $tuiText.Contains('[string]$ServicingActiveReason') | Should -Be $true
+        $tuiText.Contains('SFC, DISM und der zweite SFC-Durchlauf sind fuer diesen Lauf deaktiviert') | Should -Be $true
+    }
+
+    It 'zeigt gesperrte SFC/DISM-Zeilen und den Servicing-Hinweis im Auswahlbild' {
+        $state = New-TuiState -BlockedSteps @{
+            Sfc1 = 'TiWorker.exe laeuft'
+            Dism = 'TiWorker.exe laeuft'
+            Sfc2 = 'TiWorker.exe laeuft'
+        }
+        $notice = @('Windows-Servicing ist aktiv: SFC, DISM und der zweite SFC-Durchlauf sind fuer diesen Lauf deaktiviert.')
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 `
+                -CountdownSeconds 5 -NoticeLines $notice)
+
+        $text.Contains('SFC, DISM und der zweite SFC-Durchlauf sind fuer diesen Lauf deaktiviert') | Should -Be $true
+        $text.Contains('Start der Wartung in') | Should -Be $true
+        foreach ($id in @('Sfc1', 'Dism', 'Sfc2')) {
+            (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id $id)) | Should -BeFalse
+        }
+    }
+
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {
         foreach ($name in @('New-Seg', 'New-Row', 'New-SegmentRow', 'ConvertTo-TuiScreen', 'Limit-TuiText', 'Limit-TuiRow', 'Write-TuiScreen', 'Get-TuiConsoleSize')) {
             (Get-Command -Name $name -CommandType Function -ErrorAction SilentlyContinue) | Should -Not -BeNullOrEmpty

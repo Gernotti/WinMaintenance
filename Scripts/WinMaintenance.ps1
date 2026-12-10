@@ -334,6 +334,11 @@ foreach ($parameterName in $forwardedParameterNames) {
 }
 $relaunchArguments = if ($relaunchArgumentList.Count -gt 0) { ' ' + ($relaunchArgumentList -join ' ') } else { '' }
 
+# Ergebnisse der Vorabpruefungen sammeln. Sie entstehen vor dem TUI und werden
+# zu Beginn des eigentlichen Laufs in die Logdatei nachgetragen; so steht dort
+# auch, was vor dem Start bereits geprueft wurde.
+$preflightMessages = New-Object System.Collections.Generic.List[string]
+
 # Gestufte Abbruchlogik (Taste c / Strg+C) fuer den laufenden Durchlauf.
 . (Join-Path $PSScriptRoot '..\TUI\TUI.Abort.ps1')
 
@@ -367,6 +372,7 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
 else {
     $currentEngineLabel = "Windows PowerShell $($PSVersionTable.PSVersion)"
 }
+$preflightMessages.Add("PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel.") | Out-Null
 # ------------------------------------------------------------
 # Rechtepruefung: bei Bedarf selbst erhoeht neu starten. Wird die
 # UAC-Freigabe verweigert, laeuft die Wartung im eingeschraenkten
@@ -418,6 +424,19 @@ if ($isElevated -and $env:WINMAINTENANCE_TEST_MODE -ne '1') {
     & $maintenanceModule { $script:MaintenanceForceCurrentContext = $false }
 }
 
+# Rechtekontext fuer die Vorabpruefung festhalten. Die ausfuehrliche Meldung
+# mit den nicht verfuegbaren Schritten folgt weiter unten (EventID 2010).
+$elevationSummary = if ($isElevated) {
+    'Rechtekontext: erhoeht.'
+}
+elseif ($restrictedMode) {
+    'Rechtekontext: eingeschraenkt (ohne UAC).'
+}
+else {
+    'Rechtekontext: nicht erhoeht.'
+}
+$preflightMessages.Add($elevationSummary) | Out-Null
+
 # Hinweis zum letzten Lauf: erscheint im ausfuehrenden Prozess (erhoeht,
 # eingeschraenkt oder im Testkontext), nicht vor einem UAC-Neustart.
 if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
@@ -429,15 +448,19 @@ if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -e
     if ($null -ne $lastRun) {
         if ($lastRun.Incomplete -and $lastRun.Damaged) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), unvollstaendig und stark beschaedigt (vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.Incomplete) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 21 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.ExitCode -eq 0) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 0 (erfolgreich).") | Out-Null
         }
         else {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code $($lastRun.ExitCode) abgeschlossen." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code $($lastRun.ExitCode).") | Out-Null
         }
     }
 }
@@ -478,6 +501,58 @@ try {
 }
 catch {
     Write-Verbose "Neustart-Status nicht ermittelbar: $($_.Exception.Message)"
+}
+
+# ------------------------------------------------------------
+# Servicing-Status einmal vor TUI und Lauf ermitteln. Ein reiner
+# Neustart-Marker blockiert SFC/DISM nicht; laeuft aber eine CBS-Transaktion,
+# warten beide auf dieselbe Sperre und enden im Watchdog. In diesem Fall
+# werden SFC, DISM und der zweite SFC-Durchlauf fuer diesen Lauf deaktiviert.
+# Die gespeicherte TUI-Auswahl bleibt unveraendert und gilt beim naechsten
+# Lauf wieder.
+# ------------------------------------------------------------
+$servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @() }
+try {
+    $servicingState = & $maintenanceModule { Get-ServicingState }
+}
+catch {
+    Write-Verbose "Servicing-Status nicht ermittelbar: $($_.Exception.Message)"
+}
+
+# Testhaken: Im Integrationstest (Current-Kontext) wird der echte Rechner
+# nicht bewertet, damit ein zufaellig laufender TiWorker die Schrittfolge
+# nicht veraendert. Mit WINMAINTENANCE_TEST_SERVICING_ACTIVE=1 laesst sich
+# der aktive Servicing-Fall erzwingen.
+if ($env:WINMAINTENANCE_TEST_SERVICING_ACTIVE -eq '1') {
+    $servicingState = [pscustomobject]@{
+        Active = $true
+        Reasons = @('Testkontext: Servicing aktiv')
+        Details = @('WINMAINTENANCE_TEST_SERVICING_ACTIVE=1')
+    }
+}
+elseif ($env:WINMAINTENANCE_TEST_SERVICING_IDLE -eq '1' -or
+    ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current' -and $env:WINMAINTENANCE_TEST_SERVICING_ACTIVE -ne '1')) {
+    $servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @() }
+}
+
+if ($pendingRebootState.Pending) {
+    $preflightMessages.Add("Neustart: ausstehend ($($pendingRebootState.Reasons -join ', ')).") | Out-Null
+    foreach ($pendingDetail in @($pendingRebootState.Details)) {
+        $preflightMessages.Add("  - $pendingDetail") | Out-Null
+    }
+}
+else {
+    $preflightMessages.Add('Neustart: nicht ausstehend.') | Out-Null
+}
+
+if ($servicingState.Active) {
+    $preflightMessages.Add("Windows-Servicing: aktiv ($($servicingState.Reasons -join '; ')) SFC, DISM und SFC (zweiter Durchlauf) sind fuer diesen Lauf deaktiviert.") | Out-Null
+    foreach ($servicingDetail in @($servicingState.Details)) {
+        $preflightMessages.Add("  - $servicingDetail") | Out-Null
+    }
+}
+else {
+    $preflightMessages.Add('Windows-Servicing: inaktiv.') | Out-Null
 }
 
 # ------------------------------------------------------------
@@ -555,6 +630,7 @@ function Write-MaintenanceStepResult {
 $wslPasswordRequired = $false
 $wslUnavailable = $false
 $wslBlockedReason = ''
+$wslCredential = $null
 if ($SkipWslUpdate) {
     $wslBlockedReason = 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
     Write-Host $wslBlockedReason -ForegroundColor Yellow
@@ -591,6 +667,29 @@ else {
     }
 }
 
+if ($SkipWslUpdate) {
+    $wslPreflightText = 'WSL-sudo-Pruefung: per -SkipWslUpdate uebersprungen.'
+}
+elseif ($null -ne $wslCredential -and $wslCredential.Success) {
+    $wslPreflightText = "WSL-sudo-Pruefung: $($wslCredential.Message)"
+}
+elseif ($wslUnavailable) {
+    $wslPreflightText = "WSL-sudo-Pruefung: nicht verfuegbar ($wslBlockedReason)."
+}
+elseif ($wslPasswordRequired) {
+    $wslPreflightText = 'WSL-sudo-Pruefung: Passwort erforderlich; Abfrage erfolgt im TUI.'
+}
+elseif ($null -ne $wslCredential) {
+    $wslPreflightText = "WSL-sudo-Pruefung: $($wslCredential.Message)"
+}
+else {
+    $wslPreflightText = 'WSL-sudo-Pruefung: nicht moeglich.'
+}
+if (-not [string]::IsNullOrWhiteSpace($wslBlockedReason) -and -not $wslUnavailable -and -not $wslPasswordRequired) {
+    $wslPreflightText += " Schritt deaktiviert: $wslBlockedReason"
+}
+$preflightMessages.Add($wslPreflightText) | Out-Null
+
 # ------------------------------------------------------------
 # TUI zur Schrittauswahl (optional, nur interaktiv)
 # ------------------------------------------------------------
@@ -622,6 +721,8 @@ $script:abortState = New-TuiAbortState
 $script:skipState = New-TuiSkipState
 # Schritte, die in diesem Lauf wegen fehlender UAC-Freigabe ausbleiben.
 $script:uacRestrictedSteps = @{}
+# Schritte, die in diesem Lauf wegen aktiven Windows-Servicing ausbleiben.
+$script:servicingRestrictedSteps = @{}
 
 # Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
 # in eine Datei; die Modulfunktionen lesen sie an den Teilabschnitt-Grenzen.
@@ -680,6 +781,10 @@ if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
             if ($pendingRebootState.Pending) {
                 $tuiArgList += @('-PendingRebootReason', ($pendingRebootState.Reasons -join ', '))
             }
+            if ($servicingState.Active) {
+                $tuiArgList += '-ServicingActive'
+                $tuiArgList += @('-ServicingActiveReason', ($servicingState.Reasons -join '; '))
+            }
             $tuiLaunched = $true
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
@@ -736,6 +841,16 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     $script:spybotScan = $enableAllOptions
     $script:condaAllEnvironments = $enableAllOptions
     $script:cleanupOldLogs = $enableAllOptions
+}
+
+# Aktives Windows-Servicing: SFC und DISM wuerden auf die CBS-Sperre warten
+# und im Watchdog enden. Die drei Schritte bleiben fuer diesen Lauf hart aus;
+# die gespeicherte Auswahl in der JSON wird nicht veraendert.
+if ($servicingState.Active) {
+    foreach ($stepId in @('Sfc1', 'Dism', 'Sfc2')) {
+        $script:stepEnabled[$stepId] = $false
+        $script:servicingRestrictedSteps[$stepId] = $true
+    }
 }
 
 # Ohne UAC-Freigabe bleiben alle Schritte aus, die erhoehte Rechte
@@ -959,16 +1074,27 @@ $session = Start-WindowsMaintenance
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
 Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
-# Neustart-Status aus der Vorabpruefung (vor dem TUI) melden. Im
-# interaktiven Lauf hat das TUI den Hinweis bereits dauerhaft angezeigt;
-# dort bleibt es bei Log- und EventLog-Eintrag.
+# Ergebnisse der Vorabpruefungen (vor TUI und Lauf) zu Beginn des
+# eigentlichen Laufs in die Logdatei nachtragen. Dazu gehoeren Engine,
+# Rechtekontext, letzter Lauf, WSL-Passwortpruefung, Neustart- und
+# Servicing-Status. Die beiden Warnungen erhalten zusaetzlich ihre EventIDs.
+'--- Vorabpruefungen ---' | Write-MaintenanceStepLog -LogPath $session.LogPath
+$preflightMessages | Write-MaintenanceStepLog -LogPath $session.LogPath
+
 if ($pendingRebootState.Pending) {
     $pendingRebootMessage = "Neustart ausstehend ($($pendingRebootState.Reasons -join ', ')). Installer-Updates koennen mit Exit-Code 1618 oder 3010 enden; ein Neustart vor dem naechsten Lauf wird empfohlen."
     if (-not $tuiLaunched) {
         Write-Host $pendingRebootMessage -ForegroundColor Yellow
     }
-    $pendingRebootMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
     Write-MaintenanceStepEvent -Message $pendingRebootMessage -EventID 2017 -Type Warning
+}
+
+if ($servicingState.Active) {
+    $servicingMessage = "Windows-Servicing ist aktiv ($($servicingState.Reasons -join '; ')). SFC, DISM RestoreHealth und SFC (zweiter Durchlauf) sind fuer diesen Lauf deaktiviert; nach einem Neustart stehen sie wieder zur Verfuegung."
+    if (-not $tuiLaunched) {
+        Write-Host $servicingMessage -ForegroundColor Yellow
+    }
+    Write-MaintenanceStepEvent -Message $servicingMessage -EventID 2018 -Type Warning
 }
 
 # ------------------------------------------------------------
@@ -1052,7 +1178,10 @@ function Write-MaintenanceStepSkip {
     )
 
     $stepId = $script:stepIdByDisplayName[$DisplayName]
-    if ($null -ne $stepId -and $script:uacRestrictedSteps.ContainsKey($stepId)) {
+    if ($null -ne $stepId -and $script:servicingRestrictedSteps.ContainsKey($stepId)) {
+        $message = "$DisplayName uebersprungen: Windows-Servicing ist aktiv; SFC/DISM bleiben fuer diesen Lauf deaktiviert."
+    }
+    elseif ($null -ne $stepId -and $script:uacRestrictedSteps.ContainsKey($stepId)) {
         $message = "$DisplayName uebersprungen (ohne UAC nicht verfuegbar)."
     }
     elseif (-not [string]::IsNullOrWhiteSpace($Reason)) {

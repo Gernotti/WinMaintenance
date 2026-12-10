@@ -23,7 +23,9 @@ param(
     [string]$WslBlockedReason,
     [switch]$SkipElevation,
     [switch]$DisableWatchdog,
-    [string]$PendingRebootReason = ''
+    [string]$PendingRebootReason = '',
+    [switch]$ServicingActive,
+    [string]$ServicingActiveReason = ''
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
@@ -35,10 +37,27 @@ if (-not $WslBlockedReason -and $WslUnavailable) {
 # bereits laufenden Wartungsskript erscheint.
 $noticeLines = @()
 if (-not [string]::IsNullOrWhiteSpace($PendingRebootReason)) {
-    $noticeLines = @(
-        "Neustart ausstehend: $PendingRebootReason.",
-        'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
-    )
+    $noticeLines += "Neustart ausstehend: $PendingRebootReason."
+    $noticeLines += 'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
+}
+if ($ServicingActive) {
+    $noticeLines += 'Windows-Servicing ist aktiv: SFC, DISM und der zweite SFC-Durchlauf sind fuer diesen Lauf deaktiviert.'
+    if (-not [string]::IsNullOrWhiteSpace($ServicingActiveReason)) {
+        $noticeLines += "Grund: $ServicingActiveReason. Nach einem Neustart stehen sie wieder zur Verfuegung."
+    }
+    else {
+        $noticeLines += 'Nach einem Neustart stehen sie wieder zur Verfuegung.'
+    }
+}
+
+# Bei aktivem Servicing bleiben die drei Schritte in der Anzeige gesperrt.
+# Die gespeicherte Auswahl wird nicht veraendert; sie gilt beim naechsten Lauf
+# ohne aktives Servicing wieder.
+$blockedSteps = @{}
+if ($ServicingActive) {
+    foreach ($blockedStepId in @('Sfc1', 'Dism', 'Sfc2')) {
+        $blockedSteps[$blockedStepId] = $ServicingActiveReason
+    }
 }
 
 . (Join-Path $PSScriptRoot 'TUI.State.ps1')
@@ -57,7 +76,7 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state

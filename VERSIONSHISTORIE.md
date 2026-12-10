@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 9. Dezember 2026 · Aktuelle Version: 0.46.2
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.46.3
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.46.2 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.46.3 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -21,7 +21,13 @@ Hinweise:
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
 
-## 0.46.2 – 2026-12-09
+## 0.46.3 - 2026-12-10
+
+- Neuer Vorab-Test `Get-ServicingState` erkennt einen aktiv arbeitenden Windows-Servicing-Stack: laufende Prozesse TiWorker/TrustedInstaller/DismHost, offene CBS-Pakete oder -Sitzungen, HangDetect, haengenden `wuauserv` und die Update-Orchestrierung.
+- Bei aktivem Servicing werden SFC, DISM und der zweite SFC-Durchlauf fuer diesen Lauf hart deaktiviert. TUI-Hinweis, Tageslog und EventID 2018 dokumentieren Grund und Umfang; die gespeicherte Auswahl bleibt erhalten. Ein reiner Neustart-Marker loest die Sperre nicht aus.
+- Alle Vorabpruefungen (Engine, Rechtekontext, letzter Lauf, WSL-Passwort, Neustart- und Servicing-Status) werden zu Beginn des Laufs unter `--- Vorabpruefungen ---` ins Log nachgetragen.
+
+## 0.46.2 - 2026-12-09
 
 - Pester wird von 6.2.0 auf 6.3.0 angehoben – die höchste Version, die sowohl Windows PowerShell 5.1 als auch PowerShell 7 unterstützt. 6.3.0 behebt die Probleme des experimentellen Parallel-Runners (eigener Session-State je Worker, keine doppelten Warnungen, übernommene Preference-Variablen) und verschärft Assertions- und Konfigurationsprüfungen.
 - Pester 3.4.0 wird erneut aus dem Systempfad entfernt; auch 6.2.0 wird deinstalliert, sodass pro Engine nur noch 6.3.0 vorhanden ist. Die Pin-Tests bilden jetzt 6.3.0 und die höhere Testversion 6.4.0 ab.
