@@ -199,6 +199,34 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
 Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
+    It 'sperrt SFC, DISM und SFC 2 bei aktivem Windows-Servicing' {
+        $state = New-TuiState -BlockedSteps @{
+            Sfc1 = 'Windows-Servicing aktiv'
+            Dism = 'Windows-Servicing aktiv'
+            Sfc2 = 'Windows-Servicing aktiv'
+        }
+
+        foreach ($id in @('Sfc1', 'Dism', 'Sfc2')) {
+            $index = Find-TuiStepIndex -State $state -Id $id
+            (Test-TuiStepAvailable -State $state -Index $index) | Should -BeFalse
+
+            $state.cursor = $index
+            $before = [bool]$state.steps[$index].enabled
+            Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+            [bool]$state.steps[$index].enabled | Should -Be $before
+        }
+    }
+
+    It 'behaelt die Servicing-Sperre bei F5 und in der gespeicherten Auswahl' {
+        $state = New-TuiState -BlockedSteps @{ Sfc1 = 'Windows-Servicing aktiv' }
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled = $true
+
+        Reset-TuiState -State $state
+
+        $state.blockedSteps.ContainsKey('Sfc1') | Should -BeTrue
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled | Should -BeTrue
+    }
+
     It 'schaltet eine Unteroption um, solange der Hauptpunkt aktiv ist' {
         $state = New-TuiState
         $state.pane = 1

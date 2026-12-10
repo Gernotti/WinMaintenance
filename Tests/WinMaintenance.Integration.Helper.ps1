@@ -78,7 +78,7 @@ exit /b 0
     Set-Content -LiteralPath $condaMockPath -Value $condaMockContent -Encoding Ascii
 
     $wrapperText = @'
-param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics, [string]$AbortStage = '')
+param([switch]$FailSfc, [switch]$Hdd, [switch]$SeedExistingLog, [switch]$FailStore, [switch]$Diagnostics, [string]$AbortStage = '', [switch]$ServicingActive)
 $ErrorActionPreference = 'Stop'
 $env:SystemDrive = '__SANDBOX__'
 $env:USERPROFILE = '__SANDBOX__'
@@ -111,6 +111,14 @@ if ($SeedExistingLog) {
 $env:WINMAINTENANCE_TEST_MODE = '1'
 $env:WINMAINTENANCE_TEST_CONTEXT = 'Current'
 $env:WINMAINTENANCE_TEST_NO_ELEVATION = '1'
+# Vorab-Test Windows-Servicing: im Sandkasten standardmaessig inaktiv. Der
+# Szenarioparameter -ServicingActive erzwingt den aktiven Fall.
+if ($ServicingActive) {
+    $env:WINMAINTENANCE_TEST_SERVICING_ACTIVE = '1'
+}
+else {
+    $env:WINMAINTENANCE_TEST_SERVICING_IDLE = '1'
+}
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
 # Abbruchstufe nur in diesem Kindprozess setzen, damit parallele Tests sie
 # nicht erben.

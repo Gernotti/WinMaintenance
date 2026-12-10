@@ -484,6 +484,23 @@ Dienste wie Gaming Services legen sie bei jedem Start neu an (typisch
 `gamingservicesproxy_*.dll.0`). Solche Einträge lösen deshalb keine Warnung
 mehr aus.
 
+Ein ausstehender Neustart allein blockiert SFC und DISM nicht. Entscheidend
+ist, ob der Servicing-Stack gerade arbeitet: SFC und DISM warten auf dieselbe
+CBS-Sperre wie eine laufende Transaktion. `Get-ServicingState` prueft deshalb
+vor dem TUI die Prozesse `TiWorker.exe`, `TrustedInstaller.exe` und
+`DismHost.exe`, offene CBS-Pakete (`PackagesPending`), nicht abgeschlossene
+CBS-Sitzungen, einen von CBS gemeldeten Haenger (`HangDetect`), einen
+haengenden `wuauserv` (`StopPending`) und die Update-Orchestrierung
+(`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, deaktiviert der Lauf
+SFC, DISM und den zweiten SFC-Durchlauf temporaer; die TUI zeigt die Zeilen
+abgewaehlt und nennt den Grund, das Log und EventID 2018 halten den Befund
+fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim naechsten
+Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen diese Sperre
+bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
+Rechtekontext, letzter Lauf, WSL-Passwortpruefung sowie Neustart- und
+Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
+`--- Vorabpruefungen ---` in die Logdatei nachgetragen.
+
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe

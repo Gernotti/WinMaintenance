@@ -171,7 +171,8 @@ function New-TuiState {
         [bool]$WslAvailable = $true,
         [bool]$WslPasswordRequired = $false,
         [string]$WslBlockedReason = '',
-        [bool]$DisableWatchdog = $false
+        [bool]$DisableWatchdog = $false,
+        [hashtable]$BlockedSteps = @{}
     )
 
     return @{
@@ -188,6 +189,7 @@ function New-TuiState {
         wslPasswordRequired = $WslPasswordRequired
         wslBlockedReason = $WslBlockedReason
         watchdogDisabled = $DisableWatchdog
+        blockedSteps = $BlockedSteps
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -279,6 +281,10 @@ function Test-TuiStepAvailable {
         TUI als abgewaehlt dargestellt und lassen sich nicht einschalten; die
         gespeicherte Auswahl bleibt aber erhalten.
 
+        Schritte im Feld 'blockedSteps' sind fuer diesen Lauf gesperrt, etwa
+        SFC und DISM bei aktivem Windows-Servicing. Auch sie erscheinen
+        abgewaehlt, ohne die gespeicherte Auswahl zu veraendern.
+
     .EXAMPLE
         Test-TuiStepAvailable -State $state -Index 0
     #>
@@ -293,6 +299,7 @@ function Test-TuiStepAvailable {
     )
 
     if ($Index -lt 0 -or $Index -ge $State.steps.Count) { return $false }
+    if ($State.blockedSteps -and $State.blockedSteps.ContainsKey([string]$State.steps[$Index].id)) { return $false }
     if ([bool]$State.elevationAvailable) { return $true }
     return -not [bool]$State.steps[$Index].requiresElevation
 }
@@ -580,6 +587,7 @@ function Reset-TuiState {
     $wslPasswordRequired = [bool]$State.wslPasswordRequired
     $wslBlockedReason = [string]$State.wslBlockedReason
     $watchdogDisabled = [bool]$State.watchdogDisabled
+    $blockedSteps = $State.blockedSteps
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
@@ -592,6 +600,8 @@ function Reset-TuiState {
     $State.wslBlockedReason = $wslBlockedReason
     # Der Watchdog-Modus kommt aus dem Startparameter und bleibt bei F5.
     $State.watchdogDisabled = $watchdogDisabled
+    # Servicing-Sperren sind Eigenschaften des Laufs, keine Auswahl.
+    $State.blockedSteps = $blockedSteps
     if (-not $wslAvailable -or $wslPasswordRequired) {
         $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
         if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }
