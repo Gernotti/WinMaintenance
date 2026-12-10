@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.4
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.5
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.4 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.5 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.5 - 2026-12-10
+
+- Der Deploy-Build prueft, dass alle Dateinamen im eingebetteten Modul-/TUI-Payload ASCII sind. Damit kann das Bundle unabhaengig von der Systemcodepage keine falschen Namen aus einem UTF-Private-Use-Bereich erzeugen.
+- Neuer Diagnose-Test: Ein Abschnittsname mit Umlaut (`Datenträgerbereinigung`) bleibt beim ZIP-Roundtrip unveraendert; `CreateFromDirectory`/`ExtractToDirectory` erhalten das UTF-8-Flag.
+- Keine Aenderung am Wartungsablauf.
 
 ## 0.47.4 - 2026-12-10
 

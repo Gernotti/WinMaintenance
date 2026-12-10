@@ -279,6 +279,28 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
                 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+        It 'erhaelt Sonderzeichen in Abschnittsnamen beim ZIP-Roundtrip' {
+            Mock Write-EventLog { }
+            Mock Write-MaintenanceEvent { }
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diag_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $logPath = Join-Path $work 'WinMaintenance_2026-12-10.log'
+            Set-Content -LiteralPath $logPath -Value 'Tageslog-Zeile' -Encoding UTF8
+            $staging = Join-Path $work 'staging'
+            $sectionName = 'Datenträgerbereinigung'
+
+            try {
+                New-MaintenanceDiagnosticSection -StepName 'Datenträgerbereinigung' -SectionName $sectionName `
+                    -Output 'Ausgabe' -LogPath $logPath -StagingRoot $staging | Out-Null
+
+                $zip = Complete-MaintenanceDiagnosticArchive -LogPath $logPath -StagingRoot $staging
+                $names = @(Get-DiagnosticTestZipEntryName -ZipPath $zip)
+                ($names -contains ($sectionName + '/zusammenfassung.txt')) | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

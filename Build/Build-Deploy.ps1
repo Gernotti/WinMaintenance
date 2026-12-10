@@ -275,6 +275,22 @@ try {
     Copy-Item -Path (Join-Path $moduleRoot '*') -Destination $staging -Recurse -Force
     Copy-Item -LiteralPath $tuiRoot -Destination (Join-Path $staging 'TUI') -Recurse -Force
     Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+    # Der Payload wird auf beliebigen Systemen entpackt. Nicht-ASCII-Namen
+    # koennen je nach ZIP-Werkzeug in einer falschen Kodierung (Private Use
+    # Area) landen; die Modul-/TUI-Dateinamen bleiben deshalb ASCII.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $payloadArchive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $nonAsciiEntries = @($payloadArchive.Entries | Where-Object { $_.FullName -match '[^\x00-\x7F]' })
+    }
+    finally {
+        $payloadArchive.Dispose()
+    }
+    if ($nonAsciiEntries.Count -gt 0) {
+        throw ("Deploy-Payload enthaelt Nicht-ASCII-Dateinamen: " + ($nonAsciiEntries.FullName -join ', '))
+    }
+
     # Payload-Hash direkt ueber die ZIP-Eintraege: unabhaengig von
     # Expand-Archive/.NET-Version und Dateisystem-Reihenfolge.
     $payloadHash = Get-DeployPayloadHash -ZipPath $zipPath
