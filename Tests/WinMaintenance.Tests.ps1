@@ -83,7 +83,7 @@ Describe 'Zusammenfassung: Store-Fehler' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $scriptText | Should -Match '(?s)if \(\$storeExitCode -ne 0.*?Add-MaintenanceFailedStep -Name ''Microsoft Store Updates'' -Code 20'
+        $scriptText | Should -Match '(?s)if \(\$storeExitCode -ne 0.*?Add-MaintenanceFailedStep -Name ''Microsoft Store Updates'' -Code 21'
     }
 }
 

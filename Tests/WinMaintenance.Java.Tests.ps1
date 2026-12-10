@@ -4,12 +4,12 @@
 # Geprueft wird:
 # - Registrierungserkennung (x64/x86) und Baseline-Parsing
 # - JAVA_HOME-Planung (nur bei exakt passendem alten Pfad)
-# - fehlende JRE-8-Installation bzw. fehlendes winget: Skip (EventID 10905)
+# - fehlende JRE-8-Installation bzw. fehlendes winget: Skip (EventID 11005)
 # - bereits aktuelle Installation: kein winget-Aufruf
 # - laufende Java-Prozesse: Skip im Standardlauf, Beenden mit -StopJavaProcesses
-# - getrennte Aktualisierung x64/x86, Bewertungszeile, EventID 10901
+# - getrennte Aktualisierung x64/x86, Bewertungszeile, EventID 11001
 # - winget-Exit-Code -1978335189 (kein Update) ist kein Fehler
-# - Fehler: EventID 10906
+# - Fehler: EventID 11006
 # - -WhatIf fuehrt keine Aenderungen aus
 #
 # Hinweis: Die Hilfsfunktions-Tests stehen bewusst in einem eigenen Describe
@@ -158,7 +158,7 @@ Describe 'Update-JavaRuntime' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Keine Oracle-JRE-8-Installation gefunden'
                 $log | Should -Match 'Java: 0 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -179,7 +179,7 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'winget nicht gefunden'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -205,7 +205,7 @@ Describe 'Update-JavaRuntime' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Java: 0 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
                 $log | Should -Match 'bereits aktuell'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10904 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11004 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -240,7 +240,7 @@ Describe 'Update-JavaRuntime' {
                 $log | Should -Match 'Laufende Java-Prozesse'
                 $log | Should -Match 'JDownloader'
                 $log | Should -Match 'Java: 0 aktualisiert, 1 uebersprungen \(laufende Java-Prozesse\), 0 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -317,7 +317,7 @@ Describe 'Update-JavaRuntime' {
                 Should -Invoke winget -Times 1 -Exactly -Scope It -ParameterFilter { $Arguments -contains '--architecture' -and $Arguments -contains 'x64' }
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Java: 1 aktualisiert, 1 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11001 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -346,7 +346,7 @@ Describe 'Update-JavaRuntime' {
                 $log | Should -Match 'kein Update verfuegbar'
                 $log | Should -Match 'Oracle-Baseline 1.8.0_521 neuer'
                 $log | Should -Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 1 ohne Update, 0 wiederhergestellt, 0 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11005 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -419,7 +419,7 @@ Describe 'Update-JavaRuntime' {
                 $log | Should -Match 'Installation nach dem Update nicht mehr vorhanden'
                 $log | Should -Match 'Java x86: wiederhergestellt \(Version 1\.8\.0_521\)'
                 $log | Should -Match 'Java: 1 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 ohne Update, 1 wiederhergestellt, 0 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11001 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -476,7 +476,7 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Wiederherstellung fehlgeschlagen - Architektur fehlt weiterhin'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11006 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -505,7 +505,7 @@ Describe 'Update-JavaRuntime' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Java: 0 aktualisiert, 0 uebersprungen \(bereits aktuell\), 0 ohne Update, 0 wiederhergestellt, 1 fehlgeschlagen\.'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11006 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

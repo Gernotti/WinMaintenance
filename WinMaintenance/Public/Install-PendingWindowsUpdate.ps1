@@ -33,13 +33,13 @@
         $message = "PSWindowsUpdate fehlt (nicht gefunden: $($missingCommands -join ', ')). Schritt uebersprungen. Installation nach Rueckfrage: Install-Module PSWindowsUpdate -Scope CurrentUser"
         Write-MaintenanceLogSection -Name 'Windows Update' | Out-Null
         Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'uebersprungen' -Reason $message
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 17 -Name 'Windows Update'
+        $stopwatch = Start-MaintenanceStep -StepId 18 -Name 'Windows Update'
 
         $proceed = $PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')
         if ($proceed) {
@@ -55,15 +55,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 17 -Name 'Windows Update' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 18 -Name 'Windows Update' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 17 -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 18 -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Error) -Type Error
         throw
     }
 }

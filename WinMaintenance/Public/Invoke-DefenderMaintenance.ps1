@@ -19,12 +19,12 @@
     $currentPart = $null
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update + Schnellscan'
+        $stopwatch = Start-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan'
 
         $proceed = $PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')
         if ($proceed) {
             $currentPart = 'Signaturupdate'
-            $signatureStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate'
+            $signatureStopwatch = Start-MaintenanceStep -StepId 19 -Name 'Defender Update: Signaturupdate'
             Write-MaintenanceLogSection -Name 'Defender Update: Signaturupdate' | Out-Null
             Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
 
@@ -36,16 +36,16 @@
             catch {
                 'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
 
             if (Test-MaintenanceAbortRequested) {
                 'Defender: Schnellscan wegen Benutzerabbruch uebersprungen.' | Write-MaintenanceLogOutput | Out-Null
-                Complete-MaintenanceStep -StepId 18 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Benutzerabbruch: Schnellscan uebersprungen.'
+                Complete-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Benutzerabbruch: Schnellscan uebersprungen.'
                 return
             }
 
             $currentPart = 'Schnellscan'
-            $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan'
+            $scanStopwatch = Start-MaintenanceStep -StepId 19 -Name 'Defender Update: Schnellscan'
             Write-MaintenanceLogSection -Name 'Defender Update: Schnellscan' | Out-Null
             Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
 
@@ -63,14 +63,14 @@
             catch {
                 'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch -SkipLogOutcome
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
@@ -81,7 +81,7 @@
             $failureMessage = $failure.Message
         }
         Write-MaintenanceStepOutcome -Name 'Defender Update + Schnellscan' -Status 'gescheitert' -Reason $failureMessage
-        Write-MaintenanceEvent -Message "Defender Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Defender Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 19 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure
         }

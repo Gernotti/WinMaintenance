@@ -51,6 +51,23 @@ Describe 'Write-NativeCommandOutput' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+        It 'gibt mit -PassThru dieselben Zeilen zurueck, die im Log landen' {
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_native_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $lines = @(Write-NativeCommandOutput -FilePath 'cmd.exe' -LogPath $logFile -PassThru -ArgumentList @(
+                        '/c', 'echo erste-zeile & echo zweite-zeile'
+                    ))
+
+                ($lines -join [Environment]::NewLine) | Should -Match 'erste-zeile'
+                ($lines -join [Environment]::NewLine) | Should -Match 'zweite-zeile'
+                $text = Get-Content -LiteralPath $logFile -Raw
+                $text | Should -Match 'erste-zeile'
+                $text | Should -Match 'zweite-zeile'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

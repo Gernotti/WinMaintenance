@@ -47,13 +47,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $expectedOrder = @(
                 'Temporaere Verzeichnisse leeren',
                 'Datentraegerbereinigung',
-                'SFC',
+                'SFC ScanNow',
                 'DISM RestoreHealth',
-                'SFC (zweiter Durchlauf)',
                 'Defragmentierung',
                 'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
                 'Bloatware deinstallieren',
+                'DISM Komponentenspeicherbereinigung',
                 'MiKTeX/LaTeX Update',
                 'Java-Updates',
                 'Spiele aktualisieren',
@@ -78,9 +78,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             ($logBytes[0] -eq 0xEF -and $logBytes[1] -eq 0xBB -and $logBytes[2] -eq 0xBF) | Should -Be $true
             $logContent = Get-Content -LiteralPath $logFiles[0].FullName -Raw
             foreach ($section in @(
-                    'SFC',
+                    'SFC ScanNow',
                     'DISM RestoreHealth',
-                    'SFC (zweiter Durchlauf)',
+                    'DISM Komponentenspeicherbereinigung',
                     'Datentraegerbereinigung',
                     'Temporaere Verzeichnisse leeren',
                     'Retrim: C: (SSD)',
@@ -111,7 +111,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should -Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?(, \d+ ohne Update, \d+ wiederhergestellt)?, \d+ fehlgeschlagen\.'
             $logContent | Should -Match '=== Bloatware deinstallieren erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
-            $logContent | Should -Match '=== SFC erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should -Match '=== SFC ScanNow erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\windows-temp\win.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\system-temp\sys.tmp')) | Should -Be $false
@@ -119,7 +119,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should -Be $false
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should -Match 'SFC in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
+            $stdout | Should -Match 'SFC ScanNow in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should -Match 'Microsoft Store Updates in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
             $stdout | Should -Match 'Zusammenfassung in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'
 

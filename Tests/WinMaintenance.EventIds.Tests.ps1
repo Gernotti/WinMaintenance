@@ -162,7 +162,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
         $section = [regex]::Match($doc, '(?s)## 4\. EventIDs je Schritt(.*?)## 5\.').Groups[1].Value
         $rows = [regex]::Matches($section,
             '(?m)^\|\s*(\d+)\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|\s*(\d{5})\s*\|')
-        $rows.Count | Should -Be 20
+        $rows.Count | Should -Be 21
 
         $problems = @()
         foreach ($row in $rows) {
@@ -193,30 +193,30 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
             }
         }
         $stepIds = @($stepIds | Sort-Object -Unique)
-        # Schritt 20 (Store) laeuft im Benutzerkontext-Block, nicht ueber
+        # Schritt 21 (Store) laeuft im Benutzerkontext-Block, nicht ueber
         # Invoke-MaintenanceStep; die Tabelle in EVENTIDS.md enthaelt ihn.
-        ($stepIds -join ',') | Should -Be ((1..19) -join ',')
+        ($stepIds -join ',') | Should -Be ((1..20) -join ',')
 
         $section = [regex]::Match($doc, '(?s)## 2\. Reguläre Exit-Codes(.*?)## 3\.').Groups[1].Value
         $documented = @()
         foreach ($row in [regex]::Matches($section, '(?m)^\|\s*(\d+)\s*\|\s*(\d+)\s*\|')) {
             $position = [int]$row.Groups[1].Value
             $code = [int]$row.Groups[2].Value
-            if ($position -ge 1 -and $position -le 20) {
+            if ($position -ge 1 -and $position -le 21) {
                 if ($position -ne $code) {
                     throw "Exit-Code-Tabelle: Position $position hat Code $code."
                 }
                 $documented += $position
             }
         }
-        ($documented -join ',') | Should -Be ((1..20) -join ',')
+        ($documented -join ',') | Should -Be ((1..21) -join ',')
         $doc | Should -Match '\|\s*99\s*\|'
         $doc | Should -Match '\|\s*98\s*\|'
     }
 
-    It 'dokumentiert den Code 21 fuer eine nicht erreichte Zusammenfassung' {
-        $doc | Should -Match '\|\s*21\s*\|\s*21\s*\|'
-        $doc.Contains('Die Zusammenfassung ist Position **21**') | Should -Be $true
+    It 'dokumentiert den Code 22 fuer eine nicht erreichte Zusammenfassung' {
+        $doc | Should -Match '\|\s*22\s*\|\s*22\s*\|'
+        $doc.Contains('Die Zusammenfassung ist Position **22**') | Should -Be $true
         $doc.Contains('unkontrollierter Abbruch') | Should -Be $true
     }
 
@@ -249,7 +249,7 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
     }
 
     It 'dokumentiert die generischen Ereignisse' {
-        foreach ($id in @(1000, 1001, 1999, 2002, 2003, 2004, 2005, 2010, 2011, 2017)) {
+        foreach ($id in @(1000, 1001, 1999, 2002, 2003, 2004, 2005, 2010, 2011, 2017, 2018)) {
             $doc | Should -Match ('\b' + $id + '\b')
         }
     }
@@ -261,9 +261,9 @@ Describe 'EVENTIDS.md: zentrale EventID- und Exit-Code-Uebersicht' {
 
                 (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) | Should -Be 11305
 
-                (Get-MaintenanceStepEventId -StepId 20 -Kind Error) | Should -Be 12006
+                (Get-MaintenanceStepEventId -StepId 21 -Kind Error) | Should -Be 12106
 
-                (Get-MaintenanceStepEventId -StepId 19 -Kind Info) | Should -Be 11904
+                (Get-MaintenanceStepEventId -StepId 20 -Kind Info) | Should -Be 12004
             }
 
         }

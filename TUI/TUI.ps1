@@ -41,7 +41,8 @@ if (-not [string]::IsNullOrWhiteSpace($PendingRebootReason)) {
     $noticeLines += 'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
 }
 if ($ServicingActive) {
-    $noticeLines += 'Windows-Servicing ist aktiv: SFC, DISM und der zweite SFC-Durchlauf sind fuer diesen Lauf deaktiviert.'
+    $noticeLines += 'Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.'
+    $noticeLines += 'Auch die DISM-Komponentenspeicherbereinigung ist fuer diesen Lauf gesperrt.'
     if (-not [string]::IsNullOrWhiteSpace($ServicingActiveReason)) {
         $noticeLines += "Grund: $ServicingActiveReason. Nach einem Neustart stehen sie wieder zur Verfuegung."
     }
@@ -50,12 +51,12 @@ if ($ServicingActive) {
     }
 }
 
-# Bei aktivem Servicing bleiben die drei Schritte in der Anzeige gesperrt.
+# Bei aktivem Servicing bleiben die Reparaturschritte in der Anzeige gesperrt.
 # Die gespeicherte Auswahl wird nicht veraendert; sie gilt beim naechsten Lauf
 # ohne aktives Servicing wieder.
 $blockedSteps = @{}
 if ($ServicingActive) {
-    foreach ($blockedStepId in @('Sfc1', 'Dism', 'Sfc2')) {
+    foreach ($blockedStepId in @('Sfc1', 'Dism', 'Sfc2', 'ComponentCleanup')) {
         $blockedSteps[$blockedStepId] = $ServicingActiveReason
     }
 }

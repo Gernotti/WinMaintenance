@@ -41,6 +41,7 @@ Describe 'Rechtebedarf je Wartungsschritt' {
             $map['DiskCleanup'] | Should -Be $true
             $map['Sfc1'] | Should -Be $true
             $map['Dism'] | Should -Be $true
+            $map['ComponentCleanup'] | Should -Be $true
             $map['Choco'] | Should -Be $true
             $map['VirtualBox'] | Should -Be $true
             $map['WinUpdate'] | Should -Be $true

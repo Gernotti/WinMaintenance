@@ -60,15 +60,15 @@
     )
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)'
+        $stopwatch = Start-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)'
         Write-MaintenanceLogSection -Name 'Ubuntu-Update (WSL)' -LogPath $LogPath | Out-Null
 
         $distributions = @(Get-WslDistribution)
         if ($distributions.Count -eq 0) {
             $message = 'WSL nicht verfuegbar oder keine Distribution installiert - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
             Write-Warning $message
-            Complete-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             return
         }
 
@@ -89,9 +89,9 @@
 
         if (-not (Test-WslAptDistribution -Name $target.Name)) {
             $message = "WSL-Distribution '$($target.Name)' nutzt kein apt/apt-get - Schritt uebersprungen."
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
             Write-Warning $message
-            Complete-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             return
         }
 
@@ -100,14 +100,14 @@
 
         if (-not $credential.Success) {
             $message = 'Kein gueltiges sudo-Passwort - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
             Write-Warning $message
-            Complete-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             return
         }
 
         if (-not $PSCmdlet.ShouldProcess($target.Name, 'apt-get update, dist-upgrade, autoremove und autoclean ausfuehren')) {
-            Complete-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
             return
         }
 
@@ -179,11 +179,11 @@ exit 0
             throw "Ubuntu-Update in '$($target.Name)' ist mit Exit-Code $($result.ExitCode) fehlgeschlagen."
         }
 
-        Complete-MaintenanceStep -StepId 16 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Ubuntu-Update (WSL)' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "WSL-Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "WSL-Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Error) -Type Error
         throw
     }
 }

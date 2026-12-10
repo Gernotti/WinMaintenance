@@ -45,17 +45,18 @@ Describe 'TUI: Build-Kennung' {
 
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
-    It 'enthaelt 20 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 19 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should -Be 20
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 20
+        $steps.Count | Should -Be 19
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 19
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
         $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
         $scriptText = Get-Content -LiteralPath $scriptPath -Raw
         $displayNames = [regex]::Matches($scriptText, "Invoke-MaintenanceStep -DisplayName '([^']+)'") |
-            ForEach-Object { $_.Groups[1].Value }
+            ForEach-Object { $_.Groups[1].Value } |
+            Where-Object { $_ -notin @('DISM RestoreHealth', 'SFC (zweiter Durchlauf)') }
         $expected = @($displayNames) + 'Microsoft Store Updates'
         $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
         ($names -join '|') | Should -Be ($expected -join '|')
@@ -69,13 +70,13 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor dem Store-Schritt' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'Java') | Should -Be 8
-        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 9
-        [Array]::IndexOf($ids, 'Games') | Should -Be 10
-        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 11
-        [Array]::IndexOf($ids, 'CliTools') | Should -Be 12
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 18
-        [Array]::IndexOf($ids, 'Store') | Should -Be 19
+        [Array]::IndexOf($ids, 'Java') | Should -Be 7
+        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 8
+        [Array]::IndexOf($ids, 'Games') | Should -Be 9
+        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 10
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 11
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 17
+        [Array]::IndexOf($ids, 'Store') | Should -Be 18
     }
 
     It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
@@ -89,7 +90,55 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,6,8,13,16,18,19'
+        ($rows -join ',') | Should -Be '0,1,4,7,12,15,17,18'
+    }
+
+    It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+
+        $state.steps[$index].name | Should -Be 'SFC ScanNow'
+        $descriptor.Flag | Should -Be 'dismRestoreHealth'
+        $descriptor.Enabled | Should -BeFalse
+        $descriptor.Usable | Should -BeTrue
+    }
+
+    It 'enthaelt den neuen Komponentenbereinigungsschritt standardmaessig aus' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
+
+        $index | Should -Be 5
+        $state.steps[$index].name | Should -Be 'DISM Komponentenspeicherbereinigung'
+        $state.steps[$index].enabled | Should -BeFalse
+        $state.steps[$index].requiresElevation | Should -BeTrue
+        $state.steps[$index].timeout | Should -Be 60
+    }
+
+    It 'schaltet DISM ein und laesst SFC davor aktiv' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $state.pane = 1
+        $state.cursor = $index
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.dismRestoreHealth | Should -BeTrue
+        $state.steps[$index].enabled | Should -BeTrue
+    }
+
+    It 'schaltet DISM ab, wenn SFC ScanNow abgewaehlt wird' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $state.dismRestoreHealth = $true
+        $state.steps[$index].enabled = $true
+        $state.pane = 0
+        $state.cursor = $index
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.steps[$index].enabled | Should -BeFalse
+        $state.dismRestoreHealth | Should -BeFalse
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -136,7 +185,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
         $state = New-TuiState
-        Get-TuiOptionDescriptor -State $state -Index 1 | Should -Be $null
+        Get-TuiOptionDescriptor -State $state -Index 2 | Should -Be $null
         Get-TuiOptionDescriptor -State $state -Index 99 | Should -Be $null
     }
 }
@@ -158,11 +207,11 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'wechselt mit Tab auf die naechste Zeile mit Unteroption' {
         $state = New-TuiState
-        $state.cursor = 15
+        $state.cursor = 14
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 16
-        $state.prevCursor | Should -Be 15
+        $state.cursor | Should -Be 15
+        $state.prevCursor | Should -Be 14
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
@@ -170,11 +219,9 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.pane = 1
         $state.cursor = 18
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
-        $state.cursor | Should -Be 19
-        Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should -Be 19
+        $state.cursor | Should -Be 18
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -503,6 +550,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.storeExt = $true
         $state.javaStop = $true
         $state.winUpdateCache = $true
+        $state.dismRestoreHealth = $true
         $state.bloatAutostart = $false
         $state.condaAllEnvironments = $false
         $state.cleanupOldLogs = $true
@@ -519,6 +567,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $gelesen.storeExt | Should -Be $true
             $gelesen.javaStop | Should -Be $true
             $gelesen.winUpdateCache | Should -Be $true
+            $gelesen.dismRestoreHealth | Should -Be $true
             $gelesen.bloatAutostart | Should -Be $false
             $gelesen.condaAllEnvironments | Should -Be $false
             $gelesen.cleanupOldLogs | Should -Be $true
@@ -576,8 +625,10 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps.Count | Should -Be 20
-            ($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 0
+            $state.steps.Count | Should -Be 19
+            # ComponentCleanup ist standardmaessig aus.
+            @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 1
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'ComponentCleanup')].enabled | Should -BeFalse
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -591,7 +642,7 @@ Describe 'TUI: Konfigurationsdatei' {
 
             $state = New-TuiState
             { Import-TuiConfig -State $state -Path $path } | Should -Not -Throw
-            $state.steps.Count | Should -Be 20
+            $state.steps.Count | Should -Be 19
             $state.steps[0].enabled | Should -Be $true
         }
         finally {
@@ -602,7 +653,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
         { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should -Not -Throw
-        $state.steps.Count | Should -Be 20
+        $state.steps.Count | Should -Be 19
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
@@ -611,13 +662,25 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should -Be 20
+        $objekt.steps.Count | Should -Be 21
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Dism'
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Sfc2'
+        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeFalse
         $objekt.spybotScan | Should -Be $true
         $objekt.bloatwareAutostartDisable | Should -Be $true
         $objekt.storeExternalUpdates | Should -Be $false
         $objekt.windowsUpdateCacheClear | Should -Be $false
         $objekt.javaStopProcesses | Should -Be $false
         $objekt.cleanupOldLogs | Should -Be $true
+    }
+
+    It 'schreibt DISM und SFC 2 in die Konfiguration, wenn die Unteroption aktiv ist' {
+        $state = New-TuiState
+        $state.dismRestoreHealth = $true
+        $objekt = ConvertTo-TuiConfigObject -State $state
+
+        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeTrue
+        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeTrue
     }
 }
 

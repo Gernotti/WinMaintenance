@@ -45,14 +45,15 @@ Describe 'Servicing-Sperre (Integration)' {
             $logContent = Get-Content -LiteralPath $logFile.FullName -Raw
             $logContent | Should -Match ([regex]::Escape('--- Vorabpruefungen ---'))
             $logContent | Should -Match 'Windows-Servicing: aktiv'
-            $logContent | Should -Match 'SFC uebersprungen: Windows-Servicing ist aktiv'
+            $logContent | Should -Match 'SFC ScanNow uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Match 'DISM RestoreHealth uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Match 'SFC \(zweiter Durchlauf\) uebersprungen: Windows-Servicing ist aktiv'
-            $logContent | Should -Not -Match ([regex]::Escape('=== SFC |'))
+            $logContent | Should -Match 'DISM Komponentenspeicherbereinigung uebersprungen: Windows-Servicing ist aktiv'
+            $logContent | Should -Not -Match ([regex]::Escape('=== SFC ScanNow |'))
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should -Match 'SFC, DISM RestoreHealth und SFC \(zweiter Durchlauf\) sind fuer diesen Lauf deaktiviert'
-            $stdout | Should -Not -Match 'SFC in [\d.,]+ Sekunden abgeschlossen'
+            $stdout | Should -Match 'SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert'
+            $stdout | Should -Not -Match 'SFC ScanNow in [\d.,]+ Sekunden abgeschlossen'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

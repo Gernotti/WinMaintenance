@@ -4,16 +4,30 @@
         Repariert den Windows-Komponentenstore (WinSxS).
 
     .DESCRIPTION
-        Ruft 'DISM /Online /Cleanup-Image /RestoreHealth' auf und schreibt die
-        Ausgabe in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im
-        Benutzerprofil. Repariert den Komponentenstore, aus dem SFC seine
-        Dateien bezieht.
+        Ruft zunaechst 'DISM /Online /Cleanup-Image /ScanHealth' auf, um
+        festzustellen, ob der Komponentenspeicher beschädigt und reparierbar
+        ist. Nur bei einem reparierbaren Store folgt
+        'DISM /Online /Cleanup-Image /RestoreHealth'. Ist der Store sauber,
+        wird RestoreHealth uebersprungen; das spart eine unnoetige
+        Reparatur und haelt den CBS-Stack kuerzer belegt.
+
+        Das Ergebnis wird ins Tageslog geschrieben und optional als JSON
+        gespeichert. Der Wartungslauf nutzt es fuer die Entscheidung, ob der
+        zweite SFC-Durchlauf noetig ist.
+
+    .PARAMETER ResultPath
+        Optionaler Pfad fuer das ausgewertete Ergebnis (JSON).
 
     .EXAMPLE
         Repair-ComponentStore
+
+    .EXAMPLE
+        Repair-ComponentStore -ResultPath 'C:\Temp\dism-result.json'
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param()
+    param(
+        [string]$ResultPath
+    )
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 3 -Name 'DISM RestoreHealth'
@@ -21,7 +35,72 @@
         $proceed = $PSCmdlet.ShouldProcess('Komponentenstore', 'DISM /Online /Cleanup-Image /RestoreHealth')
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
-            Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') -ArgumentList @('/Online', '/Cleanup-Image', '/RestoreHealth')
+
+            $scanOutput = @(Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
+                    -ArgumentList @('/Online', '/Cleanup-Image', '/ScanHealth') -PassThru)
+            $scanExitCode = 0
+            if (Test-Path variable:LASTEXITCODE) { $scanExitCode = [int]$LASTEXITCODE }
+            $scanResult = Get-DismScanResult -Phase ScanHealth -Output $scanOutput -ExitCode $scanExitCode
+            "DISM ScanHealth: $($scanResult.Status) (Exit-Code $scanExitCode). $($scanResult.Message)" |
+                Write-MaintenanceLogOutput | Out-Null
+
+            $finalResult = $null
+            if ($scanResult.Status -eq 'Clean') {
+                $finalResult = [pscustomobject]@{
+                    Tool = 'DISM'
+                    Phase = 'RestoreHealth'
+                    Status = 'Clean'
+                    Repaired = $false
+                    ExitCode = $scanExitCode
+                    ScanStatus = 'Clean'
+                    RestoreStatus = 'Skipped'
+                    Message = 'Komponentenspeicher ist sauber; RestoreHealth nicht noetig.'
+                }
+                'DISM RestoreHealth: uebersprungen, der Komponentenspeicher ist sauber.' |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+            else {
+                $restoreOutput = @(Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
+                        -ArgumentList @('/Online', '/Cleanup-Image', '/RestoreHealth') -PassThru)
+                $restoreExitCode = 0
+                if (Test-Path variable:LASTEXITCODE) { $restoreExitCode = [int]$LASTEXITCODE }
+                $restoreResult = Get-DismScanResult -Phase RestoreHealth -Output $restoreOutput -ExitCode $restoreExitCode
+
+                $repaired = ($scanResult.Status -eq 'Repairable' -and $restoreResult.Status -eq 'Completed')
+                $status = if ($repaired) { 'Repaired' } elseif ($restoreResult.Status -eq 'Completed') { 'Completed' } else { $restoreResult.Status }
+                $message = if ($repaired) {
+                    'Der Komponentenspeicher wurde erfolgreich repariert.'
+                }
+                elseif ($restoreResult.Status -eq 'Completed') {
+                    'RestoreHealth wurde abgeschlossen; eine Reparatur ist nicht nachgewiesen.'
+                }
+                else {
+                    $restoreResult.Message
+                }
+
+                $finalResult = [pscustomobject]@{
+                    Tool = 'DISM'
+                    Phase = 'RestoreHealth'
+                    Status = $status
+                    Repaired = $repaired
+                    ExitCode = $restoreExitCode
+                    ScanStatus = $scanResult.Status
+                    RestoreStatus = $restoreResult.Status
+                    Message = $message
+                }
+                "DISM RestoreHealth: $status (Repariert: $repaired, Exit-Code $restoreExitCode). $message" |
+                    Write-MaintenanceLogOutput | Out-Null
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($ResultPath)) {
+                try {
+                    $finalResult | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ResultPath -Encoding UTF8 -Force
+                }
+                catch {
+                    "DISM-Ergebnis konnte nicht gespeichert werden: $($_.Exception.Message)" |
+                        Write-MaintenanceLogOutput | Out-Null
+                }
+            }
         }
 
         if ($proceed) {

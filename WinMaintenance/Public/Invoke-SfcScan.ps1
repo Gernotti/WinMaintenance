@@ -16,6 +16,11 @@
         Position des Schritts im Wartungslauf (2 fuer den ersten,
         4 fuer den zweiten Durchlauf). Bestimmt die EventIDs.
 
+    .PARAMETER ResultPath
+        Optionaler Pfad fuer das ausgewertete Ergebnis (JSON). Der
+        Wartungslauf nutzt ihn fuer die Entscheidung ueber den zweiten
+        SFC-Durchlauf.
+
     .EXAMPLE
         Invoke-SfcScan -StepName 'SFC'
 
@@ -27,7 +32,12 @@
         [string]$StepName = 'SFC',
 
         [ValidateRange(1, 89)]
-        [int]$StepId = 2
+        [int]$StepId = 2,
+
+        # Optionaler Pfad fuer das ausgewertete Ergebnis (JSON). Der
+        # Wartungslauf nutzt ihn fuer die Entscheidung ueber den zweiten
+        # SFC-Durchlauf.
+        [string]$ResultPath
     )
 
     try {
@@ -49,7 +59,20 @@
                 catch {
                     Write-Verbose "Konsolen-Codepage konnte nicht auf $ansiCodePage gesetzt werden: $($_.Exception.Message)"
                 }
-                Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'sfc') -ArgumentList @('/scannow')
+                $output = @(Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'sfc') -ArgumentList @('/scannow') -PassThru)
+                $nativeExitCode = 0
+                if (Test-Path variable:LASTEXITCODE) { $nativeExitCode = [int]$LASTEXITCODE }
+                $scanResult = Get-SfcScanResult -Output $output -ExitCode $nativeExitCode
+                $resultLine = "SFC-Ergebnis: $($scanResult.Status) (Repariert: $($scanResult.Repaired), Exit-Code $nativeExitCode). $($scanResult.Message)"
+                $resultLine | Write-MaintenanceLogOutput | Out-Null
+                if (-not [string]::IsNullOrWhiteSpace($ResultPath)) {
+                    try {
+                        $scanResult | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ResultPath -Encoding UTF8 -Force
+                    }
+                    catch {
+                        "SFC-Ergebnis konnte nicht gespeichert werden: $($_.Exception.Message)" | Write-MaintenanceLogOutput | Out-Null
+                    }
+                }
             }
             finally {
                 [Console]::OutputEncoding = $previousEncoding
