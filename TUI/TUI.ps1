@@ -25,7 +25,8 @@ param(
     [switch]$DisableWatchdog,
     [string]$PendingRebootReason = '',
     [switch]$ServicingActive,
-    [string]$ServicingActiveReason = ''
+    [string]$ServicingActiveReason = '',
+    [switch]$MikTexNoElevation
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
@@ -77,7 +78,7 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation)
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state

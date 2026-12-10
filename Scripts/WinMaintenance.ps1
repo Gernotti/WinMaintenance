@@ -556,6 +556,38 @@ else {
 }
 
 # ------------------------------------------------------------
+# MiKTeX-Setup einmal vor TUI und Rechtepruefung ermitteln. Ein
+# Benutzer-Setup laeuft ohne Administratorrechte, ein Shared-Setup nicht.
+# Das Ergebnis steuert die TUI-Verfuegbarkeit und die Deaktivierung im
+# eingeschraenkten Modus.
+# ------------------------------------------------------------
+$mikTexSetup = 'Unknown'
+try {
+    $mikTexSetup = & $maintenanceModule {
+        $command = Get-MikTexCommand
+        if ($null -eq $command) {
+            return 'NotInstalled'
+        }
+        if (Test-MikTexSharedSetup -MikTexCommand $command) {
+            return 'Shared'
+        }
+        return 'User'
+    }
+}
+catch {
+    Write-Verbose "MiKTeX-Setup nicht ermittelbar: $($_.Exception.Message)"
+    $mikTexSetup = 'Unknown'
+}
+
+switch ($mikTexSetup) {
+    'User' { $mikTexPreflightText = 'MiKTeX: Benutzer-Setup erkannt - Update ohne UAC moeglich.' }
+    'Shared' { $mikTexPreflightText = 'MiKTeX: Shared-Setup erkannt - Update benoetigt UAC.' }
+    'NotInstalled' { $mikTexPreflightText = 'MiKTeX: nicht installiert.' }
+    default { $mikTexPreflightText = 'MiKTeX: Setup nicht ermittelbar - konservativ Shared/UAC.' }
+}
+$preflightMessages.Add($mikTexPreflightText) | Out-Null
+
+# ------------------------------------------------------------
 # Hilfsfunktionen: private Modulfunktionen aus dem Skript aufrufen
 # (private Funktionen sind nicht exportiert und nur ueber das Modul
 # erreichbar)
@@ -779,6 +811,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
                 $tuiArgList += '-WslUnavailable'
             }
             if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
+            if ($mikTexSetup -in @('User', 'NotInstalled')) { $tuiArgList += '-MikTexNoElevation' }
             if ($DisableWatchdog) { $tuiArgList += '-DisableWatchdog' }
             if ($pendingRebootState.Pending) {
                 $tuiArgList += @('-PendingRebootReason', ($pendingRebootState.Reasons -join ', '))
@@ -871,7 +904,10 @@ if ($servicingState.Active) {
 # Ohne UAC-Freigabe bleiben alle Schritte aus, die erhoehte Rechte
 # benoetigen - unabhaengig davon, was die Konfiguration sagt.
 if ($restrictedMode) {
-    $stepElevation = & $maintenanceModule { Get-MaintenanceStepElevation }
+    $stepElevation = & $maintenanceModule {
+        param($MikTexSetup)
+        Get-MaintenanceStepElevation -MikTexSetup $MikTexSetup
+    } $mikTexSetup
     foreach ($stepId in $stepElevation.Keys) {
         if ($stepElevation[$stepId]) {
             $script:stepEnabled[$stepId] = $false
