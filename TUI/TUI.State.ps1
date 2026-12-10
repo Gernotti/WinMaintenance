@@ -106,11 +106,11 @@ function Get-TuiStepDefinition {
 
     return @(
         @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 11 },
-        @{ id = 'Sfc1'; name = 'SFC ScanNow'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 4 },
+        @{ id = 'Sfc1'; name = 'SFC ScanNow'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 6 },
         @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 0 },
-        @{ id = 'ComponentCleanup'; name = 'DISM Komponentenspeicherbereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 60 },
+        @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 5 },
         @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 7 },
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 25 },
@@ -144,7 +144,7 @@ function Get-TuiOptionDefinition {
     param()
 
     return @(
-        @{ StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Gated = $true; RequiresElevation = $true },
+        @{ StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Gated = $false; RequiresAvailable = $true; RequiresElevation = $true },
         @{ StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Gated = $false; RequiresElevation = $false },
         @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false; RequiresElevation = $true },
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
@@ -192,7 +192,6 @@ function New-TuiState {
         blockedSteps = $BlockedSteps
         dismRestoreHealth = $false
         dismTimeout = 25
-        sfc2Timeout = 4
         cursor = 0
         pane = 0
         prevCursor = 0
@@ -391,6 +390,10 @@ function Get-TuiOptionDescriptor {
 
             $usable = $optionAvailable
             $effective = $enabled -and $optionAvailable
+            if ($definition.ContainsKey('RequiresAvailable') -and [bool]$definition.RequiresAvailable) {
+                $usable = $usable -and $stepAvailable
+                $effective = $effective -and $stepAvailable
+            }
             if ($definition.Gated) {
                 $usable = $usable -and $stepEnabled -and $stepAvailable
                 $effective = $effective -and $stepEnabled -and $stepAvailable
@@ -433,18 +436,9 @@ function Update-TuiDependency {
         $State
     )
 
-    $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
-    if ($sfc1 -ge 0) {
-        # DISM ist eine Unteroption von SFC ScanNow: Ist sie aktiv, laeuft SFC
-        # immer davor. Wird SFC abgewaehlt, faellt DISM mit ab (der Tasten-
-        # handler loescht die Unteroption vorher, damit SFC bedienbar bleibt).
-        if ([bool]$State.dismRestoreHealth -and -not $State.steps[$sfc1].enabled) {
-            $State.steps[$sfc1].enabled = $true
-        }
-        if (-not $State.steps[$sfc1].enabled) {
-            $State.dismRestoreHealth = $false
-        }
-    }
+    # SFC und DISM sind unabhaengig waehlbar. Die TUI schaltet SFC nur beim
+    # Einschalten von DISM automatisch mit ein; ein spaeteres Abwaehlen von
+    # SFC laesst DISM aktiv. Deshalb gibt es hier keine Zwangsbeziehung.
 
     foreach ($definition in (Get-TuiOptionDefinition)) {
         if (-not $definition.Gated) { continue }
@@ -483,14 +477,15 @@ function ConvertTo-TuiConfigObject {
             # mehr. Sie bleiben als eigene Ausfuehrungsschritte in der
             # Konfiguration, damit das Skript und aeltere Fassungen sie lesen
             # koennen. SFC 2 ist nur moeglich, wenn SFC und DISM aktiv sind.
-            $dismEnabled = [bool]$State.dismRestoreHealth -and [bool]$step.enabled
+            $dismEnabled = [bool]$State.dismRestoreHealth
+            $sfc2Enabled = $dismEnabled -and [bool]$step.enabled
             $steps += [ordered]@{
                 id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'
                 enabled = $dismEnabled; timeout = [int]$State.dismTimeout
             }
             $steps += [ordered]@{
                 id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'
-                enabled = $dismEnabled; timeout = [int]$State.sfc2Timeout
+                enabled = $sfc2Enabled; timeout = [int]$step.timeout
             }
         }
     }
@@ -586,9 +581,6 @@ function Import-TuiConfig {
         if ($byId.ContainsKey('Dism')) {
             $State.dismRestoreHealth = [bool]$byId['Dism'].enabled
             if ($null -ne $byId['Dism'].timeout) { $State.dismTimeout = [int]$byId['Dism'].timeout }
-        }
-        if ($byId.ContainsKey('Sfc2') -and $null -ne $byId['Sfc2'].timeout) {
-            $State.sfc2Timeout = [int]$byId['Sfc2'].timeout
         }
     }
 
@@ -739,10 +731,8 @@ function Invoke-TuiKey {
 
                 $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
                 if ($State.cursor -eq $sfc1 -and $State.steps[$sfc1].enabled) {
-                    # SFC ScanNow abwaehlen: DISM-Unteroption und der zweite
-                    # Durchlauf fallen mit ab.
+                    # SFC ScanNow abwaehlen: DISM bleibt unabhaengig waehlbar.
                     $State.steps[$sfc1].enabled = $false
-                    $State.dismRestoreHealth = $false
                 }
                 else {
                     $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
@@ -758,6 +748,12 @@ function Invoke-TuiKey {
                     }
                     else {
                         $State[$descriptor.Flag] = -not $State[$descriptor.Flag]
+                    }
+                    # DISM aktivieren schaltet SFC automatisch mit ein. Ein
+                    # spaeteres Abwaehlen von SFC laesst DISM aktiv.
+                    if ($descriptor.Flag -eq 'dismRestoreHealth' -and [bool]$State.dismRestoreHealth) {
+                        $sfcIndex = Find-TuiStepIndex -State $State -Id 'Sfc1'
+                        if ($sfcIndex -ge 0) { $State.steps[$sfcIndex].enabled = $true }
                     }
                     Update-TuiDependency -State $State
                 }

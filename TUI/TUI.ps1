@@ -42,7 +42,7 @@ if (-not [string]::IsNullOrWhiteSpace($PendingRebootReason)) {
 }
 if ($ServicingActive) {
     $noticeLines += 'Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.'
-    $noticeLines += 'Auch die DISM-Komponentenspeicherbereinigung ist fuer diesen Lauf gesperrt.'
+    $noticeLines += 'Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt.'
     if (-not [string]::IsNullOrWhiteSpace($ServicingActiveReason)) {
         $noticeLines += "Grund: $ServicingActiveReason. Nach einem Neustart stehen sie wieder zur Verfuegung."
     }

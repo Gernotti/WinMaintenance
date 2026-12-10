@@ -1,4 +1,4 @@
-﻿﻿# EventIDs und Exit-Codes
+﻿# EventIDs und Exit-Codes
 
 Zentrale Übersicht für `Scripts\WinMaintenance.ps1` und das Modul
 `WinMaintenance`. Diese Datei ist die **verbindliche Quelle** für EventIDs,
@@ -67,7 +67,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2016 | Warning | Schrittausgabe nach dem Prozessende nicht vollständig gelesen (ein Enkelprozess hält die Pipe offen); der Lauf fährt fort | `Wait-MaintenanceOutputTask` in `Scripts/WinMaintenance.ps1` |
 | 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder eine echte Umbenennung in PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen. Reine Löschvormerkungen ohne Ziel zählen nicht. Der Hinweis erscheint vor dem Start im TUI, außerdem im Log und in der Zusammenfassung | `Test-PendingReboot` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
-| 2018 | Warning | Windows-Servicing ist aktiv (TiWorker/TrustedInstaller/DismHost, offene CBS-Pakete oder -Sitzungen, haengender `wuauserv` oder Update-Orchestrierung). SFC ScanNow, DISM, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
+| 2018 | Warning | Windows-Servicing ist aktiv (TiWorker/TrustedInstaller/DismHost, offene CBS-Pakete oder -Sitzungen, haengender `wuauserv` oder Update-Orchestrierung). SFC ScanNow, DISM, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -100,7 +100,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 5 | 5 | Defragmentierung | `Optimize-Drive` | 10500–10506 |
 | 6 | 6 | Chocolatey Upgrade | `Update-ChocolateyPackage` | 10600–10606 |
 | 7 | 7 | Bloatware deinstallieren | `Remove-Bloatware` | 10700–10706 |
-| 8 | 8 | DISM Komponentenspeicherbereinigung | `Invoke-ComponentStoreCleanup` | 10800–10806 |
+| 8 | 8 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 10800–10806 |
 | 9 | 9 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10900–10906 |
 | 10 | 10 | Java-Updates | `Update-JavaRuntime` | 11000–11006 |
 | 11 | 11 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 11100–11106 |

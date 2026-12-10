@@ -546,7 +546,7 @@ else {
 }
 
 if ($servicingState.Active) {
-    $preflightMessages.Add("Windows-Servicing: aktiv ($($servicingState.Reasons -join '; ')) SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert.") | Out-Null
+    $preflightMessages.Add("Windows-Servicing: aktiv ($($servicingState.Reasons -join '; ')) SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung sind fuer diesen Lauf deaktiviert.") | Out-Null
     foreach ($servicingDetail in @($servicingState.Details)) {
         $preflightMessages.Add("  - $servicingDetail") | Out-Null
     }
@@ -704,9 +704,9 @@ $script:stepEnabled = @{
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
-    'DiskCleanup' = 11; 'Sfc1' = 4; 'Dism' = 25; 'Sfc2' = 4;
+    'DiskCleanup' = 11; 'Sfc1' = 6; 'Dism' = 25; 'Sfc2' = 6;
     'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0;
-    'ComponentCleanup' = 60;
+    'ComponentCleanup' = 41;
     'MikTex' = 5; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
@@ -835,7 +835,7 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     foreach ($stepId in @($script:stepEnabled.Keys)) {
         $script:stepEnabled[$stepId] = $true
     }
-    # Die Komponentenspeicherbereinigung ist irreversibel und bleibt deshalb
+    # Die DISM WinSxS-Bereinigung ist irreversibel und bleibt deshalb
     # auch bei -AllSteps aus; nur -IncludeAllOptions aktiviert sie mit.
     if (-not $IncludeAllOptions) {
         $script:stepEnabled['ComponentCleanup'] = $false
@@ -850,14 +850,13 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     $script:cleanupOldLogs = $enableAllOptions
 }
 
-# DISM ist eine Unteroption von SFC ScanNow: Ist sie aktiv, laeuft SFC
-# immer davor. Der zweite SFC-Durchlauf ist nur bei aktiven SFC+DISM
-# moeglich; ob er tatsaechlich laeuft, entscheidet spaeter das Reparatur-
-# ergebnis.
-if ($script:stepEnabled['Dism']) {
-    $script:stepEnabled['Sfc1'] = $true
-}
+# DISM kann allein oder zusammen mit SFC laufen. Die TUI schaltet SFC beim
+# Aktivieren von DISM automatisch mit ein; ein spaeteres manuelles Abwaehlen
+# von SFC bleibt moeglich. Der zweite SFC-Durchlauf setzt beide voraus; ob er
+# tatsaechlich laeuft, entscheidet spaeter das Reparaturergebnis. Sein
+# Timeout folgt immer dem ersten SFC-Lauf.
 $script:stepEnabled['Sfc2'] = [bool]($script:stepEnabled['Sfc1'] -and $script:stepEnabled['Dism'])
+$script:stepTimeout['Sfc2'] = $script:stepTimeout['Sfc1']
 
 # Aktives Windows-Servicing: SFC und DISM wuerden auf die CBS-Sperre warten
 # und im Watchdog enden. Die Reparaturschritte bleiben fuer diesen Lauf hart
@@ -1106,7 +1105,7 @@ if ($pendingRebootState.Pending) {
 }
 
 if ($servicingState.Active) {
-    $servicingMessage = "Windows-Servicing ist aktiv ($($servicingState.Reasons -join '; ')). SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert; nach einem Neustart stehen sie wieder zur Verfuegung."
+    $servicingMessage = "Windows-Servicing ist aktiv ($($servicingState.Reasons -join '; ')). SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung sind fuer diesen Lauf deaktiviert; nach einem Neustart stehen sie wieder zur Verfuegung."
     if (-not $tuiLaunched) {
         Write-Host $servicingMessage -ForegroundColor Yellow
     }
@@ -1127,7 +1126,7 @@ $stepExpectedMinutes = @{
     'Defragmentierung' = 0.86
     'Chocolatey Upgrade' = 1.74
     'Bloatware deinstallieren' = 1.0
-    'DISM Komponentenspeicherbereinigung' = 15.0
+    'DISM WinSxS-Bereinigung' = 15.0
     'MiKTeX/LaTeX Update' = 2.0
     'Java-Updates' = 3.0
     'ArtCraft-Apps aktualisieren' = 10.0
@@ -1154,7 +1153,7 @@ $stepDisplayNames = @{
     'Defrag' = 'Defragmentierung'
     'Choco' = 'Chocolatey Upgrade'
     'Bloatware' = 'Bloatware deinstallieren'
-    'ComponentCleanup' = 'DISM Komponentenspeicherbereinigung'
+    'ComponentCleanup' = 'DISM WinSxS-Bereinigung'
     'MikTex' = 'MiKTeX/LaTeX Update'
     'Java' = 'Java-Updates'
     'ArtCraft' = 'ArtCraft-Apps aktualisieren'
@@ -2671,18 +2670,18 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
 }
 
 # ============================================================
-# 8. DISM Komponentenspeicherbereinigung - entfernt abgeloeste
+# 8. DISM WinSxS-Bereinigung - entfernt abgeloeste
 #    Komponenten aus WinSxS (Exit-Code 8). Standardmaessig aus; nur auf
 #    ausdrueckliche Auswahl. Der Watchdog ist grosszuegig, weil der Lauf
 #    auch nach Patchtagen lange dauern kann.
 # ============================================================
 if ($script:stepEnabled['ComponentCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM Komponentenspeicherbereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -Action {
         Invoke-ComponentStoreCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'DISM Komponentenspeicherbereinigung'
+    Write-MaintenanceStepSkip -DisplayName 'DISM WinSxS-Bereinigung'
 }
 
 # ============================================================

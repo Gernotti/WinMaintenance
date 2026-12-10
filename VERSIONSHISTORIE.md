@@ -1,8 +1,8 @@
-﻿# WinMaintenance – Versionshistorie
+# WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.0
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.1 - 2026-12-10
+
+- SFC ScanNow hat standardmaessig 6 Minuten Timeout; der zweite SFC-Durchlauf uebernimmt immer den Timeout des ersten Laufs.
+- DISM RestoreHealth ist unabhaengig waehlbar. Das Aktivieren schaltet SFC automatisch mit ein; ein spaeteres Abwaehlen von SFC laesst DISM aktiv.
+- Die Komponentenspeicherbereinigung heisst im TUI und Log jetzt DISM WinSxS-Bereinigung und hat einen Standard-Watchdog von 41 Minuten.
+- Lokale WinMaintenance.json-Dateien bleiben ausserhalb des Repositories.
 
 ## 0.47.0 - 2026-12-10
 
