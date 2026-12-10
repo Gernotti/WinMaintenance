@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.2
+Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.3
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.2 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.3 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.3 - 2026-12-10
+
+- Der Schritt „Bloatware deinstallieren“ entfernt zusaetzlich die abgekuendigten Microsoft-Komponenten Microsoft 365 Companions, Cortana, Teams (classic), Teams Machine-Wide Installer, Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console Companion, WordPad und Windows PowerShell 2.0.
+- Neue Bloatware-Typen `Capability` (Remove-WindowsCapability, z. B. WordPad) und `OptionalFeature` (Disable-WindowsOptionalFeature, z. B. PowerShell 2.0).
+- Appx-Eintraege koennen mit `AllUsers` fuer alle Benutzer entfernt werden; ein optionaler `InventoryKey` raeumt den XPD-Inventareintrag auf. Nicht installierte Eintraege werden weiterhin ohne Fehler uebersprungen.
 
 ## 0.47.2 - 2026-12-10
 
