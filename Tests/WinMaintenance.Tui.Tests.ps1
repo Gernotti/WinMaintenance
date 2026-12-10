@@ -109,10 +109,16 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
 
         $index | Should -Be 5
-        $state.steps[$index].name | Should -Be 'DISM Komponentenspeicherbereinigung'
+        $state.steps[$index].name | Should -Be 'DISM WinSxS-Bereinigung'
         $state.steps[$index].enabled | Should -BeFalse
         $state.steps[$index].requiresElevation | Should -BeTrue
-        $state.steps[$index].timeout | Should -Be 60
+        $state.steps[$index].timeout | Should -Be 41
+    }
+
+    It 'setzt den SFC-Standardtimeout auf 6 Minuten' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $state.steps[$index].timeout | Should -Be 6
     }
 
     It 'schaltet DISM ein und laesst SFC davor aktiv' {
@@ -127,7 +133,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state.steps[$index].enabled | Should -BeTrue
     }
 
-    It 'schaltet DISM ab, wenn SFC ScanNow abgewaehlt wird' {
+    It 'laesst DISM aktiv, wenn SFC danach manuell abgewaehlt wird' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
         $state.dismRestoreHealth = $true
@@ -138,7 +144,16 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
 
         $state.steps[$index].enabled | Should -BeFalse
-        $state.dismRestoreHealth | Should -BeFalse
+        $state.dismRestoreHealth | Should -BeTrue
+    }
+
+    It 'sperrt die DISM-Unteroption bei aktivem Windows-Servicing' {
+        $state = New-TuiState -BlockedSteps @{ Sfc1 = 'Windows-Servicing aktiv' }
+        $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+
+        $descriptor.Usable | Should -BeFalse
+        $descriptor.Effective | Should -BeFalse
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -681,6 +696,43 @@ Describe 'TUI: Konfigurationsdatei' {
 
         (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeTrue
         (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeTrue
+    }
+
+    It 'schreibt bei DISM ohne SFC nur DISM und kein SFC 2' {
+        $state = New-TuiState
+        $state.dismRestoreHealth = $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled = $false
+        $objekt = ConvertTo-TuiConfigObject -State $state
+
+        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeTrue
+        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeFalse
+    }
+
+    It 'uebernimmt den SFC-Timeout fuer den zweiten Durchlauf' {
+        $state = New-TuiState
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].timeout = 9
+        $objekt = ConvertTo-TuiConfigObject -State $state
+
+        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).timeout) | Should -Be 9
+    }
+
+    It 'behaelt DISM ohne SFC beim Konfigurations-Roundtrip' {
+        $state = New-TuiState
+        $state.dismRestoreHealth = $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled = $false
+
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Export-TuiConfig -State $state -Path $path
+            $gelesen = New-TuiState
+            Import-TuiConfig -State $gelesen -Path $path
+
+            $gelesen.dismRestoreHealth | Should -BeTrue
+            $gelesen.steps[(Find-TuiStepIndex -State $gelesen -Id 'Sfc1')].enabled | Should -BeFalse
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

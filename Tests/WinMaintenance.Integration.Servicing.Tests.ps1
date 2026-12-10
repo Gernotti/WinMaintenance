@@ -48,11 +48,11 @@ Describe 'Servicing-Sperre (Integration)' {
             $logContent | Should -Match 'SFC ScanNow uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Match 'DISM RestoreHealth uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Match 'SFC \(zweiter Durchlauf\) uebersprungen: Windows-Servicing ist aktiv'
-            $logContent | Should -Match 'DISM Komponentenspeicherbereinigung uebersprungen: Windows-Servicing ist aktiv'
+            $logContent | Should -Match 'DISM WinSxS-Bereinigung uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Not -Match ([regex]::Escape('=== SFC ScanNow |'))
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
-            $stdout | Should -Match 'SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die Komponentenspeicherbereinigung sind fuer diesen Lauf deaktiviert'
+            $stdout | Should -Match 'SFC ScanNow, DISM RestoreHealth, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung sind fuer diesen Lauf deaktiviert'
             $stdout | Should -Not -Match 'SFC ScanNow in [\d.,]+ Sekunden abgeschlossen'
         }
         finally {

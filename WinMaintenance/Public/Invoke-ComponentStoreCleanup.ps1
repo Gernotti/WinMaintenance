@@ -21,11 +21,11 @@
     param()
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 8 -Name 'DISM Komponentenspeicherbereinigung'
+        $stopwatch = Start-MaintenanceStep -StepId 8 -Name 'DISM WinSxS-Bereinigung'
 
         $proceed = $PSCmdlet.ShouldProcess('Komponentenspeicher', 'DISM /Online /Cleanup-Image /StartComponentCleanup')
         if ($proceed) {
-            Write-MaintenanceLogSection -Name 'DISM Komponentenspeicherbereinigung'
+            Write-MaintenanceLogSection -Name 'DISM WinSxS-Bereinigung'
             Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
                 -ArgumentList @('/Online', '/Cleanup-Image', '/StartComponentCleanup') | Out-Null
             $nativeExitCode = 0
@@ -37,20 +37,20 @@
                 throw $message
             }
 
-            $summary = 'DISM Komponentenspeicherbereinigung: erfolgreich abgeschlossen (Exit-Code 0).'
+            $summary = 'DISM WinSxS-Bereinigung: erfolgreich abgeschlossen (Exit-Code 0).'
             $summary | Write-MaintenanceLogOutput | Out-Null
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 8 -Name 'DISM Komponentenspeicherbereinigung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 8 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 8 -Name 'DISM Komponentenspeicherbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 8 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'DISM Komponentenspeicherbereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "DISM Komponentenspeicherbereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
+        Write-MaintenanceStepOutcome -Name 'DISM WinSxS-Bereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
+        Write-MaintenanceEvent -Message "DISM WinSxS-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
         throw
     }
 }

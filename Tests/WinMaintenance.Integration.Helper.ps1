@@ -39,7 +39,7 @@ function Write-IntegrationConfig {
         Schreibt eine Konfiguration mit allen Schritten fuer den Sandkasten.
     .DESCRIPTION
         Die Integrationstests sollen alle Schritte ausfuehren. Die neuen
-        Standardwerte lassen DISM und die Komponentenspeicherbereinigung aus;
+        Standardwerte lassen DISM und die WinSxS-Bereinigung aus;
         deshalb wird hier eine JSON mit allen Schritten erzeugt. Unteroptionen
         bleiben auf ihren Standardwerten.
     #>

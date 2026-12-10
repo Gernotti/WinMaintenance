@@ -53,7 +53,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
                 'Bloatware deinstallieren',
-                'DISM Komponentenspeicherbereinigung',
+                'DISM WinSxS-Bereinigung',
                 'MiKTeX/LaTeX Update',
                 'Java-Updates',
                 'Spiele aktualisieren',
@@ -80,7 +80,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             foreach ($section in @(
                     'SFC ScanNow',
                     'DISM RestoreHealth',
-                    'DISM Komponentenspeicherbereinigung',
+                    'DISM WinSxS-Bereinigung',
                     'Datentraegerbereinigung',
                     'Temporaere Verzeichnisse leeren',
                     'Retrim: C: (SSD)',

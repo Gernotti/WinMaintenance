@@ -505,13 +505,13 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         }
         $notice = @(
             'Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.'
-            'Auch die DISM-Komponentenspeicherbereinigung ist fuer diesen Lauf gesperrt.'
+            'Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt.'
         )
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 `
                 -CountdownSeconds 5 -NoticeLines $notice)
 
         $text.Contains('SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert') | Should -Be $true
-        $text.Contains('Auch die DISM-Komponentenspeicherbereinigung ist fuer diesen Lauf gesperrt') | Should -Be $true
+        $text.Contains('Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt') | Should -Be $true
         $text.Contains('Start der Wartung in') | Should -Be $true
         foreach ($id in @('Sfc1', 'ComponentCleanup')) {
             (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id $id)) | Should -BeFalse

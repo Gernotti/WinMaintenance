@@ -116,7 +116,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | Option | Wirkung |
 |---|---|
 | `-UseSavedConfig` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
-| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. Die irreversible Komponentenspeicherbereinigung bleibt aus und wird nur mit `-IncludeAllOptions` aktiviert. |
+| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. Die irreversible DISM WinSxS-Bereinigung bleibt aus und wird nur mit `-IncludeAllOptions` aktiviert. |
 | `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` alle Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
@@ -318,7 +318,7 @@ gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
-Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM, DISM-Komponentenspeicherbereinigung,
+Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM, DISM WinSxS-Bereinigung,
 Defragmentierung, Chocolatey, Bloatware, MiKTeX, Java, ArtCraft, VirtualBox,
 Windows Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
 TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
@@ -493,7 +493,7 @@ vor dem TUI die Prozesse `TiWorker.exe`, `TrustedInstaller.exe` und
 CBS-Sitzungen, einen von CBS gemeldeten Haenger (`HangDetect`), einen
 haengenden `wuauserv` (`StopPending`) und die Update-Orchestrierung
 (`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, deaktiviert der Lauf
-SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die Komponentenspeicherbereinigung temporaer; die TUI zeigt die Zeilen
+SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die DISM WinSxS-Bereinigung temporaer; die TUI zeigt die Zeilen
 abgewaehlt und nennt den Grund, das Log und EventID 2018 halten den Befund
 fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim naechsten
 Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen diese Sperre
@@ -1584,16 +1584,19 @@ Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
    - SFC-Log: `C:\Windows\Logs\CBS\CBS.log`
    - Darin nach `Cannot repair member file` oder `0x800f081f` suchen.
 
-Die Vollwartung bildet diesen Ablauf seit 0.47.0 so ab: **SFC ScanNow** ist
+Die Vollwartung bildet diesen Ablauf seit 0.47.1 so ab: **SFC ScanNow** ist
 der Hauptschritt, **DISM RestoreHealth** eine standardmaessig deaktivierte
-Unteroption. DISM prueft zuerst mit `ScanHealth` und ruft `RestoreHealth` nur
-bei einem reparierbaren Store auf. Der zweite SFC-Durchlauf hat keine eigene
-TUI-Option mehr und laeuft nur, wenn SFC und DISM aktiv sind und mindestens
-einer von beiden tatsaechlich repariert hat. Die Auswertung steht als
-`SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog.
+Unteroption. SFC und DISM sind unabhaengig waehlbar: Das Aktivieren von DISM
+schaltet SFC automatisch mit ein, ein spaeteres manuelles Abwaehlen von SFC
+laesst DISM jedoch aktiv. DISM prueft zuerst mit `ScanHealth` und ruft
+`RestoreHealth` nur bei einem reparierbaren Store auf. Der zweite
+SFC-Durchlauf hat keine eigene TUI-Option mehr und laeuft nur, wenn SFC und
+DISM aktiv sind und mindestens einer von beiden tatsaechlich repariert hat;
+sein Timeout entspricht immer dem ersten SFC-Lauf (Standard 6 Minuten). Die
+Auswertung steht als `SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog.
 
-Die **DISM Komponentenspeicherbereinigung** (`StartComponentCleanup`) ist ein
-eigener, standardmaessig deaktivierter TUI-Schritt nach Bloatware. Sie entfernt
+Die **DISM WinSxS-Bereinigung** (`StartComponentCleanup`) ist ein
+eigener, standardmaessig deaktivierter TUI-Schritt nach Bloatware mit 41-Minuten-Watchdog. Sie entfernt
 abgeloeste Komponenten, macht installierte Updates gegebenenfalls nicht mehr
 deinstallierbar und laeuft deshalb nur auf ausdrueckliche Auswahl. Bei aktivem
 Windows-Servicing wird sie wie SFC/DISM gesperrt.
