@@ -917,16 +917,28 @@ Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
 `Remove-Bloatware` entfernt unerwünschte Programme, die bei Updates
 unabsichtlich mitinstalliert werden. Die Liste steht in
 `Private/Get-BloatwareDefinition.ps1` (derzeit NVIDIA App, NVIDIA
-HD-Audiotreiber, Game Bar, Xbox, Xbox-Service, Microsoft Edge für Game Bar
-und Java Auto Updater `jusched`) und lässt sich durch einen weiteren Eintrag
-ergänzen. Unterstützt werden vier Typen:
+HD-Audiotreiber, Game Bar, Xbox, Xbox-Service, Microsoft Edge für Game Bar,
+Java Auto Updater `jusched` sowie die abgekündigten Microsoft-Komponenten
+Microsoft 365 Companions, Cortana, Teams (classic), Teams Machine-Wide
+Installer, Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console
+Companion, WordPad und Windows PowerShell 2.0) und lässt sich durch einen
+weiteren Eintrag ergänzen. Unterstützt werden sechs Typen:
 
 | Typ | Erkennung | Entfernung |
 |---|---|---|
 | `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart`; NVIDIA-Komponenten (RunDll32 + `NVI2.DLL`) direkt mit `-silent -n`, Exit-Code 1 = Neustart erforderlich; sonst `cmd.exe /c` mit zusätzlicher Quote-Umschließung. Der Programmteil muss unter Program Files, Program Files (x86), System32 oder SysWOW64 liegen; Skript-Interpreter (cmd.exe, powershell.exe, wscript.exe, …) werden abgelehnt. |
-| `Appx` | `Get-AppxPackage` (Paketname) | `Remove-AppxPackage` plus best-effort Entfernung der Bereitstellung |
+| `Appx` | `Get-AppxPackage` (Paketname), optional mit `AllUsers = $true` für alle Benutzer | `Remove-AppxPackage` (optional `-AllUsers`) plus best-effort Entfernung der Bereitstellung; ein optionaler `InventoryKey` räumt den XPD-Inventareintrag auf (z. B. bei Microsoft 365 Companions) |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
+| `Capability` | `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
+| `OptionalFeature` | `Get-WindowsOptionalFeature` (Feature-Name, Zustand `Enabled`) | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
+
+Der Eintrag `Teams (classic)` entfernt das Appx-Paket `MicrosoftTeams` (Teams
+free/classic) und den `Teams Machine-Wide Installer`. Die per Benutzer
+installierte Squirrel-Version von Teams classic (`%LOCALAPPDATA%\Microsoft\Teams`)
+wird bewusst nicht angefasst: Dafür gibt es keinen dokumentierten, sicheren
+Deinstallationsweg für einen erhöhten Wartungslauf. Das neue Teams (`MSTeams`)
+bleibt in jedem Fall erhalten.
 
 Der Eintrag `Java Auto Updater (jusched)` deaktiviert den Autostart von
 `jusched.exe` und setzt zusätzlich `EnableJavaUpdate=0` unter den
@@ -942,7 +954,7 @@ Eintrags fehl, werden die übrigen weiterhin versucht; der Schritt schlägt am
 Ende fehl. Der Abschluss steht als Bewertungszeile im Log, z. B.:
 
 ```text
-Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
+Bloatware: 1/17 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
 ```
 
 Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die

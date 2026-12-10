@@ -25,12 +25,21 @@
         Erfolg.
 
         Appx: 'Remove-AppxPackage' entfernt das Paket des angemeldeten
-        Benutzers. Zusaetzlich wird eine vorhandene Bereitstellung
-        (Provisioned Package) best effort entfernt, damit das Paket nicht
-        fuer neue Benutzer wiederkommt.
+        Benutzers. Mit 'AllUsers = $true' wird es fuer alle Benutzer entfernt.
+        Zusaetzlich wird eine vorhandene Bereitstellung (Provisioned Package)
+        best effort entfernt, damit das Paket nicht fuer neue Benutzer
+        wiederkommt; ein optionaler 'InventoryKey' (XPD-Inventar) wird
+        aufgeraeumt.
 
         Service: Der Dienst wird gestoppt und auf Starttyp 'Disabled'
         gesetzt. Er wird bewusst nicht geloescht.
+
+        Capability: 'Remove-WindowsCapability' entfernt die Windows-Capability
+        (Feature on Demand), z. B. WordPad.
+
+        OptionalFeature: 'Disable-WindowsOptionalFeature -NoRestart'
+        deaktiviert das Windows-Optionalfeature, z. B. Windows PowerShell 2.0.
+        Ein erforderlicher Neustart wird in der Meldung genannt.
 
         Autostart: Der Run-/RunOnce-Wert wird entfernt. Optional werden
         Policy-Werte aus der Definition gesetzt (z. B. EnableJavaUpdate=0),
@@ -143,7 +152,16 @@
             }
         }
         'Appx' {
-            Remove-AppxPackage -Package $Installation.PackageFullName -ErrorAction Stop
+            $allUsers = $false
+            if ($Installation.PSObject.Properties['AllUsers']) {
+                $allUsers = [bool]$Installation.AllUsers
+            }
+            if ($allUsers) {
+                Remove-AppxPackage -Package $Installation.PackageFullName -AllUsers -ErrorAction Stop
+            }
+            else {
+                Remove-AppxPackage -Package $Installation.PackageFullName -ErrorAction Stop
+            }
 
             try {
                 $provisionedPackages = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop)
@@ -157,6 +175,19 @@
                 # Bereitstellung ist optional: Das Paket ist fuer den aktuellen
                 # Benutzer bereits entfernt; ein Fehler hier ist nicht fatal.
                 Write-Verbose "Bereitstellung von '$($Installation.PackageName)' konnte nicht entfernt werden: $($_.Exception.Message)"
+            }
+
+            $inventoryKey = $null
+            if ($Installation.PSObject.Properties['InventoryKey']) {
+                $inventoryKey = $Installation.InventoryKey
+            }
+            if (-not [string]::IsNullOrWhiteSpace($inventoryKey) -and (Test-Path -LiteralPath $inventoryKey)) {
+                try {
+                    Remove-Item -LiteralPath $inventoryKey -Recurse -Force -ErrorAction Stop
+                }
+                catch {
+                    Write-Verbose "XPD-Inventar '$inventoryKey' konnte nicht entfernt werden: $($_.Exception.Message)"
+                }
             }
 
             [pscustomobject]@{
@@ -208,6 +239,32 @@
             [pscustomobject]@{
                 Action = 'deaktiviert'
                 Message = ($messages -join ' ')
+            }
+        }
+        'Capability' {
+            $result = Remove-WindowsCapability -Online -Name $Installation.CapabilityName -ErrorAction Stop
+
+            $message = "$($Installation.DisplayName) entfernt."
+            if ($null -ne $result -and $result.PSObject.Properties['RestartNeeded'] -and [bool]$result.RestartNeeded) {
+                $message += ' Neustart erforderlich.'
+            }
+
+            [pscustomobject]@{
+                Action = 'deinstalliert'
+                Message = $message
+            }
+        }
+        'OptionalFeature' {
+            $result = Disable-WindowsOptionalFeature -Online -FeatureName $Installation.FeatureName -NoRestart -ErrorAction Stop
+
+            $message = "$($Installation.DisplayName) deaktiviert."
+            if ($null -ne $result -and $result.PSObject.Properties['RestartNeeded'] -and [bool]$result.RestartNeeded) {
+                $message += ' Neustart erforderlich.'
+            }
+
+            [pscustomobject]@{
+                Action = 'deinstalliert'
+                Message = $message
             }
         }
         default {

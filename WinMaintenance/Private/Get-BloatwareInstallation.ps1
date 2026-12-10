@@ -14,7 +14,15 @@
             Registry  Uninstall-Schluessel von HKLM (64/32 Bit) und HKCU,
                       gefiltert ueber die regulaeren Ausdruecke in 'Match'.
             Appx      'Get-AppxPackage' fuer die Paketnamen in 'Match'.
+                      Mit 'AllUsers = $true' in der Definition werden die
+                      Pakete aller Benutzer geprueft.
             Service   'Get-Service' fuer die Dienstnamen in 'Match'.
+            Capability
+                      'Get-WindowsCapability' fuer die Capability-Namen in
+                      'Match'; nur der Zustand 'Installed' gilt als vorhanden.
+            OptionalFeature
+                      'Get-WindowsOptionalFeature' fuer die Feature-Namen in
+                      'Match'; nur der Zustand 'Enabled' gilt als vorhanden.
             Autostart Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU,
                       gefiltert ueber Wertname oder Befehl in 'Match'.
                       Zusaetzlich werden Policy-Werte aus der Definition
@@ -99,15 +107,41 @@
             }
         }
         'Appx' {
+            $allUsers = $false
+            if ($Definition.PSObject.Properties['AllUsers']) {
+                $allUsers = [bool]$Definition.AllUsers
+            }
+            $inventoryKey = $null
+            if ($Definition.PSObject.Properties['InventoryKey']) {
+                $inventoryKey = $Definition.InventoryKey
+            }
+
+            $seen = @{}
             foreach ($packageName in $patterns) {
-                $packages = @(Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue)
+                if ($allUsers) {
+                    $packages = @(Get-AppxPackage -AllUsers -Name $packageName -ErrorAction SilentlyContinue)
+                }
+                else {
+                    $packages = @(Get-AppxPackage -Name $packageName -ErrorAction SilentlyContinue)
+                }
                 foreach ($package in $packages) {
+                    $packageFullName = [string]$package.PackageFullName
+                    if ([string]::IsNullOrWhiteSpace($packageFullName)) {
+                        continue
+                    }
+                    if ($seen.ContainsKey($packageFullName)) {
+                        continue
+                    }
+                    $seen[$packageFullName] = $true
+
                     [pscustomobject]@{
                         DefinitionName = $Definition.Name
                         Type = 'Appx'
                         DisplayName = $package.Name
                         PackageName = $package.Name
-                        PackageFullName = $package.PackageFullName
+                        PackageFullName = $packageFullName
+                        AllUsers = $allUsers
+                        InventoryKey = $inventoryKey
                     }
                 }
             }
@@ -227,8 +261,60 @@
                 }
             }
         }
+        'Capability' {
+            foreach ($capabilityName in $patterns) {
+                try {
+                    $capability = Get-WindowsCapability -Online -Name $capabilityName -ErrorAction Stop
+                }
+                catch {
+                    # Nicht vorhandene Capabilities (z. B. WordPad ab 24H2)
+                    # sind kein Fehler.
+                    continue
+                }
+                if ($null -eq $capability) {
+                    continue
+                }
+                if ([string]$capability.State -ne 'Installed') {
+                    continue
+                }
+
+                [pscustomobject]@{
+                    DefinitionName = $Definition.Name
+                    Type = 'Capability'
+                    DisplayName = $capability.Name
+                    CapabilityName = $capability.Name
+                    State = [string]$capability.State
+                }
+            }
+        }
+        'OptionalFeature' {
+            foreach ($featureName in $patterns) {
+                try {
+                    $feature = Get-WindowsOptionalFeature -Online -FeatureName $featureName -ErrorAction Stop
+                }
+                catch {
+                    # Nicht vorhandene Features (z. B. PowerShell 2.0 ab
+                    # Windows 11 24H2) sind kein Fehler.
+                    continue
+                }
+                if ($null -eq $feature) {
+                    continue
+                }
+                if ([string]$feature.State -ne 'Enabled') {
+                    continue
+                }
+
+                [pscustomobject]@{
+                    DefinitionName = $Definition.Name
+                    Type = 'OptionalFeature'
+                    DisplayName = $feature.FeatureName
+                    FeatureName = $feature.FeatureName
+                    State = [string]$feature.State
+                }
+            }
+        }
         default {
-            throw "Unbekannter Bloatware-Typ '$($Definition.Type)' fuer '$($Definition.Name)'. Gueltig sind: Registry, Appx, Service, Autostart."
+            throw "Unbekannter Bloatware-Typ '$($Definition.Type)' fuer '$($Definition.Name)'. Gueltig sind: Registry, Appx, Service, Autostart, Capability, OptionalFeature."
         }
     }
 }

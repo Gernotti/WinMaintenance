@@ -6,8 +6,17 @@
     .DESCRIPTION
         Prueft die in 'Get-BloatwareDefinition' hinterlegten Eintraege
         (standardmaessig NVIDIA App, NVIDIA HD-Audiotreiber, Game Bar, Xbox,
-        Xbox-Service, Microsoft Edge fuer Game Bar und Java Auto Updater
-        (jusched)) und entfernt sie, sofern sie installiert sind.
+        Xbox-Service, Microsoft Edge fuer Game Bar, Java Auto Updater
+        (jusched) sowie die abgekuendigten Microsoft-Komponenten Microsoft 365
+        Companions, Cortana, Teams (classic), Teams Machine-Wide Installer,
+        Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console
+        Companion, WordPad und Windows PowerShell 2.0) und entfernt sie,
+        sofern sie installiert sind. Der Eintrag 'Teams (classic)' entfernt
+        das Appx-Paket 'MicrosoftTeams' und den 'Teams Machine-Wide
+        Installer'; die per Benutzer installierte Squirrel-Version von Teams
+        classic bleibt bewusst unangetastet, weil dafuer kein dokumentierter,
+        sicherer Deinstallationsweg fuer einen erhoehten Wartungslauf
+        existiert. Das neue Teams ('MSTeams') bleibt erhalten.
 
         Vor jeder Deinstallation wird geprueft, ob der Eintrag ueberhaupt
         vorhanden ist. Ein nicht installierter Eintrag wird uebersprungen; das
@@ -16,9 +25,13 @@
 
         Je Typ: Win32-Programme werden ueber ihren Uninstall-/QuietUninstall-
         Befehl entfernt (MSI mit '/qn /norestart'), Store-Pakete ueber
-        'Remove-AppxPackage' (inklusive best-effort Entfernung der
-        Bereitstellung), Dienste werden gestoppt und deaktiviert,
-        Autostart-Eintraege aus den Run-/RunOnce-Schluesseln entfernt.
+        'Remove-AppxPackage' (optional fuer alle Benutzer, inklusive
+        best-effort Entfernung der Bereitstellung und eines optionalen
+        XPD-Inventarschluessels), Dienste werden gestoppt und deaktiviert,
+        Autostart-Eintraege aus den Run-/RunOnce-Schluesseln entfernt,
+        Windows-Capabilities ueber 'Remove-WindowsCapability' und
+        Windows-Optionalfeatures ueber 'Disable-WindowsOptionalFeature'
+        deaktiviert.
         Fuer Autostart koennen zusaetzlich Policy-Werte gesetzt werden
         (z. B. EnableJavaUpdate=0 beim Java Auto Updater). Mit
         -SkipAutostart bleiben Autostart-Eintraege unangetastet.

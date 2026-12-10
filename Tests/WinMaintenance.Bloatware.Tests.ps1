@@ -335,6 +335,93 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $installations[0].PackageName | Should -Be 'Microsoft.XboxGamingOverlay'
         }
 
+        It 'erkennt ein Appx-Paket fuer alle Benutzer' {
+            Mock Get-AppxPackage {
+                param($Name, [switch]$AllUsers)
+                if (-not $AllUsers) { throw 'AllUsers fehlt' }
+                [pscustomobject]@{ Name = $Name; PackageFullName = "${Name}_1.0_x64__test" }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Microsoft 365 Companions'
+                Type = 'Appx'
+                Match = @('Microsoft.M365Companions')
+                AllUsers = $true
+                InventoryKey = 'HKLM:\SOFTWARE\Microsoft\XPD\Inventory\Microsoft.M365Companions_8wekyb3d8bbwe'
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should -Be 1
+            $installations[0].AllUsers | Should -Be $true
+            $installations[0].InventoryKey | Should -Match 'XPD'
+            Should -Invoke Get-AppxPackage -Times 1 -Exactly -Scope It -ParameterFilter { $AllUsers }
+        }
+
+        It 'erkennt eine installierte Windows-Capability' {
+            Mock Get-WindowsCapability {
+                param([switch]$Online, $Name)
+                if (-not $Online) { throw 'Online fehlt' }
+                [pscustomobject]@{ Name = $Name; State = 'Installed' }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'WordPad'
+                Type = 'Capability'
+                Match = @('Microsoft.Windows.WordPad~~~~0.0.1.0')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should -Be 1
+            $installations[0].CapabilityName | Should -Be 'Microsoft.Windows.WordPad~~~~0.0.1.0'
+        }
+
+        It 'ueberspringt eine nicht vorhandene Windows-Capability' {
+            Mock Get-WindowsCapability { throw 'Capability nicht vorhanden' }
+
+            $definition = [pscustomobject]@{
+                Name = 'WordPad'
+                Type = 'Capability'
+                Match = @('Microsoft.Windows.WordPad~~~~0.0.1.0')
+                Description = 'Test'
+            }
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
+        }
+
+        It 'erkennt ein aktiviertes Windows-Optionalfeature' {
+            Mock Get-WindowsOptionalFeature {
+                param([switch]$Online, $FeatureName)
+                if (-not $Online) { throw 'Online fehlt' }
+                [pscustomobject]@{ FeatureName = $FeatureName; State = 'Enabled' }
+            }
+
+            $definition = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root')
+                Description = 'Test'
+            }
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should -Be 1
+            $installations[0].FeatureName | Should -Be 'MicrosoftWindowsPowerShellV2Root'
+        }
+
+        It 'ueberspringt ein nicht vorhandenes Windows-Optionalfeature' {
+            Mock Get-WindowsOptionalFeature { throw 'Feature nicht vorhanden' }
+
+            $definition = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root')
+                Description = 'Test'
+            }
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
+        }
+
         It 'erkennt einen Dienst' {
             Mock Get-Service {
                 param($Name)
@@ -665,6 +752,67 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             }
         }
 
+        It 'entfernt ein Appx-Paket fuer alle Benutzer und raeumt das XPD-Inventar auf' {
+            Mock Remove-AppxPackage { }
+            Mock Get-AppxProvisionedPackage { }
+            Mock Remove-AppxProvisionedPackage { }
+            Mock Test-Path { $true }
+            Mock Remove-Item { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Appx'
+                DisplayName = 'Microsoft.M365Companions'
+                PackageName = 'Microsoft.M365Companions'
+                PackageFullName = 'Microsoft.M365Companions_1.0_x64__test'
+                AllUsers = $true
+                InventoryKey = 'HKLM:\SOFTWARE\Microsoft\XPD\Inventory\Microsoft.M365Companions_8wekyb3d8bbwe'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should -Be 'deinstalliert'
+            Should -Invoke Remove-AppxPackage -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Package -eq 'Microsoft.M365Companions_1.0_x64__test' -and $AllUsers
+            }
+            Should -Invoke Remove-Item -Times 1 -Exactly -Scope It -ParameterFilter {
+                $LiteralPath -match 'XPD' -and $Recurse -and $Force
+            }
+        }
+
+        It 'entfernt eine Windows-Capability und meldet den Neustart' {
+            Mock Remove-WindowsCapability { [pscustomobject]@{ RestartNeeded = $true } }
+
+            $installation = [pscustomobject]@{
+                Type = 'Capability'
+                DisplayName = 'Microsoft.Windows.WordPad~~~~0.0.1.0'
+                CapabilityName = 'Microsoft.Windows.WordPad~~~~0.0.1.0'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should -Be 'deinstalliert'
+            $result.Message | Should -Match 'Neustart erforderlich'
+            Should -Invoke Remove-WindowsCapability -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Name -eq 'Microsoft.Windows.WordPad~~~~0.0.1.0' -and $Online
+            }
+        }
+
+        It 'deaktiviert Windows PowerShell 2.0 ohne Neustart' {
+            Mock Disable-WindowsOptionalFeature { [pscustomobject]@{ RestartNeeded = $false } }
+
+            $installation = [pscustomobject]@{
+                Type = 'OptionalFeature'
+                DisplayName = 'MicrosoftWindowsPowerShellV2Root'
+                FeatureName = 'MicrosoftWindowsPowerShellV2Root'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should -Be 'deinstalliert'
+            $result.Message | Should -Match 'deaktiviert'
+            $result.Message | Should -Not -Match 'Neustart erforderlich'
+            Should -Invoke Disable-WindowsOptionalFeature -Times 1 -Exactly -Scope It -ParameterFilter {
+                $FeatureName -eq 'MicrosoftWindowsPowerShellV2Root' -and $NoRestart -and $Online
+            }
+        }
+
         It 'stoppt und deaktiviert einen Dienst' {
             Mock Stop-Service { }
             Mock Set-Service { }
@@ -789,6 +937,44 @@ Describe 'Disable-BloatwareAutostart (Unteroption entkoppelt)' {
             try { Disable-BloatwareAutostart -LogPath 'C:\fake\step.log' } catch { $thrown = $_.Exception.Message }
 
             $thrown | Should -Match 'Bloatware-Autostarts: 0 deaktiviert, 1 fehlgeschlagen'
+        }
+    }
+}
+
+Describe 'Get-BloatwareDefinition (Liste)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'enthaelt die abgekuendigten Microsoft-Komponenten' {
+            $definitions = @(Get-BloatwareDefinition)
+            $byName = @{}
+            foreach ($definition in $definitions) {
+                $byName[$definition.Name] = $definition
+            }
+
+            foreach ($expected in @(
+                    'Microsoft 365 Companions',
+                    'Cortana',
+                    'Teams (classic)',
+                    'Teams Machine-Wide Installer',
+                    'Windows Subsystem for Android',
+                    'Amazon Appstore',
+                    'Skype',
+                    'Xbox Console Companion',
+                    'WordPad',
+                    'Windows PowerShell 2.0')) {
+                $byName.ContainsKey($expected) | Should -Be $true
+            }
+
+            $byName['Microsoft 365 Companions'].Type | Should -Be 'Appx'
+            $byName['Microsoft 365 Companions'].AllUsers | Should -Be $true
+            $byName['Microsoft 365 Companions'].InventoryKey | Should -Match 'Microsoft\.M365Companions'
+            $byName['Teams (classic)'].Match | Should -Contain 'MicrosoftTeams'
+            $byName['Teams (classic)'].Match | Should -Not -Contain 'MSTeams'
+            $byName['Xbox Console Companion'].Match | Should -Contain 'Microsoft.XboxApp'
+            $byName['Xbox'].Match | Should -Not -Contain 'Microsoft.XboxApp'
+            $byName['WordPad'].Type | Should -Be 'Capability'
+            $byName['Windows PowerShell 2.0'].Type | Should -Be 'OptionalFeature'
         }
     }
 }
