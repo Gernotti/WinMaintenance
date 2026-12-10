@@ -502,11 +502,12 @@ def build_ods(ctx, csv_path, ods_path):
     labels = [
         ("import", "Modulimport", "einmal je Prozess"),
         ("manifest", "Manifestprüfung", "Test-ModuleManifest"),
-        ("analyzer-total", "PSScriptAnalyzer", "kalt; beide Engines"),
+        ("analyzer-total", "PSScriptAnalyzer kalt", "ohne Cache; beide Engines"),
+        ("analyzer-cached", "PSScriptAnalyzer mit Cache", "warmer Lauf; beide Engines"),
         ("copy-module", "Modulordner kopieren", "je Integrationstest"),
-        ("pester-full", "Pester seriell", "42 Dateien, ein Lauf"),
-        ("pester-file", "Pester je Datei", "Summe aus 42 Prozessen"),
-        ("pester-test", "Testfälle", "Summe aus den 42 Einzelprozessen"),
+        ("pester-full", "Pester seriell", "65 Dateien, ein Lauf"),
+        ("pester-file", "Pester je Datei", "Summe aus 65 Prozessen"),
+        ("pester-test", "Testfälle", "Summe aus den 65 Einzelprozessen"),
     ]
     zero = number_format(doc, "0,0")
     for offset, (phase, label, remark) in enumerate(labels):
@@ -568,7 +569,7 @@ def build_ods(ctx, csv_path, ods_path):
         ("Methode", "Tools\\measure-performance.ps1; jede Testdatei in einem eigenen Prozess."),
         ("Serie", "Invoke-Pester -Path .\\Tests, 36 Dateien in einem Lauf."),
         ("Parallel", "Tools\\Invoke-TestsParallel.ps1 -Throttle 8, 36 Prozesse, 512 Tests."),
-        ("Lint", "PSScriptAnalyzer 1.25.0 in beiden Engines; erster Lauf kalt, weitere warm."),
+        ("Lint", "PSScriptAnalyzer 1.25.0 in beiden Engines; kalt ohne Cache, mit Datei-Cache deutlich schneller."),
         ("Streuung", "Gesamtzeiten schwanken um 10-15 %; der Integrationstest je Fall zwischen 8 und 17 s."),
         ("Dezimaltrennzeichen", "Die CSV nutzt den Punkt, damit sie kulturunabhängig bleibt."),
         ("Bericht", "Performance_2026-11-17.md beziehungsweise .odt"),

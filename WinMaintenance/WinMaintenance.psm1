@@ -29,6 +29,8 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
     function Write-EventLog {
         [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
             Justification = 'Kompatibilitaets-Shim; entspricht dem Verhalten des nativen Cmdlets.')]
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '',
+            Justification = 'Kompatibilitaets-Shim nur unter PowerShell 7; unter 5.1 bleiben die nativen Cmdlets aktiv.')]
         [CmdletBinding()]
         param(
             [Parameter(Mandatory = $true)]
@@ -58,6 +60,8 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
     }
 
     function New-EventLog {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '',
+            Justification = 'Kompatibilitaets-Shim nur unter PowerShell 7; unter 5.1 bleiben die nativen Cmdlets aktiv.')]
         [CmdletBinding(SupportsShouldProcess = $true)]
         param(
             [Parameter(Mandatory = $true)]

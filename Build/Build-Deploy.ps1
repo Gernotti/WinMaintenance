@@ -221,8 +221,9 @@ $base64Literal
     `$deployZip = Join-Path `$env:TEMP ('WinMaintenance_Deploy_' + [guid]::NewGuid().ToString('N') + '.zip')
     try {
         [IO.File]::WriteAllBytes(`$deployZip, [Convert]::FromBase64String(`$deployBase64))
-        # Alten Modulordner vor dem Entpacken entfernen: Expand-Archive -Force
-        # laesst sonst Dateien einer frueheren Fassung liegen (z. B. umbenannte
+        # Alten Modulordner vor dem Entpacken entfernen:
+        # ZipFile.ExtractToDirectory ueberschreibt nicht und wuerde sonst
+        # Dateien einer frueheren Fassung liegen lassen (z. B. umbenannte
         # Helfer), die das Modul danach mitlaedt.
         if (Test-Path -LiteralPath `$deployModuleRoot) {
             try {
@@ -233,7 +234,8 @@ $base64Literal
             }
         }
         New-Item -ItemType Directory -Path `$deployModuleRoot -Force | Out-Null
-        Expand-Archive -LiteralPath `$deployZip -DestinationPath `$deployModuleRoot -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        [IO.Compression.ZipFile]::ExtractToDirectory(`$deployZip, `$deployModuleRoot)
         Set-Content -LiteralPath `$deployHashFile -Value `$deploySourceHash -Encoding Ascii
     }
     finally {
