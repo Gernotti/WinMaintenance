@@ -19,11 +19,27 @@
     .PARAMETER WorkingDirectory
         Arbeitsverzeichnis des Wrapper-Prozesses.
 
+    .PARAMETER EnvironmentVariables
+        Umgebungsvariablen, die der Wrapper vor dem Start setzt. Damit
+        erreichen Abbruch-, Ueberspring- und Watchdog-Signaldateien auch den
+        Prozess im Benutzerkontext, der sie sonst nicht erben wuerde.
+
+    .PARAMETER PidPath
+        Optionale Datei, in die der Wrapper seine eigene Prozess-ID schreibt.
+        Der Elternprozess kann den Prozessbaum damit beim Abbruch beenden.
+
+    .PARAMETER ParentProcessId
+        Prozess-ID des aufrufenden Wartungsprozesses. Der Wrapper beendet den
+        gestarteten Prozessbaum, sobald dieser nicht mehr existiert. Das
+        verhindert verwaiste Aufgaben, wenn das PowerShell-Fenster geschlossen
+        wird.
+
     .EXAMPLE
         New-ContextCommandWrapper -FilePath 'C:\ProgramData\chocolatey\bin\choco.exe' -ArgumentList @('upgrade', 'all', '-y') -WorkingDirectory $env:USERPROFILE
 
     .OUTPUTS
-        PSCustomObject mit Directory, WrapperPath, LogPath und ExitCodePath.
+        PSCustomObject mit Directory, WrapperPath, LogPath, ErrorLogPath,
+        ExitCodePath und PidPath.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Interner Helfer; die aufrufende Wartungsfunktion prueft ShouldProcess.')]
@@ -35,7 +51,13 @@
         [string[]]$ArgumentList = @(),
 
         [Parameter(Mandatory = $true)]
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+
+        [hashtable]$EnvironmentVariables = @{},
+
+        [string]$PidPath,
+
+        [int]$ParentProcessId = 0
     )
 
     $stagingDirectory = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_' + [guid]::NewGuid().ToString('N'))
@@ -77,19 +99,55 @@ $batchCommand
     $escapedExitCodePath = $exitCodePath.Replace("'", "''")
     $escapedPath = $env:PATH.Replace("'", "''")
 
+    # Signaldateien und Laufkennung erreichen den Task-Scheduler-Prozess
+    # nicht ueber die geerbte Umgebung. Der Wrapper setzt sie deshalb
+    # ausdruecklich, bevor er den eigentlichen Befehl startet.
+    $environmentLines = @()
+    foreach ($key in @($EnvironmentVariables.Keys | Sort-Object)) {
+        $value = [string]$EnvironmentVariables[$key]
+        if ([string]::IsNullOrWhiteSpace($value)) {
+            continue
+        }
+        $environmentLines += "`$env:$key = '$($value.Replace("'", "''"))'"
+    }
+    $environmentText = ($environmentLines -join "`r`n")
+
+    $pidLine = ''
+    if (-not [string]::IsNullOrWhiteSpace($PidPath)) {
+        $escapedPidPath = $PidPath.Replace("'", "''")
+        $pidLine = "Set-Content -LiteralPath '$escapedPidPath' -Value `$PID -Encoding Ascii"
+    }
+    $parentPidValue = if ($ParentProcessId -gt 0) { [string]$ParentProcessId } else { '0' }
+
     # Die Batchdatei laeuft unter cmd; cmd wartet nur auf das direkte Ziel
     # und schreibt danach den Exit-Code. Der Wrapper pollt cmd, statt
-    # PowerShells Ausgabe-Pipe zu lesen.
+    # PowerShells Ausgabe-Pipe zu lesen. Ist der aufrufende Wartungsprozess
+    # nicht mehr vorhanden (abgebrochenes oder geschlossenes Fenster), wird
+    # der Prozessbaum beendet; sonst liefen Spiele-Launcher als verwaiste
+    # Aufgabe weiter.
     $wrapperText = @"
 `$ErrorActionPreference = 'Continue'
+$pidLine
+$environmentText
 `$env:PATH = '$escapedPath'
 Set-Location -LiteralPath '$escapedWorkingDirectory'
+`$parentPid = $parentPidValue
 `$process = Start-Process -FilePath '$escapedCmdPath' -ArgumentList '/d /s /c ""$escapedBatchPath""' -WorkingDirectory '$escapedWorkingDirectory' -WindowStyle Hidden -PassThru -RedirectStandardOutput '$escapedLogPath' -RedirectStandardError '$escapedErrorLogPath'
 if (`$null -eq `$process) {
     Set-Content -LiteralPath '$escapedExitCodePath' -Value 1 -Encoding Ascii
     exit 1
 }
-while (-not `$process.HasExited) { Start-Sleep -Milliseconds 200 }
+`$lastParentCheck = Get-Date
+while (-not `$process.HasExited) {
+    Start-Sleep -Milliseconds 200
+    if (`$parentPid -gt 0 -and ((Get-Date) - `$lastParentCheck).TotalSeconds -ge 2) {
+        `$lastParentCheck = Get-Date
+        if (-not (Get-Process -Id `$parentPid -ErrorAction SilentlyContinue)) {
+            & taskkill.exe /PID `$process.Id /T /F | Out-Null
+            exit 1
+        }
+    }
+}
 exit 0
 "@
 
@@ -101,5 +159,6 @@ exit 0
         LogPath = $logPath
         ErrorLogPath = $errorLogPath
         ExitCodePath = $exitCodePath
+        PidPath = $PidPath
     }
 }

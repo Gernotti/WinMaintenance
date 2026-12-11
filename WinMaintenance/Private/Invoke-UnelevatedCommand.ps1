@@ -58,13 +58,51 @@
         [string]$WatchdogStatusPath = ''
     )
 
-    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+    $runId = [string]$env:WINMAINTENANCE_RUN_ID
+    $pidPrefix = if ([string]::IsNullOrWhiteSpace($runId)) {
+        'WinMaintenance_ContextPid_'
+    }
+    else {
+        'WinMaintenance_ContextPid_' + $runId + '_'
+    }
+    $pidPath = Join-Path $env:TEMP ($pidPrefix + [guid]::NewGuid().ToString('N') + '.pid')
+
+    # Der Wrapper haengt am Hauptprozess des Wartungslaufs, damit ein
+    # geschlossenes PowerShell-Fenster den Prozessbaum beendet. Ohne
+    # Hauptprozess-Kennung (direkter Funktionsaufruf) gilt der Aufrufer.
+    $parentProcessId = $PID
+    $mainProcessIdText = [string]$env:WINMAINTENANCE_MAIN_PID
+    $parsedMainProcessId = 0
+    if (-not [string]::IsNullOrWhiteSpace($mainProcessIdText) -and
+        [int]::TryParse($mainProcessIdText, [ref]$parsedMainProcessId) -and
+        $parsedMainProcessId -gt 0) {
+        $parentProcessId = $parsedMainProcessId
+    }
+
+    # Der Task-Scheduler-Prozess erbt die Umgebung des Wartungslaufs nicht.
+    # Signaldateien und Laufkennung werden deshalb in den Wrapper geschrieben.
+    $environment = @{}
+    foreach ($environmentName in @(
+            'WINMAINTENANCE_ABORT_SIGNAL',
+            'WINMAINTENANCE_SKIP_SIGNAL',
+            'WINMAINTENANCE_WATCHDOG_SIGNAL',
+            'WINMAINTENANCE_RUN_ID',
+            'WINMAINTENANCE_MAIN_PID',
+            'WINMAINTENANCE_DIAGNOSTIC_CAPTURE',
+            'WINMAINTENANCE_STEP_DONE_MARKER')) {
+        $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)
+        if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {
+            $environment[$environmentName] = $environmentValue
+        }
+    }
+
+    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory `
+        -EnvironmentVariables $environment -PidPath $pidPath -ParentProcessId $parentProcessId
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     # Lauf-Kennung aus dem Wartungsskript: Damit kann die Bereinigung genau die
     # Aufgaben dieses Laufs entfernen und laesst fremde/parallele Laeufe in
     # Ruhe. Ohne Kennung bleibt der bisherige Name.
-    $runId = [string]$env:WINMAINTENANCE_RUN_ID
     if ([string]::IsNullOrWhiteSpace($runId)) {
         $taskName = 'WinMaintenance_Context_' + [guid]::NewGuid().ToString('N')
     }
@@ -295,6 +333,31 @@
         }
         if ($timedOut -and $registeredTask) {
             try { $registeredTask.Stop(0) } catch { Write-Verbose "Temporaere Aufgabe konnte nicht gestoppt werden: $($_.Exception.Message)" }
+        }
+        # Der Wrapper hat seine PID hinterlegt. 'Stop-ScheduledTask' beendet
+        # nur die Aufgabeninstanz, nicht zwingend den Enkelbaum (Lauf
+        # 10.12.2026: Spiele-Launcher liefen weiter). Deshalb den gemeldeten
+        # Prozessbaum zusaetzlich gewaltsam beenden.
+        if ($timedOut -and -not [string]::IsNullOrWhiteSpace($pidPath) -and (Test-Path -LiteralPath $pidPath)) {
+            $childPid = 0
+            try {
+                $childPid = [int]((Get-Content -LiteralPath $pidPath -Raw).Trim())
+            }
+            catch {
+                Write-Verbose "Wrapper-PID nicht lesbar: $($_.Exception.Message)"
+            }
+            if ($childPid -gt 0) {
+                try {
+                    & taskkill.exe /PID $childPid /T /F *> $null
+                    Write-Verbose "Prozessbaum des Benutzerkontexts ($childPid) beendet."
+                }
+                catch {
+                    Write-Verbose "Prozessbaum $childPid nicht beendbar: $($_.Exception.Message)"
+                }
+            }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($pidPath)) {
+            Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
         }
         if ($taskFolder) {
             try {

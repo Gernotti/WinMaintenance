@@ -61,16 +61,6 @@
         }
     }
 
-    $path = $AbortSignalPath
-    if ([string]::IsNullOrWhiteSpace($path)) { return $false }
-
-    try {
-        if (-not (Test-Path -LiteralPath $path)) { return $false }
-        $text = Get-Content -LiteralPath $path -Raw -ErrorAction Stop
-        if ([string]::IsNullOrWhiteSpace($text)) { return $false }
-        return ([int]$text.Trim() -ge $MinimumStage)
-    }
-    catch {
-        return $false
-    }
+    $stage = Get-MaintenanceAbortStage -AbortSignalPath $AbortSignalPath
+    return ($stage -ge $MinimumStage)
 }

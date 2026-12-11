@@ -771,6 +771,11 @@ $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 # Praefix WinMaintenance_Context_* mit entfernt.
 $script:maintenanceRunId = [guid]::NewGuid().ToString('N')
 $env:WINMAINTENANCE_RUN_ID = $script:maintenanceRunId
+# Hauptprozess-Kennung: Der Wrapper im Benutzerkontext beendet seinen
+# Prozessbaum, sobald dieser Prozess nicht mehr existiert (geschlossenes
+# PowerShell-Fenster). Der Schrittprozess allein koennte den Fensterschluss
+# ueberleben.
+$env:WINMAINTENANCE_MAIN_PID = [string]$PID
 
 # Ueberspringen (Taste 'n'): Der Zustand liegt in einer Signaldatei, damit
 # auch Kindprozesse die restlichen Unterpunkte des laufenden Schritts
@@ -1823,6 +1828,22 @@ function Remove-MaintenanceContextTask {
     catch {
         Write-Verbose "Scheduled-Task-Bereinigung nicht moeglich: $($_.Exception.Message)"
     }
+
+    # Stop-ScheduledTask beendet nur die Aufgabeninstanz. Den von ihr
+    # gestarteten Prozessbaum (Wrapper -> cmd -> PowerShell -> Launcher)
+    # beendet die PID-Datei des Wrappers. Ohne diesen Schritt liefen die
+    # Spiele-Launcher nach einem Abbruch weiter (Lauf 10.12.2026).
+    if ($null -ne $maintenanceModule) {
+        try {
+            & $maintenanceModule {
+                param($RunId)
+                Stop-MaintenanceContextProcess -RunId $RunId | Out-Null
+            } $script:maintenanceRunId
+        }
+        catch {
+            Write-Verbose "Prozessbaum-Bereinigung nicht moeglich: $($_.Exception.Message)"
+        }
+    }
 }
 
 # ------------------------------------------------------------
@@ -1842,6 +1863,11 @@ function Invoke-MaintenanceStep {
 
         # 0 = Watchdog deaktiviert. Sonst maximale erlaubte Laufzeit in Minuten.
         [int]$WatchdogMinutes = 0,
+
+        # Bekannte Unterpunkte in der Reihenfolge des Laufs. Sie ergaenzen
+        # bzw. ersetzen die historischen Anteile aus den Tageslogs; der
+        # Fortschrittsbalken zeigt damit auch beim ersten Lauf 'Unterpunkt i/n'.
+        [string[]]$SubStepNames = @(),
 
         # Kein sanfter Abbruch und keine Karenzzeit: Ueberschreitet der Schritt
         # sein Zeitlimit, wird der Prozessbaum sofort beendet. Fuer Schritte
@@ -1897,6 +1923,30 @@ function Invoke-MaintenanceStep {
         if ($null -ne $timingEntry -and $null -ne $timingEntry.SubSteps) {
             $subSteps = $timingEntry.SubSteps
         }
+    }
+    if ($SubStepNames.Count -gt 0) {
+        # Reihenfolge des Laufs ist massgeblich. Historische Zeitanteile
+        # bleiben erhalten, neue Eintraege bekommen den Rest gleichmaessig.
+        $orderedSubSteps = [ordered]@{}
+        $fallbackShare = 1.0 / [Math]::Max(1, $SubStepNames.Count)
+        $shareSum = 0.0
+        foreach ($subStepName in $SubStepNames) {
+            if ([string]::IsNullOrWhiteSpace($subStepName)) {
+                continue
+            }
+            $share = $fallbackShare
+            if ($subSteps -is [System.Collections.IDictionary] -and $subSteps.Contains($subStepName)) {
+                $share = [double]$subSteps[$subStepName]
+            }
+            $orderedSubSteps[$subStepName] = $share
+            $shareSum += $share
+        }
+        if ($shareSum -gt 0) {
+            foreach ($subStepKey in @($orderedSubSteps.Keys)) {
+                $orderedSubSteps[$subStepKey] = [double]$orderedSubSteps[$subStepKey] / $shareSum
+            }
+        }
+        $subSteps = $orderedSubSteps
     }
     & $module {
         param($Name, $Seconds, $Index, $SubSteps)
@@ -2679,7 +2729,19 @@ if ($script:stepEnabled['Choco']) {
 #    'Bloatware-Autostarts deaktivieren' steuert -SkipAutostart.
 # ============================================================
 if ($script:stepEnabled['Bloatware']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['Bloatware'] -Action {
+    # Unterpunkte fuer den Fortschrittsbalken: die konfigurierten
+    # Bloatware-Eintraege in der Reihenfolge, in der Remove-Bloatware sie
+    # abarbeitet. So erscheint schon beim ersten Lauf 'Unterpunkt i/17'.
+    $bloatwareSubSteps = @(
+        & $maintenanceModule {
+            param($IncludeAutostart)
+            $allDefinitions = @(Get-BloatwareDefinition)
+            $selectedDefinitions = @($allDefinitions | Where-Object { $IncludeAutostart -or $_.Type -ne 'Autostart' })
+            @($selectedDefinitions | ForEach-Object { [string]$_.Name })
+        } $script:bloatAutostartDisable
+    )
+
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
         Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3369,6 +3431,7 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 Remove-Item -LiteralPath $script:abortSignalPath -Force -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_ABORT_SIGNAL -ErrorAction SilentlyContinue
 Remove-Item Env:\WINMAINTENANCE_RUN_ID -ErrorAction SilentlyContinue
+Remove-Item Env:\WINMAINTENANCE_MAIN_PID -ErrorAction SilentlyContinue
 
 # Ueberspring-Signal aufraeumen.
 Remove-Item -LiteralPath $script:skipSignalPath -Force -ErrorAction SilentlyContinue

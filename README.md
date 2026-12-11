@@ -275,12 +275,16 @@ vierte Stufe. `Esc` nimmt einen Abbruch der Stufen 1 bis 3 zurück, solange der
 laufende Schritt noch nicht beendet ist; bei Stufe 3 gilt das während der
 Karenz. Stufe 4 lässt sich nicht zurücknehmen. Ein in einem de-elevierten
 Kindprozess gelesenes `c` wird über die Signaldatei an den Hauptprozess
-weitergegeben, damit die Stufe nicht verloren geht. Nach dem Ende des
-Schrittprozesses wird dessen Ausgabe höchstens 10 Sekunden eingesammelt; hält
-ein Enkelprozess die Pipe offen, erscheint eine Warnung (EventID 2016) und der
-Lauf fährt fort, statt zu blockieren. Meldet der Kindprozess das Ende seiner
-Aktion, aber der Prozess läuft weiter, wird er nach 30 Sekunden Nachfrist
-beendet und der Schritt als erledigt gewertet. Die Taste `s` während des Laufs schaltet den Shutdown nach
+weitergegeben, damit die Stufe nicht verloren geht. Bei Stufe 3 und 4 werden
+auch die temporären Aufgaben im Benutzerkontext gestoppt und ihr Prozessbaum
+beendet; der Wrapper beendet sich zusätzlich selbst, sobald der aufrufende
+Wartungsprozess nicht mehr existiert (z. B. nach dem Schließen des Fensters).
+Nach dem Ende des Schrittprozesses wird dessen Ausgabe höchstens 10 Sekunden
+eingesammelt; hält ein Enkelprozess die Pipe offen, erscheint eine Warnung
+(EventID 2016) und der Lauf fährt fort, statt zu blockieren. Meldet der
+Kindprozess das Ende seiner Aktion, aber der Prozess läuft weiter, wird er nach
+30 Sekunden Nachfrist beendet und der Schritt als erledigt gewertet. Die Taste
+`s` während des Laufs schaltet den Shutdown nach
 Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
 stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
 zurück. Shutdown und Neustart schließen sich aus: Die zuletzt gewählte Aktion
@@ -306,7 +310,9 @@ der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/19:` bzw.
 des aktuellen Unterpunkts. Unterpunkte erscheinen, sobald für den Schritt
 historische Abschnittsmarker vorliegen (z. B. Steam, Ubisoft Connect und Epic
 Games Launcher innerhalb von „Spiele aktualisieren“); die Zählung folgt der
-Reihenfolge im jüngsten Tageslog.
+Reihenfolge im jüngsten Tageslog. Bloatware übergibt seine 17 Einträge immer
+als Unterpunkte in Definitionsreihenfolge, sodass `Unterpunkt i/17` auch beim
+ersten Lauf mitläuft.
 
 Die erwarteten Laufzeiten kommen aus einem rollierenden Median der jüngsten
 Tageslogs (bis zu 12 Läufe, je Schritt bis zu 10 Beispiele). Liegen weniger als
@@ -521,9 +527,14 @@ Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 17) und überspringt den Schritt; der restliche Wartungslauf bleibt
+(Warnung des Schritts 18) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
-`AGENTS.md`, Regel 11).
+`AGENTS.md`, Regel 11). Meldet PSWindowsUpdate nach einer erfolgreichen
+Installation einen Fehler (bekannt: `NullReferenceException` in 2.2.1.5),
+prüft der Schritt erneut, ob noch Updates offen sind. Sind keine mehr
+vorhanden, gilt er mit Warnung als erledigt statt als gescheitert;
+`IgnoreReboot` unterdrückt die Neustart-Rückfrage, sofern das Modul den
+Parameter anbietet.
 
 `Optimize-Drive` verarbeitet ausschließlich `NTFS`, `ReFS`, `FAT`, `FAT32` und
 `exFAT`; andere Dateisysteme (z. B. `ext4`, `btrfs`, `XFS`, `APFS`) werden ohne
@@ -1538,7 +1549,10 @@ nicht verfügbar.“
 `Initialize-MaintenanceEventLog` (EventLog-Quelle),
 `Write-MaintenanceLogSection` (Abschnittsüberschriften in der Logdatei),
 `Write-MaintenanceProgress` (zwei Fortschrittsbalken: Gesamt und aktueller
-Schritt),
+Schritt), `Format-MaintenanceProgressStatus` (links-/rechtsbündige
+Balkenbeschriftung), `Get-MaintenanceAbortStage` (liest die Abbruchstufe aus
+der Signaldatei), `Stop-MaintenanceContextProcess` (beendet verwaiste
+Benutzerkontext-Prozessbäume über die PID-Datei des Wrappers),
 `New-MaintenanceLogPath` (freier Laufname `WinMaintenance_YYYY-MM-DD_HH-mm`,
 bei Kollision mit Sekunde und Zähler),
 `Get-MaintenanceProcessSnapshot` (Prozessaufnahme mit Eltern-PID und

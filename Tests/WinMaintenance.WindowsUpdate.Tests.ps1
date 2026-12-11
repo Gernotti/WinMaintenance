@@ -87,5 +87,67 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'wertet eine NullReferenceException nach erfolgreicher Installation als erledigt' {
+            $script:updateChecks = 0
+            function Get-WindowsUpdate {
+                $script:updateChecks++
+                if ($script:updateChecks -eq 1) {
+                    [pscustomobject]@{ Title = 'Testupdate' }
+                }
+            }
+            function Install-WindowsUpdate {
+                Write-Output 'Installed KB123'
+                throw [System.NullReferenceException]::new('Object reference not set to an instance of an object.')
+            }
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should -Not -Throw
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Installed KB123'
+                $log | Should -Match 'PSWindowsUpdate meldete nach der Installation einen Fehler'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11805 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11801
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'bleibt gescheitert, wenn nach dem Fehler noch Updates offen sind' {
+            function Get-WindowsUpdate { [pscustomobject]@{ Title = 'Testupdate' } }
+            function Install-WindowsUpdate {
+                throw [System.NullReferenceException]::new('Object reference not set to an instance of an object.')
+            }
+            Mock Write-EventLog { }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $thrown = $null
+                try { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } catch { $thrown = $_.Exception.Message }
+
+                $thrown | Should -Match 'Object reference'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
+                    $EventId -eq 11806 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EventId -eq 11801
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

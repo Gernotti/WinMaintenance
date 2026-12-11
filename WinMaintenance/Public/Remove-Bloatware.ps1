@@ -182,16 +182,31 @@
         $skippedCount = 0
         $failedNames = @()
 
+        $inventoryCache = [pscustomobject]@{
+            Capabilities = $null
+            OptionalFeatures = $null
+        }
+
         foreach ($definition in $definitions) {
             if (Test-MaintenanceAbortRequested) {
                 'Bloatware: restliche Programme wegen Benutzerabbruch uebersprungen.' |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 break
             }
+
+            # Jeder Eintrag ist ein eigener Unterpunkt: Start- und
+            # Abschlussmarker liefern die Reihenfolge fuer 'Unterpunkt i/n'
+            # im zweiten Fortschrittsbalken.
+            $definitionStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name $definition.Name -LogPath $LogPath | Out-Null
+
             try {
-                $installations = @(Get-BloatwareInstallation -Definition $definition)
+                $installations = @(Get-BloatwareInstallation -Definition $definition -InventoryCache $inventoryCache)
             }
             catch {
+                $definitionStopwatch.Stop()
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' `
+                    -ElapsedSeconds $definitionStopwatch.Elapsed.TotalSeconds -Reason $_.Exception.Message -LogPath $LogPath
                 $failedNames += $definition.Name
                 "$($definition.Name): Pruefung fehlgeschlagen - $($_.Exception.Message)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -200,6 +215,9 @@
 
             if ($installations.Count -eq 0) {
                 $skippedCount++
+                $definitionStopwatch.Stop()
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' `
+                    -ElapsedSeconds $definitionStopwatch.Elapsed.TotalSeconds -LogPath $LogPath
                 "$($definition.Name): nicht installiert - uebersprungen." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 continue
@@ -207,6 +225,7 @@
 
             $installedCount++
             $definitionFailed = $false
+            $definitionFailureReason = $null
 
             foreach ($installation in $installations) {
                 "--- $($definition.Name): $($installation.DisplayName) ($($installation.Type)) ---" |
@@ -216,25 +235,46 @@
                     $result = Uninstall-BloatwareInstallation -Installation $installation
                     "$($definition.Name): $($result.Message)" |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+                    # Das Sammelinventar kennt die gerade entfernte
+                    # Capability bzw. das Feature nicht mehr.
+                    if ($installation.Type -eq 'Capability' -and
+                        $null -ne $inventoryCache.Capabilities -and
+                        $inventoryCache.Capabilities -is [System.Collections.IDictionary]) {
+                        $null = $inventoryCache.Capabilities.Remove([string]$installation.CapabilityName)
+                    }
+                    elseif ($installation.Type -eq 'OptionalFeature' -and
+                        $null -ne $inventoryCache.OptionalFeatures -and
+                        $inventoryCache.OptionalFeatures -is [System.Collections.IDictionary]) {
+                        $null = $inventoryCache.OptionalFeatures.Remove([string]$installation.FeatureName)
+                    }
                 }
                 catch {
                     $definitionFailed = $true
+                    $definitionFailureReason = $_.Exception.Message
                     "$($definition.Name) ($($installation.DisplayName)): fehlgeschlagen - $($_.Exception.Message)" |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
             }
 
+            $definitionStopwatch.Stop()
             if ($definitionFailed) {
                 $failedNames += $definition.Name
-            }
-            elseif ($definition.Type -eq 'Service') {
-                $disabledServiceCount++
-            }
-            elseif ($definition.Type -eq 'Autostart') {
-                $disabledAutostartCount++
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' `
+                    -ElapsedSeconds $definitionStopwatch.Elapsed.TotalSeconds -Reason $definitionFailureReason -LogPath $LogPath
             }
             else {
-                $uninstalledCount++
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' `
+                    -ElapsedSeconds $definitionStopwatch.Elapsed.TotalSeconds -LogPath $LogPath
+                if ($definition.Type -eq 'Service') {
+                    $disabledServiceCount++
+                }
+                elseif ($definition.Type -eq 'Autostart') {
+                    $disabledAutostartCount++
+                }
+                else {
+                    $uninstalledCount++
+                }
             }
         }
 
