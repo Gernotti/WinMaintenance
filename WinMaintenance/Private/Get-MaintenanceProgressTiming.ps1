@@ -71,9 +71,11 @@
 
     $samples = @{}
     $subSamples = @{}
+    $subOrder = @{}
     foreach ($name in @($StepNames)) {
         $samples[$name] = New-Object 'System.Collections.Generic.List[double]'
         $subSamples[$name] = @{}
+        $subOrder[$name] = New-Object 'System.Collections.Generic.List[string]'
     }
 
     $logLimit = [math]::Max(1, $MaxLogs)
@@ -145,6 +147,10 @@
                     if ($duration -gt 0 -and $duration -lt 86400) {
                         if (-not $subSamples[$currentMain].ContainsKey($name)) {
                             $subSamples[$currentMain][$name] = New-Object 'System.Collections.Generic.List[double]'
+                            # Reihenfolge des ersten Auftretens (neuester Lauf
+                            # zuerst) bleibt fuer die Anzeige 'Unterpunkt i/n'
+                            # erhalten.
+                            $subOrder[$currentMain].Add($name)
                         }
                         $subSamples[$currentMain][$name].Add([double]$duration)
                     }
@@ -158,10 +164,13 @@
         $stepSamples = @($samples[$name])
         $median = Get-MaintenanceMedian -Values $stepSamples -MaxSamples $MaxSamples
 
-        $subSeconds = @{}
-        $subShares = @{}
+        $subSeconds = [ordered]@{}
+        $subShares = [ordered]@{}
         $sum = 0.0
-        foreach ($subName in @($subSamples[$name].Keys)) {
+        foreach ($subName in @($subOrder[$name])) {
+            if (-not $subSamples[$name].ContainsKey($subName)) {
+                continue
+            }
             $subMedian = Get-MaintenanceMedian -Values @($subSamples[$name][$subName]) -MaxSamples $MaxSamples
             if ($subMedian -gt 0) {
                 $subSeconds[$subName] = [double]$subMedian

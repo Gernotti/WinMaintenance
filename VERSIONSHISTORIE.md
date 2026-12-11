@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 10. Dezember 2026 · Aktuelle Version: 0.47.5
+Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.6
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.5 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.6 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.6 - 2026-12-11
+
+- Fortschrittsbalken überarbeitet: Balken 1 heißt `Windows-Wartung` und zeigt im Balken `ca. <Prozent>%  |  Schritt <n>/<gesamt>: <Schritt>`; der Schrittname steht rechtsbündig, der Rest linksbündig.
+- Balken 2 heißt `Hauptschritt #<n>` und zeigt `ca. <Prozent>%  |  Unterpunkt <i>/<gesamt>: <Unterpunkt>`; ohne Unterabschnitte bleibt der rechte Teil leer. Beide Balken sind gleich lang und beginnen an derselben Spalte; die Füllung über `PercentComplete` bleibt unverändert.
+- Unterpunkte werden in der Reihenfolge des jüngsten Tageslogs geführt; der aktuelle Unterpunkt ist der erste noch nicht abgeschlossene Eintrag.
+- Die CLI-Tools-Zeile nennt bei Pester die gepinnte Version, z. B. `Pester (PowerShell 7): bereits aktuell auf V6.3.0 (Projekt-Pin)`.
 
 ## 0.47.5 - 2026-12-10
 

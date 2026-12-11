@@ -109,6 +109,51 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
+        It 'nennt bei Pester die gepinnte Version' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-PesterModule {
+                [pscustomobject]@{
+                    Engine = 'PowerShell 7'
+                    Status = 'bereits aktuell'
+                    Installed = [version]'6.3.0'
+                    Available = [version]'6.3.0'
+                    Required = [version]'6.3.0'
+                    Reason = $null
+                }
+            }
+            Mock Invoke-PesterModuleUpdateInOtherEngine {
+                [pscustomobject]@{
+                    Engine = 'Windows PowerShell 5.1'
+                    Status = 'bereits aktuell'
+                    Installed = [version]'6.3.0'
+                    Available = [version]'6.3.0'
+                    Required = [version]'6.3.0'
+                    Reason = $null
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Pester \(PowerShell 7\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
+                $log | Should -Match 'Pester \(Windows PowerShell 5\.1\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'unterscheidet bereits aktuelle Werkzeuge von aktualisierten' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {

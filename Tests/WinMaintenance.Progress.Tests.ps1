@@ -201,6 +201,110 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
                 $script:ProgressState = $null
             }
         }
+
+        It 'beschriftet beide Balken einheitlich und rechtsbuendig' {
+            Mock Write-Progress { }
+            $script:ProgressState = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 19
+            }
+
+            Write-MaintenanceProgress -StepName 'Bloatware deinstallieren' -ExpectedSeconds 600 -StepIndex 6
+            Write-MaintenanceProgress -StepPercent 13
+
+            Should -Invoke Write-Progress -Times 2 -Exactly -ParameterFilter {
+                $Id -eq 1 -and
+                $Activity -like 'Windows-Wartung*' -and
+                $Status -match 'ca\. \d+%  \|  Schritt 6/19: ' -and
+                $Status -match 'Bloatware deinstallieren\s*$'
+            }
+            Should -Invoke Write-Progress -Times 2 -Exactly -ParameterFilter {
+                $Id -eq 2 -and
+                $Activity -like 'Hauptschritt #6*' -and
+                $Status -match '\d+%' -and
+                $null -eq $ParentId
+            }
+            $script:ProgressState = $null
+        }
+
+        It 'nennt den aktuellen Unterpunkt im zweiten Balken' {
+            Mock Write-Progress { }
+            $originalLogPath = $script:MaintenanceLogFile
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wm-progress-missing-' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $script:ProgressState = [pscustomobject]@{
+                    Enabled = $true
+                    TotalExpectedSeconds = 600
+                    CompletedSeconds = 0
+                    CurrentExpectedSeconds = 0
+                    StepStart = $null
+                    StepPercent = -1
+                    StepName = ''
+                    StepIndex = 0
+                    StepCount = 19
+                    StepSubSteps = [ordered]@{
+                        'Steam' = 0.5
+                        'Ubisoft Connect' = 0.3
+                        'Epic Games Launcher' = 0.2
+                    }
+                    CompletedSubSteps = @{ 'Steam' = $true }
+                    StepCompletedShare = 0.5
+                }
+                $subSteps = [ordered]@{
+                    'Steam' = 0.5
+                    'Ubisoft Connect' = 0.3
+                    'Epic Games Launcher' = 0.2
+                }
+
+                Write-MaintenanceProgress -StepName 'Spiele aktualisieren' -ExpectedSeconds 600 -StepIndex 12 -SubSteps $subSteps
+                $script:ProgressState.CompletedSubSteps['Steam'] = $true
+                $script:ProgressState.StepCompletedShare = 0.5
+                Write-MaintenanceProgress
+
+                Should -Invoke Write-Progress -Times 1 -Exactly -ParameterFilter {
+                    $Id -eq 2 -and
+                    $Activity -like 'Hauptschritt #12*' -and
+                    $Status -match 'Unterpunkt 2/3: ' -and
+                    $Status -match 'Ubisoft Connect\s*$'
+                }
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLogPath
+                $script:ProgressState = $null
+            }
+        }
+    }
+}
+
+Describe 'Format-MaintenanceProgressStatus' {
+
+    InModuleScope WinMaintenance {
+
+        It 'richtet die Beschreibung rechtsbuendig aus' {
+            $text = Format-MaintenanceProgressStatus -Label ' ca. 31%  |  Schritt 6/19: ' -Description 'Bloatware deinstallieren ' -Width 60
+
+            $text.Length | Should -Be 60
+            $text.StartsWith(' ca. 31%  |  Schritt 6/19: ') | Should -Be $true
+            $text.EndsWith('Bloatware deinstallieren ') | Should -Be $true
+        }
+
+        It 'kuerzt eine zu lange Beschreibung mit Auslassungspunkten' {
+            $text = Format-MaintenanceProgressStatus -Label 'X' -Description ('A' * 100) -Width 20
+
+            $text.Length | Should -Be 20
+            $text.EndsWith('...') | Should -Be $true
+        }
+
+        It 'laesst den Text ohne Breitenvorgabe unveraendert' {
+            Format-MaintenanceProgressStatus -Label 'A' -Description 'B' -Width 0 | Should -Be 'AB'
+        }
     }
 }
 
@@ -273,6 +377,9 @@ Describe 'Get-MaintenanceProgressTiming' {
             $timing['Spiele aktualisieren'].SubSteps['Steam'] | Should -Be 0.5
             $timing['Spiele aktualisieren'].SubSteps['Ubisoft Connect'] | Should -BeGreaterThan 0.32
             $timing['Spiele aktualisieren'].SubSteps['Epic Games Launcher'] | Should -BeGreaterThan 0.16
+            # Reihenfolge wie im neuesten Log: Steam, Ubisoft, Epic.
+            (@($timing['Spiele aktualisieren'].SubSteps.Keys) -join ',') |
+                Should -Be 'Steam,Ubisoft Connect,Epic Games Launcher'
         }
     }
 
