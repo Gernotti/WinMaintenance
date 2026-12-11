@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.7
+Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.8
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.7 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.8 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,15 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.8 - 2026-12-11
+
+- Pester-Zeile: Die gepinnte Version wird auch für die jeweils andere Engine als reine Versionsnummer ausgegeben. Bisher stand dort nach dem JSON-Rundlauf `V@{Major=6; Minor=3; Build=0; …}` statt `V6.3.0` (Regression aus 0.47.6). Neuer Helfer `Format-MaintenanceVersionText` normalisiert `[version]`, Zeichenketten und JSON-Reste.
+- BleachBit: Die umgeleitete Werkzeugausgabe wird byteweise gelesen (BOM, gültiges UTF-8, sonst ANSI-Codepage) statt per `Get-Content`. Damit erscheinen Umlaute in PowerShell 5.1 und PowerShell 7 gleich; bisher stand in einer Engine `f?r` statt `für`.
+- Microsoft Store Updates: Ohne verfügbare Updates endet der Schritt wie Windows Update als `erledigt` (mit Grundzeile) statt als `uebersprungen`.
+- Bloatware: Die Bewertungszeile lautet `Bloatware: <n> von <gesamt> unerwuenschten Programmen installiert, <n> deinstalliert.` (zuvor grammatisch schief: `n/gesamt … war installiert, n wurde deinstalliert`).
+- Meldung zum weiterlaufenden Schrittprozess entschärft: `… ist abgeschlossen; der Schrittprozess raeumt noch auf.` (Nachfrist und Prozessbaum-Ende unverändert).
+- Tests: neue Prüfungen für die Versionsformatierung (JSON-Rundlauf), die Werkzeugausgabe-Dekodierung und den Store-Abschluss ohne Updates.
 
 ## 0.47.7 - 2026-12-11
 

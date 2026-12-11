@@ -758,7 +758,7 @@ Describe 'Update-StoreApplication (LogPath)' {
 
                 (Test-Path -LiteralPath $logPath) | Should -Be $true
                 (Get-Content -LiteralPath $logPath -Raw) | Should -Match 'No updates found'
-                (Get-Content -LiteralPath $logPath -Raw) | Should -Match 'Microsoft Store Updates uebersprungen'
+                (Get-Content -LiteralPath $logPath -Raw) | Should -Match 'Microsoft Store Updates erledigt'
                 Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It -ParameterFilter {
                     $ArgumentList.Count -eq 1 -and $ArgumentList[0] -eq 'updates'
                 }

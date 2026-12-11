@@ -148,10 +148,64 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Pester \(PowerShell 7\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
                 $log | Should -Match 'Pester \(Windows PowerShell 5\.1\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
+                $log | Should -Not -Match '@\{Major'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
+        }
+
+        It 'formatiert die gepinnte Version auch nach einem JSON-Rundlauf' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-PesterModule {
+                [pscustomobject]@{
+                    Engine = 'PowerShell 7'
+                    Status = 'bereits aktuell'
+                    Installed = '6.3.0'
+                    Available = '6.3.0'
+                    Required = [pscustomobject]@{ Major = 6; Minor = 3; Build = 0; Revision = -1 }
+                    Reason = $null
+                }
+            }
+            Mock Invoke-PesterModuleUpdateInOtherEngine {
+                [pscustomobject]@{
+                    Engine = 'Windows PowerShell 5.1'
+                    Status = 'bereits aktuell'
+                    Installed = '6.3.0'
+                    Available = '6.3.0'
+                    Required = '6.3.0'
+                    Reason = $null
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Pester \(PowerShell 7\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
+                $log | Should -Match 'Pester \(Windows PowerShell 5\.1\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
+                $log | Should -Not -Match '@\{Major'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'formatiert Versionswerte unabhaengig von ihrer Herkunft' {
+            (Format-MaintenanceVersionText -Value ([pscustomobject]@{ Major = 6; Minor = 3; Build = 0; Revision = -1 })) | Should -Be '6.3.0'
+            (Format-MaintenanceVersionText -Value ([version]'6.3.0')) | Should -Be '6.3.0'
+            (Format-MaintenanceVersionText -Value ' 6.3.0 ') | Should -Be '6.3.0'
+            (Format-MaintenanceVersionText -Value $null) | Should -Be ''
         }
 
         It 'unterscheidet bereits aktuelle Werkzeuge von aktualisierten' {

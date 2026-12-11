@@ -123,8 +123,12 @@
             throw "Store-Update-Suche fehlgeschlagen (Exit-Code $($scan.ExitCode))."
         }
         if (($scan.Output -replace $ansiPattern, '') -match $noUpdatesPattern) {
+            # Keine Updates ist ein erfolgreicher Abschluss - wie bei Windows
+            # Update - und kein Ueberspringen: Der Schritt hat geprueft und
+            # nichts zu installieren gefunden.
             $reason = 'Store-CLI meldet keine verfuegbaren Updates. 0 Aktualisierungen durchgefuehrt.'
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
         if ([string]::IsNullOrWhiteSpace($scan.Output)) {

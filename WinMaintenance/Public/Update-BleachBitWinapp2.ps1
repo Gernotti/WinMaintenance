@@ -114,7 +114,10 @@
 
             foreach ($file in @($stdoutPath, $stderrPath)) {
                 if (Test-Path -LiteralPath $file) {
-                    foreach ($line in @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)) {
+                    # BleachBit schreibt die umgeleitete Ausgabe in der
+                    # ANSI-Codepage (0xFC fuer 'ue'). Get-Content wuerde sie in
+                    # PowerShell 7 als UTF-8 lesen und 'f?r' protokollieren.
+                    foreach ($line in ((Read-MaintenanceNativeOutput -Path $file) -split "`r?`n")) {
                         if (-not [string]::IsNullOrWhiteSpace($line)) {
                             $line | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                         }

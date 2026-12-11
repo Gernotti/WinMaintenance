@@ -37,8 +37,8 @@
         -SkipAutostart bleiben Autostart-Eintraege unangetastet.
 
         Am Ende steht im Log eine Bewertungszeile, z. B.:
-        'Bloatware: 1/7 unerwuenschten Programmen war installiert, 1 wurde
-        deinstalliert.' Werden Dienste oder Autostart-Eintraege deaktiviert
+        'Bloatware: 1 von 7 unerwuenschten Programmen installiert,
+        1 deinstalliert.' Werden Dienste oder Autostart-Eintraege deaktiviert
         oder schlagen Eintraege fehl, ergaenzt die Zeile die entsprechenden
         Zaehler.
 
@@ -278,7 +278,7 @@
             }
         }
 
-        $summary = "Bloatware: $installedCount/$totalCount unerwuenschten Programmen war installiert, $uninstalledCount wurde deinstalliert."
+        $summary = "Bloatware: $installedCount von $totalCount unerwuenschten Programmen installiert, $uninstalledCount deinstalliert."
         if ($disabledServiceCount -gt 0) {
             if ($disabledServiceCount -eq 1) {
                 $summary += ' 1 Dienst wurde deaktiviert.'

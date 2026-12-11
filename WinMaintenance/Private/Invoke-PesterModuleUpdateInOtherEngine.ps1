@@ -40,7 +40,12 @@
     $lines += 'if ($PSVersionTable.PSEdition -eq ''Desktop'') { $documents = [Environment]::GetFolderPath(''MyDocuments''); $paths = @([Environment]::GetEnvironmentVariable(''PSModulePath'', ''Machine''), [Environment]::GetEnvironmentVariable(''PSModulePath'', ''User'')); if ($documents) { $paths += (Join-Path $documents ''WindowsPowerShell\Modules'') }; $env:PSModulePath = ($paths | Where-Object { $_ }) -join '';'' }'
     foreach ($helper in $helpers) { $lines += ". '$helper'" }
     $whatIfArgument = if ($WhatIfPreference) { ' -WhatIf' } else { '' }
-    $lines += "Update-PesterModule$whatIfArgument | ConvertTo-Json -Compress"
+    # [version] wuerde ConvertTo-Json als Objekt {Major,Minor,Build,Revision}
+    # schreiben; nach ConvertFrom-Json stuende dann '@{Major=6; ...}' in der
+    # Pester-Logzeile. Die Versionswerte werden deshalb vor der Serialisierung
+    # zu Zeichenketten.
+    $versionToText = 'if ($null -ne $result) { $result.Required = [string]$result.Required; $result.Installed = [string]$result.Installed; $result.Available = [string]$result.Available }'
+    $lines += "`$result = Update-PesterModule$whatIfArgument; $versionToText; `$result | ConvertTo-Json -Compress"
     $command = $lines -join '; '
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
 

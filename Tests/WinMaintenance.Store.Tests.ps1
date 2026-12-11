@@ -85,7 +85,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             }
         }
 
-        It 'überspringt bei Exit-Code 0 und keinen Updates die Installation und protokolliert null Updates' {
+        It 'beendet bei Exit-Code 0 und keinen Updates den Schritt als erledigt' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = 'No updates found.'
 
@@ -96,9 +96,10 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Get-AppxPackage -Times 1 -Exactly -Scope It
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'Store-Suche Exit-Code: 0'
+            $log | Should -Match 'Store-CLI meldet keine verfuegbaren Updates'
             $log | Should -Match '0 Aktualisierungen durchgefuehrt'
-            $log | Should -Match 'Microsoft Store Updates uebersprungen'
-            $log | Should -Not -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Not -Match 'Microsoft Store Updates uebersprungen'
             Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
         }
 

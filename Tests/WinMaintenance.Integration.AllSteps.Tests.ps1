@@ -106,7 +106,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             }
 
             $logContent | Should -Match 'Temporaere Verzeichnisse: 5 Dateien und 0 Verzeichnisse geloescht'
-            $logContent | Should -Match 'Bloatware: 0/4 unerwuenschten Programmen war installiert, 0 wurde deinstalliert\.'
+            $logContent | Should -Match 'Bloatware: 0 von 4 unerwuenschten Programmen installiert, 0 deinstalliert\.'
             $logContent | Should -Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen, 0 uebersprungen, 0 Netzwerkwarnungen\.'
             $logContent | Should -Match 'Java: \d+ aktualisiert, \d+ uebersprungen( \(bereits aktuell\))?(, \d+ ohne Update, \d+ wiederhergestellt)?, \d+ fehlgeschlagen\.'
             $logContent | Should -Match '=== Bloatware deinstallieren erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
