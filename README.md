@@ -299,6 +299,15 @@ Gesamtfortschritt und den Fortschritt des aktuellen Schritts. Beide beziehen
 sich nur auf die in der TUI aktiven Schritte; die Statuszeile zeigt z. B.
 `Schritt 1/1`, wenn nur Spybot-Update ausgewählt ist.
 
+Der erste Balken heißt `Windows-Wartung`, der zweite `Hauptschritt #<n>`.
+Beide sind gleich lang und beginnen an derselben Spalte. Im Balken steht links
+der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/19:` bzw.
+`ca. 13%  |  Unterpunkt 2/7:`), rechtsbündig folgt der Name des Schritts bzw.
+des aktuellen Unterpunkts. Unterpunkte erscheinen, sobald für den Schritt
+historische Abschnittsmarker vorliegen (z. B. Steam, Ubisoft Connect und Epic
+Games Launcher innerhalb von „Spiele aktualisieren“); die Zählung folgt der
+Reihenfolge im jüngsten Tageslog.
+
 Die erwarteten Laufzeiten kommen aus einem rollierenden Median der jüngsten
 Tageslogs (bis zu 12 Läufe, je Schritt bis zu 10 Beispiele). Liegen weniger als
 zwei Läufe vor, gilt der eingebaute Vorgabewert. Der Balken folgt einer

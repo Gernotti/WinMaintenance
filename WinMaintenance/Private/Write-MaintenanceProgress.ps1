@@ -7,8 +7,17 @@
         Interne Hilfsfunktion des Moduls. Zeigt waehrend eines Wartungslaufs
         zwei Balken an:
 
-        - Id 1: Gesamtfortschritt ueber alle Schritte.
-        - Id 2: Fortschritt des aktuellen Schritts.
+        - Id 1: Gesamtfortschritt ueber alle Schritte. Die Aktivitaet heisst
+          'Windows-Wartung', im Balken stehen links 'ca. <Prozent>%  |
+          Schritt <n>/<gesamt>:' und rechts der Name des aktuellen Schritts.
+        - Id 2: Fortschritt des aktuellen Schritts. Die Aktivitaet heisst
+          'Hauptschritt #<n>'; im Balken stehen links 'ca. <Prozent>%  |
+          Unterpunkt <i>/<gesamt>:' und rechts der aktuelle Unterpunkt. Ohne
+          Unterabschnitte bleibt der rechte Teil leer.
+
+        Beide Balken sind gleich lang und beginnen an derselben Spalte; Id 2
+        ist deshalb kein Kindbalken von Id 1 mehr. Die Fuellung des Balkens
+        selbst folgt unveraendert dem uebergebenen Prozentwert.
 
         Die Funktion schreibt nur, wenn das aufrufende Skript einen
         Fortschrittszustand gesetzt hat ('$script:ProgressState'); ohne
@@ -243,12 +252,88 @@
         $stepPercentRounded = 99
     }
 
-    $overallStatus = "Schritt $($state.StepIndex)/$($state.StepCount): $($state.StepName)"
-    Write-Progress -Id 1 -Activity 'Windows-Vollwartung' -Status $overallStatus -PercentComplete $overallPercent
-
-    $stepStatus = "$stepPercentRounded %"
-    if ($reportedShare -lt 0) {
-        $stepStatus += ' (geschaetzt)'
+    # Aktuellen Unterpunkt bestimmen: der erste noch nicht abgeschlossene
+    # Eintrag in der historischen Reihenfolge. Ohne Unterabschnitte bleibt
+    # der rechte Teil des zweiten Balkens leer.
+    $subStepCount = 0
+    $subStepIndex = 0
+    $subStepName = ''
+    if ($null -ne $state.StepSubSteps -and $state.StepSubSteps.Count -gt 0) {
+        $subStepNames = @($state.StepSubSteps.Keys)
+        $subStepCount = $subStepNames.Count
+        for ($subIndex = 0; $subIndex -lt $subStepCount; $subIndex++) {
+            $candidate = [string]$subStepNames[$subIndex]
+            if (-not $state.CompletedSubSteps.ContainsKey($candidate)) {
+                $subStepIndex = $subIndex + 1
+                $subStepName = $candidate
+                break
+            }
+        }
+        if ($subStepIndex -eq 0) {
+            # Alle Unterpunkte abgeschlossen: den letzten stehen lassen.
+            $subStepIndex = $subStepCount
+            $subStepName = [string]$subStepNames[$subStepCount - 1]
+        }
     }
-    Write-Progress -Id 2 -ParentId 1 -Activity $state.StepName -Status $stepStatus -PercentComplete $stepPercentRounded
+
+    # Beide Balken beginnen an derselben Spalte und sind gleich lang.
+    # 'Windows-Wartung' und 'Hauptschritt #n' werden auf die gleiche Breite
+    # gebracht; Id 2 ist kein Kindbalken mehr (kein zusaetzlicher Einzug).
+    $stepActivity = if ($state.StepIndex -gt 0) { 'Hauptschritt #{0}' -f $state.StepIndex } else { 'Hauptschritt' }
+    $mainActivity = 'Windows-Wartung'
+    $activityWidth = [math]::Max($mainActivity.Length, $stepActivity.Length)
+    $mainActivity = $mainActivity.PadRight($activityWidth)
+    $stepActivity = $stepActivity.PadRight($activityWidth)
+
+    # In der ANSI-Ansicht von PowerShell 7 steht der Statustext im Balken.
+    # Die nutzbare Breite entspricht der Rechnung des Hosts:
+    # maxWidth - Aktivitaet - 2 Klammern - 2 Abstaende; ein Zeichen bleibt
+    # fuer die Restzeit reserviert. Die klassische Ansicht zeigt den
+    # Statustext ausserhalb des Balkens und bekommt keine Auffuellung.
+    $statusWidth = 0
+    $ansiView = $false
+    $styleVariable = Get-Variable -Name PSStyle -ValueOnly -ErrorAction SilentlyContinue
+    if ($null -ne $styleVariable -and $null -ne $styleVariable.Progress) {
+        $ansiView = ([string]$styleVariable.Progress.View -eq 'Minimal')
+    }
+    if ($ansiView) {
+        $maxWidth = 0
+        if ([int]$styleVariable.Progress.MaxWidth -gt 0) {
+            $maxWidth = [int]$styleVariable.Progress.MaxWidth
+        }
+        try {
+            $bufferWidth = [int]$Host.UI.RawUI.BufferSize.Width
+            if ($bufferWidth -gt 0 -and ($maxWidth -le 0 -or $bufferWidth -lt $maxWidth)) {
+                $maxWidth = $bufferWidth
+            }
+        }
+        catch {
+            # Nicht-interaktiver Host: bei der konfigurierten Breite bleiben.
+            Write-Verbose "Konsolenbreite nicht ermittelbar: $($_.Exception.Message)"
+        }
+        if ($maxWidth -le 0) {
+            $maxWidth = 120
+        }
+        $statusWidth = $maxWidth - $activityWidth - 4 - 1
+        if ($statusWidth -lt 10) {
+            $statusWidth = 0
+        }
+    }
+
+    $overallLabel = ' ca. {0}%  |  Schritt {1}/{2}: ' -f $overallPercent, $state.StepIndex, $state.StepCount
+    $overallStatus = Format-MaintenanceProgressStatus -Label $overallLabel -Description ($state.StepName + ' ') -Width $statusWidth
+
+    $stepPrefix = if ($reportedShare -lt 0) { 'ca. ' } else { '' }
+    if ($subStepCount -gt 0) {
+        $stepLabel = ' {0}{1}%  |  Unterpunkt {2}/{3}: ' -f $stepPrefix, $stepPercentRounded, $subStepIndex, $subStepCount
+        $stepDescription = $subStepName + ' '
+    }
+    else {
+        $stepLabel = ' {0}{1}% ' -f $stepPrefix, $stepPercentRounded
+        $stepDescription = ''
+    }
+    $stepStatus = Format-MaintenanceProgressStatus -Label $stepLabel -Description $stepDescription -Width $statusWidth
+
+    Write-Progress -Id 1 -Activity $mainActivity -Status $overallStatus -PercentComplete $overallPercent
+    Write-Progress -Id 2 -Activity $stepActivity -Status $stepStatus -PercentComplete $stepPercentRounded
 }

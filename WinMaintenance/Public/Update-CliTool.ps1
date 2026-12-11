@@ -38,6 +38,8 @@
 
         Ohne -Name wird zusaetzlich Pester innerhalb der Hauptversion 6 aktualisiert,
         je Engine (Windows PowerShell 5.1 und PowerShell 7) im Benutzerkontext.
+        Das Log nennt dabei die gepinnte Version, z. B.
+        'Pester (PowerShell 7): bereits aktuell auf V6.3.0 (Projekt-Pin)'.
 
     .PARAMETER Name
         Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'opencode'.
@@ -268,8 +270,25 @@
             $pesterResults = @(Update-PesterModule) + @(Invoke-PesterModuleUpdateInOtherEngine)
             foreach ($pesterResult in $pesterResults) {
                 if ($null -eq $pesterResult) { continue }
+                $statusText = [string]$pesterResult.Status
+                $pinText = ''
+                if ($pesterResult.PSObject.Properties['Required'] -and
+                    -not [string]::IsNullOrWhiteSpace([string]$pesterResult.Required)) {
+                    $pinText = 'V{0}' -f [string]$pesterResult.Required
+                }
+                if ($pinText) {
+                    if ($statusText -eq 'bereits aktuell') {
+                        $statusText = "bereits aktuell auf $pinText (Projekt-Pin)"
+                    }
+                    elseif ($statusText -eq 'aktualisiert') {
+                        $statusText = "auf $pinText aktualisiert (Projekt-Pin)"
+                    }
+                    else {
+                        $statusText = "$statusText ($pinText, Projekt-Pin)"
+                    }
+                }
                 $detail = if ($pesterResult.Reason) { " - $($pesterResult.Reason)" } else { '' }
-                "Pester ($($pesterResult.Engine)): $($pesterResult.Status)$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                "Pester ($($pesterResult.Engine)): $statusText$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 if ($pesterResult.Status -in 'nicht installiert', 'zurueckgerollt', 'fehlgeschlagen') {
                     $message = "Pester-Aktualisierung ($($pesterResult.Engine)): $($pesterResult.Reason)"
                     Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
