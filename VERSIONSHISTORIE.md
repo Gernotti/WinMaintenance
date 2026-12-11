@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.6
+Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.7
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.6 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.7 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.7 - 2026-12-11
+
+- Abbruch/Schließen des Fensters: Der Wrapper im Benutzerkontext erhält die Abbruchsignale ausdrücklich, schreibt seine PID und beendet den Prozessbaum, sobald der aufrufende Wartungsprozess nicht mehr existiert. Die Kontextbereinigung beendet zusätzlich den in der PID-Datei genannten Prozessbaum mit `taskkill /T /F`. Damit laufen Spiele-Launcher und andere Kindprozesse nach einem Abbruch nicht mehr verwaist weiter (Lauf 10.12.2026).
+- Bloatware: `Get-BloatwareInstallation` liest das Capability- und OptionalFeature-Inventar mit einem Zwischenspeicher einmal pro Lauf statt je Definition; `Remove-Bloatware` schreibt je Eintrag Start-/Abschlussmarker. Der zweite Fortschrittsbalken zeigt dadurch `Unterpunkt i/17` mit Beschreibung.
+- Windows Update: Eine `NullReferenceException` von PSWindowsUpdate nach erfolgreicher Installation wird durch eine erneute Abfrage geprüft. Sind keine Updates mehr offen, gilt der Schritt mit Warnung 11805 als erledigt; `IgnoreReboot` unterdrückt die Neustart-Rückfrage, sofern verfügbar.
+- Tests: neue Prüfungen für Abbruchsignal/PID-Bereinigung, Wrapper-Signale, Bloatware-Inventar und Windows-Update-Nachprüfung.
 
 ## 0.47.6 - 2026-12-11
 

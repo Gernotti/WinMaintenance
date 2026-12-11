@@ -32,8 +32,19 @@
     .PARAMETER Definition
         Ein Eintrag aus 'Get-BloatwareDefinition'.
 
+    .PARAMETER InventoryCache
+        Optionaler Zwischenspeicher (PSCustomObject mit den Eigenschaften
+        Capabilities und OptionalFeatures). Ist er gesetzt, werden die
+        Capability- und OptionalFeature-Listen einmal gelesen und fuer alle
+        Definitionen verwendet. Ohne Cache fragt die Funktion wie bisher je
+        Definition einzeln ab.
+
     .EXAMPLE
         Get-BloatwareInstallation -Definition (Get-BloatwareDefinition)[0]
+
+    .EXAMPLE
+        $cache = [pscustomobject]@{ Capabilities = $null; OptionalFeatures = $null }
+        Get-BloatwareInstallation -Definition (Get-BloatwareDefinition)[0] -InventoryCache $cache
 
     .OUTPUTS
         PSCustomObject[] mit DefinitionName, Type und typspezifischen Feldern.
@@ -42,7 +53,13 @@
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory = $true)]
-        [pscustomobject]$Definition
+        [pscustomobject]$Definition,
+
+        # Optionaler Zwischenspeicher fuer Inventarabfragen. 'Remove-Bloatware'
+        # legt ihn einmal pro Lauf an; die Capability- und OptionalFeature-
+        # Listen werden dann nur einmal gelesen statt je Definition. Ohne
+        # Cache bleibt das Verhalten unveraendert (Einzelabfragen).
+        [psobject]$InventoryCache = $null
     )
 
     $patterns = @($Definition.Match)
@@ -262,54 +279,147 @@
             }
         }
         'Capability' {
-            foreach ($capabilityName in $patterns) {
-                try {
-                    $capability = Get-WindowsCapability -Online -Name $capabilityName -ErrorAction Stop
+            # Das Sammelinventar liest alle Capabilities in einem CBS-Zugriff.
+            # Bisher lief 'Get-WindowsCapability -Online' je Definition; das
+            # kostete im Vollauf 10.12.2026 mehrere Minuten.
+            $capabilityMap = $null
+            if ($null -ne $InventoryCache) {
+                if ($null -eq $InventoryCache.Capabilities) {
+                    $map = @{}
+                    try {
+                        foreach ($entry in @(Get-WindowsCapability -Online -ErrorAction Stop)) {
+                            $entryName = [string]$entry.Name
+                            if (-not [string]::IsNullOrWhiteSpace($entryName)) {
+                                $map[$entryName] = $entry
+                            }
+                        }
+                        $InventoryCache.Capabilities = $map
+                    }
+                    catch {
+                        # Einzelabfragen bleiben als Rueckfall, wenn das
+                        # Sammelinventar nicht lesbar ist.
+                        $InventoryCache.Capabilities = $false
+                        Write-Verbose "Capability-Inventar nicht lesbar: $($_.Exception.Message)"
+                    }
                 }
-                catch {
-                    # Nicht vorhandene Capabilities (z. B. WordPad ab 24H2)
-                    # sind kein Fehler.
-                    continue
+                if ($InventoryCache.Capabilities -is [System.Collections.IDictionary]) {
+                    $capabilityMap = $InventoryCache.Capabilities
                 }
-                if ($null -eq $capability) {
-                    continue
-                }
-                if ([string]$capability.State -ne 'Installed') {
-                    continue
-                }
+            }
 
-                [pscustomobject]@{
-                    DefinitionName = $Definition.Name
-                    Type = 'Capability'
-                    DisplayName = $capability.Name
-                    CapabilityName = $capability.Name
-                    State = [string]$capability.State
+            if ($null -ne $capabilityMap) {
+                foreach ($capabilityName in $patterns) {
+                    if (-not $capabilityMap.Contains($capabilityName)) {
+                        continue
+                    }
+                    $capability = $capabilityMap[$capabilityName]
+                    if ($null -eq $capability -or [string]$capability.State -ne 'Installed') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Capability'
+                        DisplayName = $capability.Name
+                        CapabilityName = $capability.Name
+                        State = [string]$capability.State
+                    }
+                }
+            }
+            else {
+                foreach ($capabilityName in $patterns) {
+                    try {
+                        $capability = Get-WindowsCapability -Online -Name $capabilityName -ErrorAction Stop
+                    }
+                    catch {
+                        # Nicht vorhandene Capabilities (z. B. WordPad ab 24H2)
+                        # sind kein Fehler.
+                        continue
+                    }
+                    if ($null -eq $capability) {
+                        continue
+                    }
+                    if ([string]$capability.State -ne 'Installed') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Capability'
+                        DisplayName = $capability.Name
+                        CapabilityName = $capability.Name
+                        State = [string]$capability.State
+                    }
                 }
             }
         }
         'OptionalFeature' {
-            foreach ($featureName in $patterns) {
-                try {
-                    $feature = Get-WindowsOptionalFeature -Online -FeatureName $featureName -ErrorAction Stop
+            $featureMap = $null
+            if ($null -ne $InventoryCache) {
+                if ($null -eq $InventoryCache.OptionalFeatures) {
+                    $map = @{}
+                    try {
+                        foreach ($entry in @(Get-WindowsOptionalFeature -Online -ErrorAction Stop)) {
+                            $entryName = [string]$entry.FeatureName
+                            if (-not [string]::IsNullOrWhiteSpace($entryName)) {
+                                $map[$entryName] = $entry
+                            }
+                        }
+                        $InventoryCache.OptionalFeatures = $map
+                    }
+                    catch {
+                        $InventoryCache.OptionalFeatures = $false
+                        Write-Verbose "OptionalFeature-Inventar nicht lesbar: $($_.Exception.Message)"
+                    }
                 }
-                catch {
-                    # Nicht vorhandene Features (z. B. PowerShell 2.0 ab
-                    # Windows 11 24H2) sind kein Fehler.
-                    continue
+                if ($InventoryCache.OptionalFeatures -is [System.Collections.IDictionary]) {
+                    $featureMap = $InventoryCache.OptionalFeatures
                 }
-                if ($null -eq $feature) {
-                    continue
-                }
-                if ([string]$feature.State -ne 'Enabled') {
-                    continue
-                }
+            }
 
-                [pscustomobject]@{
-                    DefinitionName = $Definition.Name
-                    Type = 'OptionalFeature'
-                    DisplayName = $feature.FeatureName
-                    FeatureName = $feature.FeatureName
-                    State = [string]$feature.State
+            if ($null -ne $featureMap) {
+                foreach ($featureName in $patterns) {
+                    if (-not $featureMap.Contains($featureName)) {
+                        continue
+                    }
+                    $feature = $featureMap[$featureName]
+                    if ($null -eq $feature -or [string]$feature.State -ne 'Enabled') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'OptionalFeature'
+                        DisplayName = $feature.FeatureName
+                        FeatureName = $feature.FeatureName
+                        State = [string]$feature.State
+                    }
+                }
+            }
+            else {
+                foreach ($featureName in $patterns) {
+                    try {
+                        $feature = Get-WindowsOptionalFeature -Online -FeatureName $featureName -ErrorAction Stop
+                    }
+                    catch {
+                        # Nicht vorhandene Features (z. B. PowerShell 2.0 ab
+                        # Windows 11 24H2) sind kein Fehler.
+                        continue
+                    }
+                    if ($null -eq $feature) {
+                        continue
+                    }
+                    if ([string]$feature.State -ne 'Enabled') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'OptionalFeature'
+                        DisplayName = $feature.FeatureName
+                        FeatureName = $feature.FeatureName
+                        State = [string]$feature.State
+                    }
                 }
             }
         }

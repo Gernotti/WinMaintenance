@@ -289,6 +289,34 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $FilePath -eq 'powershell.exe' -and ($ArgumentList -contains '-File')
             }
         }
+
+        It 'schreibt fuer jeden Eintrag einen Unterpunkt-Abschnitt' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'B'; Type = 'Registry'; Match = @('^B$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation { }
+
+            try {
+                Remove-Bloatware -SkipElevation
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should -Match '=== A \|'
+                $log | Should -Match '=== A uebersprungen nach '
+                $log | Should -Match '=== B \|'
+                $log | Should -Match '=== B uebersprungen nach '
+                $log | Should -Match '=== Bloatware deinstallieren erledigt nach '
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 
@@ -546,6 +574,76 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             try { Get-BloatwareInstallation -Definition $definition } catch { $thrown = $_.Exception.Message }
 
             $thrown | Should -Match 'Unbekannter\ Bloatware-Typ'
+        }
+
+        It 'liest das Capability-Inventar mit Cache nur einmal' {
+            $script:capabilityCalls = 0
+            Mock Get-WindowsCapability {
+                $script:capabilityCalls++
+                @(
+                    [pscustomobject]@{ Name = 'Microsoft.Windows.WordPad~~~~0.0.1.0'; State = 'Installed' },
+                    [pscustomobject]@{ Name = 'Microsoft.Windows.Andere~~~~0.0.1.0'; State = 'NotPresent' }
+                )
+            }
+            $cache = [pscustomobject]@{
+                Capabilities = $null
+                OptionalFeatures = $null
+            }
+
+            $wordPad = [pscustomobject]@{
+                Name = 'WordPad'
+                Type = 'Capability'
+                Match = @('Microsoft.Windows.WordPad~~~~0.0.1.0')
+                Description = 'Test'
+            }
+            $andere = [pscustomobject]@{
+                Name = 'Andere'
+                Type = 'Capability'
+                Match = @('Microsoft.Windows.Andere~~~~0.0.1.0')
+                Description = 'Test'
+            }
+
+            $first = @(Get-BloatwareInstallation -Definition $wordPad -InventoryCache $cache)
+            $second = @(Get-BloatwareInstallation -Definition $andere -InventoryCache $cache)
+
+            $first.Count | Should -Be 1
+            $second.Count | Should -Be 0
+            Should -Invoke Get-WindowsCapability -Times 1 -Exactly -Scope It
+        }
+
+        It 'liest das OptionalFeature-Inventar mit Cache nur einmal' {
+            $script:featureCalls = 0
+            Mock Get-WindowsOptionalFeature {
+                $script:featureCalls++
+                @(
+                    [pscustomobject]@{ FeatureName = 'MicrosoftWindowsPowerShellV2Root'; State = 'Enabled' },
+                    [pscustomobject]@{ FeatureName = 'AnderesFeature'; State = 'Disabled' }
+                )
+            }
+            $cache = [pscustomobject]@{
+                Capabilities = $null
+                OptionalFeatures = $null
+            }
+
+            $powershell2 = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root')
+                Description = 'Test'
+            }
+            $anderes = [pscustomobject]@{
+                Name = 'Anderes Feature'
+                Type = 'OptionalFeature'
+                Match = @('AnderesFeature')
+                Description = 'Test'
+            }
+
+            $first = @(Get-BloatwareInstallation -Definition $powershell2 -InventoryCache $cache)
+            $second = @(Get-BloatwareInstallation -Definition $anderes -InventoryCache $cache)
+
+            $first.Count | Should -Be 1
+            $second.Count | Should -Be 0
+            Should -Invoke Get-WindowsOptionalFeature -Times 1 -Exactly -Scope It
         }
     }
 }

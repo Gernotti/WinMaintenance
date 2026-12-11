@@ -12,8 +12,14 @@
 
         Andernfalls werden die verfuegbaren Updates mit
         'Install-WindowsUpdate -AcceptAll' ohne automatischen Neustart
-        installiert. Die Ausgabe wird in die Logdatei
-        'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
+        installiert. Ist der Parameter 'IgnoreReboot' vorhanden, wird auch die
+        Neustart-Rueckfrage unterdrueckt. Meldet PSWindowsUpdate nach einer
+        erfolgreichen Installation einen Fehler (bekannt: NullReference-
+        Exception in 2.2.1.5), prueft die Funktion erneut, ob noch Updates
+        offen sind. Sind keine mehr vorhanden, gilt der Schritt mit einer
+        Warnung als erledigt statt als gescheitert. Die Ausgabe wird in die
+        Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
+        geschrieben.
 
     .EXAMPLE
         Install-PendingWindowsUpdate
@@ -44,13 +50,92 @@
         $proceed = $PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'Windows Update'
-            $updates = Get-WindowsUpdate
+            $updates = @(Get-WindowsUpdate)
 
-            if ($updates) {
-                Install-WindowsUpdate -AcceptAll -AutoReboot:$false *>&1 | Write-MaintenanceLogOutput
+            if ($updates.Count -eq 0) {
+                'Keine Updates verfuegbar.' | Write-MaintenanceLogOutput
             }
             else {
-                'Keine Updates verfuegbar.' | Write-MaintenanceLogOutput
+                # PSWindowsUpdate 2.2.1.5 wirft nach erfolgreicher Installation
+                # gelegentlich eine NullReferenceException (Lauf 11.12.2026:
+                # KB5143579 war installiert, der Schritt galt aber als
+                # gescheitert). Die Ausgabe wird deshalb zeilenweise
+                # mitgeschrieben; nach dem Fehler entscheidet eine erneute
+                # Abfrage, ob noch Updates offen sind.
+                $installParameters = @{
+                    AcceptAll = $true
+                    AutoReboot = $false
+                }
+                $installCommand = Get-Command -Name Install-WindowsUpdate -ErrorAction SilentlyContinue
+                $hasIgnoreReboot = $false
+                if ($null -ne $installCommand) {
+                    if ($installCommand.PSObject.Properties['Parameters'] -and $null -ne $installCommand.Parameters) {
+                        $hasIgnoreReboot = $installCommand.Parameters.ContainsKey('IgnoreReboot')
+                    }
+                    elseif ($installCommand.PSObject.Properties['ParameterSets'] -and $null -ne $installCommand.ParameterSets) {
+                        foreach ($parameterSet in $installCommand.ParameterSets) {
+                            if (@($parameterSet.Parameters.Name) -contains 'IgnoreReboot') {
+                                $hasIgnoreReboot = $true
+                                break
+                            }
+                        }
+                    }
+                }
+                if ($hasIgnoreReboot) {
+                    $installParameters['IgnoreReboot'] = $true
+                }
+
+                $installLines = New-Object 'System.Collections.Generic.List[string]'
+                $installError = $null
+                try {
+                    Install-WindowsUpdate @installParameters *>&1 | ForEach-Object {
+                        $lineText = [string]$_
+                        $installLines.Add($lineText)
+                        $lineText | Write-MaintenanceLogOutput
+                    }
+                }
+                catch {
+                    $installError = $_
+                }
+
+                if ($null -ne $installError) {
+                    $installText = ($installLines -join "`n")
+                    $installedEvidence = ($installText -match '(?m)\bInstalled\b')
+                    $knownNullReference = $false
+                    $exceptionCandidate = $installError.Exception
+                    while ($null -ne $exceptionCandidate) {
+                        if ($exceptionCandidate -is [System.NullReferenceException]) {
+                            $knownNullReference = $true
+                            break
+                        }
+                        $exceptionCandidate = $exceptionCandidate.InnerException
+                    }
+
+                    if ($installedEvidence -or $knownNullReference) {
+                        $remaining = @()
+                        $recheckWorked = $false
+                        try {
+                            $remaining = @(Get-WindowsUpdate -ErrorAction Stop)
+                            $recheckWorked = $true
+                        }
+                        catch {
+                            Write-Verbose "Nachpruefung nach dem Windows-Update-Fehler nicht moeglich: $($_.Exception.Message)"
+                        }
+
+                        if ($recheckWorked -and $remaining.Count -eq 0) {
+                            $message = "PSWindowsUpdate meldete nach der Installation einen Fehler ($($installError.Exception.Message)); es sind keine Updates mehr offen. Schritt gilt als erledigt."
+                            $message | Write-MaintenanceLogOutput
+                            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Warning) -Type Warning
+                            Write-Warning $message
+                        }
+                        else {
+                            throw $installError
+                        }
+                    }
+                    else {
+                        throw $installError
+                    }
+                }
             }
         }
 

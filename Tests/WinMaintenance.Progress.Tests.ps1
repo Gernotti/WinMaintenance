@@ -414,6 +414,12 @@ Describe 'Fortschrittszaehlung des Gesamtskripts' {
         $skript.Contains('-SubSteps $SubSteps') | Should -Be $true
     }
 
+    It 'uebergibt die Bloatware-Eintraege als Unterpunkte' {
+        $skript.Contains('$SubStepNames = @()') | Should -Be $true
+        $skript.Contains('-SubStepNames $bloatwareSubSteps') | Should -Be $true
+        $skript.Contains('Get-BloatwareDefinition') | Should -Be $true
+    }
+
     It 'fuehrt den Store-Schritt nur bei aktiver TUI-Auswahl aus' {
         $skript.Contains('$storeEnabled = [bool]$script:stepEnabled[''Store'']') | Should -Be $true
         $skript | Should -Match '(?s)if \(\$storeEnabled\) \{\s+Write-Host "`n>>> Starte: Microsoft Store Updates'

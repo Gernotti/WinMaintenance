@@ -177,6 +177,36 @@ Describe 'Invoke-ElevatedCommand (fensterloser Start)' {
     }
 }
 
+Describe 'New-ContextCommandWrapper (Signale und PID)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'setzt die Abbruchsignale, schreibt die PID und prueft den Elternprozess' {
+            $pidPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_pid_' + [guid]::NewGuid().ToString('N') + '.pid')
+            $context = $null
+            try {
+                $context = New-ContextCommandWrapper -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
+                    -ArgumentList @('/c', 'exit 0') -WorkingDirectory $env:TEMP `
+                    -EnvironmentVariables @{ WINMAINTENANCE_ABORT_SIGNAL = 'C:\temp\abort.txt' } `
+                    -PidPath $pidPath -ParentProcessId 1234
+
+                $text = Get-Content -LiteralPath $context.WrapperPath -Raw
+                $text.Contains("`$env:WINMAINTENANCE_ABORT_SIGNAL = 'C:\temp\abort.txt'") | Should -Be $true
+                $text.Contains('Set-Content -LiteralPath') | Should -Be $true
+                $text.Contains($pidPath) | Should -Be $true
+                $text.Contains('$parentPid = 1234') | Should -Be $true
+                $text.Contains('Get-Process -Id') | Should -Be $true
+            }
+            finally {
+                if ($null -ne $context) {
+                    Remove-Item -LiteralPath $context.Directory -Recurse -Force -ErrorAction SilentlyContinue
+                }
+                Remove-Item -LiteralPath $pidPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 Describe 'Update-ChocolateyPackage (Rechtekontext)' {
 
     InModuleScope WinMaintenance {

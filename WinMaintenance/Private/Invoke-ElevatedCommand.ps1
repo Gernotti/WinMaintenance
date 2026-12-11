@@ -52,7 +52,16 @@
         [string]$WorkingDirectory = $env:USERPROFILE
     )
 
-    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+    $parentProcessId = $PID
+    $mainProcessIdText = [string]$env:WINMAINTENANCE_MAIN_PID
+    $parsedMainProcessId = 0
+    if (-not [string]::IsNullOrWhiteSpace($mainProcessIdText) -and
+        [int]::TryParse($mainProcessIdText, [ref]$parsedMainProcessId) -and
+        $parsedMainProcessId -gt 0) {
+        $parentProcessId = $parsedMainProcessId
+    }
+
+    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -ParentProcessId $parentProcessId
     $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $action = Get-HeadlessConsoleAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
 
