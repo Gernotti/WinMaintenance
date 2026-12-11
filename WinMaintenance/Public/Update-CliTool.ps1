@@ -272,9 +272,13 @@
                 if ($null -eq $pesterResult) { continue }
                 $statusText = [string]$pesterResult.Status
                 $pinText = ''
-                if ($pesterResult.PSObject.Properties['Required'] -and
-                    -not [string]::IsNullOrWhiteSpace([string]$pesterResult.Required)) {
-                    $pinText = 'V{0}' -f [string]$pesterResult.Required
+                if ($pesterResult.PSObject.Properties['Required']) {
+                    # Auch nach einem JSON-Rundlauf (andere Engine) eine reine
+                    # Versionsnummer ausgeben, nicht '@{Major=6; ...}'.
+                    $pinVersion = Format-MaintenanceVersionText -Value $pesterResult.Required
+                    if (-not [string]::IsNullOrWhiteSpace($pinVersion)) {
+                        $pinText = 'V' + $pinVersion
+                    }
                 }
                 if ($pinText) {
                     if ($statusText -eq 'bereits aktuell') {

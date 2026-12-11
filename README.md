@@ -974,7 +974,7 @@ Eintrags fehl, werden die übrigen weiterhin versucht; der Schritt schlägt am
 Ende fehl. Der Abschluss steht als Bewertungszeile im Log, z. B.:
 
 ```text
-Bloatware: 1/17 unerwuenschten Programmen war installiert, 1 wurde deinstalliert.
+Bloatware: 1 von 17 unerwuenschten Programmen installiert, 1 deinstalliert.
 ```
 
 Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die
@@ -1231,8 +1231,10 @@ Schritt als `uebersprungen` abgeschlossen.
 
 Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
 schließt der Schritt als `erledigt` mit Warnung 12005 ab; die Warnung nennt die
-manuell zu prüfenden Apps. `uebersprungen` bleibt den Fällen ohne Installation
-vorbehalten (keine Updates, nur externe Anwendungen, Store-CLI fehlt).
+manuell zu prüfenden Apps. Ohne verfügbare Updates endet der Schritt wie
+Windows Update als `erledigt` (Grundzeile mit explizit null Aktualisierungen).
+`uebersprungen` bleibt den Fällen vorbehalten, in denen nichts installiert
+werden kann (nur externe Anwendungen, Store-CLI fehlt).
 
 #### Unteroption: Store-fremde Anwendungen selbst aktualisieren
 
@@ -1271,7 +1273,7 @@ Warnung des Schritts 20 protokolliert. Die Store-Suche im Benutzerkontext erhäl
 zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
-**Kein Update gefunden** ergibt `uebersprungen` mit explizit null
+**Kein Update gefunden** ergibt `erledigt` mit Grundzeile und explizit null
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
 Fehlerereignis des Schritts 20; der Schritt- und Gesamtcode ist **20**.

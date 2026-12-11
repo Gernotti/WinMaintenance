@@ -2156,7 +2156,7 @@ catch {
                 if (Test-Path -LiteralPath $actionDoneMarkerPath) {
                     if ($null -eq $actionDoneSeenAt) {
                         $actionDoneSeenAt = Get-Date
-                        $actionDoneNotice = "Aktion von '$DisplayName' ist abgeschlossen, der Schrittprozess laeuft aber weiter. Nachfrist $gracePeriodSeconds Sekunden, danach wird der Prozessbaum beendet."
+                        $actionDoneNotice = "Aktion von '$DisplayName' ist abgeschlossen; der Schrittprozess raeumt noch auf. Nachfrist $gracePeriodSeconds Sekunden, danach wird der Prozessbaum beendet."
                         Write-Host $actionDoneNotice -ForegroundColor Yellow
                         Write-MaintenanceStepEvent -Message $actionDoneNotice -EventID 2002 -Type Warning
                         $actionDoneNotice | Write-MaintenanceStepLog -LogPath $session.LogPath
