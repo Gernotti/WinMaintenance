@@ -42,10 +42,13 @@
 
     try {
         $stopwatch = Start-MaintenanceStep -Name $StepName -StepId $StepId
+        $scanProgressWatch = $null
 
         $proceed = $PSCmdlet.ShouldProcess('Systemdateien', 'sfc /scannow')
         if ($proceed) {
             Write-MaintenanceLogSection -Name $StepName
+            $scanProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'Systemsuche' | Out-Null
 
             # sfc.exe gibt seine Meldungen in der ANSI-Codepage aus, PowerShell
             # dekodiert native Ausgaben aber mit der OEM-Codepage (z. B. 850).
@@ -80,6 +83,9 @@
         }
 
         if ($proceed) {
+            if ($null -ne $scanProgressWatch) {
+                Write-MaintenanceStepOutcome -Name 'Systemsuche' -Status 'erledigt' -ElapsedSeconds $scanProgressWatch.Elapsed.TotalSeconds | Out-Null
+            }
             Complete-MaintenanceStep -Name $StepName -StepId $StepId -Stopwatch $stopwatch
         }
         else {
@@ -87,6 +93,9 @@
         }
     }
     catch {
+        if ($null -ne $scanProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'Systemsuche' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $scanProgressWatch.Elapsed.TotalSeconds | Out-Null
+        }
         Write-MaintenanceStepOutcome -Name $StepName -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "$StepName Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId $StepId -Kind Error) -Type Error
         throw

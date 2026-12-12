@@ -124,6 +124,8 @@
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 break
             }
+            $cacheProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name $definition.Name -LogPath $LogPath | Out-Null
             $candidateNames = @($definition.Command)
             if ($definition.PSObject.Properties.Name -contains 'CommandCandidates') {
                 $candidateNames += @($definition.CommandCandidates)
@@ -156,6 +158,7 @@
                         $skippedCount++
                         "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden, Cache-Verzeichnis nicht vorhanden)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Werkzeug und Cache-Verzeichnis nicht vorhanden.' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                         continue
                     }
 
@@ -163,6 +166,7 @@
                         $skippedCount++
                         "$($definition.Name): uebersprungen (Cache-Pfad ist kein Verzeichnis)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Cache-Pfad ist kein Verzeichnis.' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                         continue
                     }
 
@@ -170,6 +174,7 @@
                         $skippedCount++
                         "$($definition.Name): uebersprungen (Cache-Verzeichnis ist eine Verknuepfung)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Cache-Verzeichnis ist eine Verknuepfung.' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                         continue
                     }
 
@@ -178,11 +183,13 @@
                         $clearedCount++
                         "$($definition.Name): Befehl '$($definition.Command)' nicht gefunden - Cache-Verzeichnis direkt geleert." |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                     }
                     catch {
                         $failedCaches += $definition.Name
                         "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                     }
                     continue
                 }
@@ -190,6 +197,7 @@
                 $skippedCount++
                 "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Befehl nicht gefunden.' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
 
@@ -201,6 +209,7 @@
                 $skippedCount++
                 "$($definition.Name): uebersprungen (.NET-SDK nicht gefunden)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason '.NET-SDK nicht gefunden.' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
 
@@ -241,6 +250,7 @@
                 $failedCaches += $definition.Name
                 "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
             finally {
@@ -256,10 +266,12 @@
                 $failedCaches += $definition.Name
                 "$($definition.Name) fehlgeschlagen (Exit-Code $cacheExitCode)." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason "Exit-Code $cacheExitCode." -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             }
             else {
                 $clearedCount++
                 "$($definition.Name): Cache geleert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             }
         }
 

@@ -72,6 +72,10 @@
                 return [int](Invoke-ElevatedCommand -FilePath $chocoCommand.Source -ArgumentList @('upgrade', 'all', '-y') -LogFile $script:MaintenanceLogFile -WorkingDirectory $env:USERPROFILE)
             }
 
+            $updateProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            $updateProgressStatus = 'erledigt'
+            $updateProgressReason = ''
+            Write-MaintenanceLogSection -Name 'Paket-Update' | Out-Null
             try {
                 $chocoExitCode = & $runChocoUpgrade
 
@@ -96,6 +100,10 @@
                     $skipReason = "Chocolatey: Ein externer Installationsvorgang blockiert mindestens ein Paket (Exit-Code 1618).$rebootHint Beim naechsten Lauf erneut versuchen."
                     $skipReason | Write-MaintenanceLogOutput -LogPath $script:MaintenanceLogFile | Out-Null
                     Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
+                    $updateProgressStatus = 'uebersprungen'
+                    $updateProgressReason = $skipReason
+                    Write-MaintenanceStepOutcome -Name 'Paket-Update' -Status $updateProgressStatus -Reason $updateProgressReason -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds | Out-Null
+                    $updateProgressWatch = $null
                     Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $skipReason
                     return
                 }
@@ -104,11 +112,29 @@
                     throw "choco upgrade all -y ist mit Exit-Code $chocoExitCode fehlgeschlagen."
                 }
             }
+            catch {
+                $updateProgressStatus = 'gescheitert'
+                $updateProgressReason = $_.Exception.Message
+                throw
+            }
             finally {
+                if ($null -ne $updateProgressWatch) {
+                    if ($updateProgressStatus -eq 'erledigt') {
+                        Write-MaintenanceStepOutcome -Name 'Paket-Update' -Status $updateProgressStatus -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds | Out-Null
+                    }
+                    else {
+                        Write-MaintenanceStepOutcome -Name 'Paket-Update' -Status $updateProgressStatus -Reason $updateProgressReason -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds | Out-Null
+                    }
+                    $updateProgressWatch = $null
+                }
+
                 # Ein fehlgeschlagenes Upgrade kann die Anwendung trotzdem
                 # gestartet haben; die Bereinigung laeuft daher immer.
+                $cleanupProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+                Write-MaintenanceLogSection -Name 'Nachbereinigung' | Out-Null
                 Stop-InstallerStartedApplication -StartedAfter $upgradeStartedAt `
                     -RunningBefore $installerRunningBefore -LogPath $script:MaintenanceLogFile
+                Write-MaintenanceStepOutcome -Name 'Nachbereinigung' -Status 'erledigt' -ElapsedSeconds $cleanupProgressWatch.Elapsed.TotalSeconds | Out-Null
             }
         }
 

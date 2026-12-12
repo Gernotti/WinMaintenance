@@ -63,7 +63,12 @@
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$SkipElevation
+        [switch]$SkipElevation,
+
+        # Fuehrt JDownloader und BleachBit als Teil desselben Schritts aus.
+        # Das Wartungsskript setzt den Schalter, damit Schritt 14 erst nach
+        # beiden Werkzeugen abgeschlossen wird.
+        [switch]$IncludeCompanionTools
     )
 
     $definitions = @(Get-CliToolDefinition)
@@ -99,6 +104,9 @@
         }
         if ($Name) {
             $childParameters.Name = @($Name)
+        }
+        if ($IncludeCompanionTools) {
+            $childParameters.IncludeCompanionTools = $true
         }
 
         $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-CliTool' -Parameters $childParameters -LogPath $LogPath
@@ -146,11 +154,14 @@
         $abortParts = Test-MaintenanceAbortRequested
         foreach ($definition in $definitions) {
             if ($abortParts) { break }
+            $toolProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name $definition.Name -LogPath $LogPath | Out-Null
             $foundCommand = Get-Command -Name $definition.Command -ErrorAction SilentlyContinue
             if (-not $foundCommand) {
                 $skippedCount++
                 "$($definition.Name): uebersprungen (Befehl '$($definition.Command)' nicht gefunden)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Befehl nicht gefunden.' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
 
@@ -190,6 +201,7 @@
                         $currentCount++
                         "$($definition.Name): bereits aktuell ($installedVersion)." |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                         continue
                     }
 
@@ -220,6 +232,7 @@
                 $failedTools += $definition.Name
                 "$($definition.Name) fehlgeschlagen: $($_.Exception.Message)" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
 
@@ -228,10 +241,14 @@
                 $toolExitCode = $LASTEXITCODE
             }
 
+            $toolStatus = 'erledigt'
+            $toolReason = ''
             if ($toolExitCode -ne 0) {
                 $failedTools += $definition.Name
                 "$($definition.Name) fehlgeschlagen (Exit-Code $toolExitCode)." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $toolStatus = 'gescheitert'
+                $toolReason = "Exit-Code $toolExitCode."
             }
             else {
                 $toolText = ($toolOutput | ForEach-Object { [string]$_ }) -join "`n"
@@ -257,6 +274,13 @@
                     "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
             }
+
+            if ($toolStatus -eq 'erledigt') {
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status $toolStatus -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
+            else {
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status $toolStatus -Reason $toolReason -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
         }
 
         if ($abortParts) {
@@ -267,6 +291,8 @@
         }
 
         if (-not $Name) {
+            $pesterProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'Pester' -LogPath $LogPath | Out-Null
             $pesterResults = @(Update-PesterModule) + @(Invoke-PesterModuleUpdateInOtherEngine)
             foreach ($pesterResult in $pesterResults) {
                 if ($null -eq $pesterResult) { continue }
@@ -299,6 +325,15 @@
                     Write-Warning $message
                 }
             }
+            Write-MaintenanceStepOutcome -Name 'Pester' -Status 'erledigt' -ElapsedSeconds $pesterProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+
+        # JDownloader und BleachBit gehoeren zum selben Schritt. Sie laufen
+        # vor dem Abschlussmarker, damit der Fortschritt und die Zeitmessung
+        # den Schritt erst nach beiden Werkzeugen beenden.
+        if ($IncludeCompanionTools) {
+            Update-JDownloader -LogPath $LogPath
+            Update-BleachBitWinapp2 -LogPath $LogPath
         }
 
         "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |

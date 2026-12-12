@@ -44,12 +44,15 @@
         return
     }
 
+    $updatesProgressWatch = $null
     try {
         $stopwatch = Start-MaintenanceStep -StepId 18 -Name 'Windows Update'
 
         $proceed = $PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'Windows Update'
+            $updatesProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'Windows-Updates' | Out-Null
             $updates = @(Get-WindowsUpdate)
 
             if ($updates.Count -eq 0) {
@@ -140,13 +143,18 @@
         }
 
         if ($proceed) {
+            Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'erledigt' -ElapsedSeconds $updatesProgressWatch.Elapsed.TotalSeconds | Out-Null
             Complete-MaintenanceStep -StepId 18 -Name 'Windows Update' -Stopwatch $stopwatch
         }
         else {
+            Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' | Out-Null
             Complete-MaintenanceStep -StepId 18 -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
+        if ($null -ne $updatesProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $updatesProgressWatch.Elapsed.TotalSeconds | Out-Null
+        }
         Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'gescheitert' -Reason $_.Exception.Message
         Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Error) -Type Error
         throw

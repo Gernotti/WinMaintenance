@@ -170,6 +170,10 @@
                 break
             }
             $processedCommands++
+            $commandKey = $arguments -join ' '
+            $progressLabel = if ($commandLabels.ContainsKey($commandKey)) { $commandLabels[$commandKey] } else { $commandKey }
+            $progressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name $progressLabel -LogPath $LogPath | Out-Null
             "--- miktex $($arguments -join ' ') ---" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $global:LASTEXITCODE = 0
 
@@ -184,6 +188,7 @@
             catch {
                 $failedCommands += ($arguments -join ' ')
                 "Fehlgeschlagen: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name $progressLabel -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
 
@@ -192,6 +197,8 @@
                 $commandExitCode = $LASTEXITCODE
             }
 
+            $progressStatus = 'erledigt'
+            $progressReason = ''
             if ($commandExitCode -ne 0) {
                 $commandKey = $arguments -join ' '
                 $outputText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
@@ -202,11 +209,21 @@
                     $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
                     Write-Warning $networkMessage
+                    $progressReason = $networkMessage
                 }
                 else {
                     $failedCommands += $commandKey
                     "Fehlgeschlagen (Exit-Code $commandExitCode)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    $progressStatus = 'gescheitert'
+                    $progressReason = "Exit-Code $commandExitCode."
                 }
+            }
+
+            if ($progressStatus -eq 'erledigt') {
+                Write-MaintenanceStepOutcome -Name $progressLabel -Status $progressStatus -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
+            else {
+                Write-MaintenanceStepOutcome -Name $progressLabel -Status $progressStatus -Reason $progressReason -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             }
         }
 

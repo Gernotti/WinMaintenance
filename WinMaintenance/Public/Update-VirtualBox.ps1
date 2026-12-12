@@ -152,10 +152,14 @@
     }
 
     $serviceState = $null
+    $baseProgressWatch = $null
+    $extProgressWatch = $null
     try {
         $currentPart = 'Basisinstallation'
         $stopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        $baseProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'VirtualBox: Basisinstallation' -LogPath $LogPath | Out-Null
 
         # VBoxManage (Pruefung laufender Maschinen, Extension Pack) braucht den
         # Dienst VBoxSDS. Ist er deaktiviert, wird er fuer die Dauer des
@@ -193,6 +197,7 @@
         elseif (@($runningMachines).Count -gt 0) {
             $reason = "Laufende virtuelle Maschinen: $($runningMachines -join ', '). Update wird nicht erzwungen."
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Basisinstallation' -Status 'uebersprungen' -Reason $reason -ElapsedSeconds $baseProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning "$stepName uebersprungen: $reason"
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
@@ -243,6 +248,8 @@
             }
         }
 
+        Write-MaintenanceStepOutcome -Name 'VirtualBox: Basisinstallation' -Status 'erledigt' -ElapsedSeconds $baseProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+
         $afterInstallation = Get-VirtualBoxInstallation
         $targetVersion = $null
         if ($null -ne $afterInstallation -and -not [string]::IsNullOrWhiteSpace($afterInstallation.Version)) {
@@ -263,12 +270,15 @@
         if (-not $SkipExtensionPack -and (Test-MaintenanceAbortRequested)) {
             'VirtualBox: Extension Pack wegen Benutzerabbruch uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Extension Pack' -Status 'abgebrochen' -Reason 'Benutzerabbruch.' -LogPath $LogPath | Out-Null
             Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: Extension Pack uebersprungen.' -LogPath $LogPath
             return
         }
 
         # Extension Pack auf die Zielversion bringen.
         $currentPart = 'Extension Pack'
+        $extProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'VirtualBox: Extension Pack' -LogPath $LogPath | Out-Null
         $extensionPackText = 'Extension Pack: uebersprungen'
         if ($SkipExtensionPack) {
             $extensionPackText = 'Extension Pack: per Schalter uebersprungen'
@@ -324,6 +334,20 @@
             $baseText = "VirtualBox unveraendert ($installedVersion)"
         }
 
+        $extProgressStatus = 'erledigt'
+        if ($extensionPackText -like '*fehlgeschlagen*') {
+            $extProgressStatus = 'gescheitert'
+        }
+        elseif ($extensionPackText -like '*uebersprungen*') {
+            $extProgressStatus = 'uebersprungen'
+        }
+        if ($extProgressStatus -eq 'erledigt') {
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Extension Pack' -Status $extProgressStatus -ElapsedSeconds $extProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+        else {
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Extension Pack' -Status $extProgressStatus -Reason $extensionPackText -ElapsedSeconds $extProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+
         $summary = "$baseText, $extensionPackText"
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
@@ -335,6 +359,12 @@
         if (-not [string]::IsNullOrWhiteSpace($currentPart)) {
             $failure = New-MaintenanceFailureException -Message $failureMessage -Part @('Basisinstallation', 'Extension Pack') -FailedPart @($currentPart)
             $failureMessage = $failure.Message
+        }
+        if ($null -ne $extProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Extension Pack' -Status 'gescheitert' -Reason $failureMessage -ElapsedSeconds $extProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+        elseif ($null -ne $baseProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'VirtualBox: Basisinstallation' -Status 'gescheitert' -Reason $failureMessage -ElapsedSeconds $baseProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
         Write-MaintenanceEvent -Message "VirtualBox-Aktualisierung Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error

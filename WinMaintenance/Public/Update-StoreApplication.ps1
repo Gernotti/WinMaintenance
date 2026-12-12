@@ -68,6 +68,19 @@
         [int]$MaxCompletionChecks = 0
     )
 
+    $storeProgressName = 'Store-Suche'
+    $storeProgressWatch = $null
+    $storeProgressFinish = {
+        param([string]$Status, [string]$Reason = '')
+        if ($null -eq $storeProgressWatch) { return }
+        if ([string]::IsNullOrWhiteSpace($Reason)) {
+            Write-MaintenanceStepOutcome -Name $storeProgressName -Status $Status -ElapsedSeconds $storeProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+        else {
+            Write-MaintenanceStepOutcome -Name $storeProgressName -Status $Status -Reason $Reason -ElapsedSeconds $storeProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+    }
+
     try {
         $currentPart = 'Store-Suche'
         $stopwatch = Start-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates'
@@ -88,6 +101,9 @@
         }
 
         $storePath = if ($storeCommand.CommandType -eq 'Application') { $storeCommand.Source } else { $storeCommand.Name }
+
+        $storeProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'Store-Suche' -LogPath $LogPath | Out-Null
 
         # Versionen des aktuellen Benutzers, nicht die anderer Windows-Konten.
         $before = @{}
@@ -128,6 +144,8 @@
             # nichts zu installieren gefunden.
             $reason = 'Store-CLI meldet keine verfuegbaren Updates. 0 Aktualisierungen durchgefuehrt.'
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            & $storeProgressFinish 'erledigt'
+            $storeProgressWatch = $null
             Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
@@ -146,6 +164,8 @@
             $reason = ('Store-CLI meldet {0} Updates, aber keinen installierbaren Store-Anteil. Externe Anwendungen muessen manuell aktualisiert werden.' -f $pendingUpdates.TotalCount)
             Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
             Write-Warning $reason
+            & $storeProgressFinish 'uebersprungen' -Reason $reason
+            $storeProgressWatch = $null
             Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
         }
@@ -169,11 +189,18 @@
         if (Test-MaintenanceAbortRequested) {
             'Store: Installation wegen Benutzerabbruch uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            & $storeProgressFinish 'uebersprungen' -Reason 'Benutzerabbruch.'
+            $storeProgressWatch = $null
             Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Installation uebersprungen.' -LogPath $LogPath
             return
         }
 
         $currentPart = 'Store-Installation'
+        & $storeProgressFinish 'erledigt'
+        $storeProgressWatch = $null
+        $storeProgressName = 'Store-Installation'
+        $storeProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'Store-Installation' -LogPath $LogPath | Out-Null
         '--- store updates --apply (Installation) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $install = Invoke-StoreCliCommand -FilePath $storePath -ArgumentList @('updates', '--apply') -Apply -TimeoutSeconds $installationTimeoutSeconds
         $install.Output | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -185,11 +212,18 @@
         if (Test-MaintenanceAbortRequested) {
             'Store: Nachkontrolle wegen Benutzerabbruch uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            & $storeProgressFinish 'uebersprungen' -Reason 'Benutzerabbruch.'
+            $storeProgressWatch = $null
             Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Nachkontrolle uebersprungen.' -LogPath $LogPath
             return
         }
 
         $currentPart = 'Store-Nachkontrolle'
+        & $storeProgressFinish 'erledigt'
+        $storeProgressWatch = $null
+        $storeProgressName = 'Store-Nachkontrolle'
+        $storeProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'Store-Nachkontrolle' -LogPath $LogPath | Out-Null
         '--- store updates (Nachkontrolle) ---' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         $statusControlCExit = -1073741510   # 0xC000013A: Abbruch durch Konsolen-/Store-Neustart
 
@@ -347,6 +381,8 @@
             # fehlt. Das ist kein uebersprungener, sondern ein abgeschlossener
             # Schritt mit Warnung (EventID 12005).
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            & $storeProgressFinish 'erledigt'
+            $storeProgressWatch = $null
             Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
@@ -358,6 +394,8 @@
             Write-Warning $reason
         }
 
+        & $storeProgressFinish 'erledigt'
+        $storeProgressWatch = $null
         Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
@@ -367,6 +405,8 @@
             $failure = New-MaintenanceFailureException -Message $failureMessage -Part @('Store-Suche', 'Store-Installation', 'Store-Nachkontrolle') -FailedPart @($currentPart)
             $failureMessage = $failure.Message
         }
+        & $storeProgressFinish 'gescheitert' -Reason $failureMessage
+        $storeProgressWatch = $null
         Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
         Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Error) -Type Error
         if ($null -ne $failure) {

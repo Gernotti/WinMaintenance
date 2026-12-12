@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 12. Dezember 2026 · Aktuelle Version: 0.47.10
+Stand: 12. Dezember 2026 · Aktuelle Version: 0.48.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.10 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.48.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,15 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.48.0 - 2026-12-12
+
+- Fortschrittsanzeige: Jeder Hauptschritt übergibt jetzt explizite `-SubStepNames`. Dadurch zeigt der zweite Balken `Unterpunkt i/n` auch beim ersten Lauf. Dynamische Listen werden vor dem Schritt günstig ermittelt: Laufwerke (`Get-Volume`), Conda-Environments (`Get-CondaEnvironmentPath`), CLI-Werkzeuge und Entwickler-Caches über ihre Definitionsfunktionen. ArtCraft, Java und VirtualBox zeigen ihre Phasen; SFC, DISM, MiKTeX, Defender, Windows Update und Store ihre festen Teilschritte.
+- Beide Parser (`Update-MaintenanceProgressSubStep`, `Get-MaintenanceProgressTiming`) erkennen `erledigt`, `uebersprungen`, `gescheitert` und `abgebrochen`, jeweils optional mit `nach <Dauer>`. Bisher blieben `uebersprungen nach` und `gescheitert nach` unerkannt; der Bloatware-Balken hing deshalb auf dem ersten Eintrag.
+- Endet ein Hauptschritt, gelten noch offene Unterpunkte als beendet. Der Balken bleibt damit auch bei einem frühen Abbruch oder fehlenden Einzelmarkern nicht stehen.
+- Schrittgrenzen: Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb von Schritt 1 und schreibt weiterhin ihren Unterpunkt-Marker. Schritt 14 („CLI-Tools aktualisieren“) ruft JDownloader und BleachBit über `Update-CliTool -IncludeCompanionTools` auf und wird erst danach abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben wieder einen Abschlussmarker (`-SkipLogOutcome` entfällt).
+- Vorgaben vereinheitlicht: Der Skript-Fallback für Defragmentierung (15 Minuten) und Defender (6 Minuten) entspricht der TUI. `Scripts\WinMaintenance.json` wurde für SFC 1 und Defender nachgezogen; ein Pester-Test hält TUI- und Skript-Vorgaben deckungsgleich.
+- Tests: Unterpunkte mit `uebersprungen nach`/`gescheitert nach`, Hauptschritt-Ende schließt offene Unterpunkte, Zeitstatistik mit übersprungenen/gescheiterten Abschnitten, Timeout-Abgleich TUI/Skript.
 
 ## 0.47.10 - 2026-12-12
 

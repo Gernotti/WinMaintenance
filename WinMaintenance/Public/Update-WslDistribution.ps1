@@ -157,6 +157,8 @@ exit 0
 '@
 
         $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($script:WslSudoPasswordCache)
+        $aptProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'apt-get' -LogPath $LogPath | Out-Null
         try {
             $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
             $result = Invoke-WslBashScript -Distribution $target.Name -ScriptText $scriptText -StandardInput $plainPassword -TimeoutMinutes $TimeoutMinutes
@@ -176,9 +178,11 @@ exit 0
         "Ubuntu-Update Exit-Code: $($result.ExitCode)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($result.ExitCode -ne 0) {
+            Write-MaintenanceStepOutcome -Name 'apt-get' -Status 'gescheitert' -Reason "Exit-Code $($result.ExitCode)." -ElapsedSeconds $aptProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             throw "Ubuntu-Update in '$($target.Name)' ist mit Exit-Code $($result.ExitCode) fehlgeschlagen."
         }
 
+        Write-MaintenanceStepOutcome -Name 'apt-get' -Status 'erledigt' -ElapsedSeconds $aptProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         Complete-MaintenanceStep -StepId 17 -Name 'Ubuntu-Update (WSL)' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {

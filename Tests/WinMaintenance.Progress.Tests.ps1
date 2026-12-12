@@ -202,6 +202,103 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
             }
         }
 
+        It 'zaehlt uebersprungene und gescheiterte Unterpunkte mit Dauer' {
+            Mock Write-Progress { }
+            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wm-progress-status-' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLogPath = $script:MaintenanceLogFile
+            try {
+                [IO.File]::WriteAllText($logPath, "start`r`n", (New-Object Text.UTF8Encoding $true))
+                $script:MaintenanceLogFile = $logPath
+                $script:ProgressState = [pscustomobject]@{
+                    Enabled = $true
+                    TotalExpectedSeconds = 600
+                    CompletedSeconds = 0
+                    CurrentExpectedSeconds = 0
+                    StepStart = $null
+                    StepPercent = -1
+                    StepName = ''
+                    StepIndex = 0
+                    StepCount = 1
+                    StepSubSteps = $null
+                    StepCompletedShare = 0.0
+                    StepLogOffset = 0L
+                    StepPartialLine = ''
+                    CompletedSubSteps = @{}
+                    CompletedStepNames = @()
+                    StepExpectedSeconds = @{ 'Bloatware deinstallieren' = 600.0 }
+                    ActiveStepNames = @('Bloatware deinstallieren')
+                    OverallPercent = 0
+                }
+                $subSteps = [ordered]@{
+                    'NVIDIA App' = 0.5
+                    'WordPad' = 0.5
+                }
+
+                Write-MaintenanceProgress -StepName 'Bloatware deinstallieren' -ExpectedSeconds 600 -StepIndex 7 -SubSteps $subSteps
+                [IO.File]::AppendAllText($logPath, "=== NVIDIA App uebersprungen nach 00:00:00.9 | 2026-12-12 12:00:00 ===`r`n", (New-Object Text.UTF8Encoding $false))
+                [IO.File]::AppendAllText($logPath, "=== WordPad gescheitert nach 00:00:02.0 | 2026-12-12 12:00:03 ===`r`n", (New-Object Text.UTF8Encoding $false))
+                Write-MaintenanceProgress
+
+                $script:ProgressState.CompletedSubSteps.ContainsKey('NVIDIA App') | Should -Be $true
+                $script:ProgressState.CompletedSubSteps.ContainsKey('WordPad') | Should -Be $true
+                $script:ProgressState.StepCompletedShare | Should -BeGreaterOrEqual 0.99
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLogPath
+                Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+                $script:ProgressState = $null
+            }
+        }
+
+        It 'beendet offene Unterpunkte beim Abschluss des Hauptschritts' {
+            Mock Write-Progress { }
+            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wm-progress-mainend-' + [guid]::NewGuid().ToString('N') + '.log')
+            $originalLogPath = $script:MaintenanceLogFile
+            try {
+                [IO.File]::WriteAllText($logPath, "start`r`n", (New-Object Text.UTF8Encoding $true))
+                $script:MaintenanceLogFile = $logPath
+                $script:ProgressState = [pscustomobject]@{
+                    Enabled = $true
+                    TotalExpectedSeconds = 600
+                    CompletedSeconds = 0
+                    CurrentExpectedSeconds = 0
+                    StepStart = $null
+                    StepPercent = -1
+                    StepName = ''
+                    StepIndex = 0
+                    StepCount = 1
+                    StepSubSteps = $null
+                    StepCompletedShare = 0.0
+                    StepLogOffset = 0L
+                    StepPartialLine = ''
+                    CompletedSubSteps = @{}
+                    CompletedStepNames = @()
+                    StepExpectedSeconds = @{ 'Datentraegerbereinigung' = 600.0 }
+                    ActiveStepNames = @('Datentraegerbereinigung')
+                    OverallPercent = 0
+                }
+                $subSteps = [ordered]@{
+                    'Temporaere Verzeichnisse leeren' = 0.33
+                    'Papierkorb' = 0.33
+                    'cleanmgr' = 0.34
+                }
+
+                Write-MaintenanceProgress -StepName 'Datentraegerbereinigung' -ExpectedSeconds 600 -StepIndex 1 -SubSteps $subSteps
+                [IO.File]::AppendAllText($logPath, "=== Datentraegerbereinigung erledigt nach 00:00:05.0 | 2026-12-12 12:00:05 ===`r`n", (New-Object Text.UTF8Encoding $false))
+                Write-MaintenanceProgress
+
+                foreach ($name in @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')) {
+                    $script:ProgressState.CompletedSubSteps.ContainsKey($name) | Should -Be $true
+                }
+            }
+            finally {
+                $script:MaintenanceLogFile = $originalLogPath
+                Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+                $script:ProgressState = $null
+            }
+        }
+
+
         It 'beschriftet beide Balken einheitlich und rechtsbuendig' {
             Mock Write-Progress { }
             $script:ProgressState = [pscustomobject]@{
@@ -383,6 +480,35 @@ Describe 'Get-MaintenanceProgressTiming' {
         }
     }
 
+    It 'wertet uebersprungene und gescheiterte Abschnitte mit Dauer aus' {
+        InModuleScope WinMaintenance {
+            $logDir = Join-Path ([IO.Path]::GetTempPath()) ('wm-timing-status-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+            $logPath = Join-Path $logDir 'WinMaintenance_2026-12-12_10-00.log'
+            try {
+                $content = @"
+=== Bloatware deinstallieren | 2026-12-12 10:00:00 ===
+=== NVIDIA App | 2026-12-12 10:00:00 ===
+=== NVIDIA App uebersprungen nach 00:00:00.9 | 2026-12-12 10:00:01 ===
+=== WordPad | 2026-12-12 10:00:01 ===
+=== WordPad gescheitert nach 00:00:02.0 | 2026-12-12 10:00:03 ===
+=== Bloatware deinstallieren erledigt nach 00:00:03.0 | 2026-12-12 10:00:03 ===
+"@
+                [IO.File]::WriteAllText($logPath, $content, (New-Object Text.UTF8Encoding $true))
+
+                $timing = Get-MaintenanceProgressTiming -LogDirectory $logDir -StepNames @('Bloatware deinstallieren')
+
+                $timing['Bloatware deinstallieren'].MedianSeconds | Should -Be 3
+                $timing['Bloatware deinstallieren'].SubSteps['NVIDIA App'] | Should -BeGreaterThan 0
+                $timing['Bloatware deinstallieren'].SubSteps['WordPad'] | Should -BeGreaterThan 0
+            }
+            finally {
+                Remove-Item -LiteralPath $logDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+
     It 'liefert Vorgabewerte ohne Logs' {
         InModuleScope WinMaintenance {
             $missing = Join-Path ([IO.Path]::GetTempPath()) ('wm-missing-' + [guid]::NewGuid().ToString('N'))
@@ -412,6 +538,29 @@ Describe 'Fortschrittszaehlung des Gesamtskripts' {
         $skript.Contains('Get-MaintenanceProgressTiming -LogDirectory $Directory -StepNames $Names') | Should -Be $true
         $skript.Contains('$stepExpectedMinutes[$name] = [double]$timingEntry.MedianSeconds / 60') | Should -Be $true
         $skript.Contains('-SubSteps $SubSteps') | Should -Be $true
+    }
+
+    It 'haelt die Timeout-Vorgaben von TUI und Skript-Fallback deckungsgleich' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $block = [regex]::Match($scriptText, '(?s)\$script:stepTimeout = @\{(?<body>.*?)\r?\n\}')
+        $block.Success | Should -Be $true
+
+        $fallback = @{}
+        foreach ($match in [regex]::Matches($block.Groups['body'].Value, "'(?<id>[^']+)'\s*=\s*(?<value>\d+)")) {
+            $fallback[$match.Groups['id'].Value] = [int]$match.Groups['value'].Value
+        }
+
+        $tuiStatePath = Join-Path $repoRoot 'TUI\TUI.State.ps1'
+        $tuiSteps = @(& {
+                . $tuiStatePath
+                Get-TuiStepDefinition
+            })
+
+        $tuiSteps.Count | Should -BeGreaterThan 0
+        foreach ($step in $tuiSteps) {
+            $fallback.ContainsKey($step.id) | Should -Be $true
+            $fallback[$step.id] | Should -Be ([int]$step.timeout)
+        }
     }
 
     It 'uebergibt die Bloatware-Eintraege als Unterpunkte' {

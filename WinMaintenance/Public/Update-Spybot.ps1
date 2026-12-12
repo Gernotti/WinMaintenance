@@ -197,6 +197,7 @@
         return
     }
 
+    $scanProgressWatch = $null
     try {
         $stopwatch = Start-MaintenanceStep -StepId 20 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
@@ -212,9 +213,12 @@
 
         # Schritt 1: Signaturen und Programm.
         $updateText = 'Signaturupdate uebersprungen'
+        $signatureProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'Spybot: Signaturupdate' -LogPath $LogPath | Out-Null
         if ($SkipSignatureUpdate) {
             'Signaturupdate per Schalter uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Spybot: Signaturupdate' -Status 'uebersprungen' -Reason 'Per Schalter uebersprungen.' -ElapsedSeconds $signatureProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
         else {
             '--- SDUpdateCmd.exe /silent /taskbarhide ---' |
@@ -236,11 +240,21 @@
                 Write-MaintenanceEvent -Message "Spybot: Signaturupdate meldet Exit-Code $($updateResult.ExitCode)." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             }
             "$updateText." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $signatureStatus = 'erledigt'
+            if ($updateText -like '*abgebrochen*') { $signatureStatus = 'abgebrochen' }
+            elseif ($updateText -like '*fehlgeschlagen*') { $signatureStatus = 'gescheitert' }
+            if ($signatureStatus -eq 'erledigt') {
+                Write-MaintenanceStepOutcome -Name 'Spybot: Signaturupdate' -Status $signatureStatus -ElapsedSeconds $signatureProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
+            else {
+                Write-MaintenanceStepOutcome -Name 'Spybot: Signaturupdate' -Status $signatureStatus -Reason $updateText -ElapsedSeconds $signatureProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
         }
 
         if ($Scan -and (Test-MaintenanceAbortRequested)) {
             $summary = "Spybot: $updateText, System-Scan wegen Benutzerabbruch uebersprungen."
             $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Spybot: Scan' -Status 'uebersprungen' -Reason 'Benutzerabbruch.' -LogPath $LogPath | Out-Null
             Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: System-Scan uebersprungen.' -LogPath $LogPath
             return
         }
@@ -249,6 +263,7 @@
         if (-not $Scan) {
             $summary = "Spybot: $updateText, kein System-Scan (Unteroption aus)."
             $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Spybot: Scan' -Status 'uebersprungen' -Reason 'Unteroption aus.' -LogPath $LogPath | Out-Null
             Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
@@ -261,6 +276,7 @@
             Write-MaintenanceEvent -Message 'Spybot: SDScan.exe nicht gefunden, System-Scan uebersprungen.' -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
             $summary = "Spybot: $updateText, Scan uebersprungen (SDScan.exe fehlt)."
             $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Spybot: Scan' -Status 'uebersprungen' -Reason 'SDScan.exe nicht gefunden.' -LogPath $LogPath | Out-Null
             Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
@@ -278,6 +294,8 @@
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         $scanStarted = Get-Date
+        $scanProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'Spybot: Scan' -LogPath $LogPath | Out-Null
         # Eigene (versteckte) Konsole: Mit umgeleiteter Standardausgabe blieb
         # 'SDScan.exe /scan /autoclean' ohne jedes Ergebnis haengen (gemessen
         # ueber 30 Minuten, keine Datei). Mit eigenem Fenster lief derselbe
@@ -364,6 +382,7 @@
 
         $summary = "Spybot: $updateText, Scan: $scanText ($cleaningText, Dauer $('{0:hh\:mm\:ss}' -f $scanDuration))."
         $summary | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Spybot: Scan' -Status 'erledigt' -ElapsedSeconds $scanProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
 
         if ($null -ne $report -and $report.Found -gt 0) {
             Write-MaintenanceEvent -Message "Spybot-Scan: $($report.Found) Funde, $($report.Cleaned) bereinigt." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Info) -Type Information
@@ -372,6 +391,9 @@
         Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
+        if ($null -ne $scanProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'Spybot: Scan' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $scanProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "Spybot-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Error) -Type Error
         throw

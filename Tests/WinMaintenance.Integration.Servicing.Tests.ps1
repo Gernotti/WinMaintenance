@@ -32,8 +32,8 @@ Describe 'Servicing-Sperre (Integration)' {
             # 24 Schritte minus SFC, DISM und SFC 2.
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 21
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 21
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 20
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 20
             (($ids | Where-Object { $_ -eq '2018' }) | Measure-Object).Count | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 

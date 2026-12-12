@@ -17,7 +17,7 @@ Describe 'Bereinigungsblock der Vollwartung' {
 
     It 'verwendet ein eigenes Watchdog-Budget und Exit-Code 1' {
         $cleanupBlock.Success | Should -Be $true
-        $cleanupBlock.Value | Should -Match '-StepExitCode 1\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-ImmediateKillOnTimeout\s+-Action'
+        $cleanupBlock.Value | Should -Match '-StepExitCode 1\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-ImmediateKillOnTimeout(?:\s+-SubStepNames\s+\$diskCleanupSubSteps)?\s+-Action'
     }
 
     It 'beendet bei Zeitueberschreitung sofort, weil cleanmgr kein Fenster hat' {
@@ -27,6 +27,6 @@ Describe 'Bereinigungsblock der Vollwartung' {
 
     It 'leert Temp-Verzeichnisse vor dem Start von cleanmgr' {
         $cleanupBlock.Success | Should -Be $true
-        $cleanupBlock.Groups['Action'].Value | Should -Match '(?s)\r?\n\s*Clear-TempDirectory\s*\r?\n\s*Invoke-DiskCleanup\s*$'
+        $cleanupBlock.Groups['Action'].Value | Should -Match '(?s)\r?\n\s*Clear-TempDirectory(?:\s+-SkipStepLog)?\s*\r?\n\s*Invoke-DiskCleanup\s*$'
     }
 }

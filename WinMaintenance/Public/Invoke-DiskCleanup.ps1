@@ -177,6 +177,8 @@
             $recycleTimeoutSeconds = 120
             $recycleMaxAttempts = 2
             $recycleFailureMessage = $null
+            $recycleProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'Papierkorb' | Out-Null
             $recycleBefore = Get-RecycleBinState
             if ($recycleBefore.ItemCount -eq 0) {
                 'Papierkorb: bereits leer, kein Leeren noetig.' |
@@ -246,7 +248,17 @@
                 }
             }
 
+            if ([string]::IsNullOrWhiteSpace($recycleFailureMessage)) {
+                Write-MaintenanceStepOutcome -Name 'Papierkorb' -Status 'erledigt' -ElapsedSeconds $recycleProgressWatch.Elapsed.TotalSeconds | Out-Null
+            }
+            else {
+                Write-MaintenanceStepOutcome -Name 'Papierkorb' -Status 'gescheitert' -Reason $recycleFailureMessage -ElapsedSeconds $recycleProgressWatch.Elapsed.TotalSeconds | Out-Null
+            }
+
+            $cleanmgrProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'cleanmgr' | Out-Null
             Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'cleanmgr.exe') -ArgumentList @('/sagerun:1')
+            Write-MaintenanceStepOutcome -Name 'cleanmgr' -Status 'erledigt' -ElapsedSeconds $cleanmgrProgressWatch.Elapsed.TotalSeconds | Out-Null
 
             if (-not [string]::IsNullOrWhiteSpace($recycleFailureMessage)) {
                 throw (New-MaintenanceFailureException -Message $recycleFailureMessage -Part @('Papierkorb') -FailedPart @('Papierkorb'))

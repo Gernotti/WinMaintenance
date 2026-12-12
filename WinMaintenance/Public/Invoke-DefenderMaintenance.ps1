@@ -36,10 +36,11 @@
             catch {
                 'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch
 
             if (Test-MaintenanceAbortRequested) {
                 'Defender: Schnellscan wegen Benutzerabbruch uebersprungen.' | Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceStepOutcome -Name 'Defender Update: Schnellscan' -Status 'uebersprungen' -Reason 'Benutzerabbruch: Schnellscan uebersprungen.' | Out-Null
                 Complete-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Benutzerabbruch: Schnellscan uebersprungen.'
                 return
             }
@@ -63,7 +64,7 @@
             catch {
                 'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
             }
-            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch -SkipLogOutcome
+            Complete-MaintenanceStep -StepId 19 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch
         }
 
         if ($proceed) {

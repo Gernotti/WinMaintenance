@@ -315,12 +315,28 @@ Der erste Balken heißt `Windows-Wartung`, der zweite `Hauptschritt #<n>`.
 Beide sind gleich lang und beginnen an derselben Spalte. Im Balken steht links
 der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/19:` bzw.
 `ca. 13%  |  Unterpunkt 2/7:`), rechtsbündig folgt der Name des Schritts bzw.
-des aktuellen Unterpunkts. Unterpunkte erscheinen, sobald für den Schritt
-historische Abschnittsmarker vorliegen (z. B. Steam, Ubisoft Connect und Epic
-Games Launcher innerhalb von „Spiele aktualisieren“); die Zählung folgt der
-Reihenfolge im jüngsten Tageslog. Bloatware übergibt seine 17 Einträge immer
-als Unterpunkte in Definitionsreihenfolge, sodass `Unterpunkt i/17` auch beim
-ersten Lauf mitläuft.
+des aktuellen Unterpunkts. Jeder Hauptschritt übergibt seine Unterpunkte
+inzwischen ausdrücklich an `Invoke-MaintenanceStep -SubStepNames`; dadurch
+erscheint `Unterpunkt i/n` auch beim ersten Lauf, ohne auf historische
+Abschnittsmarker zu warten. Statische Listen (z. B. SFC, MiKTeX, Defender,
+Store) stehen im Skript; dynamische Listen werden vor dem Schritt günstig
+ermittelt: Laufwerke über `Get-Volume`, Conda-Environments über
+`Get-CondaEnvironmentPath`, CLI-Werkzeuge und Entwickler-Caches über ihre
+Definitionsfunktionen. ArtCraft, Java und VirtualBox zeigen ihre Phasen
+(Prüfung/Installation bzw. Basisinstallation/Extension Pack), Bloatware seine
+17 Einträge. Die Datenträgerbereinigung bleibt bei einem einzigen
+`cleanmgr`-Aufruf für alle Volumes; sie zeigt nur die drei Unterpunkte
+Temp-Verzeichnisse, Papierkorb und cleanmgr.
+
+Alle Abschlussmarker werden unabhängig von der Statusart ausgewertet:
+`erledigt`, `uebersprungen`, `gescheitert` und `abgebrochen`, jeweils optional
+mit `nach <Dauer>`. Ein übersprungener oder gescheiterter Unterpunkt zählt
+damit ebenso als abgeschlossen wie ein erfolgreicher. Endet der Hauptschritt,
+gelten noch offene Unterpunkte als beendet; der Balken bleibt nicht auf einem
+offenen Eintrag stehen. Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb
+von Schritt 1, und Schritt 14 wird erst nach JDownloader und BleachBit
+abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben
+ihren Abschlussmarker wieder ins Log.
 
 Die erwarteten Laufzeiten kommen aus einem rollierenden Median der jüngsten
 Tageslogs (bis zu 12 Läufe, je Schritt bis zu 10 Beispiele). Liegen weniger als

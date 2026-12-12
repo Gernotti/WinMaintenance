@@ -95,6 +95,8 @@
                     $reason = "Laufwerk $($drive.DriveLetter): mit Dateisystem '$($drive.FileSystem)' wird nicht unterstuetzt - uebersprungen."
                     Write-Verbose $reason
                     $reason | Write-MaintenanceLogOutput | Out-Null
+                    Write-MaintenanceLogSection -Name "Laufwerk $($drive.DriveLetter):" | Out-Null
+                    Write-MaintenanceStepOutcome -Name "Laufwerk $($drive.DriveLetter):" -Status 'uebersprungen' -Reason $reason | Out-Null
                     continue
                 }
 
@@ -103,6 +105,8 @@
                     $reason = "Kein physischer Datentraeger fuer Laufwerk $($drive.DriveLetter): gefunden - uebersprungen."
                     Write-Verbose $reason
                     $reason | Write-MaintenanceLogOutput | Out-Null
+                    Write-MaintenanceLogSection -Name "Laufwerk $($drive.DriveLetter):" | Out-Null
+                    Write-MaintenanceStepOutcome -Name "Laufwerk $($drive.DriveLetter):" -Status 'uebersprungen' -Reason $reason | Out-Null
                     continue
                 }
 
@@ -127,6 +131,8 @@
                         $reason = "Retrim fuer Laufwerk $($drive.DriveLetter): mit Dateisystem '$($drive.FileSystem)' nicht moeglich (nur NTFS/ReFS) - uebersprungen."
                         Write-Verbose $reason
                         $reason | Write-MaintenanceLogOutput | Out-Null
+                        Write-MaintenanceLogSection -Name "Laufwerk $($drive.DriveLetter):" | Out-Null
+                        Write-MaintenanceStepOutcome -Name "Laufwerk $($drive.DriveLetter):" -Status 'uebersprungen' -Reason $reason | Out-Null
                         continue
                     }
                     $operation = '/L'
@@ -156,9 +162,16 @@
                     $reason = "Medientyp '$($mediaTypes -join ', ')' auf $($drive.DriveLetter): nicht eindeutig - uebersprungen."
                     Write-Verbose $reason
                     $reason | Write-MaintenanceLogOutput | Out-Null
+                    Write-MaintenanceLogSection -Name "Laufwerk $($drive.DriveLetter):" | Out-Null
+                    Write-MaintenanceStepOutcome -Name "Laufwerk $($drive.DriveLetter):" -Status 'uebersprungen' -Reason $reason | Out-Null
                     continue
                 }
 
+                $progressName = "Laufwerk $($drive.DriveLetter):"
+                $progressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+                $progressStatus = 'erledigt'
+                $progressReason = ''
+                Write-MaintenanceLogSection -Name $progressName | Out-Null
                 $volumeStopwatch = Start-MaintenanceStep -StepId 5 -Name $sectionName
                 Write-MaintenanceLogSection -Name $sectionName
 
@@ -170,6 +183,8 @@
                 if ($result.TimedOut -and $result.Killed) {
                     $driveAborted = $true
                     $abortedDrives += "$($drive.DriveLetter):"
+                    $progressStatus = 'abgebrochen'
+                    $progressReason = "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                     Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
 
                     # Ein hart beendeter defrag-Prozess reisst die Verbindung zum
@@ -209,6 +224,8 @@
                     if ($result.TimedOut -and $result.Killed) {
                         $driveAborted = $true
                         $abortedDrives += "$($drive.DriveLetter):"
+                        $progressStatus = 'abgebrochen'
+                        $progressReason = "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                         Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                         "Nach dem Abbruch von $($drive.DriveLetter): wird $retryWaitSeconds Sekunden gewartet, bevor das naechste Laufwerk folgt." |
                             Write-MaintenanceLogOutput | Out-Null
@@ -220,11 +237,23 @@
                     elseif ($null -ne $exitCodeText -and $exitCodeText -ne '00000000') {
                         $skippedDrives += "$($drive.DriveLetter):"
                         $volumeReason = "$sectionName`: defrag meldet Exit-Code 0x$exitCodeText; Laufwerk nicht bearbeitet."
+                        $progressStatus = 'uebersprungen'
+                        $progressReason = $volumeReason
                         Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'uebersprungen' -Reason $volumeReason
                     }
                     else {
-                        Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch -SkipLogOutcome
+                        Complete-MaintenanceStep -StepId 5 -Name $sectionName -Stopwatch $volumeStopwatch
                     }
+                }
+
+                # Unterpunkt-Abschluss fuer den Fortschrittsbalken. Der Name
+                # 'Laufwerk X:' steht vor dem Schritt fest; die Detailzeile
+                # oben nennt weiterhin HDD/SSD und die Operation.
+                if ([string]::IsNullOrWhiteSpace($progressReason)) {
+                    Write-MaintenanceStepOutcome -Name $progressName -Status $progressStatus -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds | Out-Null
+                }
+                else {
+                    Write-MaintenanceStepOutcome -Name $progressName -Status $progressStatus -Reason $progressReason -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds | Out-Null
                 }
             }
         }
