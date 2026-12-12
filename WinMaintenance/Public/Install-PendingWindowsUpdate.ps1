@@ -89,7 +89,7 @@
                 $installError = $null
                 try {
                     Install-WindowsUpdate @installParameters *>&1 | ForEach-Object {
-                        $lineText = [string]$_
+                        $lineText = Format-MaintenanceUpdateOutput -InputObject $_
                         $installLines.Add($lineText)
                         $lineText | Write-MaintenanceLogOutput
                     }

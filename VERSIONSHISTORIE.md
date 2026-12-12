@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 12. Dezember 2026 · Aktuelle Version: 0.47.9
+Stand: 12. Dezember 2026 · Aktuelle Version: 0.47.10
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.9 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.10 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.10 - 2026-12-12
+
+- SFC-Auswertung toleranter: `Get-SfcScanResult` entfernt geschützte Leerzeichen (U+00A0), weiche Trennzeichen (U+00AD) und unsichtbare Trenner (U+200B–U+200D, U+FEFF) vor der Auswertung. Das Muster für „keine Integritätsverletzungen“ ist jetzt `(?is)` mit `.*?` und erkennt die Meldung auch dann, wenn ein Zeilenumbruch mitten im Wort liegt. Hintergrund: Der Lauf 12.12.2026 15:49 meldete trotz sauberem Scan `Unknown`; die 0.47.8-Bundle-Funktion war identisch mit der Quelle, sodass eine Sonderform der Ausgabe die Ursache war.
+- Windows Update: Neuer Helfer `Format-MaintenanceUpdateOutput` protokolliert PSWindowsUpdate-Objekte als kompakte Zeile `ComputerName=…; Status=…; KB=…; Size=…; Title=…; Result=…; RebootRequired=…`. Bisher schrieb `[string]` nur `System.__ComObject` (Läufe 09:53 und 15:49). Andere Objekte werden über `Out-String` formatiert.
+- Tests: SFC mit geschütztem Leerzeichen, Zeilenumbruch im Wort und weichem Trennzeichen; Windows Update mit einem COM-ähnlichen Objekt (`ToString()` = `System.__ComObject`) und dem Helfer.
 
 ## 0.47.9 - 2026-12-12
 

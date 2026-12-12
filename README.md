@@ -542,7 +542,10 @@ Installation einen Fehler (bekannt: `NullReferenceException` in 2.2.1.5),
 prüft der Schritt erneut, ob noch Updates offen sind. Sind keine mehr
 vorhanden, gilt er mit Warnung als erledigt statt als gescheitert;
 `IgnoreReboot` unterdrückt die Neustart-Rückfrage, sofern das Modul den
-Parameter anbietet.
+Parameter anbietet. Die von PSWindowsUpdate gelieferten Objekte werden als
+kompakte Zeile `Status=…; KB=…; Title=…` (plus ComputerName, Size, Result und
+RebootRequired, soweit vorhanden) protokolliert; die frühere Umwandlung mit
+`[string]` schrieb nur `System.__ComObject`.
 
 `Optimize-Drive` verarbeitet ausschließlich `NTFS`, `ReFS`, `FAT`, `FAT32` und
 `exFAT`; andere Dateisysteme (z. B. `ext4`, `btrfs`, `XFS`, `APFS`) werden ohne
@@ -1647,7 +1650,10 @@ laesst DISM jedoch aktiv. DISM prueft zuerst mit `ScanHealth` und ruft
 SFC-Durchlauf hat keine eigene TUI-Option mehr und laeuft nur, wenn SFC und
 DISM aktiv sind und mindestens einer von beiden tatsaechlich repariert hat;
 sein Timeout entspricht immer dem ersten SFC-Lauf (Standard 6 Minuten). Die
-Auswertung steht als `SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog.
+Auswertung steht als `SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog. Die
+SFC-Auswertung normalisiert geschützte Leerzeichen, weiche Trennzeichen und
+unsichtbare Trenner und erkennt die Meldung auch dann, wenn ein Zeilenumbruch
+mitten in „Integritätsverletzungen“ liegt.
 
 Die **DISM WinSxS-Bereinigung** (`StartComponentCleanup`) ist ein
 eigener, standardmaessig deaktivierter TUI-Schritt nach Bloatware mit 41-Minuten-Watchdog. Sie entfernt
