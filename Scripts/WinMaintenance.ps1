@@ -173,6 +173,12 @@ param(
     [ValidateSet('Reset', 'Backup', 'Swap')]
     [string]$ConfigAction,
 
+    # Intern: Aufrufkontext beim Selbst-Neustart (UAC oder bevorzugte
+    # Engine). Wird nur vom Skript selbst gesetzt und deshalb nicht in der
+    # Hilfe gefuehrt.
+    [Parameter(DontShow = $true)]
+    [string]$InvocationContext,
+
     [Parameter(ParameterSetName = 'Interactive')]
     [Parameter(ParameterSetName = 'SavedConfig')]
     [Parameter(ParameterSetName = 'AllSteps')]
@@ -222,7 +228,7 @@ if ($Help) {
 # geprueft bzw. eingegeben. -SkipElevation allein unterbindet nur die
 # UAC-Abfrage und laesst das TUI-Verhalten unveraendert.
 # ------------------------------------------------------------
-$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'SkipElevation' -and $_ -ne 'DisableWatchdog' })
+$modeParameterNames = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'SkipElevation' -and $_ -ne 'DisableWatchdog' -and $_ -ne 'InvocationContext' })
 $parameterMode = $modeParameterNames.Count -gt 0
 
 # ConfigAction laeuft allein (eigener ParameterSet). Andere ParameterSets
@@ -352,6 +358,22 @@ if ($restrictedMode) {
     Write-Host 'Eingeschraenkter Benutzermodus erzwungen (-SkipElevation); erhoehte Schritte bleiben aus.' -ForegroundColor Yellow
 }
 
+# Urspruenglicher Aufrufkontext. Beim Selbst-Neustart per UAC oder mit der
+# bevorzugten Engine wird der Wert als interner Parameter weitergereicht.
+# Ohne Uebergabe leitet er sich aus dem effektiven Rechtekontext ab.
+$invocationContext = if (-not [string]::IsNullOrWhiteSpace($InvocationContext)) {
+    $InvocationContext.Trim().ToLowerInvariant()
+}
+elseif ($restrictedMode) {
+    'restricted'
+}
+elseif ($isElevated) {
+    'elevated'
+}
+else {
+    'unelevated'
+}
+
 # ------------------------------------------------------------
 # Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
 # (private Modulfunktion, daher ueber den Modulkontext aufrufen)
@@ -381,7 +403,10 @@ $preflightMessages.Add("PowerShell-Engine: $currentEngineLabel; bevorzugt: $pref
 if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1') {
     Write-Host "Administratorrechte erforderlich - starte das Skript erhoeht neu (UAC)..." -ForegroundColor Yellow
     try {
-        $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments"
+        # Der Kontext beschreibt den urspruenglichen Aufruf, nicht den
+        # effektiven Rechtekontext des erhoehten Kindprozesses.
+        $invocationContext = 'unelevated-uac'
+        $elevatedArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments -InvocationContext $invocationContext"
         $elevatedProcess = Start-Process -FilePath $powerShellPath -ArgumentList $elevatedArguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru -ErrorAction Stop
         if ($null -eq $elevatedProcess) {
             throw 'Der erhoehte Prozess wurde nicht gestartet.'
@@ -401,9 +426,11 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
 
         if ($userCancelled) {
             $reason = 'Die UAC-Abfrage wurde abgebrochen - die Wartung laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe.'
+            $invocationContext = 'uac-cancelled'
         }
         else {
             $reason = "Die Erhoehung ist fehlgeschlagen: $($_.Exception.Message) - die Wartung laeuft im eingeschraenkten Benutzermodus ohne UAC-Freigabe."
+            $invocationContext = 'uac-failed'
         }
 
         Write-Host $reason -ForegroundColor Yellow
@@ -426,7 +453,11 @@ if ($isElevated -and $env:WINMAINTENANCE_TEST_MODE -ne '1') {
 
 # Rechtekontext fuer die Vorabpruefung festhalten. Die ausfuehrliche Meldung
 # mit den nicht verfuegbaren Schritten folgt weiter unten (EventID 2010).
-$elevationSummary = if ($isElevated) {
+$invocationText = & $maintenanceModule {
+    param($Context, $Elevated, $Restricted)
+    Format-MaintenanceInvocationContext -Context $Context -Elevated $Elevated -Restricted $Restricted
+} $invocationContext $isElevated $restrictedMode
+$elevationBase = if ($isElevated) {
     'Rechtekontext: erhoeht.'
 }
 elseif ($restrictedMode) {
@@ -435,6 +466,7 @@ elseif ($restrictedMode) {
 else {
     'Rechtekontext: nicht erhoeht.'
 }
+$elevationSummary = "$elevationBase Aufruf: $invocationText."
 $preflightMessages.Add($elevationSummary) | Out-Null
 
 # Hinweis zum letzten Lauf: erscheint im ausfuehrenden Prozess (erhoeht,
@@ -480,7 +512,7 @@ if (-not $restrictedMode -and
     Write-Host "Starte mit $preferredEngineLabel neu (bereits erhoeht)..." -ForegroundColor Yellow
     try {
         $env:WINMAINTENANCE_ENGINE_RELAUNCH = '1'
-        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments"
+        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments -InvocationContext $invocationContext"
         $engineProcess = Start-Process -FilePath $powerShellPath -ArgumentList $engineArguments -WorkingDirectory $PSScriptRoot -Wait -PassThru
         exit $engineProcess.ExitCode
     }
@@ -1127,6 +1159,10 @@ function Invoke-UserContextScript {
 # Sitzung starten (EventLog-Quelle, Logverzeichnis, Gesamtstoppuhr)
 # ------------------------------------------------------------
 $session = Start-WindowsMaintenance
+# Ausfuehrungszeile direkt nach dem Logkopf: laufende Engine mit Edition und
+# urspruenglicher Aufrufkontext (auch nach einem UAC- oder Engine-Neustart).
+"Ausfuehrung: $currentEngineLabel ($($PSVersionTable.PSEdition)); Aufruf: $invocationText." |
+    Write-MaintenanceStepLog -LogPath $session.LogPath
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
 Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 
