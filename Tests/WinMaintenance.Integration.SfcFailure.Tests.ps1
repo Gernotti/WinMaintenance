@@ -34,8 +34,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             # Durchlauf startet nicht, weil SFC und DISM keine Reparatur
             # gemeldet haben.
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 23
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 23
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 22
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10206' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10406' }) | Measure-Object).Count   | Should -Be 0

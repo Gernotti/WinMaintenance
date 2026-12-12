@@ -119,6 +119,8 @@
     try {
         $stopwatch = Start-MaintenanceStep -StepId 15 -Name 'Conda Update (Python)'
         Write-MaintenanceLogSection -Name 'Conda Update (Python)' -LogPath $LogPath | Out-Null
+        $condaProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'conda update conda' -LogPath $LogPath | Out-Null
 
         $previousErrorAction = $ErrorActionPreference
         try {
@@ -142,6 +144,7 @@
         if ($condaExitCode -ne 0) {
             throw (New-MaintenanceFailureException -Message "conda update conda -y ist mit Exit-Code $condaExitCode fehlgeschlagen." -Part @('Conda') -FailedPart @('Conda'))
         }
+        Write-MaintenanceStepOutcome -Name 'conda update conda' -Status 'erledigt' -ElapsedSeconds $condaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
 
         if ($SkipEnvironments) {
             'Conda-Environments werden auf Wunsch nicht aktualisiert (Unteroption aus).' |

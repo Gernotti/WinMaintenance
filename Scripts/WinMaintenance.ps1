@@ -769,10 +769,10 @@ $script:stepEnabled = @{
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 11; 'Sfc1' = 6; 'Dism' = 25; 'Sfc2' = 6;
-    'Defrag' = 0; 'Choco' = 11; 'Bloatware' = 0;
+    'Defrag' = 15; 'Choco' = 11; 'Bloatware' = 0;
     'ComponentCleanup' = 41;
     'MikTex' = 5; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
-    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 9; 'Store' = 4;
+    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
 $script:javaStopProcesses = $false
@@ -2661,9 +2661,16 @@ function Format-MaintenanceRepairResult {
 #    kann dort nicht greifen.
 # ============================================================
 if ($script:stepEnabled['DiskCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -Action {
+    # Temp-Bereinigung, Papierkorb und cleanmgr sind die drei Unterpunkte des
+    # Schritts. Temp laeuft mit -SkipStepLog, damit es keinen eigenen
+    # Hauptschritt mehr vortaeuscht, aber weiterhin seinen Abschnitt und
+    # Abschlussmarker fuer den zweiten Balken schreibt. cleanmgr arbeitet
+    # alle Volumes in einem Aufruf ab; eine Laufwerksschleife gibt es hier
+    # bewusst nicht.
+    $diskCleanupSubSteps = @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
         # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
-        Clear-TempDirectory
+        Clear-TempDirectory -SkipStepLog
         Invoke-DiskCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2679,7 +2686,7 @@ if ($script:stepEnabled['DiskCleanup']) {
 # ============================================================
 $sfcResult = $null
 if ($script:stepEnabled['Sfc1']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC ScanNow' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC ScanNow' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -SubStepNames @('Systemsuche') -Action {
         Invoke-SfcScan -StepName 'SFC ScanNow' -StepId 2 -ResultPath $script:sfcResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2697,7 +2704,7 @@ if ($script:stepEnabled['Sfc1']) {
 # ============================================================
 $dismResult = $null
 if ($script:stepEnabled['Dism']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Dism'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Dism'] -SubStepNames @('ScanHealth', 'RestoreHealth') -Action {
         Repair-ComponentStore -ResultPath $script:dismResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2722,7 +2729,7 @@ elseif (-not ($sfcRepaired -or $dismRepaired)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($sfc2Reason)) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -SubStepNames @('Systemsuche') -Action {
         Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2736,7 +2743,16 @@ if ([string]::IsNullOrWhiteSpace($sfc2Reason)) {
 #    der Schritt-Watchdog bleibt daher deaktiviert.
 # ============================================================
 if ($script:stepEnabled['Defrag']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Defrag'] -Action {
+    # Laufwerksliste fuer den zweiten Balken. Die Namen sind bewusst
+    # medienunabhaengig ('Laufwerk C:'), damit sie vor dem Schritt ohne
+    # zusaetzliche Get-DiskMediaType-Abfragen feststehen. Detailangaben
+    # (HDD/SSD, Retrim) stehen weiterhin im Tageslog.
+    $defragSubSteps = @(
+        & $maintenanceModule {
+            @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem } | ForEach-Object { "Laufwerk $($_.DriveLetter):" })
+        }
+    )
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
         Optimize-Drive
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2748,7 +2764,7 @@ if ($script:stepEnabled['Defrag']) {
 # 6. Chocolatey - aktualisiert alle Pakete
 # ============================================================
 if ($script:stepEnabled['Choco']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes $script:stepTimeout['Choco'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes $script:stepTimeout['Choco'] -SubStepNames @('Paket-Update', 'Nachbereinigung') -Action {
         Update-ChocolateyPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2810,7 +2826,7 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
 #    auch nach Patchtagen lange dauern kann.
 # ============================================================
 if ($script:stepEnabled['ComponentCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -SubStepNames @('Komponentenspeicher') -Action {
         Invoke-ComponentStoreCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2825,7 +2841,7 @@ if ($script:stepEnabled['ComponentCleanup']) {
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB') -Action {
         Update-MikTexPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2840,7 +2856,7 @@ if ($script:stepEnabled['MikTex']) {
 #    JRE-8-Installationen, wird mit Warnung uebersprungen.
 # ============================================================
 if ($script:stepEnabled['Java']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['Java'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['Java'] -SubStepNames @('Java: Pruefung', 'Java: Aktualisierung') -Action {
         if ($script:javaStopProcesses) { Update-JavaRuntime -StopJavaProcesses } else { Update-JavaRuntime }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2853,7 +2869,7 @@ if ($script:stepEnabled['Java']) {
 #     selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 11)
 # ============================================================
 if ($script:stepEnabled['ArtCraft']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -SubStepNames @('ArtCraft: Pruefung', 'ArtCraft: Installation') -Action {
         Update-ArtCraftApplication
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2867,7 +2883,7 @@ if ($script:stepEnabled['ArtCraft']) {
 # ============================================================
 $script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
 if ($script:stepEnabled['Games']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Rai Pal') -Action {
         Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2881,7 +2897,7 @@ if ($script:stepEnabled['Games']) {
 #    Version; laufende virtuelle Maschinen fuehren zum Skip.
 # ============================================================
 if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -SubStepNames @('VirtualBox: Basisinstallation', 'VirtualBox: Extension Pack') -Action {
         Update-VirtualBox
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2896,10 +2912,17 @@ if ($script:stepEnabled['VirtualBox']) {
 #    den CLI-Tools und Conda.
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['CliTools'] -Action {
-        Update-CliTool
-        Update-JDownloader
-        Update-BleachBitWinapp2
+    # Statische Werkzeugliste plus Pester und die beiden Zusatzwerkzeuge.
+    # Die Reihenfolge entspricht dem Lauf; JDownloader und BleachBit laufen
+    # jetzt innerhalb von Update-CliTool, damit der Schritt erst nach ihnen
+    # abgeschlossen wird.
+    $cliToolSubSteps = @(
+        & $maintenanceModule {
+            @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name })
+        }
+    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini')
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
+        Update-CliTool -IncludeCompanionTools
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -2911,7 +2934,20 @@ if ($script:stepEnabled['CliTools']) {
 #     (laeuft im Benutzerkontext, Exit-Code 15)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Conda'] -Action {
+    # Conda selbst plus alle Environments ausser base, sofern die Unteroption
+    # aktiv ist. Die Namen werden vor dem Schritt ohne Update-Aufruf gelesen.
+    $condaSubSteps = @('conda update conda')
+    if ($script:condaAllEnvironments) {
+        $condaSubSteps += @(
+            & $maintenanceModule {
+                $condaPath = Resolve-CondaExecutable
+                if ($condaPath) {
+                    @(Get-CondaEnvironmentPath -CondaPath $condaPath | ForEach-Object { "Conda: $(Split-Path -Path $_ -Leaf)" })
+                }
+            }
+        )
+    }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Conda'] -SubStepNames $condaSubSteps -Action {
         Update-CondaPackage -SkipEnvironments:(-not $script:condaAllEnvironments)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2923,7 +2959,12 @@ if ($script:stepEnabled['Conda']) {
 # 16. Entwickler-Caches leeren - pip, NuGet (Exit-Code 16)
 # ============================================================
 if ($script:stepEnabled['DevCache']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['DevCache'] -Action {
+    $devCacheSubSteps = @(
+        & $maintenanceModule {
+            @(Get-DevCacheDefinition | ForEach-Object { [string]$_.Name })
+        }
+    )
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['DevCache'] -SubStepNames $devCacheSubSteps -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2935,7 +2976,7 @@ if ($script:stepEnabled['DevCache']) {
 # 17. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 17)
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Wsl'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Wsl'] -SubStepNames @('apt-get') -Action {
         Update-WslDistribution -NoPasswordPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2947,7 +2988,13 @@ if ($script:stepEnabled['Wsl']) {
 # 18. Windows Update - OS-Updates installieren (Exit-Code 18)
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -Action {
+    $winUpdateSubSteps = if ($script:windowsUpdateCacheClear) {
+        @('Update-Cache', 'Windows-Updates')
+    }
+    else {
+        @('Windows-Updates')
+    }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
         try {
@@ -2973,7 +3020,7 @@ if ($script:stepEnabled['WinUpdate']) {
 # 19. Defender - Signaturen + Schnellscan (Exit-Code 19)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Defender'] -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames @('Defender Update: Signaturupdate', 'Defender Update: Schnellscan') -Action {
         Invoke-DefenderMaintenance
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2988,7 +3035,13 @@ if ($script:stepEnabled['Defender']) {
 #    der Watchdog deckt auch lange Scans ab.
 # ============================================================
 if ($script:stepEnabled['Spybot']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['Spybot'] -Action {
+    $spybotSubSteps = if ($script:spybotScan) {
+        @('Spybot: Signaturupdate', 'Spybot: Scan')
+    }
+    else {
+        @('Spybot: Signaturupdate')
+    }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
         if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3121,11 +3174,31 @@ if ($storeEnabled) {
     Write-Host "`n>>> Starte: Microsoft Store Updates" -ForegroundColor Yellow
 
     $script:stepCounter = $script:stepCounter + 1
-    $storeSubSteps = @{}
+    # Die Store-CLI-Phasen sind Suche, Installation und Nachkontrolle. Die
+    # Namen stehen schon beim ersten Lauf fest; historische Zeitanteile aus
+    # den Tageslogs ersetzen die Gleichverteilung, sobald sie vorliegen.
+    $storeSubStepNames = @('Store-Suche', 'Store-Installation', 'Store-Nachkontrolle')
+    $storeTimingSubSteps = @{}
     if ($null -ne $script:progressTiming -and $script:progressTiming.ContainsKey('Microsoft Store Updates')) {
         $storeTiming = $script:progressTiming['Microsoft Store Updates']
         if ($null -ne $storeTiming -and $null -ne $storeTiming.SubSteps) {
-            $storeSubSteps = $storeTiming.SubSteps
+            $storeTimingSubSteps = $storeTiming.SubSteps
+        }
+    }
+    $storeSubSteps = [ordered]@{}
+    $storeFallbackShare = 1.0 / [Math]::Max(1, $storeSubStepNames.Count)
+    $storeShareSum = 0.0
+    foreach ($storeSubStepName in $storeSubStepNames) {
+        $storeShare = $storeFallbackShare
+        if ($storeTimingSubSteps -is [System.Collections.IDictionary] -and $storeTimingSubSteps.Contains($storeSubStepName)) {
+            $storeShare = [double]$storeTimingSubSteps[$storeSubStepName]
+        }
+        $storeSubSteps[$storeSubStepName] = $storeShare
+        $storeShareSum += $storeShare
+    }
+    if ($storeShareSum -gt 0) {
+        foreach ($storeSubStepKey in @($storeSubSteps.Keys)) {
+            $storeSubSteps[$storeSubStepKey] = [double]$storeSubSteps[$storeSubStepKey] / $storeShareSum
         }
     }
     & $module {

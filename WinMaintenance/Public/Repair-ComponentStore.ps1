@@ -36,6 +36,8 @@
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'DISM RestoreHealth'
 
+            $scanProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'ScanHealth' | Out-Null
             $scanOutput = @(Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
                     -ArgumentList @('/Online', '/Cleanup-Image', '/ScanHealth') -PassThru)
             $scanExitCode = 0
@@ -43,9 +45,12 @@
             $scanResult = Get-DismScanResult -Phase ScanHealth -Output $scanOutput -ExitCode $scanExitCode
             "DISM ScanHealth: $($scanResult.Status) (Exit-Code $scanExitCode). $($scanResult.Message)" |
                 Write-MaintenanceLogOutput | Out-Null
+            Write-MaintenanceStepOutcome -Name 'ScanHealth' -Status 'erledigt' -ElapsedSeconds $scanProgressWatch.Elapsed.TotalSeconds | Out-Null
 
             $finalResult = $null
             if ($scanResult.Status -eq 'Clean') {
+                Write-MaintenanceLogSection -Name 'RestoreHealth' | Out-Null
+                Write-MaintenanceStepOutcome -Name 'RestoreHealth' -Status 'uebersprungen' -Reason 'Komponentenspeicher ist sauber.' | Out-Null
                 $finalResult = [pscustomobject]@{
                     Tool = 'DISM'
                     Phase = 'RestoreHealth'
@@ -60,6 +65,8 @@
                     Write-MaintenanceLogOutput | Out-Null
             }
             else {
+                $restoreProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+                Write-MaintenanceLogSection -Name 'RestoreHealth' | Out-Null
                 $restoreOutput = @(Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
                         -ArgumentList @('/Online', '/Cleanup-Image', '/RestoreHealth') -PassThru)
                 $restoreExitCode = 0
@@ -90,6 +97,7 @@
                 }
                 "DISM RestoreHealth: $status (Repariert: $repaired, Exit-Code $restoreExitCode). $message" |
                     Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceStepOutcome -Name 'RestoreHealth' -Status 'erledigt' -ElapsedSeconds $restoreProgressWatch.Elapsed.TotalSeconds | Out-Null
             }
 
             if (-not [string]::IsNullOrWhiteSpace($ResultPath)) {

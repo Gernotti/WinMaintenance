@@ -109,6 +109,30 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
+        It 'fuehrt JDownloader und BleachBit vor dem Abschluss des Schritts aus' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition { @() }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-JDownloader { $script:companionCalls += 'JDownloader' }
+            Mock Update-BleachBitWinapp2 { $script:companionCalls += 'BleachBit' }
+            $script:companionCalls = @()
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -IncludeCompanionTools
+
+                ($script:companionCalls -join ',') | Should -Be 'JDownloader,BleachBit'
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'nennt bei Pester die gepinnte Version' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {

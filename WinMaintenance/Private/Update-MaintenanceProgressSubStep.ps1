@@ -90,13 +90,30 @@
         $State.StepLogOffset = 0
     }
 
-    $endPattern = '^=== (?<name>.+?) (?:erledigt nach \d+:\d{2}:\d{2}(?:[.,]\d+)?|gescheitert|uebersprungen|abgebrochen) \| '
+    # Alle Statusarten duerfen eine Dauer tragen. Frueher akzeptierte das
+    # Muster 'nach <Dauer>' nur bei 'erledigt'; dadurch blieben
+    # '=== NVIDIA App uebersprungen nach 00:00:00.9 | ... ===' und
+    # 'gescheitert nach ...' unerkannt und der Unterpunktbalken hing fest.
+    $endPattern = '^=== (?<name>.+?) (?:erledigt|uebersprungen|gescheitert|abgebrochen)(?: nach \d+:\d{2}:\d{2}(?:[.,]\d+)?)? \| '
     foreach ($line in $completeLines) {
         $match = [regex]::Match([string]$line, $endPattern)
         if (-not $match.Success) {
             continue
         }
         $name = $match.Groups['name'].Value
+
+        # Abschluss des Hauptschritts beendet alle noch offenen Unterpunkte.
+        # Das ist der Rueckfall fuer Funktionen, die einzelne Teilschritte
+        # nicht protokollieren (z. B. frueher Abbruch oder Skip); der Balken
+        # bleibt so nicht auf einem offenen Eintrag stehen.
+        if ($name -eq $State.StepName) {
+            foreach ($subStepKey in @($State.StepSubSteps.Keys)) {
+                $State.CompletedSubSteps[$subStepKey] = $true
+            }
+            $State.StepCompletedShare = 0.99
+            continue
+        }
+
         if (-not $State.StepSubSteps.Contains($name)) {
             continue
         }

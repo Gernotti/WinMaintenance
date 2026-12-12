@@ -84,10 +84,8 @@
     }
 
     if (-not $PSCmdlet.ShouldProcess('Temporaere Verzeichnisse', 'Inhalte loeschen')) {
-        if (-not $SkipStepLog) {
-            Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
-            Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
-        }
+        Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
@@ -147,13 +145,8 @@
     # angefasst; der Schritt endet als uebersprungen, nicht als Fehler.
     if (-not (Wait-MsiInstallIdle -TimeoutSeconds 60 -LogPath $LogPath -Context 'Temp-Bereinigung')) {
         $skipReason = 'Windows Installer aktiv (Global\_MSIExecute); Temp-Bereinigung uebersprungen, um laufende Installationen nicht zu stoeren.'
-        if ($SkipStepLog) {
-            "Temp-Bereinigung uebersprungen: $skipReason" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-        else {
-            Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
-            Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
-        }
+        Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
         Write-MaintenanceEvent -Message "Temp-Bereinigung uebersprungen: $skipReason" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Skipped) -Type Warning
         return
     }
@@ -161,6 +154,7 @@
     try {
         $currentPart = $null
         $stepName = 'Temporaere Verzeichnisse leeren'
+        $subStepWatch = [System.Diagnostics.Stopwatch]::StartNew()
         if (-not $SkipStepLog) {
             $stopwatch = Start-MaintenanceStep -StepId 1 -Name $stepName
         }
@@ -295,6 +289,11 @@
 
         if (-not $SkipStepLog) {
             Complete-MaintenanceStep -StepId 1 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        }
+        else {
+            # Innerhalb von Schritt 1: nur der Unterpunkt-Abschluss fuer den
+            # zweiten Balken, kein eigener Hauptschritt.
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'erledigt' -ElapsedSeconds $subStepWatch.Elapsed.TotalSeconds -LogPath $LogPath
         }
     }
     catch {

@@ -26,6 +26,8 @@
         $proceed = $PSCmdlet.ShouldProcess('Komponentenspeicher', 'DISM /Online /Cleanup-Image /StartComponentCleanup')
         if ($proceed) {
             Write-MaintenanceLogSection -Name 'DISM WinSxS-Bereinigung'
+            $cleanupProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'Komponentenspeicher' | Out-Null
             Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'DISM') `
                 -ArgumentList @('/Online', '/Cleanup-Image', '/StartComponentCleanup') | Out-Null
             $nativeExitCode = 0
@@ -34,11 +36,13 @@
             if ($nativeExitCode -ne 0) {
                 $message = "DISM StartComponentCleanup meldete Exit-Code $nativeExitCode."
                 $message | Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceStepOutcome -Name 'Komponentenspeicher' -Status 'gescheitert' -Reason $message -ElapsedSeconds $cleanupProgressWatch.Elapsed.TotalSeconds | Out-Null
                 throw $message
             }
 
             $summary = 'DISM WinSxS-Bereinigung: erfolgreich abgeschlossen (Exit-Code 0).'
             $summary | Write-MaintenanceLogOutput | Out-Null
+            Write-MaintenanceStepOutcome -Name 'Komponentenspeicher' -Status 'erledigt' -ElapsedSeconds $cleanupProgressWatch.Elapsed.TotalSeconds | Out-Null
         }
 
         if ($proceed) {

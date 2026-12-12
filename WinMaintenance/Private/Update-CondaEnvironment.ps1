@@ -40,6 +40,9 @@
 
     $name = Split-Path -Path $EnvironmentPath -Leaf
     Write-MaintenanceLogSection -Name "Conda Environment: $name ($EnvironmentPath)" -LogPath $LogPath | Out-Null
+    $progressName = "Conda: $name"
+    $progressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    Write-MaintenanceLogSection -Name $progressName -LogPath $LogPath | Out-Null
 
     $previousErrorAction = $ErrorActionPreference
     try {
@@ -67,6 +70,10 @@
     if ($exitCode -ne 0) {
         "Conda-Environment '$name' fehlgeschlagen (Exit-Code $exitCode)." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $progressName -Status 'gescheitert' -Reason "Exit-Code $exitCode." -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+    }
+    else {
+        Write-MaintenanceStepOutcome -Name $progressName -Status 'erledigt' -ElapsedSeconds $progressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
     }
 
     return [pscustomobject]@{

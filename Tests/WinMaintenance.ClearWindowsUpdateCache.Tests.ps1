@@ -37,6 +37,8 @@ Describe 'Clear-WindowsUpdateCache' {
             Mock Start-MaintenanceStep { return [System.Diagnostics.Stopwatch]::StartNew() }
             Mock Complete-MaintenanceStep { }
             Mock Write-MaintenanceLogSection { } -ParameterFilter { $Name -eq 'Windows-Update-Cache leeren' }
+            Mock Write-MaintenanceLogSection { } -ParameterFilter { $Name -eq 'Update-Cache' }
+            Mock Write-MaintenanceStepOutcome { }
             Mock Write-MaintenanceLogOutput { } -Verifiable
             Mock Write-MaintenanceEvent { }
             Mock Get-Service {

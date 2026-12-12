@@ -85,7 +85,10 @@
     Write-Verbose "Timing: $($logs.Count) Logdatei(en) fuer $($nameSet.Count) Schritt(e)."
 
     $startPattern = '^=== (?<name>.+?) \| (?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ===$'
-    $endPattern = '^=== (?<name>.+?) (?:erledigt nach \d+:\d{2}:\d{2}(?:[.,]\d+)?|gescheitert|uebersprungen|abgebrochen) \| (?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ===$'
+    # Status und optionale Dauer: 'erledigt nach', aber auch
+    # 'uebersprungen nach' und 'gescheitert nach' (Bloatware, Defrag-Skips)
+    # sowie blanke Statuswoerter ohne Dauer.
+    $endPattern = '^=== (?<name>.+?) (?:erledigt|uebersprungen|gescheitert|abgebrochen)(?: nach \d+:\d{2}:\d{2}(?:[.,]\d+)?)? \| (?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ===$'
     $subKeySeparator = [char]31
 
     foreach ($log in $logs) {

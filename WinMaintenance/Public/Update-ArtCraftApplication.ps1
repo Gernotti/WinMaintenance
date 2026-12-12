@@ -159,9 +159,13 @@
         $launcherSignature = Get-AuthenticodeSignature -LiteralPath $launcherPath
     }
 
+    $checkProgressWatch = $null
+    $installProgressWatch = $null
     try {
         $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        $checkProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'ArtCraft: Pruefung' -LogPath $LogPath | Out-Null
 
         $targets = @()
         $currentCount = 0
@@ -263,6 +267,9 @@
         }
 
         $updatedCount = 0
+        Write-MaintenanceStepOutcome -Name 'ArtCraft: Pruefung' -Status 'erledigt' -ElapsedSeconds $checkProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        $installProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        Write-MaintenanceLogSection -Name 'ArtCraft: Installation' -LogPath $LogPath | Out-Null
         if ($targets.Count -gt 0) {
             $workDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
@@ -414,6 +421,13 @@
             }
         }
 
+        if ($targets.Count -gt 0) {
+            Write-MaintenanceStepOutcome -Name 'ArtCraft: Installation' -Status 'erledigt' -ElapsedSeconds $installProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+        else {
+            Write-MaintenanceStepOutcome -Name 'ArtCraft: Installation' -Status 'uebersprungen' -Reason 'Keine ArtCraft-Anwendung mit Update.' -ElapsedSeconds $installProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+
         if ($abortParts) {
             'ArtCraft: restliche Anwendungen wegen Benutzerabbruch uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -431,6 +445,9 @@
         Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
+        if ($null -ne $installProgressWatch) {
+            Write-MaintenanceStepOutcome -Name 'ArtCraft: Installation' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $installProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
         Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
