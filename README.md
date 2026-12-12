@@ -156,6 +156,14 @@ der Name die Sekunde (`..._HH-mm-ss.log`), bei Bedarf mit Zähler. Bestehende
 Logs und ZIPs bleiben unverändert. Die Kopfzeile jedes Laufs nennt
 Skriptversion und Startzeit, z. B.
 `=== Windows-Wartung V0.15.1 gestartet: 2026-11-06 13:42:17 ===`.
+Direkt darunter folgt die Ausführungszeile mit der tatsächlich laufenden
+Engine samt Edition und dem ursprünglichen Aufrufkontext, z. B.
+`Ausfuehrung: PowerShell 7.7.1 (Core); Aufruf: ohne Administratorrechte
+gestartet, per UAC neu gestartet.` Damit bleibt auch nach einem
+Selbst-Neustart per UAC nachvollziehbar, ob das Skript ursprünglich ohne
+Administratorrechte gestartet wurde. Bereits erhöhte Aufrufe erscheinen als
+`Aufruf: bereits mit Administratorrechten gestartet`, der eingeschränkte
+Modus als `Aufruf: eingeschraenkt ohne UAC (-SkipElevation)`.
 Läuft die Single-File-Variante aus dem Deploy-Ordner, nennt die Kopfzeile
 zusätzlich `(Single-File)`, z. B. `V0.43.1 (Single-File)`; das TUI zeigt
 weiterhin die Endung `sf` (z. B. `v0.43.1sf`), damit sich Logs beider

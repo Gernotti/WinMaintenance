@@ -90,6 +90,14 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
         $text | Should -Match ([regex]::Escape("'DisableWatchdog'"))
     }
 
+    It 'gibt den urspruenglichen Aufrufkontext beim UAC- und Engine-Neustart weiter' {
+        $text = [IO.File]::ReadAllText($scriptPath)
+        ([regex]::Matches($text, [regex]::Escape('-InvocationContext $invocationContext'))).Count | Should -Be 2
+        $text | Should -Match ([regex]::Escape('$invocationContext = ''unelevated-uac'''))
+        $text | Should -Match ([regex]::Escape('Ausfuehrung: $currentEngineLabel'))
+        $text.Contains('-and $_ -ne ''InvocationContext''') | Should -Be $true
+    }
+
     It 'laesst das TUI-Verhalten bei DisableWatchdog allein unveraendert' {
         $text = [IO.File]::ReadAllText($scriptPath)
         $text.Contains('-and $_ -ne ''DisableWatchdog''') | Should -Be $true

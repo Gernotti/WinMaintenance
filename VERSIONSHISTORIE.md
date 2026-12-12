@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 11. Dezember 2026 · Aktuelle Version: 0.47.8
+Stand: 12. Dezember 2026 · Aktuelle Version: 0.47.9
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.47.8 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.47.9 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.47.9 - 2026-12-12
+
+- Logkopf: Direkt unter der Startzeile steht jetzt `Ausfuehrung: <Engine> (<Edition>); Aufruf: <Kontext>.` Die Zeile nennt die tatsächlich laufende PowerShell-Engine mit Version und Edition sowie den ursprünglichen Aufrufkontext.
+- Aufrufkontext über den UAC-/Engine-Neustart: Das Skript gibt einen internen Parameter `-InvocationContext` weiter. Damit bleibt nach einem Selbst-Neustart per UAC sichtbar, dass der Lauf ohne Administratorrechte begonnen hat (`Aufruf: ohne Administratorrechte gestartet, per UAC neu gestartet`). Weitere Fälle: bereits erhöht, eingeschränkt (`-SkipElevation`), UAC abgebrochen, UAC-Erhöhung fehlgeschlagen.
+- Der interne Parameter zählt nicht als Kommandozeilenmodus; ein UAC-Neustart überspringt damit weiterhin nicht das TUI.
+- Vorabprüfung: Die Zeile `Rechtekontext: …` nennt zusätzlich den Aufrufkontext.
+- Neuer Helfer `Format-MaintenanceInvocationContext` mit Tests für alle Kontexte und den Rückfall auf den effektiven Rechtekontext.
 
 ## 0.47.8 - 2026-12-11
 
