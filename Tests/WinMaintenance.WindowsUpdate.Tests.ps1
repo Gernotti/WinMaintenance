@@ -19,7 +19,17 @@ BeforeDiscovery {
 }
 
 BeforeAll {
-
+    if (-not ('WinMaintenanceTestComUpdate' -as [type])) {
+        Add-Type -TypeDefinition @'
+public class WinMaintenanceTestComUpdate {
+    public string ComputerName { get; set; }
+    public string Status { get; set; }
+    public string KB { get; set; }
+    public string Title { get; set; }
+    public override string ToString() { return "System.__ComObject"; }
+}
+'@
+    }
 }
 
 Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
@@ -82,6 +92,49 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11801
                 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'formatiert ein PSWindowsUpdate-Objekt ueber seine Eigenschaften' {
+            $update = [WinMaintenanceTestComUpdate]::new()
+            $update.ComputerName = 'PC'
+            $update.Status = 'Installed'
+            $update.KB = 'KB123456'
+            $update.Title = 'Testupdate'
+
+            (Format-MaintenanceUpdateOutput -InputObject $update) |
+                Should -Be 'ComputerName=PC; Status=Installed; KB=KB123456; Title=Testupdate'
+        }
+
+        It 'protokolliert PSWindowsUpdate-Objekte lesbar statt als System.__ComObject' {
+            $update = [WinMaintenanceTestComUpdate]::new()
+            $update.ComputerName = 'PC'
+            $update.Status = 'Installed'
+            $update.KB = 'KB123456'
+            $update.Title = 'Testupdate'
+
+            function Get-WindowsUpdate { return $update }
+            function Install-WindowsUpdate { return $update }
+            Mock Write-EventLog { }
+            Mock Install-WindowsUpdate { return $update }
+            Mock Get-Command { [pscustomobject]@{ Name = $Name; CommandType = 'Function' } } -ParameterFilter {
+                $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Install-PendingWindowsUpdate -WarningAction SilentlyContinue
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'Status=Installed'
+                $log | Should -Match 'KB=KB123456'
+                $log | Should -Match 'Title=Testupdate'
+                $log | Should -Not -Match 'System\.__ComObject'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

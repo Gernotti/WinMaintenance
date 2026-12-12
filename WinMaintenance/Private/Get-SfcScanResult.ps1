@@ -37,19 +37,32 @@
 
     $text = (@($Output) -join [Environment]::NewLine)
 
+    # Unsichtbare Trenner und Sonderleerzeichen entfernen. Die deutsche
+    # SFC-Meldung kann ein geschuetztes Leerzeichen (U+00A0) nach 'keine'
+    # oder ein weiches Trennzeichen (U+00AD) innerhalb von
+    # 'Integritaetsverletzungen' enthalten; beides zerreisst die Muster.
+    $text = $text.Replace([string][char]0x00A0, ' ')
+    $text = $text.Replace([string][char]0x2007, ' ')
+    $text = $text.Replace([string][char]0x202F, ' ')
+    $text = $text.Replace([string][char]0x00AD, '')
+    $text = $text.Replace([string][char]0x200B, '')
+    $text = $text.Replace([string][char]0x200C, '')
+    $text = $text.Replace([string][char]0x200D, '')
+    $text = $text.Replace([string][char]0xFEFF, '')
+
     $status = 'Unknown'
     $repaired = $false
     $message = 'Ergebnis nicht erkannt.'
 
-    if ($text -match '(?i)(konnte .*nicht reparieren|unable to fix|could not perform the requested operation|konnte den angeforderten Vorgang nicht)') {
+    if ($text -match '(?is)(konnte .*nicht reparieren|unable to fix|could not perform the requested operation|konnte den angeforderten Vorgang nicht)') {
         $status = 'Failed'
         $message = 'Beschaedigte Dateien konnten nicht vollstaendig repariert werden.'
     }
-    elseif ($text -match '(?i)(keine Integrit.*tsverletzungen|did not find any integrity violations|no integrity violations)') {
+    elseif ($text -match '(?is)(keine\s+Integrit.*?verletzungen|did not find any integrity violations|no integrity violations)') {
         $status = 'Clean'
         $message = 'Keine Integritaetsverletzungen gefunden.'
     }
-    elseif ($text -match '(?i)(erfolgreich repariert|successfully repaired)') {
+    elseif ($text -match '(?is)(erfolgreich repariert|successfully repaired)') {
         $status = 'Repaired'
         $repaired = $true
         $message = 'Beschaedigte Dateien wurden erfolgreich repariert.'

@@ -20,6 +20,33 @@ Describe 'Get-SfcScanResult' {
             $result.Repaired | Should -BeFalse
         }
 
+        It 'erkennt eine saubere Systemsuche mit geschuetztem Leerzeichen' {
+            $nbsp = [char]0x00A0
+            $result = Get-SfcScanResult -ExitCode 0 -Output @(
+                "Der Windows-Ressourcenschutz hat keine${nbsp}Integritätsverletzungen gefunden."
+            )
+
+            $result.Status | Should -Be 'Clean'
+        }
+
+        It 'erkennt eine saubere Systemsuche mit Zeilenumbruch im Wort' {
+            $result = Get-SfcScanResult -ExitCode 0 -Output @(
+                'Der Windows-Ressourcenschutz hat keine Integrit',
+                'ätsverletzungen gefunden.'
+            )
+
+            $result.Status | Should -Be 'Clean'
+        }
+
+        It 'erkennt eine saubere Systemsuche mit weichem Trennzeichen' {
+            $softHyphen = [char]0x00AD
+            $result = Get-SfcScanResult -ExitCode 0 -Output @(
+                "Der Windows-Ressourcenschutz hat keine Integritäts${softHyphen}verletzungen gefunden."
+            )
+
+            $result.Status | Should -Be 'Clean'
+        }
+
         It 'erkennt eine saubere Systemsuche (englisch)' {
             $result = Get-SfcScanResult -ExitCode 0 -Output @(
                 'Windows Resource Protection did not find any integrity violations.'
