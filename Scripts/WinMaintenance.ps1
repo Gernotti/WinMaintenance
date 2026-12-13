@@ -2024,7 +2024,14 @@ function Invoke-MaintenanceStep {
         [int]::MaxValue
     }
     $gracePeriodSeconds = 30
-    $tempScriptPath = Join-Path $env:TEMP "WinMaintenanceStep_$([guid]::NewGuid().ToString('N')).ps1"
+
+    # Laufzeitdateien des Schritts liegen ausserhalb von %TEMP%. Der Schritt
+    # 'Datentraegerbereinigung' leert das Benutzer-Temp als ersten Unterpunkt;
+    # lagen Aufnahmeordner und Steuerdateien dort, wurden sie vor dem
+    # eigentlichen Schritt geloescht. Im Lauf 13.12.2026 fehlte dadurch die
+    # Prozessaufnahme vor dem Watchdog-Kill von 'cleanmgr'.
+    $stagingRoot = & $maintenanceModule { Get-MaintenanceStagingRoot }
+    $tempScriptPath = Join-Path $stagingRoot "WinMaintenanceStep_$([guid]::NewGuid().ToString('N')).ps1"
     $modulePath = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
     $escapedModulePath = $modulePath.Replace("'", "''")
     $logPath = $session.LogPath
@@ -2058,7 +2065,7 @@ function Invoke-MaintenanceStep {
     # Aktion setzt. Bleibt der Prozess danach beim Beenden haengen, kann der
     # Elternprozess die Arbeit als erledigt werten und den Rest beenden
     # (Lauf 26.11.2026: Abschluss gemeldet, Prozess lief weiter).
-    $actionDoneMarkerPath = Join-Path $env:TEMP ('WinMaintenance_ActionDone_' + [guid]::NewGuid().ToString('N') + '.txt')
+    $actionDoneMarkerPath = Join-Path $stagingRoot ('WinMaintenance_ActionDone_' + [guid]::NewGuid().ToString('N') + '.txt')
     $escapedActionDoneMarkerPath = $actionDoneMarkerPath.Replace("'", "''")
 
     $childScript = @"
@@ -2096,7 +2103,7 @@ catch {
     # Zwischenprotokolle hierher; Write-StepDiagnostic uebernimmt sie in den
     # Diagnose-Abschnitt. Der Marker dokumentiert die eigene
     # Abschlussmeldung des Schritts (Lauf 26.11.2026, 'Spiele aktualisieren').
-    $captureDirectory = Join-Path $env:TEMP ('WinMaintenance_Capture_' + [guid]::NewGuid().ToString('N'))
+    $captureDirectory = Join-Path $stagingRoot ('WinMaintenance_Capture_' + [guid]::NewGuid().ToString('N'))
     try {
         New-Item -ItemType Directory -Path $captureDirectory -Force | Out-Null
     }
@@ -2119,15 +2126,25 @@ catch {
         param([string]$Phase)
 
         if ($preAbortSnapshotState.Written -or [string]::IsNullOrWhiteSpace($preAbortSnapshotPath)) { return }
-        $preAbortSnapshotState.Written = $true
         $processId = 0
         try {
             if ($null -ne $process) { $processId = $process.Id }
+
+            # Der Aufnahmeordner kann durch einen vorherigen Unterpunkt
+            # (z. B. Temp-Bereinigung) entfernt worden sein. Vor dem Schreiben
+            # erneut anlegen; erst nach erfolgreichem Schreiben als erledigt
+            # markieren, damit ein spaeterer Versuch moeglich bleibt.
+            $snapshotParent = Split-Path -Parent $preAbortSnapshotPath
+            if (-not [string]::IsNullOrWhiteSpace($snapshotParent) -and -not (Test-Path -LiteralPath $snapshotParent)) {
+                New-Item -ItemType Directory -Path $snapshotParent -Force | Out-Null
+            }
+
             $snapshotText = & $maintenanceModule {
                 param($PhaseText, $RootProcessId)
                 Get-MaintenanceProcessSnapshot -Phase $PhaseText -RootProcessId $RootProcessId
             } $Phase $processId
             [IO.File]::WriteAllText($preAbortSnapshotPath, [string]$snapshotText, (New-Object Text.UTF8Encoding($true)))
+            $preAbortSnapshotState.Written = $true
         }
         catch {
             Write-Verbose "Prozessaufnahme vor dem Abbruch nicht erstellbar: $($_.Exception.Message)"
@@ -2618,10 +2635,11 @@ catch {
 # Reparaturergebnisse von SFC/DISM fuer die Entscheidung ueber den
 # zweiten SFC-Durchlauf. Die Funktionen schreiben ihren Status als JSON;
 # der Elternprozess liest ihn nach dem Schritt. Die Dateien liegen im
-# TEMP-Verzeichnis des Laufs und werden vor dem Start entfernt.
+# stabilen Staging-Ordner des Laufs und werden vor dem Start entfernt.
 # ============================================================
-$script:sfcResultPath = Join-Path $env:TEMP ('WinMaintenance_SfcResult_' + [guid]::NewGuid().ToString('N') + '.json')
-$script:dismResultPath = Join-Path $env:TEMP ('WinMaintenance_DismResult_' + [guid]::NewGuid().ToString('N') + '.json')
+$repairStagingRoot = & $maintenanceModule { Get-MaintenanceStagingRoot }
+$script:sfcResultPath = Join-Path $repairStagingRoot ('WinMaintenance_SfcResult_' + [guid]::NewGuid().ToString('N') + '.json')
+$script:dismResultPath = Join-Path $repairStagingRoot ('WinMaintenance_DismResult_' + [guid]::NewGuid().ToString('N') + '.json')
 Remove-Item -LiteralPath $script:sfcResultPath, $script:dismResultPath -Force -ErrorAction SilentlyContinue
 
 function Read-MaintenanceRepairResult {

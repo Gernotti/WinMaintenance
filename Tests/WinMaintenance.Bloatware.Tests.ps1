@@ -387,6 +387,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'erkennt eine installierte Windows-Capability' {
+            Mock Test-BloatwareCbsPackagePresent { $true }
             Mock Get-WindowsCapability {
                 param([switch]$Online, $Name)
                 if (-not $Online) { throw 'Online fehlt' }
@@ -419,6 +420,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'erkennt ein aktiviertes Windows-Optionalfeature' {
+            Mock Test-BloatwareCbsPackagePresent { $true }
             Mock Get-WindowsOptionalFeature {
                 param([switch]$Online, $FeatureName)
                 if (-not $Online) { throw 'Online fehlt' }
@@ -588,6 +590,10 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $cache = [pscustomobject]@{
                 Capabilities = $null
                 OptionalFeatures = $null
+                CbsPackages = @(
+                    'microsoftwindowswordpadfodpackage~31bf3856ad364e35'
+                    'microsoftwindowsanderefodpackage~31bf3856ad364e35'
+                )
             }
 
             $wordPad = [pscustomobject]@{
@@ -623,6 +629,10 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $cache = [pscustomobject]@{
                 Capabilities = $null
                 OptionalFeatures = $null
+                CbsPackages = @(
+                    'microsoftwindowspowershellv2fodpackage~31bf3856ad364e35'
+                    'microsoftwindowsanderesfeaturefodpackage~31bf3856ad364e35'
+                )
             }
 
             $powershell2 = [pscustomobject]@{
@@ -1035,6 +1045,56 @@ Describe 'Disable-BloatwareAutostart (Unteroption entkoppelt)' {
             try { Disable-BloatwareAutostart -LogPath 'C:\fake\step.log' } catch { $thrown = $_.Exception.Message }
 
             $thrown | Should -Match 'Bloatware-Autostarts: 0 deaktiviert, 1 fehlgeschlagen'
+        }
+    }
+}
+
+Describe 'Bloatware-CBS-Schnellpruefung' {
+
+    InModuleScope WinMaintenance {
+
+        It 'leitet aus WordPad den Suchbegriff ab' {
+            ConvertTo-BloatwareCbsToken -Name 'Microsoft.Windows.WordPad~~~~0.0.1.0' | Should -Be 'wordpad'
+        }
+
+        It 'leitet aus PowerShell 2.0 den Suchbegriff ab' {
+            ConvertTo-BloatwareCbsToken -Name 'MicrosoftWindowsPowerShellV2Root' | Should -Be 'powershellv2'
+            ConvertTo-BloatwareCbsToken -Name 'MicrosoftWindowsPowerShellV2' | Should -Be 'powershellv2'
+        }
+
+        It 'erkennt ein fehlendes CBS-Paket' {
+            Test-BloatwareCbsPackagePresent -Names 'Microsoft.Windows.WordPad~~~~0.0.1.0' `
+                -CbsPackageIndex @('microsoftwindowsnotepadfodpackage~31bf3856ad364e35') | Should -Be $false
+        }
+
+        It 'erkennt ein vorhandenes CBS-Paket' {
+            Test-BloatwareCbsPackagePresent -Names 'Microsoft.Windows.WordPad~~~~0.0.1.0' `
+                -CbsPackageIndex @('microsoftwindowswordpadfodpackage~31bf3856ad364e35') | Should -Be $true
+        }
+
+        It 'fragt bei leerem Index lieber DISM' {
+            Test-BloatwareCbsPackagePresent -Names 'Microsoft.Windows.WordPad~~~~0.0.1.0' `
+                -CbsPackageIndex @() | Should -Be $true
+        }
+
+        It 'ueberspringt die DISM-Abfrage, wenn kein CBS-Paket vorhanden ist' {
+            Mock Get-WindowsCapability { throw 'DISM haette nicht aufgerufen werden duerfen.' }
+            $definition = [pscustomobject]@{
+                Name = 'WordPad'
+                Type = 'Capability'
+                Match = @('Microsoft.Windows.WordPad~~~~0.0.1.0')
+                Description = 'Test'
+            }
+            $cache = [pscustomobject]@{
+                Capabilities = $null
+                OptionalFeatures = $null
+                CbsPackages = @('microsoftwindowsnotepadfodpackage~31bf3856ad364e35')
+            }
+
+            $result = @(Get-BloatwareInstallation -Definition $definition -InventoryCache $cache)
+
+            $result.Count | Should -Be 0
+            Should -Invoke Get-WindowsCapability -Times 0 -Exactly
         }
     }
 }

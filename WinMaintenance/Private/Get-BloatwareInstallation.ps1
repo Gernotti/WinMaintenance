@@ -20,9 +20,13 @@
             Capability
                       'Get-WindowsCapability' fuer die Capability-Namen in
                       'Match'; nur der Zustand 'Installed' gilt als vorhanden.
+                      Vorher prueft Test-BloatwareCbsPackagePresent die
+                      CBS-Paketliste; fehlt das Paket, entfaellt der teure
+                      DISM-Aufruf.
             OptionalFeature
                       'Get-WindowsOptionalFeature' fuer die Feature-Namen in
                       'Match'; nur der Zustand 'Enabled' gilt als vorhanden.
+                      Auch hier greift die schnelle CBS-Vorpruefung.
             Autostart Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU,
                       gefiltert ueber Wertname oder Befehl in 'Match'.
                       Zusaetzlich werden Policy-Werte aus der Definition
@@ -34,10 +38,11 @@
 
     .PARAMETER InventoryCache
         Optionaler Zwischenspeicher (PSCustomObject mit den Eigenschaften
-        Capabilities und OptionalFeatures). Ist er gesetzt, werden die
-        Capability- und OptionalFeature-Listen einmal gelesen und fuer alle
-        Definitionen verwendet. Ohne Cache fragt die Funktion wie bisher je
-        Definition einzeln ab.
+        Capabilities, OptionalFeatures und CbsPackages). Ist er gesetzt,
+        werden die Capability- und OptionalFeature-Listen einmal gelesen und
+        fuer alle Definitionen verwendet. CbsPackages haelt die schnelle
+        CBS-Paketliste. Ohne Cache fragt die Funktion wie bisher je Definition
+        einzeln ab.
 
     .EXAMPLE
         Get-BloatwareInstallation -Definition (Get-BloatwareDefinition)[0]
@@ -279,6 +284,14 @@
             }
         }
         'Capability' {
+            # Schnelle Vorpruefung: Ohne passendes CBS-Paket ist die
+            # Capability sicher nicht installiert. Das erspart den teuren
+            # DISM-Aufruf, der im Lauf 13.12.2026 fuer das nicht vorhandene
+            # WordPad 4:24 Minuten brauchte.
+            if (-not (Test-BloatwareCbsPackagePresent -Names $patterns -InventoryCache $InventoryCache)) {
+                return
+            }
+
             # Das Sammelinventar liest alle Capabilities in einem CBS-Zugriff.
             # Bisher lief 'Get-WindowsCapability -Online' je Definition; das
             # kostete im Vollauf 10.12.2026 mehrere Minuten.
@@ -354,6 +367,12 @@
             }
         }
         'OptionalFeature' {
+            # Gleiche Vorpruefung wie bei Capability: Fehlt das CBS-Paket,
+            # ist das Feature sicher nicht aktiv, und DISM bleibt aussen vor.
+            if (-not (Test-BloatwareCbsPackagePresent -Names $patterns -InventoryCache $InventoryCache)) {
+                return
+            }
+
             $featureMap = $null
             if ($null -ne $InventoryCache) {
                 if ($null -eq $InventoryCache.OptionalFeatures) {

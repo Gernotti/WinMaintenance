@@ -304,6 +304,34 @@ Describe 'Complete-MaintenanceDiagnosticArchive' {
     }
 }
 
+Describe 'Get-MaintenanceStagingRoot' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liegt unter LOCALAPPDATA und nicht unter TEMP' {
+            $root = Get-MaintenanceStagingRoot
+            $localAppData = [IO.Path]::GetFullPath($env:LOCALAPPDATA).TrimEnd('\')
+            $tempPath = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+
+            $root | Should -Match ([regex]::Escape($localAppData))
+            $root | Should -Not -Match ([regex]::Escape($tempPath + '\'))
+            (Test-Path -LiteralPath $root) | Should -Be $true
+        }
+    }
+}
+
+Describe 'Invoke-MaintenanceStep Aufnahmeordner' {
+
+    It 'legt den Aufnahmeordner ausserhalb von TEMP an und legt ihn vor dem Schreiben neu an' {
+        $scriptPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts\WinMaintenance.ps1'
+        $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+
+        $scriptText.Contains('Get-MaintenanceStagingRoot') | Should -Be $true
+        $scriptText.Contains("Join-Path `$env:TEMP ('WinMaintenance_Capture_") | Should -Be $false
+        $scriptText.Contains('$snapshotParent') | Should -Be $true
+    }
+}
+
 Describe 'Import-MaintenanceLegacyDiagnosticArchive' {
 
     InModuleScope WinMaintenance {
