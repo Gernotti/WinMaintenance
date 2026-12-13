@@ -83,11 +83,11 @@
 
     try {
         $currentPart = 'Store-Suche'
-        $stopwatch = Start-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates'
-        Write-MaintenanceLogSection -Name 'Microsoft Store Updates' -LogPath $LogPath | Out-Null
+        $stopwatch = Start-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung'
+        Write-MaintenanceLogSection -Name 'Store-Aktualisierung' -LogPath $LogPath | Out-Null
 
         if (-not $PSCmdlet.ShouldProcess('Microsoft Store', 'Alle vom Store angebotenen App-Updates pruefen und installieren')) {
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
             return
         }
 
@@ -96,7 +96,7 @@
             $reason = 'Store-CLI (store.exe) nicht verfuegbar. Store-App manuell aktualisieren/pruefen; winget deckt nicht alle Store-Apps ab.'
             Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
             Write-Warning $reason
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
         }
 
@@ -146,7 +146,7 @@
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'erledigt'
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
         if ([string]::IsNullOrWhiteSpace($scan.Output)) {
@@ -166,7 +166,7 @@
             Write-Warning $reason
             & $storeProgressFinish 'uebersprungen' -Reason $reason
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
         }
 
@@ -191,7 +191,7 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'uebersprungen' -Reason 'Benutzerabbruch.'
             $storeProgressWatch = $null
-            Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Installation uebersprungen.' -LogPath $LogPath
+            Write-MaintenanceStepOutcome -Name 'Store-Aktualisierung' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Installation uebersprungen.' -LogPath $LogPath
             return
         }
 
@@ -214,7 +214,7 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'uebersprungen' -Reason 'Benutzerabbruch.'
             $storeProgressWatch = $null
-            Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Nachkontrolle uebersprungen.' -LogPath $LogPath
+            Write-MaintenanceStepOutcome -Name 'Store-Aktualisierung' -Status 'abgebrochen' -Reason 'Benutzerabbruch: Store-Nachkontrolle uebersprungen.' -LogPath $LogPath
             return
         }
 
@@ -383,7 +383,7 @@
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'erledigt'
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
 
@@ -396,7 +396,7 @@
 
         & $storeProgressFinish 'erledigt'
         $storeProgressWatch = $null
-        Complete-MaintenanceStep -StepId 21 -Name 'Microsoft Store Updates' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         $failureMessage = $_.Exception.Message
@@ -407,7 +407,7 @@
         }
         & $storeProgressFinish 'gescheitert' -Reason $failureMessage
         $storeProgressWatch = $null
-        Write-MaintenanceStepOutcome -Name 'Microsoft Store Updates' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
+        Write-MaintenanceStepOutcome -Name 'Store-Aktualisierung' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
         Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure

@@ -113,7 +113,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 18 | 18 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 11800–11806 |
 | 19 | 19 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11900–11906 |
 | 20 | 20 | Spybot-Update | `Update-Spybot` | 12000–12006 |
-| 21 | 21 | Microsoft Store Updates | `Update-StoreApplication` | 12100–12106 |
+| 21 | 21 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 12100–12106 |
 | 22 | 22 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
 
 ### Exit-Code 1618 (Windows Installer)
@@ -154,18 +154,18 @@ weiterhin der Schrittposition.
 | 1 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
 | 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
 | 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
-| 8 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
-| 9 Java | x64, x86 |
-| 10 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
-| 11 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
-| 12 VirtualBox | Basisinstallation, Extension Pack |
-| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
-| 14 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
-| 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
-| 17 Windows Update | Update-Cache, Windows-Updates |
-| 18 Defender | Signaturupdate, Schnellscan |
-| 19 Spybot | Signaturupdate, Scan |
-| 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
+| 9 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
+| 10 Java | x64, x86 |
+| 11 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
+| 12 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
+| 13 VirtualBox | Basisinstallation, Extension Pack |
+| 14 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
+| 15 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
+| 16 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
+| 18 Windows Update | Update-Cache, Windows-Updates |
+| 19 Defender | Signaturupdate, Schnellscan |
+| 20 Spybot | Signaturupdate, Scan |
+| 21 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
 
 Ein Papierkorb-Fehler belegt keinen Teil-Code; bleibt der Papierkorb auch
 nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 1).

@@ -26,7 +26,9 @@
             OptionalFeature
                       'Get-WindowsOptionalFeature' fuer die Feature-Namen in
                       'Match'; nur der Zustand 'Enabled' gilt als vorhanden.
-                      Auch hier greift die schnelle CBS-Vorpruefung.
+                      Auch hier greift die schnelle CBS-Vorpruefung. Bei
+                      hoechstens zwei Namen wird gezielt per -FeatureName
+                      abgefragt, statt das komplette Inventar zu lesen.
             Autostart Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU,
                       gefiltert ueber Wertname oder Befehl in 'Match'.
                       Zusaetzlich werden Policy-Werte aus der Definition
@@ -370,6 +372,34 @@
             # Gleiche Vorpruefung wie bei Capability: Fehlt das CBS-Paket,
             # ist das Feature sicher nicht aktiv, und DISM bleibt aussen vor.
             if (-not (Test-BloatwareCbsPackagePresent -Names $patterns -InventoryCache $InventoryCache)) {
+                return
+            }
+
+            # Bei wenigen Namen ist die gezielte Einzelabfrage deutlich
+            # guenstiger als das komplette Feature-Inventar. Das Inventar
+            # liest 137 Features und kann unter Servicing-Last mehrere Minuten
+            # brauchen; die Einzelabfrage ist im Normalfall unter einer Sekunde.
+            if ($patterns.Count -le 2) {
+                foreach ($featureName in $patterns) {
+                    try {
+                        $feature = Get-WindowsOptionalFeature -Online -FeatureName $featureName -ErrorAction Stop
+                    }
+                    catch {
+                        # Nicht vorhandene Features sind kein Fehler.
+                        continue
+                    }
+                    if ($null -eq $feature -or [string]$feature.State -ne 'Enabled') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'OptionalFeature'
+                        DisplayName = $feature.FeatureName
+                        FeatureName = $feature.FeatureName
+                        State = [string]$feature.State
+                    }
+                }
                 return
             }
 

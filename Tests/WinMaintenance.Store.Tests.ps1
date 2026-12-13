@@ -98,8 +98,8 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should -Match 'Store-Suche Exit-Code: 0'
             $log | Should -Match 'Store-CLI meldet keine verfuegbaren Updates'
             $log | Should -Match '0 Aktualisierungen durchgefuehrt'
-            $log | Should -Match 'Microsoft Store Updates erledigt'
-            $log | Should -Not -Match 'Microsoft Store Updates uebersprungen'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
+            $log | Should -Not -Match 'Store-Aktualisierung uebersprungen'
             Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
         }
 
@@ -139,7 +139,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'store.exe.*nicht verfuegbar'
-            $log | Should -Match 'Microsoft Store Updates uebersprungen'
+            $log | Should -Match 'Store-Aktualisierung uebersprungen'
         }
 
         It 'startet bei WhatIf weder native Befehle noch Appx-Abfragen' {
@@ -148,7 +148,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
             Should -Invoke Get-AppxPackage -Times 0 -Exactly -Scope It
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Match 'Microsoft Store Updates abgebrochen'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Match 'Store-Aktualisierung abgebrochen'
         }
 
         It 'führt Suche, Installation und Nachkontrolle geordnet aus und zählt nur nachgewiesene Versionsanstiege' {
@@ -181,9 +181,9 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should -Match 'Store: 1 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
             $log | Should -Match 'Store-Installation Exit-Code: 0'
             $log | Should -Match 'Store-Nachkontrolle Exit-Code: 0'
-            $log | Should -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12101 -and $Message -like '*Microsoft Store Updates abgeschlossen*'
+                $EventId -eq 12101 -and $Message -like '*Store-Aktualisierung abgeschlossen*'
             }
             Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 -or $EventId -eq 12105 }
         }
@@ -219,7 +219,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'behandelt einen Nichtnull-Exit-Code der Suche als Fehler 12106 ohne Installation' {
@@ -236,7 +236,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
                 $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 7*'
             }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Match 'Microsoft Store Updates gescheitert'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Match 'Store-Aktualisierung gescheitert'
         }
 
         It 'behandelt einen Nichtnull-Exit-Code der Installation als Fehler 12106 ohne Nachkontrolle' {
@@ -270,7 +270,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
                 $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 9*'
             }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'wiederholt die Nachkontrolle nach einem Store-Neustart (0xC000013A)' {
@@ -300,7 +300,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
             Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12101 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'pollt nach der Installation, bis die asynchrone Store-Installation abgeschlossen ist' {
@@ -322,7 +322,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $script:StoreTestCliCalls | Should -Be 4
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'warte bis zu 1800 Sekunden'
-            $log | Should -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'schliesst bei erfolgreichen CLI-Aufrufen ohne Versionsanstieg als erledigt mit Warnung ab' {
@@ -338,8 +338,8 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'Store: 0 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
             $log | Should -Match 'kein Appx-Versionsanstieg nachgewiesen'
-            $log | Should -Match 'Microsoft Store Updates erledigt'
-            $log | Should -Not -Match 'Microsoft Store Updates uebersprungen'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
+            $log | Should -Not -Match 'Store-Aktualisierung uebersprungen'
         }
 
         It 'meldet eine fehlende Suchantwort als Fehler statt sie als keine Updates zu deuten' {
@@ -381,7 +381,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'bestätigt bei leerer Nachkontrollantwort keinen Erfolg' {
@@ -395,7 +395,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'bricht bei fehlgeschlagener erster Appx-Abfrage vor jedem CLI-Aufruf mit Fehler 12106 ab' {
@@ -424,7 +424,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'beschreibt mögliche parallele Versionsänderungen nur als Beobachtung ohne Ursachenzuschreibung' {
@@ -467,7 +467,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'installierbar \(Store-managed\): 0'
-            $log | Should -Match 'Microsoft Store Updates uebersprungen'
+            $log | Should -Match 'Store-Aktualisierung uebersprungen'
         }
 
         It 'berechnet das Installationslimit aus dem installierbaren Store-Anteil (echte gemischte Suche)' {
@@ -509,7 +509,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
                 $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
-            $log | Should -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
             $log | Should -Match '1 externe Anwendung\(en\) verbleiben'
         }
 
@@ -531,7 +531,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $script:StoreTestCliCalls | Should -Be 3
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Microsoft Store Updates erledigt'
+            (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'behandelt als veraltetes Angebot, wenn die Nachkontrolle eine gleiche oder aeltere Version listet' {
@@ -552,7 +552,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $script:StoreTestCliCalls | Should -Be 3
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'veraltete'
-            $log | Should -Match 'Microsoft Store Updates erledigt'
+            $log | Should -Match 'Store-Aktualisierung erledigt'
         }
 
         It 'entfernt die interaktive Rueckfrage der Store-CLI aus dem Log' {

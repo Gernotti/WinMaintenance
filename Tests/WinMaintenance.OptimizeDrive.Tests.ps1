@@ -60,6 +60,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 Should -Invoke defrag -Times 1 -Exactly -ParameterFilter {
                     $Volume -eq 'C:' -and $Operation -eq '/D'
                 }
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match '=== Defragmentierung \|'
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Defragmentierung: C: \(HDD\)'
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: defrag'
             }

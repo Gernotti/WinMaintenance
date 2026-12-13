@@ -47,6 +47,14 @@ Describe 'Get-SfcScanResult' {
             $result.Status | Should -Be 'Clean'
         }
 
+        It 'erkennt eine saubere Systemsuche mit UTF-16-NUL-Bytes' {
+            $clean = 'Der Windows-Ressourcenschutz hat keine Integritätsverletzungen gefunden.'
+            $interleaved = ($clean.ToCharArray() -join [string][char]0)
+            $result = Get-SfcScanResult -ExitCode 0 -Output @($interleaved)
+
+            $result.Status | Should -Be 'Clean'
+        }
+
         It 'erkennt eine saubere Systemsuche (englisch)' {
             $result = Get-SfcScanResult -ExitCode 0 -Output @(
                 'Windows Resource Protection did not find any integrity violations.'

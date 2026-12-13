@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 13. Dezember 2026 · Aktuelle Version: 0.48.1
+Stand: 13. Dezember 2026 · Aktuelle Version: 0.48.2
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.48.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.48.2 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,15 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.48.2 - 2026-12-13
+
+- Bloatware/OptionalFeature: Bei höchstens zwei Feature-Namen fragt `Get-BloatwareInstallation` gezielt mit `Get-WindowsOptionalFeature -FeatureName` ab, statt das komplette Inventar zu lesen. Im Realbetrieb kostete das Inventar unter Servicing-Last mehrere Minuten; die gezielte Abfrage ist im Normalfall unter einer Sekunde. Das CBS-Paket für PowerShell 2.0 bleibt vorhanden, daher ist die Abfrage weiterhin nötig.
+- SFC: `Get-SfcScanResult` entfernt UTF-16-NUL-Bytes aus der nativen `sfc`-Ausgabe. Im Lauf 13.12.2026 stand die saubere Meldung im Log, die an die Auswertung übergebene Zeichenkette enthielt aber NUL-Bytes zwischen allen Zeichen; das Ergebnis war fälschlich `Unknown`. Ein Test mit NUL-interleaved Text sichert den Fall ab.
+- Defragmentierung: `Optimize-Drive` schreibt nach `Start-MaintenanceStep` wieder eine Startsektion `Defragmentierung` ins Tageslog; Konsole und EventLog hatten den Start bereits.
+- Store: Der innere Ablauf protokolliert als `Store-Aktualisierung` (Unterpunkte `Store-Suche`, `Store-Installation`, `Store-Nachkontrolle`); der TUI-/Hauptschritt bleibt `Microsoft Store Updates`. Damit sind äußere Konsolendauer und innerer Store-Schritt eindeutig.
+- EVENTIDS.md: Die Teil-Exit-Code-Tabelle auf die aktuellen Schrittnummern (9–16, 18–21) korrigiert.
+- Tests: gezielte OptionalFeature-Abfrage, SFC-NUL-Bytes, Defrag-Startsektion, Store-Namenswechsel.
 
 ## 0.48.1 - 2026-12-13
 

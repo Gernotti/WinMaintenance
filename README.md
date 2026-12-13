@@ -1,4 +1,4 @@
-# WinMaintenance
+﻿# WinMaintenance
 
 PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 (SFC/DISM), Datenträgerbereinigung, Defragmentierung, Paket-Updates
@@ -582,6 +582,10 @@ FAT-, FAT32- und exFAT-SSDs bricht `defrag /L` mit `0x8900002F`
 (Dateisystemtyp nicht unterstützt) ab, deshalb überspringt der Schritt diese
 Laufwerke vor dem Tool-Aufruf.
 
+Der Hauptschritt schreibt seit 0.48.2 wieder eine Startsektion
+`Defragmentierung` ins Tageslog; Konsole und EventLog hatten den Start
+bereits, das Log begann bisher direkt mit dem ersten Laufwerk.
+
 Der Exit-Code von `defrag` wird je Laufwerk ausgewertet. Meldet `defrag`, dass
 auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`) oder dass die
 Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist (`0x89000010`),
@@ -993,7 +997,11 @@ Das ist wichtig, weil `Get-WindowsCapability -Online` und
 Windows-Servicing mehrere Minuten brauchen können: Im Lauf 13.12.2026
 kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die
 PowerShell-2.0-Prüfung 6:39 Minuten. Seit 0.48.1 antworten beide Einträge in
-unter zwei Sekunden, solange die CBS-Pakete fehlen.
+unter zwei Sekunden, solange die CBS-Pakete fehlen. Seit 0.48.2 fragt
+`OptionalFeature` bei höchstens zwei Namen gezielt mit `-FeatureName` ab,
+statt das komplette Feature-Inventar zu lesen. Das betrifft insbesondere
+PowerShell 2.0, dessen CBS-Paket vorhanden ist; die Abfrage bleibt nötig,
+ist aber deutlich schlanker.
 
 Der Eintrag `Teams (classic)` entfernt das Appx-Paket `MicrosoftTeams` (Teams
 free/classic) und den `Teams Machine-Wide Installer`. Die per Benutzer
@@ -1221,7 +1229,7 @@ winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
 ist kein vollständiger Ersatz für die Update-Suche der Store-App.
 Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
-Warnung des Schritts 20 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+Warnung des Schritts 21 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
 Der Schritt läuft nur, wenn er im TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
@@ -1268,7 +1276,7 @@ Benutzerkontext-Kindprozess einschließlich Zusammenfassung 13 Minuten. Die
 Budgetgrenzen gelten weiterhin endlich.
 
 Ist kein Update installierbar (nur „External application updates“),
-wird nichts installiert, die Liste mit Warnung des Schritts 20 gemeldet und der
+wird nichts installiert, die Liste mit Warnung des Schritts 21 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
 
 Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
@@ -1277,6 +1285,13 @@ manuell zu prüfenden Apps. Ohne verfügbare Updates endet der Schritt wie
 Windows Update als `erledigt` (Grundzeile mit explizit null Aktualisierungen).
 `uebersprungen` bleibt den Fällen vorbehalten, in denen nichts installiert
 werden kann (nur externe Anwendungen, Store-CLI fehlt).
+
+Der Hauptschritt heißt in TUI und Konsole weiterhin `Microsoft Store Updates`.
+Der innere Update-Lauf protokolliert im Tageslog und EventLog als
+`Store-Aktualisierung`; seine Unterpunkte sind `Store-Suche`,
+`Store-Installation` und `Store-Nachkontrolle`. Damit sind die äußere
+Konsolendauer (inklusive Store-fremder Anwendungen) und der innere
+Store-Schritt eindeutig unterscheidbar.
 
 #### Unteroption: Store-fremde Anwendungen selbst aktualisieren
 
@@ -1291,11 +1306,11 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    aus, wertet den Abschnitt „External application updates“ aus und speichert
    nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
 2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
-   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 20 übersprungen.
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 21 übersprungen.
 3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
    Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
    Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
-   und werden mit Warnung des Schritts 20 gemeldet.
+   und werden mit Warnung des Schritts 21 gemeldet.
 4. Der Installationsort wird aus der Uninstall-Registrierung gelesen. Das
    Update läuft nur, wenn er genau einmal vorkommt und unterhalb von
    `Program Files` bzw. `Program Files (x86)` liegt. Andere Orte (etwa
@@ -1306,23 +1321,23 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    Paket“ und wird ohne Warnung behandelt.
 6. Nach dem Update werden Version und Installationsort erneut geprüft. Eine
    Änderung des Installationsorts oder eine ausbleibende Versionsänderung wird
-   mit Warnung des Schritts 20 gemeldet.
+   mit Warnung des Schritts 21 gemeldet.
 
 Die Zusammenfassung wird erst nach diesem Schritt geschrieben, damit die
 Ausgaben der Store-fremden Anwendungen davor im Log stehen. Fehler in diesem
 Ablauf verändern den Exit-Code des Store-Schritts nicht; sie werden als
-Warnung des Schritts 20 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
+Warnung des Schritts 21 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
 zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `erledigt` mit Grundzeile und explizit null
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
-Fehlerereignis des Schritts 20; der Schritt- und Gesamtcode ist **20**.
+Fehlerereignis des Schritts 21; der Schritt- und Gesamtcode ist **21**.
 Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
 gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
 Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
-als Fehler, sondern wird mit Warnung des Schritts 20 protokolliert. Da die Store-CLI
+als Fehler, sondern wird mit Warnung des Schritts 21 protokolliert. Da die Store-CLI
 nur den lokalisierten Anzeigenamen nennt (`AVC Encoder-Videoerweiterung`) und
 `Get-AppxPackage` den Paketnamen (`Microsoft.AVCEncoderVideoExtension`), ordnet
 `Test-StoreUpdateOfferStale` zusätzlich über zusammenhängende Wortfolgen ab zwei
@@ -1335,7 +1350,7 @@ passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
-das wird mit Warnung des Schritts 20 gemeldet und als `erledigt` abgeschlossen.
+das wird mit Warnung des Schritts 21 gemeldet und als `erledigt` abgeschlossen.
 Diese Anwendungen müssen manuell aktualisiert werden.
 
 **Einschränkung der Store-CLI:** Vor der Suche wird der geplante Task
@@ -1351,7 +1366,7 @@ werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
-nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 20 übersprungen,
+nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 21 übersprungen,
 statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
 Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
@@ -1682,9 +1697,13 @@ SFC-Durchlauf hat keine eigene TUI-Option mehr und laeuft nur, wenn SFC und
 DISM aktiv sind und mindestens einer von beiden tatsaechlich repariert hat;
 sein Timeout entspricht immer dem ersten SFC-Lauf (Standard 6 Minuten). Die
 Auswertung steht als `SFC-Ergebnis` bzw. `DISM-Ergebnis` im Tageslog. Die
-SFC-Auswertung normalisiert geschützte Leerzeichen, weiche Trennzeichen und
-unsichtbare Trenner und erkennt die Meldung auch dann, wenn ein Zeilenumbruch
-mitten in „Integritätsverletzungen“ liegt.
+SFC-Auswertung normalisiert geschützte Leerzeichen, weiche Trennzeichen,
+unsichtbare Trenner und seit 0.48.2 auch UTF-16-NUL-Bytes. `sfc.exe` liefert
+seine Ausgabe über die native Pipeline mit eingestreuten NUL-Zeichen; der
+Logschreiber entfernt sie, die Auswertung erhielt sie bisher unverändert und
+meldete deshalb trotz sauberer Meldung `Unknown` (Lauf 13.12.2026). Die
+Erkennung funktioniert auch dann, wenn ein Zeilenumbruch mitten in
+"Integritätsverletzungen" liegt.
 
 Die **DISM WinSxS-Bereinigung** (`StartComponentCleanup`) ist ein
 eigener, standardmaessig deaktivierter TUI-Schritt nach Bloatware mit 41-Minuten-Watchdog. Sie entfernt

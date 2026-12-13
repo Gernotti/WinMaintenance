@@ -638,13 +638,13 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $powershell2 = [pscustomobject]@{
                 Name = 'Windows PowerShell 2.0'
                 Type = 'OptionalFeature'
-                Match = @('MicrosoftWindowsPowerShellV2Root')
+                Match = @('MicrosoftWindowsPowerShellV2Root', 'MicrosoftWindowsPowerShellV2', 'MicrosoftWindowsPowerShellV2Extra')
                 Description = 'Test'
             }
             $anderes = [pscustomobject]@{
                 Name = 'Anderes Feature'
                 Type = 'OptionalFeature'
-                Match = @('AnderesFeature')
+                Match = @('AnderesFeature', 'AnderesFeature2', 'AnderesFeature3')
                 Description = 'Test'
             }
 
@@ -654,6 +654,36 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $first.Count | Should -Be 1
             $second.Count | Should -Be 0
             Should -Invoke Get-WindowsOptionalFeature -Times 1 -Exactly -Scope It
+        }
+
+        It 'fragt OptionalFeature bei hoechstens zwei Namen gezielt ab' {
+            Mock Test-BloatwareCbsPackagePresent { $true }
+            Mock Get-WindowsOptionalFeature {
+                param([switch]$Online, $FeatureName)
+                if (-not $Online) { throw 'Online fehlt' }
+                [pscustomobject]@{ FeatureName = $FeatureName; State = 'Disabled' }
+            }
+            $definition = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root', 'MicrosoftWindowsPowerShellV2')
+                Description = 'Test'
+            }
+            $cache = [pscustomobject]@{
+                Capabilities = $null
+                OptionalFeatures = $null
+                CbsPackages = @('microsoftwindowspowershellv2fodpackage~31bf3856ad364e35')
+            }
+
+            $result = @(Get-BloatwareInstallation -Definition $definition -InventoryCache $cache)
+
+            $result.Count | Should -Be 0
+            Should -Invoke Get-WindowsOptionalFeature -Times 2 -Exactly -Scope It -ParameterFilter {
+                $FeatureName -in @('MicrosoftWindowsPowerShellV2Root', 'MicrosoftWindowsPowerShellV2')
+            }
+            Should -Invoke Get-WindowsOptionalFeature -Times 0 -Exactly -Scope It -ParameterFilter {
+                [string]::IsNullOrWhiteSpace($FeatureName)
+            }
         }
     }
 }

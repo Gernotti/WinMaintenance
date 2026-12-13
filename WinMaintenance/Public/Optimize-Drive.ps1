@@ -80,6 +80,7 @@
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 5 -Name 'Defragmentierung'
+        Write-MaintenanceLogSection -Name 'Defragmentierung' | Out-Null
 
         $proceed = $PSCmdlet.ShouldProcess('Feste Laufwerke', 'defrag (HDD) / Retrim (SSD)')
         if ($proceed) {
