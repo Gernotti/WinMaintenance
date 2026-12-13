@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 12. Dezember 2026 · Aktuelle Version: 0.48.0
+Stand: 13. Dezember 2026 · Aktuelle Version: 0.48.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.48.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.48.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.48.1 - 2026-12-13
+
+- Diagnose: Die Prozessaufnahme **vor** einem Watchdog-Kill fehlte bei der Datenträgerbereinigung, weil der Aufnahmeordner unter `%TEMP%` lag und die Temp-Bereinigung als erster Unterpunkt desselben Schritts ihn löschte. Aufnahmeordner, Schritt-Skript und Aktionsmarker liegen jetzt unter `%LOCALAPPDATA%\WinMaintenance\staging`; `Get-MaintenanceStagingRoot` legt den Ordner an. Vor dem Schreiben der Aufnahme wird der Ordner bei Bedarf neu erstellt, und die Aufnahme gilt erst nach erfolgreichem Schreiben als erledigt.
+- Bloatware: `Test-BloatwareCbsPackagePresent` liest die CBS-Paketliste aus der Registry und überspringt `Get-WindowsCapability -Online` bzw. `Get-WindowsOptionalFeature -Online`, wenn kein passendes Paket vorhanden ist. Im Lauf 13.12.2026 kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die PowerShell-2.0-Prüfung 6:39 Minuten; beide antworten jetzt in unter zwei Sekunden. Fehlt die Registry oder ist sie nicht lesbar, bleibt der bisherige DISM-Weg aktiv.
+- Tests: Staging-Pfad unter `LOCALAPPDATA` statt `%TEMP%`, Wiederherstellung des Aufnahmeordners vor dem Schreiben, CBS-Suchwortableitung und Überspringen der DISM-Abfrage bei fehlendem Paket.
+- Dokumentation: README (Diagnose-Paket, Bloatware-Erkennung) und ReleaseNotes nachgezogen.
 
 ## 0.48.0 - 2026-12-12
 

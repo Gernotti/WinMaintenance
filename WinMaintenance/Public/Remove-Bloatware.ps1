@@ -185,6 +185,7 @@
         $inventoryCache = [pscustomobject]@{
             Capabilities = $null
             OptionalFeatures = $null
+            CbsPackages = $null
         }
 
         foreach ($definition in $definitions) {

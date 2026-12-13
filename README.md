@@ -415,8 +415,13 @@ gescheitert, Info, Warnung, Fehler).
 ### Diagnose-Paket
 
 Scheitert ein Schritt oder läuft er in den Watchdog-Timeout, sammelt das
-Skript die Informationen zunächst in einem Staging-Ordner unter `%TEMP%` und
-fasst sie am Laufende zu **einer** ZIP unmittelbar neben dem Log zusammen:
+Skript die Informationen zunächst in einem Staging-Ordner und fasst sie am
+Laufende zu **einer** ZIP unmittelbar neben dem Log zusammen. Die
+Aufnahmeordner und Schritt-Steuerdateien liegen seit 0.48.1 unter
+`%LOCALAPPDATA%\WinMaintenance\staging`, nicht unter `%TEMP%`. Die
+Datenträgerbereinigung leert das Benutzer-Temp als ersten Unterpunkt und
+hätte die Aufnahme vor dem Watchdog-Kill sonst gelöscht (Lauf 13.12.2026:
+`cleanmgr`).
 
 ```
 %USERPROFILE%\WinMaintenance_2026-11-28_23-58.zip
@@ -977,8 +982,18 @@ weiteren Eintrag ergänzen. Unterstützt werden sechs Typen:
 | `Appx` | `Get-AppxPackage` (Paketname), optional mit `AllUsers = $true` für alle Benutzer | `Remove-AppxPackage` (optional `-AllUsers`) plus best-effort Entfernung der Bereitstellung; ein optionaler `InventoryKey` räumt den XPD-Inventareintrag auf (z. B. bei Microsoft 365 Companions) |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
-| `Capability` | `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
-| `OptionalFeature` | `Get-WindowsOptionalFeature` (Feature-Name, Zustand `Enabled`) | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
+| `Capability` | CBS-Vorpr�fung, dann `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
+| `OptionalFeature` | CBS-Vorpr�fung, dann `Get-WindowsOptionalFeature` (Feature-Name, Zustand `Enabled`) | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
+
+Für `Capability` und `OptionalFeature` prüft `Test-BloatwareCbsPackagePresent`
+zuerst die CBS-Paketliste in der Registry. Fehlt dort jedes passende Paket,
+ist der Eintrag sicher nicht installiert; der teure DISM-Aufruf entfällt.
+Das ist wichtig, weil `Get-WindowsCapability -Online` und
+`Get-WindowsOptionalFeature -Online` auf einem System mit aktivem
+Windows-Servicing mehrere Minuten brauchen können: Im Lauf 13.12.2026
+kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die
+PowerShell-2.0-Prüfung 6:39 Minuten. Seit 0.48.1 antworten beide Einträge in
+unter zwei Sekunden, solange die CBS-Pakete fehlen.
 
 Der Eintrag `Teams (classic)` entfernt das Appx-Paket `MicrosoftTeams` (Teams
 free/classic) und den `Teams Machine-Wide Installer`. Die per Benutzer
