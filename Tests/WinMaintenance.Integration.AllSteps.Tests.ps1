@@ -67,7 +67,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Defender Update: Signaturupdate',
                 'Defender Update: Schnellscan',
                 'Spybot-Update',
-                'Microsoft Store Updates'
+                'Store-Aktualisierung'
             )
             ($startedSteps -join '|') | Should -Be ($expectedOrder -join '|')
 
@@ -98,7 +98,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Spybot-Update',
                     'ArtCraft-Apps aktualisieren',
                     'Spiele aktualisieren',
-                    'Microsoft Store Updates',
+                    'Store-Aktualisierung',
                     'Zusammenfassung',
                     'Vollwartung ohne Fehler abgeschlossen')) {
                 $logContent | Should -Match ([regex]::Escape($section))

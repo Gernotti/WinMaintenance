@@ -31,8 +31,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw
             $logText | Should -Match 'Store-Update-Suche fehlgeschlagen \(Exit-Code 5\)'
-            $logText | Should -Match '=== Microsoft Store Updates gescheitert'
-            $logText | Should -Not -Match '=== Microsoft Store Updates erledigt'
+            $logText | Should -Match '=== Store-Aktualisierung gescheitert'
+            $logText | Should -Not -Match '=== Store-Aktualisierung erledigt'
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

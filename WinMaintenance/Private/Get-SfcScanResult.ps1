@@ -37,6 +37,13 @@
 
     $text = (@($Output) -join [Environment]::NewLine)
 
+    # sfc.exe liefert seine Ausgabe im Lauf ueber die native Pipeline als
+    # UTF-16LE-Zeichen mit eingestreuten NUL-Bytes; der Logschreiber entfernt
+    # sie, die an Get-SfcScanResult uebergebene Zeichenkette behaelt sie
+    # jedoch. Ohne Entfernen passt kein Textmuster (Lauf 13.12.2026:
+    # "SFC-Ergebnis: Unknown" trotz sauberer Meldung).
+    $text = $text.Replace([string][char]0, '')
+
     # Unsichtbare Trenner und Sonderleerzeichen entfernen. Die deutsche
     # SFC-Meldung kann ein geschuetztes Leerzeichen (U+00A0) nach 'keine'
     # oder ein weiches Trennzeichen (U+00AD) innerhalb von
