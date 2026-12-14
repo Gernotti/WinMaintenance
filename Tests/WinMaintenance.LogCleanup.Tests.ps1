@@ -2,9 +2,11 @@
 # Datentraegerbereinigung).
 # Geschrieben fuer Pester 6 ("Should -Be") und beide Engines (5.1 und 7).
 #
-# Geprueft wird: alte LOG- und ZIP-Dateien werden geloescht, die Logdatei des
-# laufenden Laufs und ihre Begleit-ZIP bleiben erhalten. Fremde Dateien,
-# Unterordner und nicht passende Namen bleiben unberuehrt.
+# Geprueft wird: alte LOG-, ZIP- und Aufzeichnungsdateien werden geloescht, die
+# Logdatei des laufenden Laufs und ihre Begleit-ZIP bleiben erhalten. Eine noch
+# geoeffnete Aufzeichnung (laufender Lauf) zaehlt als uebersprungen statt als
+# Fehler. Fremde Dateien, Unterordner und nicht passende Namen bleiben
+# unberuehrt.
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -88,7 +90,46 @@ Describe 'Remove-MaintenanceLogArchive' {
             $result.FreedMegabytes | Should -Be 0
         }
 
-        It 'zaehlt eine gesperrte Datei als Fehler und laeuft weiter' {
+        It 'loescht alte Aufzeichnungen und laesst die laufende Aufzeichnung stehen' {
+            $stamp = '2026-11-21_10-15'
+            $recordingTimeline = Join-Path $script:logDir "WinMaintenance-ConPTY_$stamp.log"
+            $recordingRaw = Join-Path $script:logDir "WinMaintenance-ConPTY-RawANSI_$stamp.log"
+            $recordingConsole = Join-Path $script:logDir "WinMaintenance-Mitschnitt-Console_$stamp.log"
+            $recordingMeta = Join-Path $script:logDir "WinMaintenance-Mitschnitt-Metadaten_$stamp.log"
+            $activeRecording = Join-Path $script:logDir 'WinMaintenance-ConPTY_2026-11-22_08-00.log'
+            $freshRecording = Join-Path $script:logDir 'WinMaintenance-Mitschnitt-StdOut_frisch.log'
+            $foreign = Join-Path $script:logDir 'WinMaintenance-Notiz.log'
+            foreach ($path in @($recordingTimeline, $recordingRaw, $recordingConsole, $recordingMeta, $foreign)) {
+                Set-Content -LiteralPath $path -Value ('x' * 100) -Encoding Ascii
+            }
+            foreach ($path in @($recordingTimeline, $recordingRaw, $recordingConsole, $recordingMeta)) {
+                [IO.File]::SetLastWriteTime($path, (Get-Date).AddHours(-2))
+            }
+            Set-Content -LiteralPath $freshRecording -Value 'frisch' -Encoding Ascii
+
+            $stream = [IO.File]::Open($activeRecording, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+            try {
+                $result = Remove-MaintenanceLogArchive -Directory $script:logDir -KeepPath $script:keepLog
+
+                (Test-Path -LiteralPath $recordingTimeline) | Should -Be $false
+                (Test-Path -LiteralPath $recordingRaw) | Should -Be $false
+                (Test-Path -LiteralPath $recordingConsole) | Should -Be $false
+                (Test-Path -LiteralPath $recordingMeta) | Should -Be $false
+                (Test-Path -LiteralPath $freshRecording) | Should -Be $true
+                (Test-Path -LiteralPath $activeRecording) | Should -Be $true
+                (Test-Path -LiteralPath $foreign) | Should -Be $true
+
+                $result.RemovedRecording | Should -Be 4
+                $result.RemovedLog | Should -Be 0
+                $result.Skipped | Should -Be 2
+                $result.Failed | Should -Be 0
+            }
+            finally {
+                $stream.Dispose()
+            }
+        }
+
+        It 'zaehlt eine gesperrte Datei als uebersprungen und laeuft weiter' {
             $locked = Join-Path $script:logDir 'WinMaintenance_2026-11-20.log'
             Set-Content -LiteralPath $locked -Value 'gesperrt' -Encoding Ascii
             $deletable = Join-Path $script:logDir 'WinMaintenance_2026-11-19.log'
@@ -98,7 +139,8 @@ Describe 'Remove-MaintenanceLogArchive' {
             try {
                 $result = Remove-MaintenanceLogArchive -Directory $script:logDir -KeepPath $script:keepLog
 
-                $result.Failed | Should -Be 1
+                $result.Skipped | Should -Be 1
+                $result.Failed | Should -Be 0
                 (Test-Path -LiteralPath $locked) | Should -Be $true
                 (Test-Path -LiteralPath $deletable) | Should -Be $false
             }
