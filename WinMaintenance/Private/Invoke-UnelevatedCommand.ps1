@@ -89,7 +89,9 @@
             'WINMAINTENANCE_RUN_ID',
             'WINMAINTENANCE_MAIN_PID',
             'WINMAINTENANCE_DIAGNOSTIC_CAPTURE',
-            'WINMAINTENANCE_STEP_DONE_MARKER')) {
+            'WINMAINTENANCE_STEP_DONE_MARKER',
+            'WINMAINTENANCE_SECRETS_DIR',
+            'PSModulePath')) {
         $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)
         if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {
             $environment[$environmentName] = $environmentValue
@@ -98,7 +100,7 @@
 
     $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory `
         -EnvironmentVariables $environment -PidPath $pidPath -ParentProcessId $parentProcessId
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $powerShellPath = (Get-CurrentPowerShellExecutable).Path
     $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     # Lauf-Kennung aus dem Wartungsskript: Damit kann die Bereinigung genau die
     # Aufgaben dieses Laufs entfernen und laesst fremde/parallele Laeufe in

@@ -99,8 +99,17 @@ $script:MaintenanceModuleRoot = $PSScriptRoot
 # bestimmt; dieser Wert ist nur der Fallback fuer Einzelfunktionen.
 $script:MaintenanceLogFile = Join-Path -Path $env:USERPROFILE -ChildPath ("WinMaintenance_{0}.log" -f (Get-Date -Format 'yyyy-MM-dd_HH-mm'))
 
-# WSL-sudo-Passwort: DPAPI-verschluesselt im Repo, per .gitignore ausgeschlossen.
-$script:WslSudoCredentialFile = Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath '.secrets\wsl-sudo.credential'
+# WSL-sudo-Passwort: DPAPI-verschluesselt neben der WinMaintenance.json.
+# Das Einstiegsskript setzt WINMAINTENANCE_SECRETS_DIR auf sein eigenes
+# Verzeichnis (Scripts bzw. Deploy); ohne die Variable gilt der Modulort.
+# Per .gitignore ausgeschlossen.
+$secretDirectory = if (-not [string]::IsNullOrWhiteSpace($env:WINMAINTENANCE_SECRETS_DIR)) {
+    $env:WINMAINTENANCE_SECRETS_DIR
+}
+else {
+    Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath '.secrets'
+}
+$script:WslSudoCredentialFile = Join-Path -Path $secretDirectory -ChildPath 'wsl-sudo.credential'
 $script:WslSudoPasswordCache = $null
 
 # Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
@@ -118,9 +127,11 @@ $script:MaintenanceWatchdogDisabled = $false
 # Get-MaintenanceDiagnosticStagingRoot gefuellt und am Laufende entfernt).
 $script:MaintenanceDiagnosticStagingRoot = $null
 
-# Cache der bevorzugten PowerShell-Engine (von Get-PreferredPowerShellExecutable
-# gefuellt). Vorbelegt, damit StrictMode beim ersten Zugriff nicht anschlaegt.
-$script:PreferredPowerShellCache = $null
+# Cache der laufenden PowerShell-Engine (Get-CurrentPowerShellExecutable) und
+# der Modulpfade je Engine (Get-MaintenanceEngineModulePath). Vorbelegt, damit
+# StrictMode beim ersten Zugriff nicht anschlaegt.
+$script:CurrentPowerShellCache = $null
+$script:EngineModulePathCache = @{}
 
 $publicPath = Join-Path -Path $PSScriptRoot -ChildPath 'Public'
 $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'

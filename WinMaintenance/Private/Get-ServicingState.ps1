@@ -1,63 +1,87 @@
 ﻿function Get-ServicingState {
     <#
     .SYNOPSIS
-        Prueft, ob der Windows-Servicing-Stack gerade arbeitet.
+        Prueft, ob der Windows-Servicing-Stack gerade eine Transaktion ausfuehrt.
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Ein ausstehender Neustart allein
         blockiert SFC und DISM nicht: Der Marker sagt nur, dass ein Paket
         gestaged ist. SFC und DISM warten aber auf dieselbe CBS-Sperre wie
-        eine laufende Servicing-Transaktion. Diese Funktion sammelt die
-        Signale, die auf eine solche Transaktion hindeuten:
+        eine laufende Servicing-Transaktion.
 
-        - laufende Prozesse TiWorker.exe, TrustedInstaller.exe, DismHost.exe
+        Seit 0.49.0 prueft die Funktion nicht mehr allein die Praesenz von
+        Prozessen, sondern verlangt fuer eine Sperre einen Aktivitaetsbeleg:
+
         - CBS-Pakete, die auf die Installation warten (PackagesPending)
         - CBS-Sitzungen, die noch nicht abgeschlossen sind (Complete != 1)
         - ein von CBS gemeldeter Haenger (HangDetect = 1)
         - ein haengender Windows-Update-Dienst (wuauserv = StopPending)
-        - eine laufende Windows-Update-Orchestrierung (MoUsoCoreWorker)
+        - DismHost.exe nur, wenn dism.log innerhalb des Aktivitaetsfensters
+          geschrieben wurde
+        - TiWorker.exe/TrustedInstaller.exe nur, wenn CBS.log innerhalb des
+          Aktivitaetsfensters geschrieben wurde
+
+        Ein laufender DismHost ohne frische DISM-Logzeile (beispielsweise ein
+        von einem Fremdprogramm gestarteter, haengender Host) ist eine
+        Warnung und sperrt SFC/DISM nicht. Eine laufende
+        Update-Orchestrierung (MoUsoCoreWorker.exe) ist ebenfalls nur eine
+        Warnung: Ein Scan haelt die CBS-Sperre nicht.
 
         Reine Neustart-Marker (CBS\RebootPending, WindowsUpdate\RebootRequired)
-        und PendingFileRenameOperations zaehlen bewusst nicht: Sie blockieren
-        SFC/DISM nicht, solange keine Transaktion laeuft. Der saubere Lauf vom
-        10.12.2026 belegt das: CBS war gesetzt, der Stack aber idle.
+        und PendingFileRenameOperations zaehlen bewusst nicht. Der saubere Lauf
+        vom 10.12.2026 belegt das: CBS war gesetzt, der Stack aber idle.
 
-        Die Funktion veraendert keinen Systemzustand. Sie ist bewusst
-        konservativ: Ein laufender Servicing-Prozess gilt als aktiv, auch wenn
-        er gerade nur auf Ein-/Ausgabe wartet. Ein solcher Fehlalarm kostet
-        einen Lauf ohne SFC/DISM; ein uebersehener Servicing-Lauf kostet
-        dagegen den Watchdog-Abbruch.
+        Kann eine Protokolldatei nicht gelesen werden, gilt der zugehoerige
+        Prozess als Sperre (konservativ); das ist im Grund ausdruecklich
+        vermerkt. Die Funktion veraendert keinen Systemzustand.
+
+    .PARAMETER ActivityWindowMinutes
+        Zeitfenster in Minuten, in dem eine Logzeile als frisch gilt
+        (Standard 15).
 
     .EXAMPLE
         $state = Get-ServicingState
         if ($state.Active) { $state.Reasons }
 
+    .EXAMPLE
+        $state = Get-ServicingState -ActivityWindowMinutes 30
+
     .OUTPUTS
-        PSCustomObject mit Active (Boolean), Reasons (String[]) und Details
-        (String[] mit den konkreten Fundstellen fuer das Log).
+        PSCustomObject mit Active (Boolean), Reasons (String[]), Details
+        (String[]), Warnings (String[]), Processes (PSCustomObject[]),
+        ActivityWindowMinutes sowie DismLogLastWrite und CbsLogLastWrite.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param(
+        [ValidateRange(1, 1440)]
+        [int]$ActivityWindowMinutes = 15
+    )
 
     $reasons = New-Object System.Collections.Generic.List[string]
     $details = New-Object System.Collections.Generic.List[string]
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $processes = New-Object System.Collections.Generic.List[object]
 
-    foreach ($processName in @('TiWorker', 'TrustedInstaller', 'DismHost')) {
-        $processes = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
-        foreach ($process in $processes) {
-            $started = ''
+    $now = Get-Date
+    $windowStart = $now.AddMinutes(-1 * $ActivityWindowMinutes)
+
+    $logTimes = @{}
+    foreach ($logEntry in @(
+            @{ Name = 'DISM'; Path = (Join-Path $env:SystemRoot 'Logs\DISM\dism.log') },
+            @{ Name = 'CBS'; Path = (Join-Path $env:SystemRoot 'Logs\CBS\CBS.log') })) {
+        $logTime = $null
+        if (-not [string]::IsNullOrWhiteSpace($logEntry.Path)) {
             try {
-                if ($null -ne $process.StartTime) {
-                    $started = ' (seit ' + $process.StartTime.ToString('yyyy-MM-dd HH:mm:ss') + ')'
+                if (Test-Path -LiteralPath $logEntry.Path) {
+                    $logTime = (Get-Item -LiteralPath $logEntry.Path -ErrorAction Stop).LastWriteTime
                 }
             }
             catch {
-                $started = ''
+                Write-Verbose "$($logEntry.Name)-Protokoll nicht lesbar: $($_.Exception.Message)"
             }
-            $reasons.Add("$processName.exe laeuft$started") | Out-Null
-            $details.Add("Prozess $processName.exe (PID $($process.Id))$started") | Out-Null
         }
+        $logTimes[$logEntry.Name] = $logTime
     }
 
     $packagesPendingPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\PackagesPending'
@@ -115,17 +139,121 @@
         Write-Verbose "Windows-Update-Dienst nicht lesbar: $($_.Exception.Message)"
     }
 
-    foreach ($processName in @('MoUsoCoreWorker', 'usocoreworker')) {
-        $processes = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
-        if ($processes.Count -gt 0) {
-            $reasons.Add("Windows-Update-Orchestrierung laeuft ($processName.exe)") | Out-Null
-            $details.Add("Prozess $processName.exe (PID $($processes[0].Id))") | Out-Null
+    $knownNames = @('TiWorker', 'TrustedInstaller', 'DismHost', 'MoUsoCoreWorker', 'usocoreworker')
+    $cimFilter = (@($knownNames | ForEach-Object { "Name='$_.exe'" }) -join ' OR ')
+    $running = @()
+    try {
+        $running = @(Get-CimInstance -ClassName Win32_Process -Filter $cimFilter -ErrorAction Stop)
+    }
+    catch {
+        $warnings.Add("Prozessabfrage nicht moeglich: $($_.Exception.Message)") | Out-Null
+    }
+
+    foreach ($process in $running) {
+        $name = [IO.Path]::GetFileNameWithoutExtension([string]$process.Name)
+        if ($knownNames -notcontains $name) { continue }
+
+        $started = $null
+        try {
+            if ($null -ne $process.CreationDate) {
+                $started = [datetime]$process.CreationDate
+            }
         }
+        catch {
+            $started = $null
+        }
+        $ageMinutes = $null
+        if ($null -ne $started) {
+            $ageMinutes = [int]($now - $started).TotalMinutes
+        }
+        $startedText = if ($null -ne $started) { $started.ToString('yyyy-MM-dd HH:mm:ss') } else { 'unbekannt' }
+        $ageText = if ($null -ne $ageMinutes) { "$ageMinutes min" } else { 'unbekannt' }
+
+        $blocking = $false
+        $evidence = ''
+        $logTime = $null
+        switch ($name) {
+            'DismHost' {
+                $logTime = $logTimes['DISM']
+                if ($null -eq $logTime) {
+                    $blocking = $true
+                    $evidence = 'dism.log nicht lesbar; Aktivitaet nicht pruefbar'
+                }
+                elseif ($logTime -ge $windowStart) {
+                    $blocking = $true
+                    $evidence = "dism.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (innerhalb $ActivityWindowMinutes min)"
+                }
+                else {
+                    $evidence = "dism.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (ausserhalb $ActivityWindowMinutes min)"
+                }
+            }
+            'TiWorker' {
+                $logTime = $logTimes['CBS']
+                if ($null -eq $logTime) {
+                    $blocking = $true
+                    $evidence = 'CBS.log nicht lesbar; Aktivitaet nicht pruefbar'
+                }
+                elseif ($logTime -ge $windowStart) {
+                    $blocking = $true
+                    $evidence = "CBS.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (innerhalb $ActivityWindowMinutes min)"
+                }
+                else {
+                    $evidence = "CBS.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (ausserhalb $ActivityWindowMinutes min)"
+                }
+            }
+            'TrustedInstaller' {
+                $logTime = $logTimes['CBS']
+                if ($null -eq $logTime) {
+                    $blocking = $true
+                    $evidence = 'CBS.log nicht lesbar; Aktivitaet nicht pruefbar'
+                }
+                elseif ($logTime -ge $windowStart) {
+                    $blocking = $true
+                    $evidence = "CBS.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (innerhalb $ActivityWindowMinutes min)"
+                }
+                else {
+                    $evidence = "CBS.log zuletzt $($logTime.ToString('yyyy-MM-dd HH:mm:ss')) (ausserhalb $ActivityWindowMinutes min)"
+                }
+            }
+            default {
+                $blocking = $false
+                $evidence = 'Update-Orchestrierung; ein Scan haelt die CBS-Sperre nicht'
+            }
+        }
+
+        $processes.Add([pscustomobject]@{
+                Name = $name
+                Id = [int]$process.ProcessId
+                ParentId = [int]$process.ParentProcessId
+                Started = $started
+                AgeMinutes = $ageMinutes
+                Blocking = $blocking
+                Evidence = $evidence
+            }) | Out-Null
+
+        $processText = "$name.exe laeuft (PID $($process.ProcessId), Eltern-PID $($process.ParentProcessId), gestartet $startedText, Alter $ageText): $evidence"
+        if ($blocking) {
+            $reasons.Add($processText) | Out-Null
+            $details.Add("Prozess $name.exe (PID $($process.ProcessId)): $evidence") | Out-Null
+        }
+        else {
+            $warnings.Add($processText) | Out-Null
+            $details.Add("Hinweis zu $name.exe (PID $($process.ProcessId)): $evidence") | Out-Null
+        }
+    }
+
+    foreach ($warningText in $warnings) {
+        Write-Verbose "Servicing-Hinweis: $warningText"
     }
 
     return [pscustomobject]@{
         Active = ($reasons.Count -gt 0)
-        Reasons = @($reasons)
-        Details = @($details)
+        Reasons = $reasons.ToArray()
+        Details = $details.ToArray()
+        Warnings = $warnings.ToArray()
+        Processes = $processes.ToArray()
+        ActivityWindowMinutes = $ActivityWindowMinutes
+        DismLogLastWrite = $logTimes['DISM']
+        CbsLogLastWrite = $logTimes['CBS']
     }
 }

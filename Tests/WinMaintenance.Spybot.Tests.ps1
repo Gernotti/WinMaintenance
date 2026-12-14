@@ -226,7 +226,7 @@ Describe 'Update-Spybot' {
             Mock Write-EventLog { }
             Mock Get-SpybotInstallation { New-TestSpybotInstallation }
             Mock Test-IsElevated { $false }
-            Mock Get-PreferredPowerShellExecutable {
+            Mock Get-CurrentPowerShellExecutable {
                 [pscustomobject]@{ Path = 'C:\fake\powershell.exe'; Engine = 'Windows PowerShell'; IsPowerShell7 = $false }
             }
             Mock Invoke-ElevatedCommand { 0 }

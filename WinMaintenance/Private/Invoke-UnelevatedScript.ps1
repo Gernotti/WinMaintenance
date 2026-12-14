@@ -38,6 +38,6 @@
         [int]$TimeoutMinutes = 240
     )
 
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $powerShellPath = (Get-CurrentPowerShellExecutable).Path
     return Invoke-UnelevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ScriptPath) -LogFile $LogFile -WorkingDirectory $WorkingDirectory -TimeoutMinutes $TimeoutMinutes
 }

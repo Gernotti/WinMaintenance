@@ -61,8 +61,17 @@
         $parentProcessId = $parsedMainProcessId
     }
 
-    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -ParentProcessId $parentProcessId
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    # PSModulePath und das Secrets-Verzeichnis gehen ausdruecklich mit: Der
+    # erhoehte Prozess soll dieselbe Engine und dieselbe Ablage verwenden.
+    $wrapperEnvironment = @{}
+    foreach ($environmentName in @('PSModulePath', 'WINMAINTENANCE_SECRETS_DIR')) {
+        $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)
+        if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {
+            $wrapperEnvironment[$environmentName] = $environmentValue
+        }
+    }
+    $context = New-ContextCommandWrapper -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -ParentProcessId $parentProcessId -EnvironmentVariables $wrapperEnvironment
+    $powerShellPath = (Get-CurrentPowerShellExecutable).Path
     $action = Get-HeadlessConsoleAction -PowerShellPath $powerShellPath -WrapperPath $context.WrapperPath
 
     $wrapperHandle = $null

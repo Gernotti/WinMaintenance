@@ -120,13 +120,7 @@
                 if ($useElevatedChild) {
                     'MiKTeX: Shared-Setup erkannt - Ablauf wird erhoeht ausgefuehrt (eine UAC-Abfrage).' |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    $preferredPowerShell = Get-PreferredPowerShellExecutable
-                    if ($null -ne $preferredPowerShell) {
-                        $powerShellPath = $preferredPowerShell.Path
-                    }
-                    else {
-                        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                    }
+                    $powerShellPath = (Get-CurrentPowerShellExecutable).Path
                     $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) -LogFile $LogPath -WorkingDirectory $env:USERPROFILE
                 }
                 else {

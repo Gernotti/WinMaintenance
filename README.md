@@ -64,17 +64,21 @@ voraus.
   Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
   wird der Schritt übersprungen.
 
-### Engine-Erkennung
+### Engine
 
-Das Skript prüft zu Beginn, welche PowerShell-Engines verfügbar sind
-(`pwsh.exe` für PowerShell 7, `powershell.exe` für Windows PowerShell 5.1).
-Jede gefundene Engine wird mit einem kurzen Testaufruf verifiziert (Start,
-Version, Exit-Code); ist PowerShell 7 nutzbar, wird sie bevorzugt. Die gewählte
-Engine wird auf der Konsole und im Log angezeigt und für alle Kindprozesse, die
-De-Elevierung, den Abschluss und die Wartungsschritte verwendet. Läuft das
-Skript bereits erhöht unter Windows PowerShell 5.1, startet es sich mit
-PowerShell 7 neu, sofern verfügbar. Ist keine Engine nutzbar, greift ein
-Fallback auf `powershell.exe`.
+Die beim Aufruf verwendete PowerShell-Version bleibt für den gesamten Lauf
+erhalten. Ein Aufruf aus Windows PowerShell 5.1 startet bei Bedarf eine
+erhöhte 5.1-Sitzung; ein Aufruf aus PowerShell 7 entsprechend eine erhöhte
+7er-Sitzung. Wird die UAC-Freigabe verweigert, läuft dieselbe Engine im
+eingeschränkten Benutzermodus weiter. Eine bereits erhöhte Shell führt das
+Skript direkt aus, ohne eine neue zu öffnen. De-elevierte Kindprozesse und
+Wartungsschritte verwenden dieselbe Engine.
+
+Beim Start wird `PSModulePath` auf den Standard der laufenden Engine
+zurückgesetzt. Wird etwa 5.1 aus einer 7er-Shell gestartet, erbt sie sonst
+die WindowsApps-Module von PowerShell 7; der Import von
+`Microsoft.PowerShell.Security` scheitert dann mit doppelten Typdaten
+(Lauf 14.12.2026).
 
 ## Verwendung
 
@@ -123,6 +127,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
 | `-DisableWatchdog` | Deaktiviert den Watchdog für diesen Lauf. Kein Schritt wird wegen einer Zeitüberschreitung abgebrochen; im TUI sind die Timeout-Werte ausgegraut und nicht änderbar. Während des Laufs schaltet die Taste `t` denselben Modus ein und wieder aus. |
 | `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
+| `-TestServicing` | Prüft nur die Windows-Servicing-Erkennung: keine TUI, kein Tageslog, kein EventLog, keine Dateiänderung, keine UAC-Abfrage. Exit 0 = frei, 91 = Sperre aktiv, 90 = Prüfung nicht möglich. Mit `-Json` als JSON, mit `-ActivityWindowMinutes` (Standard 15) für das Zeitfenster. |
 | `-Help` | Zeigt die vollständige Hilfe mit Syntax, Parameterbeschreibungen, Beispielen und Exit-Codes und beendet das Skript mit Exit-Code 0 - ohne TUI, UAC oder Wartung. Kurzform: `-h`; `--help` bindet ebenfalls auf denselben Schalter. |
 
 `-UseSavedConfig`, `-AllSteps` und `-ConfigAction` sind eigene ParameterSets und
@@ -130,8 +135,8 @@ schließen sich dadurch gegenseitig aus; `-IncludeAllOptions` ist nur zusammen m
 `-AllSteps` zulässig. `-ConfigAction` läuft immer allein: Es unterbindet
 UAC-Abfrage, TUI und jede WSL-Passwortprüfung. Fehlt beim `Backup` oder `Swap`
 eine benötigte Datei, endet das Skript vor jeder UAC-Abfrage mit Exit-Code 96
-und EventID 2012. Bei einem UAC- oder Engine-Neustart werden die Parameter
-unverändert weitergegeben. `-DisableWatchdog` allein startet weiterhin das TUI;
+und EventID 2012. Bei einem UAC-Neustart werden die Parameter unverändert
+weitergegeben. `-DisableWatchdog` allein startet weiterhin das TUI;
 nur die Timeout-Werte sind dort fest.
 
 `-Help` (Kurzform `-h`, auch `--help`) ist in allen ParameterSets erlaubt und hat
@@ -1557,7 +1562,9 @@ apt-get -y autoclean
 ```
 
 **sudo-Passwort:** Es liegt DPAPI-verschlüsselt (an Benutzer und Rechner
-gebunden) in `.secrets/wsl-sudo.credential`. Der Ordner ist per `.gitignore`
+gebunden) in `.secrets/wsl-sudo.credential`, immer neben der
+`WinMaintenance.json`: bei einem Repo-Lauf unter `Scripts\.secrets`, bei
+einem Bundle-Lauf unter `Deploy\.secrets`. Der Ordner ist per `.gitignore`
 ausgeschlossen; die Datei erhält eine auf den aktuellen Benutzer beschränkte
 ACL. Weicht das gespeicherte Passwort ab oder fehlt die Datei, fragt
 `Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe und überschreibt

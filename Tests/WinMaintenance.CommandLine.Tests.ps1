@@ -84,15 +84,15 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
 
     It 'gibt die Parameter beim UAC- und Engine-Neustart weiter' {
         $text = [IO.File]::ReadAllText($scriptPath)
-        $relaunchLines = @($text -split "`r?`n" | Where-Object { $_ -match '-ArgumentList \$elevatedArguments|-ArgumentList \$engineArguments' })
-        $relaunchLines.Count | Should -Be 2
+        $relaunchLines = @($text -split "`r?`n" | Where-Object { $_ -match '-ArgumentList \$elevatedArguments' })
+        $relaunchLines.Count | Should -Be 1
         $text | Should -Match ([regex]::Escape('$relaunchArguments'))
         $text | Should -Match ([regex]::Escape("'DisableWatchdog'"))
     }
 
     It 'gibt den urspruenglichen Aufrufkontext beim UAC- und Engine-Neustart weiter' {
         $text = [IO.File]::ReadAllText($scriptPath)
-        ([regex]::Matches($text, [regex]::Escape('-InvocationContext $invocationContext'))).Count | Should -Be 2
+        ([regex]::Matches($text, [regex]::Escape('-InvocationContext $invocationContext'))).Count | Should -Be 1
         $text | Should -Match ([regex]::Escape('$invocationContext = ''unelevated-uac'''))
         $text | Should -Match ([regex]::Escape('Ausfuehrung: $currentEngineLabel'))
         $text.Contains('-and $_ -ne ''InvocationContext''') | Should -Be $true

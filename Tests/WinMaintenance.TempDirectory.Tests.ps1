@@ -432,7 +432,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 Clear-TempDirectory
 
                 Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -like '*powershell.exe' -and ($ArgumentList -contains '-File')
+                    $FilePath -match '(?i)(powershell|pwsh)\.exe$' -and ($ArgumentList -contains '-File')
                 }
                 (Test-Path -LiteralPath $logFile) | Should -Be $false
             }

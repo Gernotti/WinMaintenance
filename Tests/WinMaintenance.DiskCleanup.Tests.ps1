@@ -345,7 +345,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 Invoke-DiskCleanup
 
                 Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $FilePath -like '*powershell.exe' -and $ArgumentList -like '*Clear-RecycleBin*'
+                    $FilePath -match '(?i)(powershell|pwsh)\.exe$' -and $ArgumentList -like '*Clear-RecycleBin*'
                 }
                 Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                     $InputObject -like 'Papierkorb: 2 Eintraege vorgefunden, 100 MB freigegeben*Exit-Code 0*'
