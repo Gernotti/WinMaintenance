@@ -173,9 +173,20 @@ param(
     [ValidateSet('Reset', 'Backup', 'Swap')]
     [string]$ConfigAction,
 
-    # Intern: Aufrufkontext beim Selbst-Neustart (UAC oder bevorzugte
-    # Engine). Wird nur vom Skript selbst gesetzt und deshalb nicht in der
-    # Hilfe gefuehrt.
+    # Nur die Servicing-Erkennung ausfuehren und das Ergebnis ausgeben.
+    # Keine TUI, kein Tageslog, kein EventLog, keine Dateiaenderung.
+    [Parameter(ParameterSetName = 'ServicingCheck', Mandatory = $true)]
+    [switch]$TestServicing,
+
+    [Parameter(ParameterSetName = 'ServicingCheck')]
+    [switch]$Json,
+
+    [Parameter(ParameterSetName = 'ServicingCheck')]
+    [ValidateRange(1, 1440)]
+    [int]$ActivityWindowMinutes = 15,
+
+    # Intern: Aufrufkontext beim Selbst-Neustart per UAC. Wird nur vom
+    # Skript selbst gesetzt und deshalb nicht in der Hilfe gefuehrt.
     [Parameter(DontShow = $true)]
     [string]$InvocationContext,
 
@@ -183,6 +194,7 @@ param(
     [Parameter(ParameterSetName = 'SavedConfig')]
     [Parameter(ParameterSetName = 'AllSteps')]
     [Parameter(ParameterSetName = 'ConfigAction')]
+    [Parameter(ParameterSetName = 'ServicingCheck')]
     [Alias('h')]
     [switch]$Help
 )
@@ -190,6 +202,7 @@ param(
 $ErrorActionPreference = "Stop"
 $ExitCode = 0
 $script:failedSteps = New-Object System.Collections.Generic.List[string]
+$script:skippedSteps = New-Object System.Collections.Generic.List[string]
 
 # Merkt sich jeden gescheiterten Schritt fuer die Zusammenfassung. Der
 # Exit-Code allein nennt nur den zuletzt gesetzten Schritt.
@@ -254,6 +267,10 @@ function Write-CommandLineError {
     }
 }
 
+# Ablage der DPAPI-verschluesselten Geheimnisse neben der
+# WinMaintenance.json: im Repo 'Scripts\.secrets', im Bundle 'Deploy\.secrets'.
+$env:WINMAINTENANCE_SECRETS_DIR = Join-Path $PSScriptRoot '.secrets'
+
 # ------------------------------------------------------------
 # Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
 # und die Modul-Hilfsfunktionen verfuegbar sind)
@@ -261,6 +278,89 @@ function Write-CommandLineError {
 $moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
 Import-Module $moduleManifest -Force
 $maintenanceModule = Get-Module -Name 'WinMaintenance'
+
+# Modulpfad auf den Standard der laufenden Engine zuruecksetzen. Wird das
+# Skript aus einer fremden Engine gestartet (etwa 5.1 aus einer 7er-Shell),
+# erbt es deren PSModulePath; Microsoft.PowerShell.Security laesst sich dann
+# mit doppelten Typdaten nicht laden (Lauf 14.12.2026).
+try {
+    $currentEngineModulePath = & $maintenanceModule { Get-MaintenanceEngineModulePath }
+    if (-not [string]::IsNullOrWhiteSpace($currentEngineModulePath)) {
+        $env:PSModulePath = $currentEngineModulePath
+    }
+}
+catch {
+    Write-Verbose "PSModulePath nicht normalisierbar: $($_.Exception.Message)"
+}
+
+# -TestServicing: ausschliesslich die Servicing-Erkennung, ohne TUI, Logdatei,
+# EventLog, Diagnose oder Dateisystemaenderung. Exit 0 = frei, 91 = Sperre,
+# 90 = Pruefung nicht moeglich.
+if ($PSCmdlet.ParameterSetName -eq 'ServicingCheck') {
+    $servicingCheckState = $null
+    try {
+        $servicingCheckState = & $maintenanceModule {
+            param($WindowMinutes)
+            Get-ServicingState -ActivityWindowMinutes $WindowMinutes
+        } $ActivityWindowMinutes
+
+        # Testhaken wie im regulaeren Lauf: erzwingt den aktiven oder inaktiven
+        # Fall, ohne Prozesse oder Registrierung zu lesen.
+        if ($env:WINMAINTENANCE_TEST_SERVICING_ACTIVE -eq '1') {
+            $servicingCheckState = [pscustomobject]@{
+                Active = $true
+                Reasons = @('Testkontext: Servicing aktiv')
+                Details = @('WINMAINTENANCE_TEST_SERVICING_ACTIVE=1')
+                Warnings = @()
+                Processes = @()
+                ActivityWindowMinutes = $ActivityWindowMinutes
+                DismLogLastWrite = $null
+                CbsLogLastWrite = $null
+            }
+        }
+        elseif ($env:WINMAINTENANCE_TEST_SERVICING_IDLE -eq '1') {
+            $servicingCheckState = [pscustomobject]@{
+                Active = $false
+                Reasons = @()
+                Details = @()
+                Warnings = @()
+                Processes = @()
+                ActivityWindowMinutes = $ActivityWindowMinutes
+                DismLogLastWrite = $null
+                CbsLogLastWrite = $null
+            }
+        }
+    }
+    catch {
+        if ($Json) {
+            [pscustomobject]@{ Active = $false; Error = $_.Exception.Message } | ConvertTo-Json -Depth 4
+        }
+        else {
+            Write-Output "Servicing-Pruefung nicht moeglich: $($_.Exception.Message)"
+        }
+        exit 90
+    }
+
+    if ($Json) {
+        $servicingCheckState | ConvertTo-Json -Depth 6
+    }
+    else {
+        $statusText = if ($servicingCheckState.Active) { 'aktiv' } else { 'inaktiv' }
+        Write-Output "Servicing-Pruefung (Fenster $ActivityWindowMinutes min): $statusText"
+        foreach ($reasonText in @($servicingCheckState.Reasons)) {
+            Write-Output "Sperre: $reasonText"
+        }
+        foreach ($warningText in @($servicingCheckState.Warnings)) {
+            Write-Output "Hinweis: $warningText"
+        }
+        if (-not $servicingCheckState.Active -and @($servicingCheckState.Warnings).Count -eq 0) {
+            Write-Output 'Keine Servicing-Aktivitaet erkannt.'
+        }
+    }
+
+    if ($servicingCheckState.Active) { exit 91 }
+    exit 0
+}
 
 # Testhaken: Bundle-Smoke-Test nach Extraktion und Modulimport beenden.
 if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
@@ -318,8 +418,7 @@ if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
     }
 }
 
-# Parameter fuer einen Neustart (UAC oder bevorzugte Engine) unveraendert
-# weitergeben.
+# Parameter fuer einen UAC-Neustart unveraendert weitergeben.
 $forwardedParameterNames = @(
     'UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
     'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction'
@@ -358,8 +457,8 @@ if ($restrictedMode) {
     Write-Host 'Eingeschraenkter Benutzermodus erzwungen (-SkipElevation); erhoehte Schritte bleiben aus.' -ForegroundColor Yellow
 }
 
-# Urspruenglicher Aufrufkontext. Beim Selbst-Neustart per UAC oder mit der
-# bevorzugten Engine wird der Wert als interner Parameter weitergereicht.
+# Urspruenglicher Aufrufkontext. Beim Selbst-Neustart per UAC wird der Wert
+# als interner Parameter weitergereicht.
 # Ohne Uebergabe leitet er sich aus dem effektiven Rechtekontext ab.
 $invocationContext = if (-not [string]::IsNullOrWhiteSpace($InvocationContext)) {
     $InvocationContext.Trim().ToLowerInvariant()
@@ -375,18 +474,11 @@ else {
 }
 
 # ------------------------------------------------------------
-# Bevorzugte PowerShell-Engine ermitteln: PowerShell 7, sonst 5.1
-# (private Modulfunktion, daher ueber den Modulkontext aufrufen)
+# Laufende PowerShell-Engine verwenden: kein Wechsel zwischen den
+# Versionen, weder fuer den UAC-Neustart noch fuer Kindprozesse.
 # ------------------------------------------------------------
-$preferredPowerShell = & $maintenanceModule { Get-PreferredPowerShellExecutable }
-if ($null -ne $preferredPowerShell) {
-    $powerShellPath = $preferredPowerShell.Path
-    $preferredEngineLabel = "$($preferredPowerShell.Engine)"
-}
-else {
-    $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $preferredEngineLabel = 'Windows PowerShell (Fallback)'
-}
+$currentPowerShell = & $maintenanceModule { Get-CurrentPowerShellExecutable }
+$powerShellPath = $currentPowerShell.Path
 
 if ($PSVersionTable.PSEdition -eq 'Core') {
     $currentEngineLabel = "PowerShell $($PSVersionTable.PSVersion)"
@@ -394,7 +486,7 @@ if ($PSVersionTable.PSEdition -eq 'Core') {
 else {
     $currentEngineLabel = "Windows PowerShell $($PSVersionTable.PSVersion)"
 }
-$preflightMessages.Add("PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel.") | Out-Null
+$preflightMessages.Add("PowerShell-Engine: $currentEngineLabel.") | Out-Null
 # ------------------------------------------------------------
 # Rechtepruefung: bei Bedarf selbst erhoeht neu starten. Wird die
 # UAC-Freigabe verweigert, laeuft die Wartung im eingeschraenkten
@@ -497,29 +589,11 @@ if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -e
     }
 }
 
-Write-Host "PowerShell-Engine: $currentEngineLabel; bevorzugt: $preferredEngineLabel" -ForegroundColor Gray
+Write-Host "PowerShell-Engine: $currentEngineLabel" -ForegroundColor Gray
 
-# Bereits erhoeht, aber unter Windows PowerShell 5.1 gestartet: mit
-# PowerShell 7 neu starten, sofern nutzbar. Im eingeschraenkten Modus
-# entfaellt der Neustart, damit nicht erneut eine UAC-Abfrage erscheint.
-if (-not $restrictedMode -and
-    $env:WINMAINTENANCE_TEST_NO_ELEVATION -ne '1' -and
-    $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and
-    $env:WINMAINTENANCE_ENGINE_RELAUNCH -ne '1' -and
-    $null -ne $preferredPowerShell -and
-    $preferredPowerShell.IsPowerShell7 -and
-    $PSVersionTable.PSVersion.Major -lt 7) {
-    Write-Host "Starte mit $preferredEngineLabel neu (bereits erhoeht)..." -ForegroundColor Yellow
-    try {
-        $env:WINMAINTENANCE_ENGINE_RELAUNCH = '1'
-        $engineArguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$relaunchArguments -InvocationContext $invocationContext"
-        $engineProcess = Start-Process -FilePath $powerShellPath -ArgumentList $engineArguments -WorkingDirectory $PSScriptRoot -Wait -PassThru
-        exit $engineProcess.ExitCode
-    }
-    catch {
-        Write-Host "Neustart mit PowerShell 7 fehlgeschlagen: $($_.Exception.Message) - weiter mit der aktuellen Engine." -ForegroundColor Yellow
-    }
-}
+# Kein Engine-Wechsel: Die beim Aufruf verwendete PowerShell-Version bleibt
+# fuer den gesamten Lauf erhalten, auch im eingeschraenkten Modus. Der
+# UAC-Neustart oben nutzt denselben Pfad.
 
 # ------------------------------------------------------------
 # Neustart-Status einmal vor TUI und Lauf ermitteln. Exit-Code 1618 bedeutet
@@ -543,7 +617,7 @@ catch {
 # Die gespeicherte TUI-Auswahl bleibt unveraendert und gilt beim naechsten
 # Lauf wieder.
 # ------------------------------------------------------------
-$servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @() }
+$servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @(); Warnings = @(); Processes = @() }
 try {
     $servicingState = & $maintenanceModule { Get-ServicingState }
 }
@@ -560,11 +634,13 @@ if ($env:WINMAINTENANCE_TEST_SERVICING_ACTIVE -eq '1') {
         Active = $true
         Reasons = @('Testkontext: Servicing aktiv')
         Details = @('WINMAINTENANCE_TEST_SERVICING_ACTIVE=1')
+        Warnings = @()
+        Processes = @()
     }
 }
 elseif ($env:WINMAINTENANCE_TEST_SERVICING_IDLE -eq '1' -or
     ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current' -and $env:WINMAINTENANCE_TEST_SERVICING_ACTIVE -ne '1')) {
-    $servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @() }
+    $servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @(); Warnings = @(); Processes = @() }
 }
 
 if ($pendingRebootState.Pending) {
@@ -585,6 +661,9 @@ if ($servicingState.Active) {
 }
 else {
     $preflightMessages.Add('Windows-Servicing: inaktiv.') | Out-Null
+    if (@($servicingState.Warnings).Count -gt 0) {
+        $preflightMessages.Add("Windows-Servicing-Hinweis: $($servicingState.Warnings -join '; ')") | Out-Null
+    }
 }
 
 # ------------------------------------------------------------
@@ -695,6 +774,7 @@ $wslPasswordRequired = $false
 $wslUnavailable = $false
 $wslBlockedReason = ''
 $wslCredential = $null
+$wslCredentialError = ''
 if ($SkipWslUpdate) {
     $wslBlockedReason = 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
     Write-Host $wslBlockedReason -ForegroundColor Yellow
@@ -721,13 +801,20 @@ else {
         }
     }
     catch {
-        if ($parameterMode) {
-            $wslBlockedReason = "Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich ($($_.Exception.Message))."
+        $wslCredentialError = $_.Exception.Message
+        if ($wslCredentialError -match 'Microsoft\.PowerShell\.Security|konnte aber nicht geladen werden') {
+            # Modul ladbar erst nach der PSModulePath-Normalisierung; ein
+            # TUI-Versuch wuerde denselben Fehler erneut ausloesen.
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: PowerShell-Modul nicht ladbar ($wslCredentialError)."
+            $wslPasswordRequired = $false
+        }
+        elseif ($parameterMode) {
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich ($wslCredentialError)."
         }
         else {
             $wslPasswordRequired = $true
         }
-        Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $wslCredentialError" -ForegroundColor Yellow
     }
 }
 
@@ -741,7 +828,12 @@ elseif ($wslUnavailable) {
     $wslPreflightText = "WSL-sudo-Pruefung: nicht verfuegbar ($wslBlockedReason)."
 }
 elseif ($wslPasswordRequired) {
-    $wslPreflightText = 'WSL-sudo-Pruefung: Passwort erforderlich; Abfrage erfolgt im TUI.'
+    if ([string]::IsNullOrWhiteSpace($wslCredentialError)) {
+        $wslPreflightText = 'WSL-sudo-Pruefung: Passwort erforderlich; Abfrage erfolgt im TUI.'
+    }
+    else {
+        $wslPreflightText = "WSL-sudo-Pruefung fehlgeschlagen: $wslCredentialError; Abfrage erfolgt im TUI."
+    }
 }
 elseif ($null -ne $wslCredential) {
     $wslPreflightText = "WSL-sudo-Pruefung: $($wslCredential.Message)"
@@ -1160,7 +1252,7 @@ function Invoke-UserContextScript {
 # ------------------------------------------------------------
 $session = Start-WindowsMaintenance
 # Ausfuehrungszeile direkt nach dem Logkopf: laufende Engine mit Edition und
-# urspruenglicher Aufrufkontext (auch nach einem UAC- oder Engine-Neustart).
+# urspruenglicher Aufrufkontext (auch nach einem UAC-Neustart).
 "Ausfuehrung: $currentEngineLabel ($($PSVersionTable.PSEdition)); Aufruf: $invocationText." |
     Write-MaintenanceStepLog -LogPath $session.LogPath
 Write-Host "=== Windows Vollwartung gestartet ===" -ForegroundColor Cyan
@@ -1187,6 +1279,13 @@ if ($servicingState.Active) {
         Write-Host $servicingMessage -ForegroundColor Yellow
     }
     Write-MaintenanceStepEvent -Message $servicingMessage -EventID 2018 -Type Warning
+}
+elseif (@($servicingState.Warnings).Count -gt 0) {
+    $servicingWarningMessage = "Windows-Servicing-Hinweis: $($servicingState.Warnings -join '; ')"
+    if (-not $tuiLaunched) {
+        Write-Host $servicingWarningMessage -ForegroundColor DarkYellow
+    }
+    Write-MaintenanceStepEvent -Message $servicingWarningMessage -EventID 2019 -Type Warning
 }
 
 # ------------------------------------------------------------
@@ -1252,6 +1351,16 @@ foreach ($stepId in $stepDisplayNames.Keys) {
     $script:stepIdByDisplayName[$stepDisplayNames[$stepId]] = $stepId
 }
 
+# Numerische Schrittposition fuer Get-MaintenanceStepEventId. Die Ids sind
+# interne Kurznamen; nur die Position bestimmt den EventID-Block.
+$script:stepNumberByStepId = @{
+    'DiskCleanup' = 1; 'Sfc1' = 2; 'Dism' = 3; 'Sfc2' = 4; 'Defrag' = 5
+    'Choco' = 6; 'Bloatware' = 7; 'ComponentCleanup' = 8; 'MikTex' = 9
+    'Java' = 10; 'ArtCraft' = 11; 'Games' = 12; 'VirtualBox' = 13
+    'CliTools' = 14; 'Conda' = 15; 'DevCache' = 16; 'Wsl' = 17
+    'WinUpdate' = 18; 'Defender' = 19; 'Spybot' = 20; 'Store' = 21
+}
+
 function Write-MaintenanceStepSkip {
     <#
     .SYNOPSIS
@@ -1272,6 +1381,12 @@ function Write-MaintenanceStepSkip {
     )
 
     $stepId = $script:stepIdByDisplayName[$DisplayName]
+    $stepNumber = if ($null -ne $stepId -and $script:stepNumberByStepId.ContainsKey($stepId)) {
+        [int]$script:stepNumberByStepId[$stepId]
+    }
+    else {
+        0
+    }
     if ($null -ne $stepId -and $script:servicingRestrictedSteps.ContainsKey($stepId)) {
         $message = "$DisplayName uebersprungen: Windows-Servicing ist aktiv; SFC/DISM bleiben fuer diesen Lauf deaktiviert."
     }
@@ -1287,6 +1402,20 @@ function Write-MaintenanceStepSkip {
 
     Write-Host $message -ForegroundColor Gray
     $message | Write-MaintenanceStepLog -LogPath $session.LogPath
+
+    if (-not $script:skippedSteps.Contains($DisplayName)) {
+        $script:skippedSteps.Add($DisplayName) | Out-Null
+    }
+    if ($stepNumber -ge 1) {
+        # Auch uebersprungene Schritte erhalten ein Ereignis, damit Tageslog
+        # und EventLog dieselbe Abdeckung haben. Get-MaintenanceStepEventId
+        # ist privat und daher ueber den Modulkontext aufzurufen.
+        $skipEventId = & $maintenanceModule {
+            param($Id)
+            Get-MaintenanceStepEventId -StepId $Id -Kind Skipped
+        } $stepNumber
+        Write-MaintenanceStepEvent -Message $message -EventID $skipEventId -Type Warning
+    }
 }
 
 if ($restrictedMode) {
@@ -2987,7 +3116,7 @@ if ($script:stepEnabled['DevCache']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Entwickler-Caches leeren uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Entwickler-Caches leeren'
 }
 
 # ============================================================
@@ -2999,7 +3128,7 @@ if ($script:stepEnabled['Wsl']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-Host "Ubuntu-Update (WSL) uebersprungen (TUI)." -ForegroundColor Gray
+    Write-MaintenanceStepSkip -DisplayName 'Ubuntu-Update (WSL)'
 }
 
 # ============================================================
@@ -3084,6 +3213,7 @@ $userSummaryTimeFile = Join-Path $userContextDirectory 'summarytime.txt'
 $userExitCodeFile = Join-Path $userContextDirectory 'exitcode.txt'
 $userStoreExitFile = Join-Path $userContextDirectory 'storeexit.txt'
 $userFailedStepsFile = Join-Path $userContextDirectory 'failed-steps.txt'
+$userSkippedStepsFile = Join-Path $userContextDirectory 'skipped-steps.txt'
 $userStoreWatchdogFile = Join-Path $userContextDirectory 'store-watchdog.count'
 $userChildLog = Join-Path $userContextDirectory 'child.log'
 $userChildScript = Join-Path $userContextDirectory 'final.ps1'
@@ -3097,6 +3227,7 @@ $escapedSummaryFile = $userSummaryFile.Replace("'", "''")
 $escapedSummaryTimeFile = $userSummaryTimeFile.Replace("'", "''")
 $escapedExitCodeFile = $userExitCodeFile.Replace("'", "''")
 $escapedFailedStepsFile = $userFailedStepsFile.Replace("'", "''")
+$escapedSkippedStepsFile = $userSkippedStepsFile.Replace("'", "''")
 $escapedStoreExitFile = $userStoreExitFile.Replace("'", "''")
 $escapedStoreWatchdogFile = $userStoreWatchdogFile.Replace("'", "''")
 
@@ -3190,6 +3321,14 @@ $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
     Write-Host "`n>>> Starte: Microsoft Store Updates" -ForegroundColor Yellow
+    # Aeusserer Schrittabschnitt; der Kindprozess schreibt die innere
+    # 'Store-Aktualisierung'. Ohne diese Zeile fehlte im Tageslog ein
+    # Startmarker fuer den Hauptschritt (Lauf 14.12.2026). Die Funktion ist
+    # privat und laeuft deshalb im Modulkontext.
+    & $maintenanceModule {
+        param($SectionName)
+        Write-MaintenanceLogSection -Name $SectionName | Out-Null
+    } 'Microsoft Store Updates'
 
     $script:stepCounter = $script:stepCounter + 1
     # Die Store-CLI-Phasen sind Suche, Installation und Nachkontrolle. Die
@@ -3236,11 +3375,16 @@ else {
     }
     Write-Host "`n$storeSkipMessage" -ForegroundColor Gray
     $storeSkipMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+    Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipMessage
+    if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
+        $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
+    }
 }
 
 $summary = $null
 $storeExitCode = 21
 $summarySeconds = $null
+$storeOutcomeWritten = $false
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
     # mit Unteroption 10 Minuten.
@@ -3308,6 +3452,34 @@ try {
     # Abschlussmeldung der Store-Laufzeit zu.
     $storeStopwatch.Stop()
 
+    # Aeusserer Abschlussmarker des Store-Schritts (die innere
+    # 'Store-Aktualisierung' endet bereits im Kindprozess).
+    $storeOuterStatus = if ($storeUserSkip) {
+        'uebersprungen'
+    }
+    elseif ($storeExitCode -eq 0) {
+        'erledigt'
+    }
+    elseif ($ExitCode -eq 97) {
+        'abgebrochen'
+    }
+    else {
+        'gescheitert'
+    }
+    if ($storeOuterStatus -eq 'erledigt') {
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'erledigt' -ElapsedSeconds $storeStopwatch.Elapsed.TotalSeconds
+    }
+    else {
+        $storeOuterReason = if ($storeOuterStatus -eq 'uebersprungen') {
+            if ([string]::IsNullOrWhiteSpace($storeSkipReason)) { 'Microsoft Store Updates uebersprungen.' } else { $storeSkipReason }
+        }
+        else {
+            "Microsoft Store Updates beendet mit Exit-Code $storeExitCode."
+        }
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $storeOuterStatus -Reason $storeOuterReason
+    }
+    $storeOutcomeWritten = $true
+
     # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
     # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
     if ($script:failedSteps.Count -gt 0) {
@@ -3315,6 +3487,13 @@ try {
     }
     elseif (Test-Path -LiteralPath $userFailedStepsFile) {
         Remove-Item -LiteralPath $userFailedStepsFile -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($script:skippedSteps.Count -gt 0) {
+        [IO.File]::WriteAllLines($userSkippedStepsFile, [string[]]$script:skippedSteps.ToArray(), (New-Object Text.UTF8Encoding($false)))
+    }
+    elseif (Test-Path -LiteralPath $userSkippedStepsFile) {
+        Remove-Item -LiteralPath $userSkippedStepsFile -Force -ErrorAction SilentlyContinue
     }
 
     $summaryChildText = @"
@@ -3326,8 +3505,12 @@ Import-Module '$escapedManifest' -Force
 if (Test-Path -LiteralPath '$escapedFailedStepsFile') {
     `$failedSteps = @(Get-Content -LiteralPath '$escapedFailedStepsFile' -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace(`$_) })
 }
+`$skippedSteps = @()
+if (Test-Path -LiteralPath '$escapedSkippedStepsFile') {
+    `$skippedSteps = @(Get-Content -LiteralPath '$escapedSkippedStepsFile' -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace(`$_) })
+}
 `$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -FailedStep `$failedSteps -LogPath '$escapedDailyLog'
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -FailedStep `$failedSteps -ExecutedStep $script:stepCounter -SkippedStep `$skippedSteps -LogPath '$escapedDailyLog'
 `$summaryStopwatch.Stop()
 Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
 Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
@@ -3349,6 +3532,14 @@ Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
 catch {
     $errorMessage = $_.Exception.Message
     Sync-MaintenanceSkipState
+
+    if (-not $storeOutcomeWritten) {
+        $storeStopwatch.Stop()
+        $catchStatus = if (Test-TuiAbortStopAfterStep -State $script:abortState) { 'abgebrochen' } else { 'gescheitert' }
+        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $catchStatus -Reason $errorMessage
+        $storeOutcomeWritten = $true
+    }
+
     $isSkip = ($_.Exception -is [System.OperationCanceledException]) -or (Test-TuiSkipRequested -State $script:skipState)
 
     if ($storeUserSkip) {
@@ -3432,7 +3623,7 @@ if (-not $summary) {
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
     $fallbackStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -FailedStep @($script:failedSteps) -LogPath $session.LogPath
+        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -FailedStep @($script:failedSteps) -ExecutedStep $script:stepCounter -SkippedStep @($script:skippedSteps) -LogPath $session.LogPath
     }
     catch {
         # Uebergeordneter Exit-Code 98: Die Logdateien/Zusammenfassung konnten

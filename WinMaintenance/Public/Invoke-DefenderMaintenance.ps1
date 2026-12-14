@@ -20,6 +20,9 @@
 
     try {
         $stopwatch = Start-MaintenanceStep -StepId 19 -Name 'Defender Update + Schnellscan'
+        # Der Hauptschritt braucht eine eigene Startzeile im Tageslog; die
+        # Unterschritte schreiben ihre Abschnitte selbst.
+        Write-MaintenanceLogSection -Name 'Defender Update + Schnellscan' | Out-Null
 
         $proceed = $PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')
         if ($proceed) {

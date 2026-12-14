@@ -280,7 +280,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             Mock Get-BloatwareDefinition {
                 @([pscustomobject]@{ Name = 'A'; Type = 'Registry'; Match = @('^A$'); Description = 'Test' })
             }
-            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            Mock Get-CurrentPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
             Mock Invoke-ElevatedCommand { 0 }
 
             Remove-Bloatware

@@ -802,7 +802,7 @@ Describe 'Update-ArtCraftApplication' {
             }
             Mock Test-IsElevated { $false }
             Mock Invoke-ElevatedCommand { 0 }
-            Mock Get-PreferredPowerShellExecutable { $null }
+            Mock Get-CurrentPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
             Mock Write-EventLog { }
             $script:MaintenanceForceCurrentContext = $false
 

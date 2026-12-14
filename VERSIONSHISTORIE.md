@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 13. Dezember 2026 · Aktuelle Version: 0.48.2
+Stand: 14. Dezember 2026 · Aktuelle Version: 0.49.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.48.2 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.49.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,17 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.49.0 - 2026-12-14
+
+- Servicing-Erkennung: `Get-ServicingState` verlangt für eine Sperre einen Aktivitätsbeleg. `DismHost` zählt nur bei frischem `dism.log`, `TiWorker`/`TrustedInstaller` nur bei frischem `CBS.log` (Parameter `-ActivityWindowMinutes`, Standard 15). Verwaiste Hosts ohne frische Logzeile und die Update-Orchestrierung sind Warnungen (EventID 2019). Das Prozessalter kommt aus `Win32_Process.CreationDate` und funktioniert auch ohne Adminrechte. Anlass: Ein seit 06:34 von `CCleaner_service.exe` gehaltener DismHost ließ die DISM-Sitzung des Bloatware-Schritts zweimal mit `hr:0x80040154` scheitern und blockierte SFC/DISM in den Läufen 06:38 und 08:19.
+- Neuer Schalter `-TestServicing` (eigenes ParameterSet, optional `-Json`, `-ActivityWindowMinutes`): führt nur die Erkennung aus, ohne TUI, Konfiguration, UAC, Logdatei oder EventLog. Exit 0 = frei, 91 = Sperre aktiv, 90 = Prüfung nicht möglich; in `EVENTIDS.md` dokumentiert.
+- Engine: Keine bevorzugte PowerShell-Version mehr. Die beim Aufruf verwendete Engine bleibt für den gesamten Lauf erhalten, auch für den UAC-Neustart, die De-Elevierung und alle Kindprozesse. Der Engine-Neustart-Block und `Get-PreferredPowerShellExecutable` entfallen; `Get-CurrentPowerShellExecutable` beschreibt die laufende Engine.
+- PSModulePath: Beim Start wird der Modulpfad auf den Standard der laufenden Engine zurückgesetzt (`Get-MaintenanceEngineModulePath`). Wird etwa 5.1 aus einer 7er-Shell gestartet, scheiterte sonst der Import von `Microsoft.PowerShell.Security` an doppelten Typdaten; das WSL-Passwort wurde nicht gespeichert und der Schritt stillschweigend deaktiviert.
+- Secrets: `.secrets` liegt neben der `WinMaintenance.json` (`Scripts\.secrets` im Repo, `Deploy\.secrets` im Bundle). Das Einstiegsskript setzt `WINMAINTENANCE_SECRETS_DIR`; die Wrapper geben sie an erhöhte und de-elevierte Kindprozesse weiter.
+- Protokollierung: Defender und Store schreiben äußere Start- und Abschlussmarker im Tageslog. Übersprungene Schritte erzeugen ein Ereignis im Schrittblock; die Zusammenfassung nennt zusätzlich „Ausgeführt“ und „übersprungen“.
+- Diagnose: `schritt-ausgabe.txt` wird ohne Standardausgabe mit dem Schrittabschnitt aus dem Tageslog gefüllt. Neu sind `servicing.txt` sowie Auszüge aus `dism.log` und `CBS.log`.
+- Tests: neue Servicing-Fälle (Logschwellen, Prozessalter, verwaister Host, Orchestrierung), `-TestServicing`, Engine-/Modulpfad, Wrapper-Umgebung; Erwartungen der Integrationstests um die neuen Überspring-Ereignisse erweitert.
 
 ## 0.48.2 - 2026-12-13
 

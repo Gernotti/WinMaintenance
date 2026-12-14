@@ -60,6 +60,12 @@
 
         [string[]]$FailedStep = @(),
 
+        # Anzahl der ausgefuehrten Schritte und Namen der uebersprungenen
+        # Schritte fuer die Bilanz in der Zusammenfassung.
+        [int]$ExecutedStep = -1,
+
+        [string[]]$SkippedStep = @(),
+
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
@@ -83,6 +89,14 @@
     $uniqueFailedSteps = @($FailedStep | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
     if ($uniqueFailedSteps.Count -gt 0) {
         $summary = "$summary Gescheiterte Schritte: $($uniqueFailedSteps -join ', ')."
+    }
+
+    # Bilanz: Auch uebersprungene Schritte sind Teil des Laufs, tauchen aber
+    # nicht im Exit-Code auf (Lauf 14.12.2026: Exit 0 bei 14 Uebersprungenen).
+    $uniqueSkippedSteps = @($SkippedStep | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique)
+    if ($ExecutedStep -ge 0 -or $uniqueSkippedSteps.Count -gt 0) {
+        $executedText = if ($ExecutedStep -ge 0) { [string]$ExecutedStep } else { 'unbekannt' }
+        $summary = "$summary Ausgefuehrt: $executedText, uebersprungen: $($uniqueSkippedSteps.Count)."
     }
     # Kosmetische Leerzeile vor der Zusammenfassung.
     if (Test-Path -LiteralPath $LogPath) {

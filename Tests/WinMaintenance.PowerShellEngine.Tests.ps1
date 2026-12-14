@@ -1,106 +1,103 @@
-﻿# Pester-Tests fuer Get-PreferredPowerShellExecutable (Engine-Erkennung).
+﻿# Pester-Tests fuer Get-CurrentPowerShellExecutable (Engine des Aufrufs).
 # Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
-# Die Tests pruefen die Auswahl-Logik (PowerShell 7 bevorzugt, sonst 5.1),
-# den Cache und den Fallback. Wo echte Engines vorhanden sind, werden sie
-# tatsaechlich per Testaufruf gestartet; fuer die Fehlerszenarien werden
-# Get-Command und Test-Path gemockt.
+# Seit 0.49.0 gibt es keine bevorzugte Engine mehr. Geprueft wird, dass die
+# laufende Engine beschrieben wird, dass der Modulpfad dazu passt und dass der
+# Cache greift.
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
-
-    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
-
-    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
-
-    Import-Module $manifest -Force
+    Import-Module (Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1') -Force
 }
 
-BeforeAll {
-
-}
-
-Describe 'Get-PreferredPowerShellExecutable (Engine-Erkennung)' {
+Describe 'Get-CurrentPowerShellExecutable (laufende Engine)' {
 
     InModuleScope WinMaintenance {
 
         It 'liefert ein Objekt mit den erwarteten Eigenschaften' {
-            $script:PreferredPowerShellCache = $null
+            $script:CurrentPowerShellCache = $null
 
-            $engine = Get-PreferredPowerShellExecutable -Force
+            $engine = Get-CurrentPowerShellExecutable -Force
 
             $engine | Should -Not -BeNullOrEmpty
             $engine.Path | Should -Not -BeNullOrEmpty
             $engine.Version | Should -Not -BeNullOrEmpty
             ($engine.MajorVersion -gt 0) | Should -Be $true
-            ($engine.PSObject.Properties.Name -contains 'IsPowerShell7') | Should -Be $true
-            ($engine.PSObject.Properties.Name -contains 'Engine') | Should -Be $true
+            ($engine.PSObject.Properties.Name -contains 'PSEdition') | Should -Be $true
+            ($engine.PSObject.Properties.Name -contains 'ModulePath') | Should -Be $true
+            $engine.ModulePath | Should -Not -BeNullOrEmpty
         }
 
-        It 'bevorzugt PowerShell 7, wenn pwsh verfuegbar ist' {
-            $script:PreferredPowerShellCache = $null
-            $pwshCommand = Get-Command -Name 'pwsh' -CommandType Application -ErrorAction SilentlyContinue
+        It 'beschreibt die tatsaechlich laufende Engine' {
+            $script:CurrentPowerShellCache = $null
 
-            $engine = Get-PreferredPowerShellExecutable -Force
+            $engine = Get-CurrentPowerShellExecutable -Force
 
-            if ($null -ne $pwshCommand) {
+            $expectedEdition = [string]$PSVersionTable.PSEdition
+            $engine.PSEdition | Should -Be $expectedEdition
+            $engine.Version | Should -Be ([string]$PSVersionTable.PSVersion)
+            if ($expectedEdition -eq 'Core') {
                 $engine.IsPowerShell7 | Should -Be $true
-                ($engine.MajorVersion -ge 7) | Should -Be $true
+                (Split-Path -Leaf $engine.Path) | Should -Match '^pwsh\.exe$'
             }
             else {
-                # Kein PowerShell 7 installiert: Windows PowerShell ist die beste Wahl.
                 $engine.IsPowerShell7 | Should -Be $false
+                (Split-Path -Leaf $engine.Path) | Should -Match '^powershell\.exe$'
             }
+        }
+
+        It 'liefert einen Modulpfad mit dem eigenen PSHOME' {
+            $script:CurrentPowerShellCache = $null
+
+            $engine = Get-CurrentPowerShellExecutable -Force
+
+            $modulePathParts = @($engine.ModulePath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            ($modulePathParts.Count -gt 0) | Should -Be $true
+            ($modulePathParts -contains (Join-Path $PSHOME 'Modules')) | Should -Be $true
         }
 
         It 'nutzt den Cache, solange -Force nicht gesetzt ist' {
-            $script:PreferredPowerShellCache = $null
+            $script:CurrentPowerShellCache = $null
 
-            $first = Get-PreferredPowerShellExecutable -Force
-            $second = Get-PreferredPowerShellExecutable
+            $first = Get-CurrentPowerShellExecutable -Force
+            $second = Get-CurrentPowerShellExecutable
 
             [object]::ReferenceEquals($first, $second) | Should -Be $true
         }
 
         It 'umgeht den Cache mit -Force' {
-            $script:PreferredPowerShellCache = $null
+            $script:CurrentPowerShellCache = $null
 
-            $first = Get-PreferredPowerShellExecutable -Force
-            $second = Get-PreferredPowerShellExecutable -Force
+            $first = Get-CurrentPowerShellExecutable -Force
+            $second = Get-CurrentPowerShellExecutable -Force
 
             [object]::ReferenceEquals($first, $second) | Should -Be $false
         }
+    }
+}
 
-        It 'liefert $null, wenn keine Engine gefunden wird' {
-            $script:PreferredPowerShellCache = $null
-            Mock Get-Command { $null }
-            Mock Test-Path { $false }
+Describe 'Get-MaintenanceEngineModulePath (Modulpfad je Engine)' {
 
-            $engine = Get-PreferredPowerShellExecutable -Force
+    InModuleScope WinMaintenance {
 
-            $engine | Should -BeNullOrEmpty
+        It 'liefert fuer die laufende Engine einen nicht leeren Pfad' {
+            $engine = Get-CurrentPowerShellExecutable -Force
+            $modulePath = Get-MaintenanceEngineModulePath -PowerShellPath $engine.Path -Force
+
+            $modulePath | Should -Not -BeNullOrEmpty
+            (@($modulePath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) | Should -Be $true
         }
 
-        It 'faellt auf Windows PowerShell zurueck, wenn PowerShell 7 fehlt' {
-            $script:PreferredPowerShellCache = $null
-            Mock Get-Command {
-                param($Name)
-                if ($Name -eq 'pwsh') { return $null }
-                if ($Name -eq 'powershell') {
-                    return [pscustomobject]@{ Source = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') }
-                }
-                return $null
-            }
-            Mock Test-Path {
-                param($LiteralPath)
-                return ($LiteralPath -like '*WindowsPowerShell*v1.0*powershell.exe')
-            }
+        It 'enthaelt keinen Modulpfad einer fremden Engine' {
+            $engine = Get-CurrentPowerShellExecutable -Force
+            $modulePath = Get-MaintenanceEngineModulePath -PowerShellPath $engine.Path -Force
 
-            $engine = Get-PreferredPowerShellExecutable -Force
-
-            $engine | Should -Not -BeNullOrEmpty
-            $engine.IsPowerShell7 | Should -Be $false
-            ($engine.MajorVersion -lt 7) | Should -Be $true
+            if ($engine.PSEdition -ne 'Core') {
+                # Windows PowerShell darf keine WindowsApps-Module von
+                # PowerShell 7 erben (Lauf 14.12.2026).
+                $modulePath | Should -Not -Match 'WindowsApps\\Microsoft\.PowerShell'
+                $modulePath | Should -Not -Match 'PowerShell\\7\\Modules'
+            }
         }
     }
 }

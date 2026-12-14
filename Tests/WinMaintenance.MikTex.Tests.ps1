@@ -77,7 +77,7 @@ Describe 'Update-MikTexPackage' {
             Mock Get-MikTexCommand { 'miktex' }
             Mock Test-MikTexSharedSetup { $true }
             Mock Test-IsElevated { $false }
-            Mock Get-PreferredPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+            Mock Get-CurrentPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
             $script:miktexChildText = ''
             Mock Invoke-ElevatedCommand {
                 $script:miktexChildText = [IO.File]::ReadAllText($ArgumentList[-1])

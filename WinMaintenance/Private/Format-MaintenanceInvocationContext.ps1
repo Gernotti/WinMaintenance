@@ -5,8 +5,7 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Der Aufrufkontext wird beim
-        Selbst-Neustart per UAC oder beim Neustart mit der bevorzugten
-        PowerShell-Engine als interner Parameter an den neuen Prozess
+        Selbst-Neustart per UAC als interner Parameter an den neuen Prozess
         uebergeben. Ohne Uebergabe leitet die Funktion den Kontext aus dem
         effektiven Rechtekontext ab, damit auch ein direkt erhoeht gestarteter
         Lauf eine eindeutige Zeile erhaelt.

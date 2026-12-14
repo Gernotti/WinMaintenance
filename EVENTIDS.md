@@ -67,7 +67,8 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2016 | Warning | Schrittausgabe nach dem Prozessende nicht vollständig gelesen (ein Enkelprozess hält die Pipe offen); der Lauf fährt fort | `Wait-MaintenanceOutputTask` in `Scripts/WinMaintenance.ps1` |
 | 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder eine echte Umbenennung in PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen. Reine Löschvormerkungen ohne Ziel zählen nicht. Der Hinweis erscheint vor dem Start im TUI, außerdem im Log und in der Zusammenfassung | `Test-PendingReboot` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
-| 2018 | Warning | Windows-Servicing ist aktiv (TiWorker/TrustedInstaller/DismHost, offene CBS-Pakete oder -Sitzungen, haengender `wuauserv` oder Update-Orchestrierung). SFC ScanNow, DISM, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
+| 2018 | Warning | Windows-Servicing ist aktiv: offene CBS-Pakete oder -Sitzungen, `HangDetect`, haengender `wuauserv`, oder `DismHost`/`TiWorker`/`TrustedInstaller` mit frischer Logzeile im Aktivitaetsfenster. SFC ScanNow, DISM, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
+| 2019 | Warning | Windows-Servicing-Hinweis ohne Sperre: verwaister `DismHost` ohne frische DISM-Logzeile, `TiWorker`/`TrustedInstaller` ohne frische CBS-Logzeile oder laufende Update-Orchestrierung. SFC/DISM bleiben ausfuehrbar | `Get-ServicingState` in `WinMaintenance/Private`, `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 
@@ -90,6 +91,8 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
 | 97 | Benutzerabbruch während des Laufs (Taste c, Esc oder Strg+C) |
 | 96 | Parameter- oder Konfigurationsfehler vor dem Lauf (ungültige Optionskombination, fehlende Konfigurationsdatei für Backup/Swap) |
+| 91 | `-TestServicing`: Servicing ist aktiv (Sperre erkannt) |
+| 90 | `-TestServicing`: Prüfung nicht möglich (unerwarteter Fehler) |
 
 | Pos | Code | Schritt | Modulfunktion | EventID-Bereich |
 |---:|---:|---|---|---|

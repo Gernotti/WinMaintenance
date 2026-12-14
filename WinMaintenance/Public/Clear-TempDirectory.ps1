@@ -120,7 +120,7 @@
                 $logOffsetBefore = [IO.File]::ReadAllText($LogPath).Length
             }
 
-            $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $powerShellPath = (Get-CurrentPowerShellExecutable).Path
             $exitCode = Invoke-ElevatedCommand -FilePath $powerShellPath `
                 -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $childScript) `
                 -LogFile $LogPath -WorkingDirectory $env:USERPROFILE

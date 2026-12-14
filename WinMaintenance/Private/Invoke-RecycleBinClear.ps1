@@ -45,7 +45,7 @@
     $errorText = ''
 
     try {
-        $powerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $powerShellPath = (Get-CurrentPowerShellExecutable).Path
         $recycleProcess = Start-Process -FilePath $powerShellPath `
             -ArgumentList '-NoProfile -NonInteractive -Command "Clear-RecycleBin -Force -ErrorAction Stop"' `
             -WindowStyle Hidden -PassThru `

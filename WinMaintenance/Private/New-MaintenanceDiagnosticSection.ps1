@@ -16,7 +16,12 @@
                                bei Watchdog-, Abbruch- oder Skip-Beendigung)
           ereignisse.txt       die letzten Ereignisse der Wartungsquelle
           aktion.ps1           Quelltext der ausgefuehrten Schrittaktion
-          schritt-ausgabe.txt  Standardausgabe und -fehler des Schritts
+          schritt-ausgabe.txt  Standardausgabe und -fehler des Schritts;
+                               ohne Ausgabe ein Auszug des Schrittabschnitts
+                               aus dem Tageslog
+          servicing.txt        Ergebnis der Servicing-Erkennung zum Fehlerzeitpunkt
+          dism-log.txt         letzte 200 Zeilen aus DISM\\dism.log
+          cbs-log.txt          letzte 200 Zeilen aus CBS\\CBS.log
           konfiguration.json   TUI-Konfiguration (falls vorhanden)
           WinMaintenance.psd1  Modulmanifest (Version/ReleaseNotes)
 
@@ -251,7 +256,74 @@
     if (-not [string]::IsNullOrWhiteSpace($ActionText)) {
         & $writeText 'aktion.ps1' $ActionText
     }
-    & $writeText 'schritt-ausgabe.txt' $limitedOutput
+
+    # Der Kindprozess schreibt seine Ausgabe direkt ins Tageslog; die
+    # Standardausgabe ist deshalb oft leer (Lauf 14.12.2026: 3 Bytes). In
+    # diesem Fall den Schrittabschnitt aus dem Tageslog uebernehmen, damit
+    # das Paket ohne die Logdatei auswertbar bleibt.
+    $stepOutputText = $limitedOutput
+    if ([string]::IsNullOrWhiteSpace($stepOutputText) -and (Test-Path -LiteralPath $LogPath)) {
+        try {
+            $logLines = @(Get-Content -LiteralPath $LogPath -ErrorAction Stop)
+            $sectionIndex = -1
+            for ($lineIndex = $logLines.Count - 1; $lineIndex -ge 0; $lineIndex--) {
+                if ($logLines[$lineIndex] -match ('^=== ' + [regex]::Escape($StepName) + '(?: \|| erledigt| uebersprungen| abgebrochen| gescheitert)')) {
+                    $sectionIndex = $lineIndex
+                    break
+                }
+            }
+            if ($sectionIndex -ge 0) {
+                $sectionEnd = [Math]::Min($sectionIndex + 500, $logLines.Count - 1)
+                $sectionText = ($logLines[$sectionIndex..$sectionEnd] -join [Environment]::NewLine)
+                $stepOutputText = "Keine Standardausgabe; Auszug aus dem Tageslog:" + [Environment]::NewLine + $sectionText
+            }
+        }
+        catch {
+            Write-Verbose "Schrittabschnitt nicht aus dem Tageslog lesbar: $($_.Exception.Message)"
+        }
+    }
+    & $writeText 'schritt-ausgabe.txt' $stepOutputText
+
+    # Servicing-Zustand und die beiden Systemprotokolle zum Fehlerzeitpunkt.
+    try {
+        $servicing = Get-ServicingState
+        $servicingLines = @(
+            "Aktiv: $($servicing.Active)",
+            "Fenster: $($servicing.ActivityWindowMinutes) min",
+            "DISM-Protokoll: $(if ($null -ne $servicing.DismLogLastWrite) { $servicing.DismLogLastWrite.ToString('yyyy-MM-dd HH:mm:ss') } else { 'unbekannt' })",
+            "CBS-Protokoll: $(if ($null -ne $servicing.CbsLogLastWrite) { $servicing.CbsLogLastWrite.ToString('yyyy-MM-dd HH:mm:ss') } else { 'unbekannt' })"
+        )
+        foreach ($servicingReason in @($servicing.Reasons)) {
+            $servicingLines += "Sperre: $servicingReason"
+        }
+        foreach ($servicingWarning in @($servicing.Warnings)) {
+            $servicingLines += "Hinweis: $servicingWarning"
+        }
+        foreach ($servicingProcess in @($servicing.Processes)) {
+            $servicingLines += ("Prozess: {0}.exe PID {1}, Eltern {2}, Alter {3} min, Sperre {4}" -f $servicingProcess.Name, $servicingProcess.Id, $servicingProcess.ParentId, $servicingProcess.AgeMinutes, $servicingProcess.Blocking)
+        }
+        & $writeText 'servicing.txt' ($servicingLines -join [Environment]::NewLine)
+    }
+    catch {
+        & $writeText 'servicing.txt' ("Servicing-Status nicht ermittelbar: " + $_.Exception.Message)
+    }
+
+    foreach ($logInfo in @(
+            @{ Name = 'dism-log.txt'; Path = (Join-Path $env:SystemRoot 'Logs\DISM\dism.log') },
+            @{ Name = 'cbs-log.txt'; Path = (Join-Path $env:SystemRoot 'Logs\CBS\CBS.log') })) {
+        try {
+            if (Test-Path -LiteralPath $logInfo.Path) {
+                $tailLines = @(Get-Content -LiteralPath $logInfo.Path -Tail 200 -ErrorAction Stop)
+                & $writeText $logInfo.Name (($tailLines -join [Environment]::NewLine) + [Environment]::NewLine)
+            }
+            else {
+                & $writeText $logInfo.Name 'Protokoll nicht vorhanden.'
+            }
+        }
+        catch {
+            & $writeText $logInfo.Name ("Protokoll nicht lesbar: " + $_.Exception.Message)
+        }
+    }
 
     $configPath = Join-Path (Split-Path -Parent $moduleRoot) 'Scripts\WinMaintenance.json'
     if (Test-Path -LiteralPath $configPath) {
