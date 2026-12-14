@@ -34,10 +34,10 @@ herstellen.
   `measure-performance.ps1` (Zeitanalyse beider Engines),
   `build-report.py` und `build-performance-report.py` (LibreOffice-Pendants,
   mit dem Python von LibreOffice ausführen), `ConPTY-Recorder.py`
-  (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) mit `Start-ConPTYRun.ps1`
-  (erhöht, PowerShell 7) und `Start-ConPTYRun-PS5User.ps1` (ohne Admin,
-  PowerShell 5.1) sowie `Start-RealRun.ps1` (einfache
-  Konsolenaufzeichnung). Die Aufzeichnungen landen unter `Reports\`.
+  (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) und
+  `Start-RecordedRun.ps1` (Starter für ConPTY und den einfachen
+  Prozessmitschnitt; Engine und Rechtekontext über Schalter, automatischer
+  Rückfall auf Plain ohne TUI). Die Aufzeichnungen landen unter `Reports\`.
 - `IDEAS.md` – **nur lokal, nicht im Repository** (per `.gitignore`
   ausgeschlossen): Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
