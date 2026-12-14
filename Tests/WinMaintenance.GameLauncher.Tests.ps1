@@ -23,13 +23,13 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
     InModuleScope WinMaintenance {
 
-        It 'teilt 40 Minuten in 20 plus viermal 4 mit Reserve' {
+        It 'teilt 40 Minuten in 20 plus fuenfmal 3 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
 
             $plan.Steam | Should -Be 20
-            $plan.Auxiliary | Should -Be 4
-            $plan.Reserved | Should -Be 4
-            ($plan.Steam + 4 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
+            $plan.Auxiliary | Should -Be 3
+            $plan.Reserved | Should -Be 5
+            ($plan.Steam + 5 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
         }
 
         It 'verkleinert die Anteile bei kurzen Gesamtzeiten' {
@@ -37,7 +37,7 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
             $plan.Steam | Should -Be 5
             $plan.Auxiliary | Should -Be 2
-            ($plan.Steam + 4 * $plan.Auxiliary) | Should -BeLessThan 21
+            ($plan.Steam + 5 * $plan.Auxiliary) | Should -BeLessThan 21
         }
     }
 }
@@ -265,13 +265,14 @@ Describe 'Update-GameLauncher' {
 
     InModuleScope WinMaintenance {
 
-        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Knossos, Rai Pal aus' {
+        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Knossos, Meta Horizon Link, Rai Pal aus' {
             $script:order = @()
             Mock Test-IsElevated { $false }
             Mock Update-SteamClient { $script:order += 'Steam' }
             Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft' }
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
             Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
+            Mock Invoke-MetaHorizonUpdate { $script:order += 'Meta' }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -283,7 +284,7 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,RaiPal'
+                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
             }
             finally {
@@ -298,6 +299,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-UbisoftConnectUpdate { param($TimeoutMinutes) $script:timeouts += "Ubisoft=$TimeoutMinutes" }
             Mock Invoke-EpicGamesLauncherUpdate { param($TimeoutMinutes) $script:timeouts += "Epic=$TimeoutMinutes" }
             Mock Invoke-KnossosUpdate { param($TimeoutMinutes) $script:timeouts += "Knossos=$TimeoutMinutes" }
+            Mock Invoke-MetaHorizonUpdate { param($TimeoutMinutes) $script:timeouts += "Meta=$TimeoutMinutes" }
             Mock Invoke-RaiPalUpdate { param($TimeoutMinutes) $script:timeouts += "RaiPal=$TimeoutMinutes" }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -308,7 +310,7 @@ Describe 'Update-GameLauncher' {
 
             Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
 
-            ($script:timeouts -join ',') | Should -Be 'Steam=20,Ubisoft=4,Epic=4,Knossos=4,RaiPal=4'
+            ($script:timeouts -join ',') | Should -Be 'Steam=20,Ubisoft=3,Epic=3,Knossos=3,Meta=3,RaiPal=3'
         }
 
         It 'fuehrt nach einem Anbieterfehler die uebrigen Anbieter weiter aus' {
@@ -318,6 +320,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-UbisoftConnectUpdate { $script:order += 'Ubisoft'; throw 'Ubisoft kaputt' }
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
             Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
+            Mock Invoke-MetaHorizonUpdate { $script:order += 'Meta' }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -336,7 +339,7 @@ Describe 'Update-GameLauncher' {
                 $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
             }
 
-            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,RaiPal'
+            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
             $message | Should -Match 'Ubisoft Connect'
             $failureCode | Should -Be 2
             Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11206 } -Times 1 -Exactly
@@ -440,6 +443,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-UbisoftConnectUpdate { }
             Mock Invoke-EpicGamesLauncherUpdate { }
             Mock Invoke-KnossosUpdate { }
+            Mock Invoke-MetaHorizonUpdate { }
             Mock Invoke-RaiPalUpdate { }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
