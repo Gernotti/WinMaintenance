@@ -5,8 +5,13 @@
 Startet einen Kindprozess in einer Pseudo-Konsole (ConPTY via pywinpty),
 leitet Ausgabe und Tastatur durch und schreibt zwei Protokolle:
 
-  ConPTY_<Zeitstempel>_raw.ansi     exakter Ausgabestrom (inkl. ANSI)
-  ConPTY_<Zeitstempel>_timeline.log Zeitstempel je Ausgabeblock, ANSI entfernt
+  WinMaintenance-ConPTY_<Zeitstempel>.log          Zeitstempel je Ausgabeblock
+  WinMaintenance-ConPTY-RawANSI_<Zeitstempel>.log  exakter Ausgabestrom (ANSI)
+
+Ablage ist standardmaessig das Benutzerprofil, also neben dem Tageslog des
+Laufs. Der Zeitstempel folgt dem Tageslog (Jahr-Monat-Tag_Stunde-Minute); ist
+der Name in derselben Minute belegt, werden Sekunden und bei Bedarf ein
+Zaehler ergaenzt. Beide Dateien eines Laufs tragen denselben Stempel.
 
 Der Recorder ist fuer echte TUI-Laeufe gedacht: Die Konsole bleibt bedienbar,
 die TUI wird weitergereicht. Zeitstempel beziehen sich auf den Zeitpunkt, an
@@ -154,12 +159,36 @@ def _enable_utf8_console():
         pass
 
 
+def _recording_paths(log_dir: str):
+    """Ermittelt einen freien Namen und beide Protokolldateien.
+
+    Der Stempel folgt dem Tageslog: Minutenaufloesung, bei belegtem Namen
+    Sekunden, danach ein Zaehler. Beide Dateien eines Laufs bleiben gepaart.
+    """
+    now = _dt.datetime.now()
+    for index in range(1000):
+        if index == 0:
+            stamp = now.strftime("%Y-%m-%d_%H-%M")
+        elif index == 1:
+            stamp = now.strftime("%Y-%m-%d_%H-%M-%S")
+        else:
+            stamp = now.strftime("%Y-%m-%d_%H-%M-%S") + f"_{index}"
+
+        timeline_path = os.path.join(log_dir, f"WinMaintenance-ConPTY_{stamp}.log")
+        raw_path = os.path.join(log_dir, f"WinMaintenance-ConPTY-RawANSI_{stamp}.log")
+        if not os.path.exists(timeline_path) and not os.path.exists(raw_path):
+            return stamp, timeline_path, raw_path
+
+    raise RuntimeError(f"Fuer '{log_dir}' wurde kein freier Aufzeichnungsname gefunden.")
+
+
 def main() -> int:
     _enable_utf8_console()
     parser = argparse.ArgumentParser(
         description="Startet ein Kommando in ConPTY und protokolliert die Ausgabe."
     )
-    parser.add_argument("--log-dir", default=os.getcwd(), help="Zielordner fuer die Protokolle")
+    parser.add_argument("--log-dir", default=os.path.expanduser("~"),
+                        help="Zielordner fuer die Protokolle (Standard: Benutzerprofil)")
     parser.add_argument("--cwd", default=os.getcwd(), help="Arbeitsverzeichnis des Kindprozesses")
     parser.add_argument("--no-input", action="store_true", help="Tastatureingabe nicht weiterleiten (nur Ausgabe testen)")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Kommando nach '--'")
@@ -171,11 +200,9 @@ def main() -> int:
     if not command:
         parser.error("Kein Kommando angegeben. Beispiel: -- pwsh -NoProfile -File script.ps1")
 
-    log_dir = os.path.abspath(args.log_dir)
+    log_dir = os.path.abspath(os.path.expanduser(args.log_dir))
     os.makedirs(log_dir, exist_ok=True)
-    stamp = _dt.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    timeline_path = os.path.join(log_dir, f"ConPTY_{stamp}_timeline.log")
-    raw_path = os.path.join(log_dir, f"ConPTY_{stamp}_raw.ansi")
+    stamp, timeline_path, raw_path = _recording_paths(log_dir)
 
     try:
         size = shutil.get_terminal_size(fallback=(120, 30))
@@ -184,6 +211,7 @@ def main() -> int:
         rows, cols = 30, 120
 
     print("ConPTY-Recorder")
+    print(f"Stempel: {stamp}")
     print(f"Kommando: {' '.join(command)}")
     print(f"Arbeitsverzeichnis: {args.cwd}")
     print(f"Timeline: {timeline_path}")

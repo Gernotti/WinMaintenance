@@ -37,7 +37,11 @@ herstellen.
   (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) und
   `Start-RecordedRun.ps1` (Starter für ConPTY und den einfachen
   Prozessmitschnitt; Engine und Rechtekontext über Schalter, automatischer
-  Rückfall auf Plain ohne TUI). Die Aufzeichnungen landen unter `Reports\`.
+  Rückfall auf Plain ohne TUI). Die Aufzeichnungen landen im Benutzerprofil
+  neben dem Tageslog: `WinMaintenance-ConPTY_<Stempel>.log` und
+  `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` (ConPTY) bzw.
+  `WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log`
+  (Plain); Stempel wie beim Tageslog, bei Kollision mit Sekunden.
 - `IDEAS.md` – **nur lokal, nicht im Repository** (per `.gitignore`
   ausgeschlossen): Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre

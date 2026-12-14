@@ -9,12 +9,15 @@
 
     - ConPTY: Der Python-Recorder (pywinpty) erzeugt eine Pseudo-Konsole.
       Die TUI bleibt bedienbar, Ausgabe und Tastatur werden durchgereicht.
-      Aufzeichnung: ConPTY_<Zeitstempel>_timeline.log und _raw.ansi.
+      Aufzeichnung: WinMaintenance-ConPTY_<Zeitstempel>.log (Zeitstempel je
+      Ausgabeblock) und WinMaintenance-ConPTY-RawANSI_<Zeitstempel>.log
+      (exakter Ausgabestrom inklusive ANSI).
     - Plain: WinMaintenance laeuft als Kindprozess mit umgeleiteter
       Standardausgabe und -fehlerausgabe. Keine TUI, keine Tastatureingaben;
       es gelten die gespeicherte Konfiguration bzw. die Standardwerte.
-      Aufzeichnung: Mitschnitt_<Zeitstempel>_console.log, _stdout.log,
-      _stderr.log und _meta.txt.
+      Aufzeichnung: WinMaintenance-Mitschnitt-Console_<Zeitstempel>.log,
+      -StdOut_<Zeitstempel>.log, -StdErr_<Zeitstempel>.log und
+      -Metadaten_<Zeitstempel>.log.
 
     Fehlt der ConPTY-Recorder, Python oder pywinpty, wechselt der Starter
     automatisch auf Plain und warnt vorab. Mit -Recorder Plain laesst sich
@@ -24,7 +27,10 @@
     ueber Schalter festgelegt. Sie werden geprueft, nicht umgeschaltet: Das
     ConPTY-Kind erbt den Token der Start-Shell.
 
-    Alle Aufzeichnungen landen unter Reports\.
+    Alle Aufzeichnungen landen im Benutzerprofil, also neben dem Tageslog des
+    Laufs. Der Zeitstempel folgt dem Tageslog (Jahr-Monat-Tag_Stunde-Minute);
+    ist der Name in derselben Minute belegt, werden Sekunden und bei Bedarf
+    ein Zaehler ergaenzt. Die Dateien eines Laufs tragen denselben Stempel.
 
 .PARAMETER PS5
     Kindprozess ist Windows PowerShell 5.1.
@@ -95,6 +101,62 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Get-RecordingStamp {
+    <#
+    .SYNOPSIS
+        Liefert einen freien Zeitstempel fuer eine Gruppe von Aufzeichnungsdateien.
+
+    .DESCRIPTION
+        Der Stempel folgt dem Tageslog: Minutenaufloesung
+        (yyyy-MM-dd_HH-mm), bei belegtem Namen Sekunden und danach ein
+        Zaehler. Geprueft wird die ganze Gruppe, damit die Dateien eines
+        Laufs zusammenbleiben und keine vorhandene Aufnahme ueberschrieben
+        wird.
+
+    .OUTPUTS
+        System.String mit dem freien Zeitstempel.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Directory,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$NamePrefix,
+
+        [string]$Extension = '.log'
+    )
+
+    $now = Get-Date
+    for ($index = 0; $index -lt 1000; $index++) {
+        if ($index -eq 0) {
+            $stamp = $now.ToString('yyyy-MM-dd_HH-mm')
+        }
+        elseif ($index -eq 1) {
+            $stamp = $now.ToString('yyyy-MM-dd_HH-mm-ss')
+        }
+        else {
+            $stamp = '{0}_{1}' -f $now.ToString('yyyy-MM-dd_HH-mm-ss'), $index
+        }
+
+        $occupied = $false
+        foreach ($prefix in $NamePrefix) {
+            $candidate = Join-Path -Path $Directory -ChildPath ('{0}_{1}{2}' -f $prefix, $stamp, $Extension)
+            if (Test-Path -LiteralPath $candidate) {
+                $occupied = $true
+                break
+            }
+        }
+
+        if (-not $occupied) {
+            return $stamp
+        }
+    }
+
+    throw "Fuer '$Directory' wurde kein freier Aufzeichnungsname gefunden."
+}
+
 function Invoke-PlainRecording {
     <#
     .SYNOPSIS
@@ -122,11 +184,16 @@ function Invoke-PlainRecording {
         [string]$ContextLabel
     )
 
-    $stamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
-    $consoleLog = Join-Path $LogDirectory "Mitschnitt_${stamp}_console.log"
-    $stdoutLog = Join-Path $LogDirectory "Mitschnitt_${stamp}_stdout.log"
-    $stderrLog = Join-Path $LogDirectory "Mitschnitt_${stamp}_stderr.log"
-    $metaLog = Join-Path $LogDirectory "Mitschnitt_${stamp}_meta.txt"
+    $stamp = Get-RecordingStamp -Directory $LogDirectory -NamePrefix @(
+        'WinMaintenance-Mitschnitt-Console'
+        'WinMaintenance-Mitschnitt-StdOut'
+        'WinMaintenance-Mitschnitt-StdErr'
+        'WinMaintenance-Mitschnitt-Metadaten'
+    )
+    $consoleLog = Join-Path $LogDirectory "WinMaintenance-Mitschnitt-Console_${stamp}.log"
+    $stdoutLog = Join-Path $LogDirectory "WinMaintenance-Mitschnitt-StdOut_${stamp}.log"
+    $stderrLog = Join-Path $LogDirectory "WinMaintenance-Mitschnitt-StdErr_${stamp}.log"
+    $metaLog = Join-Path $LogDirectory "WinMaintenance-Mitschnitt-Metadaten_${stamp}.log"
 
     function Write-ConsoleLog {
         param([string]$Line)
@@ -311,7 +378,10 @@ function Invoke-PlainRecording {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
 $recorderPath = Join-Path $PSScriptRoot 'ConPTY-Recorder.py'
-$logDirectory = Join-Path $repoRoot 'Reports'
+$logDirectory = $env:USERPROFILE
+if ([string]::IsNullOrWhiteSpace($logDirectory)) {
+    throw 'Benutzerprofil (USERPROFILE) ist nicht gesetzt; der Zielordner fuer die Aufzeichnung fehlt.'
+}
 
 if ($PS5 -and $PS7) {
     throw 'Bitte entweder -PS5 oder -PS7 angeben, nicht beides.'
@@ -448,9 +518,11 @@ if ($DryRun) {
     Write-Output "Engine      : $enginePath"
     Write-Output "Logordner   : $logDirectory"
     if ($selectedRecorder -eq 'ConPTY') {
+        Write-Output "Dateien     : WinMaintenance-ConPTY_<Stempel>.log, WinMaintenance-ConPTY-RawANSI_<Stempel>.log"
         Write-Output "Kommando    : `"$PythonPath`" `"$recorderPath`" --log-dir `"$logDirectory`" --cwd `"$repoRoot`" -- `"$enginePath`" $($maintenanceArguments -join ' ')"
     }
     else {
+        Write-Output "Dateien     : WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log"
         Write-Output "Kommando    : `"$enginePath`" $($maintenanceArguments -join ' ')"
     }
     exit 0
