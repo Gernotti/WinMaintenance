@@ -51,7 +51,7 @@
         throw 'wsl.exe wurde nicht gefunden.'
     }
 
-    $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Wsl_' + [guid]::NewGuid().ToString('N'))
+    $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Wsl_' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
     $scriptPath = Join-Path $tempDirectory 'update.sh'
 

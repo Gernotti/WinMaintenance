@@ -145,7 +145,7 @@
     # Signatur-/Programmupdate laeuft ueber den Spybot-Dienst und funktioniert
     # auch im Benutzerkontext.
     if ($Scan -and -not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Spybot_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Spybot_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-spybot.ps1'
 

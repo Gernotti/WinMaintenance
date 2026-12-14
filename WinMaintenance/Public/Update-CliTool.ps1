@@ -91,7 +91,7 @@
 
     if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Gesamten Ablauf im Benutzerkontext ausfuehren (Werkzeuge gelten pro Benutzer).
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_CliTool_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_CliTool_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-clitool.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'

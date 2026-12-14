@@ -60,7 +60,7 @@
     $remaining = 0
 
     for ($attempt = 1; $attempt -le $attempts; $attempt++) {
-        $pidFiles = @(Get-ChildItem -LiteralPath $env:TEMP -Filter $pattern -File -ErrorAction SilentlyContinue)
+        $pidFiles = @(Get-ChildItem -LiteralPath (Get-MaintenanceTempRoot) -Filter $pattern -File -ErrorAction SilentlyContinue)
         if ($pidFiles.Count -eq 0) {
             $remaining = 0
             break

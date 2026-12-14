@@ -120,7 +120,7 @@
     }
 
     if (-not $SkipContextSwitch -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Steam_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Steam_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-steam.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'

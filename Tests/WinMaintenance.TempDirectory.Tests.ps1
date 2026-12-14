@@ -440,5 +440,40 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'nimmt ein im Benutzer-Temp liegendes Arbeitsverzeichnis temp_WinMaintenance aus' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $true }
+            $script:MaintenanceForceCurrentContext = $true
+
+            $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('wmint_temproot_' + [guid]::NewGuid().ToString('N'))
+            $userTemp = Join-Path $sandbox 'user-temp'
+            $fallbackRoot = Join-Path $userTemp 'temp_WinMaintenance'
+            $protectedFile = Join-Path $fallbackRoot 'WinMaintenance_Abort_test.txt'
+            $normalFile = Join-Path $userTemp 'normal.tmp'
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_templog_' + [guid]::NewGuid().ToString('N') + '.log')
+
+            New-Item -ItemType Directory -Path $fallbackRoot -Force | Out-Null
+            Set-Content -LiteralPath $protectedFile -Value '0'
+            Set-Content -LiteralPath $normalFile -Value 'x'
+
+            Mock Get-TempDirectoryDefinition {
+                @([pscustomobject]@{ Name = 'Benutzer-Temp'; Path = $userTemp; Description = 'Test' })
+            }
+            Mock Get-MaintenanceTempRoot { $fallbackRoot }
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Clear-TempDirectory
+
+                (Test-Path -LiteralPath $fallbackRoot) | Should -Be $true
+                (Test-Path -LiteralPath $protectedFile) | Should -Be $true
+                (Test-Path -LiteralPath $normalFile) | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

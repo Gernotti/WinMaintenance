@@ -308,14 +308,48 @@ Describe 'Get-MaintenanceStagingRoot' {
 
     InModuleScope WinMaintenance {
 
-        It 'liegt unter LOCALAPPDATA und nicht unter TEMP' {
-            $root = Get-MaintenanceStagingRoot
-            $localAppData = [IO.Path]::GetFullPath($env:LOCALAPPDATA).TrimEnd('\')
-            $tempPath = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+        It 'liegt im temporaeren Arbeitsverzeichnis des Laufs' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_stage_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $previousRoot = $script:MaintenanceTempRoot
+            $previousEnv = $env:WINMAINTENANCE_TEMP_ROOT
+            try {
+                $script:MaintenanceTempRoot = $work
+                $env:WINMAINTENANCE_TEMP_ROOT = $work
+                $root = Get-MaintenanceStagingRoot
+                $root | Should -Be (Join-Path $work 'WinMaintenance_staging')
+                (Test-Path -LiteralPath $root) | Should -Be $true
+            }
+            finally {
+                $script:MaintenanceTempRoot = $previousRoot
+                if ($null -eq $previousEnv) { Remove-Item Env:\WINMAINTENANCE_TEMP_ROOT -ErrorAction SilentlyContinue }
+                else { $env:WINMAINTENANCE_TEMP_ROOT = $previousEnv }
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
 
-            $root | Should -Match ([regex]::Escape($localAppData))
-            $root | Should -Not -Match ([regex]::Escape($tempPath + '\'))
-            (Test-Path -LiteralPath $root) | Should -Be $true
+        It 'legt den Diagnose-Stagingordner im temporaeren Arbeitsverzeichnis an' {
+            $work = Join-Path ([IO.Path]::GetTempPath()) ('wmint_diagstage_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $work -Force | Out-Null
+            $previousRoot = $script:MaintenanceDiagnosticStagingRoot
+            $previousTempRoot = $script:MaintenanceTempRoot
+            $previousEnv = $env:WINMAINTENANCE_TEMP_ROOT
+            try {
+                $script:MaintenanceDiagnosticStagingRoot = $null
+                $script:MaintenanceTempRoot = $work
+                $env:WINMAINTENANCE_TEMP_ROOT = $work
+                $root = Get-MaintenanceDiagnosticStagingRoot
+                $root.StartsWith($work + '\', [StringComparison]::OrdinalIgnoreCase) | Should -Be $true
+                (Split-Path -Leaf $root) | Should -Match '^WinMaintenance_Diagnose_'
+                (Test-Path -LiteralPath $root) | Should -Be $true
+            }
+            finally {
+                $script:MaintenanceDiagnosticStagingRoot = $previousRoot
+                $script:MaintenanceTempRoot = $previousTempRoot
+                if ($null -eq $previousEnv) { Remove-Item Env:\WINMAINTENANCE_TEMP_ROOT -ErrorAction SilentlyContinue }
+                else { $env:WINMAINTENANCE_TEMP_ROOT = $previousEnv }
+                Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
 }

@@ -369,6 +369,36 @@
             }
         }
         'OptionalFeature' {
+            # Tatsaechlichen Feature-Zustand bevorzugt ueber CIM lesen
+            # (Win32_OptionalFeature). Das ist schnell und unterscheidet
+            # ein aktiviertes Feature von einem blossen CBS-Restpaket wie
+            # 'Microsoft-Windows-PowerShell-V2-Client-Package'. Ist CIM
+            # nicht verfuegbar, greifen die bisherige CBS-Vorpruefung und
+            # die DISM-Abfrage.
+            $featureStates = Get-BloatwareOptionalFeatureState -Names $patterns -InventoryCache $InventoryCache
+            if ($null -ne $featureStates) {
+                foreach ($featureName in $patterns) {
+                    $state = if ($featureStates.ContainsKey($featureName)) {
+                        [string]$featureStates[$featureName]
+                    }
+                    else {
+                        'Absent'
+                    }
+                    if ($state -ne 'Enabled') {
+                        continue
+                    }
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'OptionalFeature'
+                        DisplayName = $featureName
+                        FeatureName = $featureName
+                        State = $state
+                    }
+                }
+                return
+            }
+
             # Gleiche Vorpruefung wie bei Capability: Fehlt das CBS-Paket,
             # ist das Feature sicher nicht aktiv, und DISM bleibt aussen vor.
             if (-not (Test-BloatwareCbsPackagePresent -Names $patterns -InventoryCache $InventoryCache)) {

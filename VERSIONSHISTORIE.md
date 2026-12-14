@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 14. Dezember 2026 · Aktuelle Version: 0.49.1
+Stand: 14. Dezember 2026 · Aktuelle Version: 0.50.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.49.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.50.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.50.0 - 2026-12-14
+
+- Temporäres Arbeitsverzeichnis: Das Hauptskript legt parallel zu `WinMaintenance.json` und `.secrets` das Verzeichnis `temp_WinMaintenance` an und legt alle temporären Dateien des Laufs darin ab (Signale, Staging- und Diagnoseordner, Kontext-Wrapper, Hilfsskripte, Downloads und Ausgabedateien). Am Laufende entfernt es das Verzeichnis vollständig, auch bei Abbruch oder Fehler. Lässt es sich am Skriptort nicht anlegen, wird `temp_WinMaintenance` im systemeigenen Temp-Verzeichnis verwendet. Kindprozesse erhalten den Pfad über `WINMAINTENANCE_TEMP_ROOT`; die Temp-Bereinigung nimmt das Verzeichnis aus.
+- Ereignisabgleich: `Invoke-MaintenanceStep` schreibt bei einem Kindprozess-Exit ungleich 0 das Gescheitert-Ereignis des Schritts (z. B. `11203` für Spiele aktualisieren) ins EventLog. Bisher fehlte dieses Ereignis, weil nur der Watchdog-Zweig es erzeugte.
+- Bloatware/PowerShell 2.0: `Get-BloatwareOptionalFeatureState` liest den tatsächlichen Feature-Zustand über `Win32_OptionalFeature` (CIM) und cached ihn. Das Restpaket `Microsoft-Windows-PowerShell-V2-Client-Package` täuscht die CBS-Vorprüfung nicht mehr; DISM bleibt nur als Rückfall, wenn CIM nicht antwortet. Die Prüfung sinkt von rund 4:24 Minuten auf wenige Sekunden.
+- Tests: Arbeitsverzeichnis (Anlage, Fallback, vollständiges Löschen, Staging/Wrapper darin), CIM-Feature-Zustand mit Cache und Rückfall, Failed-Ereignis im Elternzweig sowie Integrationstest auf entferntes `temp_WinMaintenance`.
 
 ## 0.49.1 - 2026-12-14
 

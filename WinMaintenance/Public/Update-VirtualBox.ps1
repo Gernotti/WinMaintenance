@@ -107,7 +107,7 @@
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Gesamten Ablauf erhoeht ausfuehren (eine UAC-Abfrage fuer winget und
         # die Extension-Pack-Installation).
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VirtualBox_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_VirtualBox_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-virtualbox.ps1'
 

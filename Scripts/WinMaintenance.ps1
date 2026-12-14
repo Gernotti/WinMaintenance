@@ -530,6 +530,37 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
     }
 }
 
+# Eigenes temporaeres Arbeitsverzeichnis des Laufs neben dem Hauptskript
+# (parallel zu WinMaintenance.json und .secrets) anlegen. Schlaegt das fehl,
+# wird 'temp_WinMaintenance' im systemeigenen Temp-Verzeichnis verwendet.
+$maintenanceTempRoot = & $maintenanceModule {
+    param($ScriptDirectory)
+    Initialize-MaintenanceTempRoot -ScriptDirectory $ScriptDirectory
+} $PSScriptRoot
+
+function Invoke-MaintenanceTempRootCleanup {
+    [CmdletBinding()]
+    param()
+
+    try {
+        $tempRootRemoved = & $maintenanceModule { Remove-MaintenanceTempRoot }
+        if (-not $tempRootRemoved) {
+            Write-Verbose "Temporaeres Arbeitsverzeichnis konnte nicht vollstaendig entfernt werden: $maintenanceTempRoot"
+        }
+    }
+    catch {
+        Write-Verbose "Temporaeres Arbeitsverzeichnis nicht aufraeumbar: $($_.Exception.Message)"
+    }
+    Remove-Item Env:\WINMAINTENANCE_TEMP_ROOT -ErrorAction SilentlyContinue
+}
+
+# Auch bei einem unerwarteten Abbruch mit Fehler das Arbeitsverzeichnis
+# aufraeumen; normale und TUI-Abbrueche rufen die Bereinigung ausdruecklich auf.
+trap {
+    Invoke-MaintenanceTempRootCleanup
+    throw
+}
+
 # In einem erhoehten Lauf werden Test-Hooks aus der geerbten Umgebung
 # entfernt. Nur die Testsuite darf sie mit WINMAINTENANCE_TEST_MODE=1
 # behalten (z. B. fuer erhoehte Integrationstests).
@@ -884,9 +915,9 @@ $script:servicingRestrictedSteps = @{}
 
 # Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
 # in eine Datei; die Modulfunktionen lesen sie an den Teilabschnitt-Grenzen.
-Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Abort_*.txt' -File -ErrorAction SilentlyContinue |
+Get-ChildItem -LiteralPath $maintenanceTempRoot -Filter 'WinMaintenance_Abort_*.txt' -File -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
-$script:abortSignalPath = Join-Path $env:TEMP ('WinMaintenance_Abort_' + [guid]::NewGuid().ToString('N') + '.txt')
+$script:abortSignalPath = Join-Path $maintenanceTempRoot ('WinMaintenance_Abort_' + [guid]::NewGuid().ToString('N') + '.txt')
 Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_ABORT_SIGNAL = $script:abortSignalPath
 
@@ -904,9 +935,9 @@ $env:WINMAINTENANCE_MAIN_PID = [string]$PID
 # Ueberspringen (Taste 'n'): Der Zustand liegt in einer Signaldatei, damit
 # auch Kindprozesse die restlichen Unterpunkte des laufenden Schritts
 # auslassen. Die Datei wird nach jedem uebersprungenen Schritt zurueckgesetzt.
-Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Skip_*.txt' -File -ErrorAction SilentlyContinue |
+Get-ChildItem -LiteralPath $maintenanceTempRoot -Filter 'WinMaintenance_Skip_*.txt' -File -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
-$script:skipSignalPath = Join-Path $env:TEMP ('WinMaintenance_Skip_' + [guid]::NewGuid().ToString('N') + '.txt')
+$script:skipSignalPath = Join-Path $maintenanceTempRoot ('WinMaintenance_Skip_' + [guid]::NewGuid().ToString('N') + '.txt')
 Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii
 $env:WINMAINTENANCE_SKIP_SIGNAL = $script:skipSignalPath
 
@@ -914,10 +945,10 @@ $env:WINMAINTENANCE_SKIP_SIGNAL = $script:skipSignalPath
 # Kindprozesse und bereits laufende Schritte ueber 't' umschalten koennen.
 # Die Zeitmessung laeuft im deaktivierten Modus weiter; nur die
 # Watchdog-Aktionen entfallen.
-Get-ChildItem -LiteralPath $env:TEMP -Filter 'WinMaintenance_Watchdog_*.txt' -File -ErrorAction SilentlyContinue |
+Get-ChildItem -LiteralPath $maintenanceTempRoot -Filter 'WinMaintenance_Watchdog_*.txt' -File -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
 $script:watchdogDisabled = [bool]$DisableWatchdog
-$script:watchdogSignalPath = Join-Path $env:TEMP ('WinMaintenance_Watchdog_' + [guid]::NewGuid().ToString('N') + '.txt')
+$script:watchdogSignalPath = Join-Path $maintenanceTempRoot ('WinMaintenance_Watchdog_' + [guid]::NewGuid().ToString('N') + '.txt')
 Set-Content -LiteralPath $script:watchdogSignalPath -Value $(if ($script:watchdogDisabled) { '1' } else { '0' }) -Encoding Ascii
 $env:WINMAINTENANCE_WATCHDOG_SIGNAL = $script:watchdogSignalPath
 if ($script:watchdogDisabled) {
@@ -953,6 +984,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
             & $powerShellPath @tuiArgList
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
+                Invoke-MaintenanceTempRootCleanup
                 exit 0
             }
         }
@@ -2160,10 +2192,11 @@ function Invoke-MaintenanceStep {
     }
     $gracePeriodSeconds = 30
 
-    # Laufzeitdateien des Schritts liegen ausserhalb von %TEMP%. Der Schritt
-    # 'Datentraegerbereinigung' leert das Benutzer-Temp als ersten Unterpunkt;
-    # lagen Aufnahmeordner und Steuerdateien dort, wurden sie vor dem
-    # eigentlichen Schritt geloescht. Im Lauf 13.12.2026 fehlte dadurch die
+    # Laufzeitdateien des Schritts liegen im temporaeren Arbeitsverzeichnis
+    # des Laufs (temp_WinMaintenance) und damit ausserhalb des Benutzer-Temps.
+    # Der Schritt 'Datentraegerbereinigung' leert das Benutzer-Temp als ersten
+    # Unterpunkt; lagen Aufnahmeordner und Steuerdateien dort, wurden sie vor
+    # dem eigentlichen Schritt geloescht. Im Lauf 13.12.2026 fehlte dadurch die
     # Prozessaufnahme vor dem Watchdog-Kill von 'cleanmgr'.
     $stagingRoot = & $maintenanceModule { Get-MaintenanceStagingRoot }
     $tempScriptPath = Join-Path $stagingRoot "WinMaintenanceStep_$([guid]::NewGuid().ToString('N')).ps1"
@@ -2706,6 +2739,11 @@ catch {
         }
 
         if ($processExitCode -ne 0) {
+            $failureEventMessage = "$DisplayName fehlgeschlagen: Exit-Code $processExitCode"
+            if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
+                $failureEventMessage = "$failureEventMessage - $failureSummary"
+            }
+            Write-MaintenanceStepEvent -Message $failureEventMessage -EventID (Get-StepEventId -StepId $StepExitCode -Kind Failed) -Type Error
             Write-Host "$DisplayName fehlgeschlagen: Exit-Code $processExitCode" -ForegroundColor Red
             if (-not [string]::IsNullOrWhiteSpace($failureSummary)) {
                 Write-Host "  $failureSummary" -ForegroundColor Red
@@ -3212,7 +3250,7 @@ if ($script:stepEnabled['Spybot']) {
 $elapsedTicks = [long]0
 $elapsed = [TimeSpan]::Zero
 
-$userContextDirectory = Join-Path $env:TEMP ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
+$userContextDirectory = Join-Path $maintenanceTempRoot ('WinMaintenance_User_' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $userContextDirectory -Force | Out-Null
 $userSummaryFile = Join-Path $userContextDirectory 'summary.txt'
 $userSummaryTimeFile = Join-Path $userContextDirectory 'summarytime.txt'
@@ -3767,5 +3805,8 @@ Remove-Item Env:\WINMAINTENANCE_WATCHDOG_SIGNAL -ErrorAction SilentlyContinue
 
 # Reparaturergebnisse von SFC/DISM aufraeumen.
 Remove-Item -LiteralPath $script:sfcResultPath, $script:dismResultPath -Force -ErrorAction SilentlyContinue
+
+# Das temporaere Arbeitsverzeichnis des Laufs vollstaendig entfernen.
+Invoke-MaintenanceTempRootCleanup
 
 exit $ExitCode

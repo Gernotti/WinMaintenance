@@ -38,8 +38,8 @@
         }
     }
 
-    $outputPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.out')
-    $errorPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.err')
+    $outputPath = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.out')
+    $errorPath = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_recycle_' + [guid]::NewGuid().ToString('N') + '.err')
     $timedOut = $false
     $exitCode = -1
     $errorText = ''

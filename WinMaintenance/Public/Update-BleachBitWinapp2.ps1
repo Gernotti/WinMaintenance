@@ -53,7 +53,7 @@
     }
 
     if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_BleachBit_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_BleachBit_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'bleachbit-winapp2.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'
@@ -100,8 +100,8 @@
             $dateBefore = $before.LastWriteTime
         }
 
-        $stdoutPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.out')
-        $stderrPath = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.err')
+        $stdoutPath = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.out')
+        $stderrPath = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_bleachbit_' + [guid]::NewGuid().ToString('N') + '.err')
         $exitCode = 0
         try {
             # Ausgabe ueber Dateien einsammeln: *>&1 macht aus stderr

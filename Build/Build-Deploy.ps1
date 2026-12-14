@@ -218,7 +218,25 @@ if (`$deployNeedsExtract) {
     `$deployBase64 = @'
 $base64Literal
 '@ -replace "`r?`n", ''
-    `$deployZip = Join-Path `$env:TEMP ('WinMaintenance_Deploy_' + [guid]::NewGuid().ToString('N') + '.zip')
+    # Temporaere Extraktionsdatei im eigenen Arbeitsverzeichnis neben dem
+    # Hauptskript ablegen; nur wenn das nicht moeglich ist, im systemeigenen
+    # Temp-Verzeichnis. Ein frisch angelegtes leeres Verzeichnis wird nach
+    # der Extraktion sofort wieder entfernt, damit das Hauptskript es spaeter
+    # mit seinen Laufzeitdateien anlegen kann.
+    `$deployTempRoot = Join-Path `$PSScriptRoot 'temp_WinMaintenance'
+    `$deployTempBase = `$env:TEMP
+    `$deployTempCreated = `$false
+    try {
+        if (-not (Test-Path -LiteralPath `$deployTempRoot -PathType Container)) {
+            New-Item -ItemType Directory -Path `$deployTempRoot -Force -ErrorAction Stop | Out-Null
+            `$deployTempCreated = `$true
+        }
+        `$deployTempBase = `$deployTempRoot
+    }
+    catch {
+        `$deployTempBase = `$env:TEMP
+    }
+    `$deployZip = Join-Path `$deployTempBase ('WinMaintenance_Deploy_' + [guid]::NewGuid().ToString('N') + '.zip')
     try {
         [IO.File]::WriteAllBytes(`$deployZip, [Convert]::FromBase64String(`$deployBase64))
         # Alten Modulordner vor dem Entpacken entfernen:
@@ -240,6 +258,9 @@ $base64Literal
     }
     finally {
         Remove-Item -LiteralPath `$deployZip -Force -ErrorAction SilentlyContinue
+        if (`$deployTempCreated -and (Test-Path -LiteralPath `$deployTempRoot)) {
+            Remove-Item -LiteralPath `$deployTempRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

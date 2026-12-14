@@ -59,8 +59,9 @@
     if ($PSCmdlet.ShouldProcess('Wartungsumgebung', 'EventLog-Quelle und Logdatei vorbereiten')) {
         Initialize-MaintenanceEventLog
 
-        # Liegen gebliebene Staging-Ordner abgebrochener Laeufe entfernen.
-        Get-ChildItem -Path ([IO.Path]::GetTempPath()) -Filter 'WinMaintenance_Diagnose_*' -Directory -ErrorAction SilentlyContinue |
+        # Liegen gebliebene Staging-Ordner abgebrochener Laeufe im
+        # temporaeren Arbeitsverzeichnis entfernen.
+        Get-ChildItem -Path (Get-MaintenanceTempRoot) -Filter 'WinMaintenance_Diagnose_*' -Directory -ErrorAction SilentlyContinue |
             ForEach-Object {
                 Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
             }

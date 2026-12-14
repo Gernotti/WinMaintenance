@@ -47,11 +47,13 @@ IDEAS.md
 .opencode/session/
 .opencode/cache/
 Scripts/WinMaintenance.json
+Scripts/temp_WinMaintenance/
 
 # --- Deploy (generierte/lokale Dateien) ---
 Deploy/WinMaintenance.json
 Deploy/.secrets/
 Deploy/.module/
+Deploy/temp_WinMaintenance/
 
 # --- Werkzeug-Caches ---
 # PowerShell legt seinen ModuleAnalysisCache unter %LOCALAPPDATA% ab. Fehlt

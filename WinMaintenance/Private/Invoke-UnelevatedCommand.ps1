@@ -65,7 +65,7 @@
     else {
         'WinMaintenance_ContextPid_' + $runId + '_'
     }
-    $pidPath = Join-Path $env:TEMP ($pidPrefix + [guid]::NewGuid().ToString('N') + '.pid')
+    $pidPath = Join-Path (Get-MaintenanceTempRoot) ($pidPrefix + [guid]::NewGuid().ToString('N') + '.pid')
 
     # Der Wrapper haengt am Hauptprozess des Wartungslaufs, damit ein
     # geschlossenes PowerShell-Fenster den Prozessbaum beendet. Ohne
@@ -91,6 +91,7 @@
             'WINMAINTENANCE_DIAGNOSTIC_CAPTURE',
             'WINMAINTENANCE_STEP_DONE_MARKER',
             'WINMAINTENANCE_SECRETS_DIR',
+            'WINMAINTENANCE_TEMP_ROOT',
             'PSModulePath')) {
         $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)
         if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {

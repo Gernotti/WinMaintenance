@@ -91,7 +91,7 @@
 
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Dienstekonten und der Windows-Update-Cache erfordern Adminrechte.
-        $stagingDirectory = Join-Path $env:LOCALAPPDATA ('WinMaintenance\staging\TempCleanup_' + [guid]::NewGuid().ToString('N'))
+        $stagingDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_TempCleanup_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
         $childScript = Join-Path $stagingDirectory 'clear-temp.ps1'
 
@@ -215,6 +215,25 @@
                 $excludeNames = @()
                 if ($definition.Name -eq 'Benutzer-Temp') {
                     $excludeNames = @('remoteIpMoProxy_*')
+                    # Das temporaere Arbeitsverzeichnis des Laufs kann im
+                    # Fallback unter %TEMP%\temp_WinMaintenance liegen. Es
+                    # enthaelt Skripte und Steuerdateien des laufenden
+                    # Schritts und muss die Bereinigung ueberstehen.
+                    try {
+                        $resolvedTarget = [IO.Path]::GetFullPath($target.FullName).TrimEnd('\')
+                        $resolvedTempRoot = [IO.Path]::GetFullPath((Get-MaintenanceTempRoot)).TrimEnd('\')
+                        $targetPrefix = $resolvedTarget + '\'
+                        if ($resolvedTempRoot.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                            $relativeTempRoot = $resolvedTempRoot.Substring($targetPrefix.Length)
+                            $firstSegment = @($relativeTempRoot -split '[\\/]')[0]
+                            if (-not [string]::IsNullOrWhiteSpace($firstSegment)) {
+                                $excludeNames += $firstSegment
+                            }
+                        }
+                    }
+                    catch {
+                        Write-Verbose "Temporaeres Arbeitsverzeichnis nicht ausnehmbar: $($_.Exception.Message)"
+                    }
                 }
 
                 $result = Remove-TempDirectoryContent -Path $target.FullName -ExcludeName $excludeNames

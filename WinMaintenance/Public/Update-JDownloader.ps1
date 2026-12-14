@@ -93,7 +93,7 @@
     }
 
     if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_JDownloader_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_JDownloader_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'jdownloader-update.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'
@@ -154,8 +154,8 @@
             $linkgrabberDisabled = $linkgrabberOriginal -replace '("linkgrabberautostartenabled"\s*:\s*)true', '${1}false'
         }
 
-        $outputLog = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_jd_' + [guid]::NewGuid().ToString('N') + '.out')
-        $errorLog = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_jd_' + [guid]::NewGuid().ToString('N') + '.err')
+        $outputLog = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_jd_' + [guid]::NewGuid().ToString('N') + '.out')
+        $errorLog = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_jd_' + [guid]::NewGuid().ToString('N') + '.err')
         $process = $null
         $updated = $false
         $serverRejected = $null

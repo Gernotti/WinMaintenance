@@ -69,7 +69,7 @@
     $sumsUrl = '{0}/{1}/SHA256SUMS' -f $DownloadBaseUrl, $Version
     $listingUrl = '{0}/{1}/' -f $DownloadBaseUrl, $Version
 
-    $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_VBoxExtPack_' + [guid]::NewGuid().ToString('N'))
+    $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_VBoxExtPack_' + [guid]::NewGuid().ToString('N'))
     try {
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $packagePath = Join-Path $tempDirectory $fileName

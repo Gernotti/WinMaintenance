@@ -213,6 +213,10 @@ und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Co
 99) hat weder Kopfzeile noch Zusammenfassung und wird daher wie jede
 unvollständige Tagesdatei bewertet.
 
+Scheitert ein Schrittprozess mit einem Exit-Code ungleich 0, schreibt der
+Elternprozess das Gescheitert-Ereignis des Schritts (Versatz 3, z. B.
+11203 für Spiele aktualisieren) ins EventLog.
+
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
 Helfer `Write-NativeCommandOutput` und `Get-NativeCommandOutput` setzen dafür
@@ -417,16 +421,31 @@ gescheitert, Info, Warnung, Fehler).
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
 | 99 | reserviert (UAC-Erhöhung abgebrochen; Wartung läuft eingeschränkt) |
 
+### Temporäres Arbeitsverzeichnis
+
+Das Hauptskript legt parallel zu `WinMaintenance.json` und `.secrets` das
+Verzeichnis `temp_WinMaintenance` an (im Repo unter `Scripts`, im Bundle unter
+`Deploy`). Alle temporären Dateien des Laufs entstehen darin: die
+Abbruch-, Skip- und Watchdog-Signale, Staging- und Diagnoseordner,
+Kontext-Wrapper, Hilfsskripte, Downloads und Ausgabedateien. Am Laufende
+entfernt das Skript das Verzeichnis vollständig, auch bei Abbruch oder Fehler
+(`finally`). Lässt es sich am Skriptort nicht anlegen oder beschreiben, wird
+`temp_WinMaintenance` im systemeigenen Temp-Verzeichnis verwendet; ist auch
+das nicht möglich, bleibt das systemeigene Temp-Verzeichnis selbst die Basis.
+Kindprozesse erhalten den Pfad über `WINMAINTENANCE_TEMP_ROOT`. Die
+Temp-Bereinigung nimmt das Verzeichnis aus, damit die Dateien des laufenden
+Schritts erhalten bleiben.
+
 ### Diagnose-Paket
 
 Scheitert ein Schritt oder läuft er in den Watchdog-Timeout, sammelt das
 Skript die Informationen zunächst in einem Staging-Ordner und fasst sie am
 Laufende zu **einer** ZIP unmittelbar neben dem Log zusammen. Die
-Aufnahmeordner und Schritt-Steuerdateien liegen seit 0.48.1 unter
-`%LOCALAPPDATA%\WinMaintenance\staging`, nicht unter `%TEMP%`. Die
-Datenträgerbereinigung leert das Benutzer-Temp als ersten Unterpunkt und
-hätte die Aufnahme vor dem Watchdog-Kill sonst gelöscht (Lauf 13.12.2026:
-`cleanmgr`).
+Aufnahmeordner und Schritt-Steuerdateien liegen seit 0.50.0 im temporären
+Arbeitsverzeichnis `temp_WinMaintenance`, nicht im Benutzer-Temp (davor
+`%LOCALAPPDATA%\WinMaintenance\staging`). Die Datenträgerbereinigung leert das
+Benutzer-Temp als ersten Unterpunkt und hätte die Aufnahme vor dem
+Watchdog-Kill sonst gelöscht (Lauf 13.12.2026: `cleanmgr`).
 
 ```
 %USERPROFILE%\WinMaintenance_2026-11-28_23-58.zip
@@ -992,21 +1011,24 @@ weiteren Eintrag ergänzen. Unterstützt werden sechs Typen:
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
 | `Capability` | CBS-Vorpr�fung, dann `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
-| `OptionalFeature` | CBS-Vorpr�fung, dann `Get-WindowsOptionalFeature` (Feature-Name, Zustand `Enabled`) | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
+| `OptionalFeature` | `Win32_OptionalFeature` (CIM, Feature-Zustand `Enabled`); Rueckfall: CBS-Vorpruefung und `Get-WindowsOptionalFeature` | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
 
-Für `Capability` und `OptionalFeature` prüft `Test-BloatwareCbsPackagePresent`
-zuerst die CBS-Paketliste in der Registry. Fehlt dort jedes passende Paket,
-ist der Eintrag sicher nicht installiert; der teure DISM-Aufruf entfällt.
-Das ist wichtig, weil `Get-WindowsCapability -Online` und
+Für `Capability` prüft `Test-BloatwareCbsPackagePresent` zuerst die
+CBS-Paketliste in der Registry. Fehlt dort jedes passende Paket, ist der
+Eintrag sicher nicht installiert; der teure DISM-Aufruf entfällt. Das ist
+wichtig, weil `Get-WindowsCapability -Online` und
 `Get-WindowsOptionalFeature -Online` auf einem System mit aktivem
 Windows-Servicing mehrere Minuten brauchen können: Im Lauf 13.12.2026
 kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die
-PowerShell-2.0-Prüfung 6:39 Minuten. Seit 0.48.1 antworten beide Einträge in
-unter zwei Sekunden, solange die CBS-Pakete fehlen. Seit 0.48.2 fragt
-`OptionalFeature` bei höchstens zwei Namen gezielt mit `-FeatureName` ab,
-statt das komplette Feature-Inventar zu lesen. Das betrifft insbesondere
-PowerShell 2.0, dessen CBS-Paket vorhanden ist; die Abfrage bleibt nötig,
-ist aber deutlich schlanker.
+PowerShell-2.0-Prüfung 6:39 Minuten. Seit 0.50.0 fragt `OptionalFeature`
+den tatsächlichen Feature-Zustand über `Get-BloatwareOptionalFeatureState`
+(`Win32_OptionalFeature` per CIM) ab und cached das Ergebnis im
+`InventoryCache`. Das Restpaket `Microsoft-Windows-PowerShell-V2-Client-Package`
+täuscht die CBS-Vorprüfung damit nicht mehr; im Lauf 14.12.2026 kostete
+PowerShell 2.0 weiterhin 4:24 Minuten, weil das Paket die Vorprüfung
+passierte und DISM am hängenden `DismHost` scheiterte. Scheitert die
+CIM-Abfrage, bleibt der bisherige Weg über CBS-Vorprüfung und DISM als
+Rückfall aktiv.
 
 Der Eintrag `Teams (classic)` entfernt das Appx-Paket `MicrosoftTeams` (Teams
 free/classic) und den `Teams Machine-Wide Installer`. Die per Benutzer
@@ -1631,6 +1653,11 @@ Kommandozeile für die Diagnose),
 Logtext; die Rohausgabe bleibt im Diagnose-Paket),
 `Get-DevCacheDefinition` (Liste der Cache-Bereinigungen für `Clear-DevCache`),
 `Test-DevCachePrerequisite` (prüft z. B. das .NET SDK),
+`Get-MaintenanceTempRoot`, `Initialize-MaintenanceTempRoot` und
+`Remove-MaintenanceTempRoot` (temporäres Arbeitsverzeichnis
+`temp_WinMaintenance` anlegen, an Kindprozesse weiterreichen und am Laufende
+vollständig entfernen),
+`Get-BloatwareOptionalFeatureState` (Feature-Zustand per CIM mit Cache),
 `Get-TempDirectoryDefinition` (Liste der temporären Verzeichnisse für
 `Clear-TempDirectory`), `Remove-TempDirectoryContent` (rekursives Löschen mit
 Zählung der übersprungenen Einträge),
