@@ -77,6 +77,24 @@ Describe 'Zusammenfassung nach Watchdog-Abbruch' {
     }
 }
 
+Describe 'Gescheitertes Schritt-Ereignis im Elternprozess' {
+
+    It 'schreibt bei Exit-Code ungleich 0 ein Failed-Ereignis mit der EventID des Schritts' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $branchStart = $scriptText.IndexOf("        if (`$processExitCode -ne 0) {")
+        $branchEnd = $scriptText.IndexOf('        Write-Host "', $scriptText.IndexOf('Add-MaintenanceFailedStep', $branchStart))
+        $branchStart | Should -BeGreaterThan -1
+        $branchEnd | Should -BeGreaterThan $branchStart
+
+        $block = $scriptText.Substring($branchStart, $branchEnd - $branchStart)
+        $block | Should -Match 'Write-MaintenanceStepEvent'
+        $block | Should -Match 'Get-StepEventId -StepId \$StepExitCode -Kind Failed'
+        $block | Should -Match '-Type Error'
+    }
+}
+
 Describe 'Zusammenfassung: Store-Fehler' {
 
     It 'nimmt den Store-Schritt in die Liste der gescheiterten Schritte auf' {

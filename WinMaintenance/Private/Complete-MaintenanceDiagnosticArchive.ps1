@@ -60,7 +60,7 @@
     }
     $zipPath = [IO.Path]::ChangeExtension($LogPath, '.zip')
 
-    $workDirectory = Join-Path ([IO.Path]::GetTempPath()) (
+    $workDirectory = Join-Path (Get-MaintenanceTempRoot) (
         'WinMaintenance_Diagnose_Zip_' + [guid]::NewGuid().ToString('N'))
     $stagedZip = $workDirectory + '.zip'
 

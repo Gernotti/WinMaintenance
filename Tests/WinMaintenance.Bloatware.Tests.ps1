@@ -420,6 +420,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'erkennt ein aktiviertes Windows-Optionalfeature' {
+            Mock Get-BloatwareOptionalFeatureState { $null }
             Mock Test-BloatwareCbsPackagePresent { $true }
             Mock Get-WindowsOptionalFeature {
                 param([switch]$Online, $FeatureName)
@@ -440,6 +441,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'ueberspringt ein nicht vorhandenes Windows-Optionalfeature' {
+            Mock Get-BloatwareOptionalFeatureState { $null }
             Mock Get-WindowsOptionalFeature { throw 'Feature nicht vorhanden' }
 
             $definition = [pscustomobject]@{
@@ -618,6 +620,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'liest das OptionalFeature-Inventar mit Cache nur einmal' {
+            Mock Get-BloatwareOptionalFeatureState { $null }
             $script:featureCalls = 0
             Mock Get-WindowsOptionalFeature {
                 $script:featureCalls++
@@ -657,6 +660,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'fragt OptionalFeature bei hoechstens zwei Namen gezielt ab' {
+            Mock Get-BloatwareOptionalFeatureState { $null }
             Mock Test-BloatwareCbsPackagePresent { $true }
             Mock Get-WindowsOptionalFeature {
                 param([switch]$Online, $FeatureName)
@@ -1125,6 +1129,98 @@ Describe 'Bloatware-CBS-Schnellpruefung' {
 
             $result.Count | Should -Be 0
             Should -Invoke Get-WindowsCapability -Times 0 -Exactly
+        }
+    }
+}
+
+Describe 'Bloatware-OptionalFeature-Zustand (CIM)' {
+
+    InModuleScope WinMaintenance {
+
+        It 'bildet InstallState auf den Feature-Zustand ab' {
+            Mock Get-CimInstance {
+                @(
+                    [pscustomobject]@{ Name = 'MicrosoftWindowsPowerShellV2Root'; InstallState = 1 },
+                    [pscustomobject]@{ Name = 'AnderesFeature'; InstallState = 2 }
+                )
+            }
+
+            $result = Get-BloatwareOptionalFeatureState -Names @('MicrosoftWindowsPowerShellV2Root', 'AnderesFeature', 'Fehlt')
+
+            $result['MicrosoftWindowsPowerShellV2Root'] | Should -Be 'Enabled'
+            $result['AnderesFeature'] | Should -Be 'Disabled'
+            $result['Fehlt'] | Should -Be 'Absent'
+            Should -Invoke Get-CimInstance -Times 1 -Exactly -Scope It
+        }
+
+        It 'fragt bereits gecachte Feature-Zustaende nicht erneut ab' {
+            Mock Get-CimInstance {
+                @([pscustomobject]@{ Name = 'MicrosoftWindowsPowerShellV2Root'; InstallState = 1 })
+            }
+            $cache = [pscustomobject]@{ OptionalFeatureStates = $null }
+
+            $first = Get-BloatwareOptionalFeatureState -Names @('MicrosoftWindowsPowerShellV2Root') -InventoryCache $cache
+            $second = Get-BloatwareOptionalFeatureState -Names @('MicrosoftWindowsPowerShellV2Root') -InventoryCache $cache
+
+            $first['MicrosoftWindowsPowerShellV2Root'] | Should -Be 'Enabled'
+            $second['MicrosoftWindowsPowerShellV2Root'] | Should -Be 'Enabled'
+            Should -Invoke Get-CimInstance -Times 1 -Exactly -Scope It
+        }
+
+        It 'meldet $null und merkt sich den Ausfall, wenn CIM nicht antwortet' {
+            Mock Get-CimInstance { throw 'CIM nicht verfuegbar' }
+            $cache = [pscustomobject]@{ OptionalFeatureStates = $null }
+
+            (Get-BloatwareOptionalFeatureState -Names @('MicrosoftWindowsPowerShellV2Root') -InventoryCache $cache) | Should -BeNullOrEmpty
+            $cache.OptionalFeatureStates | Should -Be $false
+
+            Mock Get-CimInstance { }
+            (Get-BloatwareOptionalFeatureState -Names @('MicrosoftWindowsPowerShellV2Root') -InventoryCache $cache) | Should -BeNullOrEmpty
+            Should -Invoke Get-CimInstance -Times 1 -Exactly -Scope It
+        }
+
+        It 'erkennt PowerShell 2.0 ueber den tatsaechlichen Feature-Zustand ohne DISM' {
+            Mock Get-CimInstance { @() }
+            Mock Get-WindowsOptionalFeature { throw 'DISM haette nicht aufgerufen werden duerfen.' }
+            Mock Test-BloatwareCbsPackagePresent { $true }
+            $definition = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root', 'MicrosoftWindowsPowerShellV2')
+                Description = 'Test'
+            }
+            $cache = [pscustomobject]@{
+                Capabilities = $null
+                OptionalFeatures = $null
+                OptionalFeatureStates = $null
+                CbsPackages = @('microsoftwindowspowershellv2clientpackage~31bf3856ad364e35')
+            }
+
+            $result = @(Get-BloatwareInstallation -Definition $definition -InventoryCache $cache)
+
+            $result.Count | Should -Be 0
+            Should -Invoke Get-WindowsOptionalFeature -Times 0 -Exactly -Scope It
+            $cache.OptionalFeatureStates['MicrosoftWindowsPowerShellV2Root'] | Should -Be 'Absent'
+        }
+
+        It 'meldet ein per CIM als Enabled erkanntes Feature' {
+            Mock Get-CimInstance {
+                @([pscustomobject]@{ Name = 'MicrosoftWindowsPowerShellV2Root'; InstallState = 1 })
+            }
+            Mock Get-WindowsOptionalFeature { throw 'DISM haette nicht aufgerufen werden duerfen.' }
+            $definition = [pscustomobject]@{
+                Name = 'Windows PowerShell 2.0'
+                Type = 'OptionalFeature'
+                Match = @('MicrosoftWindowsPowerShellV2Root')
+                Description = 'Test'
+            }
+
+            $result = @(Get-BloatwareInstallation -Definition $definition)
+
+            $result.Count | Should -Be 1
+            $result[0].FeatureName | Should -Be 'MicrosoftWindowsPowerShellV2Root'
+            $result[0].State | Should -Be 'Enabled'
+            Should -Invoke Get-WindowsOptionalFeature -Times 0 -Exactly -Scope It
         }
     }
 }

@@ -128,7 +128,7 @@
             }
         }
 
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Games_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Games_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-games.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'

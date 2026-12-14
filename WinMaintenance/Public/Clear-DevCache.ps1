@@ -68,7 +68,7 @@
 
     if (-not $SkipElevation -and (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Gesamten Ablauf im Benutzerkontext ausfuehren (Caches gelten pro Benutzer).
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_DevCache_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_DevCache_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'clear-devcache.ps1'
         $childLog = Join-Path $tempDirectory 'child.log'

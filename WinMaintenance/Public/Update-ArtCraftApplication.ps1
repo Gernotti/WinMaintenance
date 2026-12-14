@@ -99,7 +99,7 @@
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Gesamten Ablauf erhoeht ausfuehren (alle MSIs in einem Kindprozess,
         # nur eine UAC-Abfrage).
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-artcraft.ps1'
 
@@ -265,7 +265,7 @@
         $installProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
         Write-MaintenanceLogSection -Name 'ArtCraft: Installation' -LogPath $LogPath | Out-Null
         if ($targets.Count -gt 0) {
-            $workDirectory = Join-Path $env:TEMP ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
+            $workDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_ArtCraft_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
             try {
                 $prepared = @()

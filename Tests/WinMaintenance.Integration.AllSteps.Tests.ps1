@@ -117,6 +117,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\system-temp\sys.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\service-temp\service.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\update-download\update.tmp')) | Should -Be $false
+            (Test-Path -LiteralPath (Join-Path $runDir 'Scripts\temp_WinMaintenance')) | Should -Be $false
 
             $stdout = Get-Content -LiteralPath $stdoutFile -Raw
             $stdout | Should -Match 'SFC ScanNow in [\d.,]+ Sekunden abgeschlossen, Exit-Code = 0'

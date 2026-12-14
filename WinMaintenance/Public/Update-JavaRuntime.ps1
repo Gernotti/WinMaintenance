@@ -117,7 +117,7 @@
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # Gesamten Ablauf erhoeht ausfuehren (x64 und x86 in einem
         # Kindprozess, nur eine UAC-Abfrage).
-        $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_Java_' + [guid]::NewGuid().ToString('N'))
+        $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Java_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
         $childScript = Join-Path $tempDirectory 'update-java.ps1'
 

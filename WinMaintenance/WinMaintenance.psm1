@@ -127,6 +127,12 @@ $script:MaintenanceWatchdogDisabled = $false
 # Get-MaintenanceDiagnosticStagingRoot gefuellt und am Laufende entfernt).
 $script:MaintenanceDiagnosticStagingRoot = $null
 
+# Temporaeres Arbeitsverzeichnis des Laufs (temp_WinMaintenance neben dem
+# Hauptskript; vom Hauptskript ueber Initialize-MaintenanceTempRoot gesetzt
+# und am Laufende ueber Remove-MaintenanceTempRoot entfernt).
+$script:MaintenanceTempRoot = $null
+$script:MaintenanceTempRootCreated = $false
+
 # Cache der laufenden PowerShell-Engine (Get-CurrentPowerShellExecutable) und
 # der Modulpfade je Engine (Get-MaintenanceEngineModulePath). Vorbelegt, damit
 # StrictMode beim ersten Zugriff nicht anschlaegt.

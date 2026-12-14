@@ -104,7 +104,7 @@
         $useUnelevatedChild = -not $useAdmin -and $isElevated
 
         if ($useElevatedChild -or $useUnelevatedChild) {
-            $tempDirectory = Join-Path $env:TEMP ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
+            $tempDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_MikTex_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null
             $childScript = Join-Path $tempDirectory 'update-miktex.ps1'
             $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path

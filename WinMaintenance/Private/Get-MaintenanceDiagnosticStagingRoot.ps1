@@ -10,9 +10,10 @@
         Complete-MaintenanceDiagnosticArchive alles zu einer einzigen ZIP
         neben dem Tageslog zusammen.
 
-        Der Staging-Ordner liegt unter '%TEMP%' und traegt eine GUID, damit
-        zwei Laeufe einander nicht in die Quere kommen. Er wird beim ersten
-        Zugriff angelegt und am Laufende wieder entfernt.
+        Der Staging-Ordner liegt im temporaeren Arbeitsverzeichnis des Laufs
+        ('temp_WinMaintenance') und traegt eine GUID, damit zwei Laeufe
+        einander nicht in die Quere kommen. Er wird beim ersten Zugriff
+        angelegt und am Laufende wieder entfernt.
 
     .EXAMPLE
         $root = Get-MaintenanceDiagnosticStagingRoot
@@ -25,7 +26,7 @@
     param()
 
     if ([string]::IsNullOrWhiteSpace($script:MaintenanceDiagnosticStagingRoot)) {
-        $script:MaintenanceDiagnosticStagingRoot = Join-Path ([IO.Path]::GetTempPath()) (
+        $script:MaintenanceDiagnosticStagingRoot = Join-Path (Get-MaintenanceTempRoot) (
             'WinMaintenance_Diagnose_' + [guid]::NewGuid().ToString('N'))
     }
 

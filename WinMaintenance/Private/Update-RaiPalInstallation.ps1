@@ -55,7 +55,7 @@
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
-    $workDirectory = Join-Path $env:TEMP ('WinMaintenance_RaiPal_' + [guid]::NewGuid().ToString('N'))
+    $workDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_RaiPal_' + [guid]::NewGuid().ToString('N'))
     $result = {
         param($Status, $Version, $Message)
         [pscustomobject]@{

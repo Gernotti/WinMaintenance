@@ -44,6 +44,10 @@ herstellen.
   (Plain); Stempel wie beim Tageslog, bei Kollision mit Sekunden.
 - `IDEAS.md` – **nur lokal, nicht im Repository** (per `.gitignore`
   ausgeschlossen): Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
+- `temp_WinMaintenance/` – temporäres Arbeitsverzeichnis eines Laufs neben
+  `WinMaintenance.json` und `.secrets` (im Repo unter `Scripts/`, im Bundle
+  unter `Deploy/`, per `.gitignore` ausgeschlossen). Wird am Laufende
+  vollständig entfernt; Fallback ist das systemeigene Temp-Verzeichnis.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
   Exit-Codes und Teil-Exit-Codes. Wird bei jeder Schritt-/Ereignisänderung
   mitgepflegt.

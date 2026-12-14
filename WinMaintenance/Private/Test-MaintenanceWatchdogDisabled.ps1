@@ -7,7 +7,7 @@
         Interne Hilfsfunktion des Moduls. Der Wartungslauf kann den Watchdog
         mit dem Startparameter -DisableWatchdog oder waehrend des Laufs mit
         der Taste 't' abschalten. Der Zustand liegt in einer kleinen
-        Signaldatei unter %TEMP%, deren Pfad die Umgebungsvariable
+        Signaldatei im temporaeren Arbeitsverzeichnis des Laufs, deren Pfad die Umgebungsvariable
         WINMAINTENANCE_WATCHDOG_SIGNAL nennt. Kindprozesse erben den Pfad und
         lesen den aktuellen Wert bei jeder Pruefung neu; dadurch wirkt ein
         Umschalten auch in einem bereits laufenden Schritt.

@@ -115,7 +115,7 @@
 
     if (-not $SkipElevation -and -not (Test-IsElevated) -and -not $script:MaintenanceForceCurrentContext) {
         # HKLM-Uninstall-Schluessel und Dienste erfordern Adminrechte.
-        $stagingDirectory = Join-Path $env:TEMP ('WinMaintenance_Bloatware_' + [guid]::NewGuid().ToString('N'))
+        $stagingDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_Bloatware_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
         $childScript = Join-Path $stagingDirectory 'remove-bloatware.ps1'
 
@@ -179,6 +179,7 @@
         $inventoryCache = [pscustomobject]@{
             Capabilities = $null
             OptionalFeatures = $null
+            OptionalFeatureStates = $null
             CbsPackages = $null
         }
 

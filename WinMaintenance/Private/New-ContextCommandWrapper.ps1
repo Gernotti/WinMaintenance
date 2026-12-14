@@ -60,7 +60,7 @@
         [int]$ParentProcessId = 0
     )
 
-    $stagingDirectory = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_' + [guid]::NewGuid().ToString('N'))
+    $stagingDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
 
     $wrapperPath = Join-Path $stagingDirectory 'invoke.ps1'
