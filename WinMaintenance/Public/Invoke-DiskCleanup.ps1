@@ -29,14 +29,16 @@
         Zusammenfassung; cleanmgr laeuft vorher noch.
 
         Mit -DeleteOldLogs entfernt der Schritt zusaetzlich alte
-        WinMaintenance-Logs und Diagnose-ZIPs im Benutzerprofil
-        (Remove-MaintenanceLogArchive). Die Logdatei des laufenden Laufs
-        bleibt erhalten.
+        WinMaintenance-Logs, Diagnose-ZIPs und Aufzeichnungen (ConPTY,
+        RawANSI, Mitschnitt) im Benutzerprofil (Remove-MaintenanceLogArchive).
+        Die Logdatei des laufenden Laufs bleibt erhalten; Aufzeichnungen, die
+        noch geschrieben werden, werden uebersprungen.
 
     .PARAMETER DeleteOldLogs
-        Loescht vor cleanmgr alle 'WinMaintenance_*.log' und
-        'WinMaintenance_*.zip' im Benutzerprofil ausser der laufenden
-        Logdatei. Standard ist aus.
+        Loescht vor cleanmgr alle 'WinMaintenance_*.log', 'WinMaintenance_*.zip',
+        'WinMaintenance-ConPTY_*.log', 'WinMaintenance-ConPTY-RawANSI_*.log'
+        und 'WinMaintenance-Mitschnitt-*.log' im Benutzerprofil ausser der
+        laufenden Logdatei. Standard ist aus.
 
     .EXAMPLE
         Invoke-DiskCleanup
@@ -155,8 +157,12 @@
 
             if ($DeleteOldLogs) {
                 $logCleanup = Remove-MaintenanceLogArchive
-                "Alte WinMaintenance-Logs: $($logCleanup.RemovedLog) LOG- und $($logCleanup.RemovedZip) ZIP-Datei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben." |
+                "Alte WinMaintenance-Dateien: $($logCleanup.RemovedLog) LOG-, $($logCleanup.RemovedZip) ZIP- und $($logCleanup.RemovedRecording) Aufzeichnungsdatei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben." |
                     Write-MaintenanceLogOutput | Out-Null
+                if ($logCleanup.Skipped -gt 0) {
+                    "Alte WinMaintenance-Dateien: $($logCleanup.Skipped) Aufzeichnung(en) werden noch geschrieben oder sind in Benutzung und bleiben erhalten." |
+                        Write-MaintenanceLogOutput | Out-Null
+                }
                 if ($logCleanup.Failed -gt 0) {
                     $cleanupWarning = "Datentraegerbereinigung: $($logCleanup.Failed) alte WinMaintenance-Datei(en) konnten nicht geloescht werden."
                     $cleanupWarning | Write-MaintenanceLogOutput | Out-Null

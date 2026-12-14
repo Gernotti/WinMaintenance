@@ -160,14 +160,14 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
             Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
             Mock Remove-MaintenanceLogArchive {
-                [pscustomobject]@{ RemovedLog = 3; RemovedZip = 2; Failed = 0; FreedBytes = [long]1048576; FreedMegabytes = 1.0 }
+                [pscustomobject]@{ RemovedLog = 3; RemovedZip = 2; RemovedRecording = 1; Skipped = 0; Failed = 0; FreedBytes = [long]1048576; FreedMegabytes = 1.0 }
             }
 
             Invoke-DiskCleanup -DeleteOldLogs
 
             Should -Invoke Remove-MaintenanceLogArchive -Times 1 -Exactly
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -ParameterFilter {
-                $InputObject -like 'Alte WinMaintenance-Logs: 3 LOG- und 2 ZIP-Datei(en) geloescht, 1 MB freigegeben.*'
+                $InputObject -like 'Alte WinMaintenance-Dateien: 3 LOG-, 2 ZIP- und 1 Aufzeichnungsdatei(en) geloescht, 1 MB freigegeben.*'
             }
             Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }

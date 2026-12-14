@@ -1444,9 +1444,15 @@ if ($script:cleanupOldLogs) {
         Remove-MaintenanceLogArchive -Directory $Directory -KeepPath $LogPath
     } (Split-Path -Parent $session.LogPath) $session.LogPath
 
-    $cleanupText = "Alte WinMaintenance-Logs: $($logCleanup.RemovedLog) LOG- und $($logCleanup.RemovedZip) ZIP-Datei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben."
+    $cleanupText = "Alte WinMaintenance-Dateien: $($logCleanup.RemovedLog) LOG-, $($logCleanup.RemovedZip) ZIP- und $($logCleanup.RemovedRecording) Aufzeichnungsdatei(en) geloescht, $($logCleanup.FreedMegabytes) MB freigegeben."
     Write-Host $cleanupText -ForegroundColor Gray
     $cleanupText | Write-MaintenanceStepLog -LogPath $session.LogPath
+
+    if ($logCleanup.Skipped -gt 0) {
+        $cleanupSkipped = "Alte WinMaintenance-Dateien: $($logCleanup.Skipped) Aufzeichnung(en) werden noch geschrieben oder sind in Benutzung und bleiben erhalten."
+        Write-Host $cleanupSkipped -ForegroundColor Gray
+        $cleanupSkipped | Write-MaintenanceStepLog -LogPath $session.LogPath
+    }
 
     if ($logCleanup.Failed -gt 0) {
         $cleanupWarning = "Alte WinMaintenance-Logs: $($logCleanup.Failed) Datei(en) konnten nicht geloescht werden."

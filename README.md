@@ -1166,12 +1166,16 @@ WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
 aktivieren. Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
 auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
-im Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` –
-ausgenommen die Logdatei des laufenden Laufs und ihre Begleit-ZIP. Fremde
+im Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` sowie
+die Aufzeichnungen von `Start-RecordedRun.ps1` (`WinMaintenance-ConPTY_*.log`,
+`WinMaintenance-ConPTY-RawANSI_*.log`, `WinMaintenance-Mitschnitt-*.log`) –
+ausgenommen die Logdatei des laufenden Laufs und ihre Begleit-ZIP.
+Aufzeichnungen, die noch geschrieben werden – geöffnet oder in den letzten
+zehn Minuten geändert –, werden übersprungen und bleiben erhalten. Fremde
 Dateien und Unterordner bleiben unberührt. Das Log nennt die Anzahl der
-gelöschten LOG- und ZIP-Dateien sowie die freigegebene Datenmenge. Nicht
-löschbare Dateien erscheinen als Warnung (EventID 2011), der Lauf läuft
-weiter.
+gelöschten LOG-, ZIP- und Aufzeichnungsdateien, die übersprungenen Dateien
+sowie die freigegebene Datenmenge. Nicht löschbare Dateien erscheinen als
+Warnung (EventID 2011), der Lauf läuft weiter.
 
 ### Windows-Update-Cache leeren (Unteroption)
 
