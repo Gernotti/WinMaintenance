@@ -103,10 +103,21 @@ Describe 'Invoke-StoreCliCommand' {
     }
 
     It 'meldet auch eine vorhandene, aber nicht startbare Anwendung auf Deutsch' {
-        $invalidExe = Join-Path $TestDrive 'ungueltig.exe'
-        [IO.File]::WriteAllText($invalidExe, 'Kein ausfuehrbares Programm.')
+        # Statt einer ungueltigen Binaerdatei (Windows zeigt dafuer je nach
+        # Umgebung einen modalen 16-Bit-Dialog) wird eine gueltige Anwendung
+        # exklusiv gesperrt: CreateProcess scheitert deterministisch mit einer
+        # Freigabeverletzung, ohne dass ein Fenster erscheint.
+        $lockedExe = Join-Path $TestDrive 'gesperrt.exe'
+        Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\whoami.exe') -Destination $lockedExe -Force
+        $lock = $null
         $thrown = $null
-        try { Invoke-StoreCliCommand -FilePath $invalidExe } catch { $thrown = $_.Exception.Message }
+        try {
+            $lock = [IO.File]::Open($lockedExe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+            try { Invoke-StoreCliCommand -FilePath $lockedExe -TimeoutSeconds 5 } catch { $thrown = $_.Exception.Message }
+        }
+        finally {
+            if ($null -ne $lock) { $lock.Dispose() }
+        }
         $thrown | Should -Match 'konnte\ nicht\ gestartet\ werden'
     }
 
