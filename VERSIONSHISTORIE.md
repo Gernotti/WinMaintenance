@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 14. Dezember 2026 · Aktuelle Version: 0.50.0
+Stand: 14. Dezember 2026 · Aktuelle Version: 0.51.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.50.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.51.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.51.0 - 2026-12-14
+
+- LyX in Schritt 9: `Update-MikTexPackage` behandelt LyX als letzten Unterpunkt (Teil-Bit 8). `Get-LyXInstallation` liest Registry-Eintrag und `bin\LyX.exe` (Rückfall `C:\LaTeX\LyX`), `Get-LyXRelease` die aktuelle Version und den 64-Bit-Installer von `lyx.org/Download`. `Invoke-LyXUpdate` vergleicht die Versionen, lädt bei Bedarf ins temporäre Arbeitsverzeichnis, protokolliert Größe, SHA-256 und Signaturstatus und installiert still mit `/S /D=<Installationsordner>` (außerhalb des Benutzerprofils erhöht). Laufendes LyX, fehlendes Netz und fehlende Installation gelten als übersprungen; Setupfehler scheitern mit Bit 8. Watchdog von Schritt 9 steigt von 5 auf 15 Minuten.
+- Meta Horizon Link in Schritt 12: Neuer Anbieter zwischen Knossos.NET und Rai Pal. `Get-MetaHorizonInstallation` erkennt die Installation über Registry oder `Program Files\Meta Horizon`; `Get-MetaHorizonCoreState` liest `Manifests\oculus-client.json` (Rückfall `version`), `Get-MetaHorizonLibraryApplication` die Anwendungsmanifeste unter `Software\Manifests\*.json`, `Get-MetaHorizonRunningProcess` auch Spiele unter `Software\Software`. `Invoke-MetaHorizonUpdate` startet `Client.exe` versteckt, wartet mit `Wait-GameLauncherIdle -HideWindows` auf die Synchronisierung und vergleicht Kern- und App-Versionen vor/nach dem Lauf; nur selbst gestartete Prozesse werden beendet.
+- Zeitplan und Teil-Codes: `Get-GameLauncherTimeoutPlan` verteilt auf fünf Neben-Anbieter (bei 40 Minuten je 3 Minuten und 5 Minuten Reserve). Teil-Bits: Steam 1, Ubisoft 2, Epic 4, Knossos.NET 8, Meta Horizon Link 16, Rai Pal 32. EVENTIDS.md, README, Manifest-ReleaseNotes und Tests entsprechend angepasst.
 
 ## 0.50.0 - 2026-12-14
 

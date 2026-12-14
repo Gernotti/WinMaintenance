@@ -107,7 +107,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 9 | 9 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10900–10906 |
 | 10 | 10 | Java-Updates | `Update-JavaRuntime` | 11000–11006 |
 | 11 | 11 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 11100–11106 |
-| 12 | 12 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Rai Pal) | 11200–11206 |
+| 12 | 12 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal) | 11200-11206 |
 | 13 | 13 | VirtualBox-Update | `Update-VirtualBox` | 11300–11306 |
 | 14 | 14 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11400–11406 |
 | 15 | 15 | Conda Update (Python) | `Update-CondaPackage` | 11500–11506 |
@@ -157,10 +157,10 @@ weiterhin der Schrittposition.
 | 1 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
 | 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
 | 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
-| 9 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB |
+| 9 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB, LyX |
 | 10 Java | x64, x86 |
 | 11 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
-| 12 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Rai Pal |
+| 12 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, Rai Pal |
 | 13 VirtualBox | Basisinstallation, Extension Pack |
 | 14 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
 | 15 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
@@ -191,10 +191,10 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
-| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung) |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler) |
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
-| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Steam, Ubisoft, Epic, Rai Pal, zurückgestellte Updates |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates |
 | 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | Keine Installation, winget, laufende VM, Extension Pack |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | Conda fehlt, Environment-Update |

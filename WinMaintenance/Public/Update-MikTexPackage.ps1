@@ -82,7 +82,7 @@
         $commands.Add([string[]](@($commandPrefix) + @($definition.Arguments)))
     }
     $commands = $commands.ToArray()
-    $partNames = @($commandDefinitions | ForEach-Object { $_.Name })
+    $partNames = @($commandDefinitions | ForEach-Object { $_.Name }) + @('LyX')
     $commandLabels = @{}
     for ($index = 0; $index -lt $commandDefinitions.Count; $index++) {
         $commandLabels[($commands[$index] -join ' ')] = $commandDefinitions[$index].Name
@@ -226,11 +226,65 @@
         "MiKTeX/LaTeX: $succeededCommands von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen, $($networkWarnings.Count) Netzwerkwarnungen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        if ($failedCommands.Count -gt 0) {
+        # Letzter Unterpunkt: LyX (sofern installiert) ueber die offizielle
+        # Downloadseite aktualisieren.
+        $lyxResult = $null
+        $lyxFailed = $false
+        $lyxFailureMessage = ''
+        if (Test-MaintenanceAbortRequested) {
+            $lyxResult = [pscustomobject]@{
+                Status = 'uebersprungen'
+                Version = ''
+                Message = 'LyX wegen Benutzerabbruch uebersprungen.'
+            }
+            Write-MaintenanceLogSection -Name 'LyX' -LogPath $LogPath | Out-Null
+            $lyxResult.Message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'LyX' -Status 'uebersprungen' -Reason $lyxResult.Message -LogPath $LogPath | Out-Null
+        }
+        else {
+            Write-MaintenanceLogSection -Name 'LyX' -LogPath $LogPath | Out-Null
+            $lyxWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            try {
+                $lyxResult = Invoke-LyXUpdate -LogPath $LogPath
+                $lyxWatch.Stop()
+                $lyxSeconds = $lyxWatch.Elapsed.TotalSeconds
+                $lyxStatus = [string]$lyxResult.Status
+                if ($lyxStatus -in @('erledigt', 'aktuell', 'aktualisiert')) {
+                    Write-MaintenanceStepOutcome -Name 'LyX' -Status 'erledigt' -ElapsedSeconds $lyxSeconds -LogPath $LogPath | Out-Null
+                }
+                elseif ($lyxStatus -in @('nicht installiert', 'uebersprungen', 'offline')) {
+                    if ($lyxStatus -in @('uebersprungen', 'offline')) {
+                        Write-MaintenanceEvent -Message $lyxResult.Message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+                        Write-Warning $lyxResult.Message
+                    }
+                    Write-MaintenanceStepOutcome -Name 'LyX' -Status 'uebersprungen' -Reason $lyxResult.Message -ElapsedSeconds $lyxSeconds -LogPath $LogPath | Out-Null
+                }
+                else {
+                    throw "Unbekannter LyX-Status '$lyxStatus'."
+                }
+                if (-not [string]::IsNullOrWhiteSpace($lyxResult.Message)) {
+                    "LyX: $($lyxResult.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+            }
+            catch {
+                $lyxWatch.Stop()
+                $lyxFailed = $true
+                $lyxFailureMessage = $_.Exception.Message
+                "Fehlgeschlagen: $lyxFailureMessage" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                Write-MaintenanceStepOutcome -Name 'LyX' -Status 'gescheitert' -Reason $lyxFailureMessage -ElapsedSeconds $lyxWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            }
+        }
+
+        if ($failedCommands.Count -gt 0 -or $lyxFailed) {
             $failedNames = @($failedCommands | ForEach-Object {
                     if ($commandLabels.ContainsKey($_)) { $commandLabels[$_] } else { $_ }
                 })
-            throw (New-MaintenanceFailureException -Message "MiKTeX-Aktualisierung fuer folgende Befehle fehlgeschlagen: $($failedNames -join ', ')" -Part $partNames -FailedPart $failedNames)
+            if ($lyxFailed) { $failedNames += 'LyX' }
+            $failureText = "MiKTeX-Aktualisierung fuer folgende Teile fehlgeschlagen: $($failedNames -join ', ')"
+            if ($lyxFailed -and -not [string]::IsNullOrWhiteSpace($lyxFailureMessage)) {
+                $failureText += " ($lyxFailureMessage)"
+            }
+            throw (New-MaintenanceFailureException -Message $failureText -Part $partNames -FailedPart $failedNames)
         }
 
         Complete-MaintenanceStep -StepId 9 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath

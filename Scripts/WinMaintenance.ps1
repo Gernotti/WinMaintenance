@@ -14,7 +14,7 @@
     - MiKTeX-/LaTeX-Paketupdates (Shared-Setup erhoeht, Benutzer-Setup im Benutzerkontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
     - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
-    - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher und Rai Pal)
+    - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal)
     - VirtualBox-Update inklusive Extension Pack
     - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
@@ -894,7 +894,7 @@ $script:stepTimeout = @{
     'DiskCleanup' = 11; 'Sfc1' = 6; 'Dism' = 25; 'Sfc2' = 6;
     'Defrag' = 15; 'Choco' = 11; 'Bloatware' = 0;
     'ComponentCleanup' = 41;
-    'MikTex' = 5; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
+    'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
 }
@@ -3032,7 +3032,7 @@ if ($script:stepEnabled['ComponentCleanup']) {
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB', 'LyX') -Action {
         Update-MikTexPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3069,12 +3069,12 @@ if ($script:stepEnabled['ArtCraft']) {
 }
 
 # ============================================================
-# 12. Spiele aktualisieren - Steam, Ubisoft Connect, Epic und Rai Pal
-#     in dieser Reihenfolge (Exit-Code 12)
+# 12. Spiele aktualisieren - Steam, Ubisoft Connect, Epic, Knossos.NET,
+#     Meta Horizon Link und Rai Pal in dieser Reihenfolge (Exit-Code 12)
 # ============================================================
 $script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
 if ($script:stepEnabled['Games']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Rai Pal') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
         Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }

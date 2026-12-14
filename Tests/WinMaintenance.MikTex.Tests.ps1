@@ -38,6 +38,12 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        BeforeEach {
+            # Bestehende Tests pruefen ausschliesslich die MiKTeX-Befehle;
+            # LyX wird separat in WinMaintenance.LyX.Tests.ps1 geprueft.
+            Mock Get-LyXInstallation { $null }
+        }
+
         It 'ueberspringt den Schritt ohne Fehler, wenn MiKTeX nicht gefunden wird' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { $null }

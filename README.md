@@ -515,7 +515,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
-| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext) |
+| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen) |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
@@ -526,7 +526,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-GameLauncher`         | Schritt „Spiele aktualisieren“: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
+| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
 | `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 14 (CLI-Tools) |
 | `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 14 (CLI-Tools) |
@@ -690,15 +690,26 @@ Setup: Ein Shared-Setup läuft erhöht (bei Bedarf über einen erhöhten
 Kindprozess, eine UAC-Abfrage für alle drei Befehle). Ein Benutzer-Setup läuft
 im Benutzerkontext; ist der Aufrufer erhöht, wird der Ablauf de-eleviert.
 Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage, und MiKTeX
-meldet nicht „security risk: running with elevated privileges“. Fehlt MiKTeX,
-wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 8).
+meldet nicht "security risk: running with elevated privileges". Fehlt MiKTeX,
+wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 9).
 Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
-Timeout was reached“), wird er als Warnung protokolliert (EventID 10805) und
+Timeout was reached"), wird er als Warnung protokolliert (EventID 10905) und
 der Schritt läuft weiter. Andere Befehlsfehler lassen die übrigen Befehle
-weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 8). Der
+weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 9). Der
 Abschluss steht als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y
-fehlgeschlagen, Z übersprungen, N Netzwerkwarnungen.` im Log. Der Schritt läuft
-mit einem Watchdog von 5 Minuten, damit ein hängendes Update abgebrochen wird.
+fehlgeschlagen, Z übersprungen, N Netzwerkwarnungen.` im Log. Als letzter
+Unterpunkt **LyX** folgt, sofern unter `C:\LaTeX\LyX` oder über den
+Deinstallationseintrag gefunden: Die installierte Version wird mit der
+aktuellen Version auf `https://www.lyx.org/Download` verglichen; bei Bedarf
+lädt `Invoke-LyXUpdate` den offiziellen 64-Bit-NSIS-Installer ins temporäre
+Arbeitsverzeichnis, protokolliert Größe, SHA-256 und Signaturstatus und
+installiert still mit `/S /D=<Installationsordner>`. Das Setup ist laut
+Prüfung `NotSigned` (LyX signiert per GPG); die Datei wird vor der Ausführung
+auf Größe geprüft. Läuft LyX bereits, ist eine Abfrage nicht möglich oder
+schlägt der Download fehl, gilt der Unterpunkt als übersprungen (Warnung mit
+EventID 10905); ein Setupfehler scheitert mit Bit 8. Der Schritt läuft mit
+einem Watchdog von 15 Minuten, damit Downloads und Installation abgeschlossen
+werden können.
 
 `Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** - getrennt
 für x64 und x86 - über
@@ -827,23 +838,25 @@ Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
-### Spiele aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Rai Pal)
+### Spiele aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal)
 
-Der Schritt „Spiele aktualisieren“ (`Update-GameLauncher`) fasst fünf Anbieter
+Der Schritt "Spiele aktualisieren" (`Update-GameLauncher`) fasst sechs Anbieter
 in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
 
-1. **Steam** – Client und ausstehende Spiel-Downloads.
-2. **Ubisoft Connect** – Launcher und die darüber verwalteten Spiele.
-3. **Epic Games Launcher** – Launcher, Engines und installierte Apps.
-4. **Knossos.NET** – Launcher, installierte Kampagnen und die FSO-Engine.
-5. **Rai Pal** – Programmaktualisierung und anschließender Spielescan.
+1. **Steam** - Client und ausstehende Spiel-Downloads.
+2. **Ubisoft Connect** - Launcher und die darüber verwalteten Spiele.
+3. **Epic Games Launcher** - Launcher, Engines und installierte Apps.
+4. **Knossos.NET** - Launcher, installierte Kampagnen und die FSO-Engine.
+5. **Meta Horizon Link** - Client, Kernpaket und installierte Spielebibliothek.
+6. **Rai Pal** - Programmaktualisierung und anschließender Spielescan.
 
-Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft und Epic
-aktualisierten Stände sieht. Der Standard-Watchdog beträgt **40 Minuten**; daraus
-werden Steam 20 Minuten und Ubisoft, Epic, Knossos.NET sowie Rai Pal je 4 Minuten
-zugeteilt, 4 Minuten bleiben als Reserve. Läuft ein Anbieter in einen Fehler,
-werden die übrigen weiterhin versucht; der Schritt schlägt am Ende fehl, wenn
-mindestens ein Anbieter einen Fehler gemeldet hat.
+Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft, Epic und
+Meta Horizon Link aktualisierten Stände sieht. Der Standard-Watchdog beträgt
+**40 Minuten**; daraus werden Steam 20 Minuten und Ubisoft, Epic, Knossos.NET,
+Meta Horizon Link sowie Rai Pal je 3 Minuten zugeteilt, 5 Minuten bleiben als
+Reserve. Läuft ein Anbieter in einen Fehler, werden die übrigen weiterhin
+versucht; der Schritt schlägt am Ende fehl, wenn mindestens ein Anbieter einen
+Fehler gemeldet hat.
 
 Knossos.NET meldet beim Start Launcher-, Kampagnen- und Engine-Aktualisierungen
 selbst an (`auto_update` und `auto_update_fso_builds` in den Einstellungen). Der
@@ -964,6 +977,25 @@ App-Versionen aus `C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.da
 die `.item`-Manifeste). Geänderte Einträge werden mit alter und neuer Version
 protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
 
+**Meta Horizon Link:** Erkannt wird die Installation über den
+Deinstallationseintrag `Meta Horizon Link` (früher `Oculus`) oder den
+Standardpfad `Program Files\Meta Horizon`. Laufen der Client, `OVRLibrarian`,
+`OculusDash` oder ein Spiel unter `Software\Software\<Anwendung>`, wird der
+Anbieter übersprungen. Sonst startet `Support\oculus-client\Client.exe`
+versteckt; der Client prüft beim Start Kern- und Bibliotheksaktualisierungen
+und stößt bei Bedarf `OVRLibrarian` bzw. den Dienst `OVRLibraryService` an.
+`Wait-GameLauncherIdle -HideWindows` blendet Client- und
+Librarian-Fenster während der Wartezeit aus und beobachtet zusätzlich
+`%LOCALAPPDATA%\Oculus\OVRLibrarian.log` und `OVRLibraryService.log`.
+Vorher und nachher liest der Anbieter das Kern-Manifest
+`Manifests\oculus-client.json` (Rückfall `Support\oculus-client\version`) und
+alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
+Änderungen an Version oder VersionCode erscheinen als
+`Kern aktualisiert: ... -> ...` bzw. `Bibliothek aktualisiert: <App> (alt -> neu)`;
+die Abschlusszeile nennt `Kern aktualisiert/unveraendert; Bibliothek: X von Y
+Anwendungen aktualisiert`. Beendet werden nur die von diesem Lauf gestarteten
+Prozesse `Client` und `OVRLibrarian`.
+
 **Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
 die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
 `C:\Program Files\Hardware\VR\RaiPal`). Ist eine neuere GitHub-Version
@@ -984,10 +1016,13 @@ gilt der Anbieter als übersprungen, nicht als fehlgeschlagen. Läuft Rai Pal
 bereits, wird nichts angefasst. Das Setup ist laut Protokoll `NotSigned`; die
 Signatur wird protokolliert, die Inhaltsbindung leistet die SHA-256-Prüfung.
 
-Alle Anbieter verwenden die EventIDs des Schritts 11: Warnungen und
-Übersprünge erscheinen als `11102` bzw. `11105`, Fehler als `11106`; die
-Meldung nennt den Anbieter (Ubisoft Connect, Epic Games Launcher, Rai Pal,
-Steam). Die vollständige Zuordnung steht in [`EVENTIDS.md`](EVENTIDS.md).
+Alle Anbieter verwenden die EventIDs des Schritts 12: Warnungen und
+Übersprünge erscheinen als `11202` bzw. `11205`, Fehler als `11206`; die
+Meldung nennt den Anbieter (Steam, Ubisoft Connect, Epic Games Launcher,
+Knossos.NET, Meta Horizon Link, Rai Pal). Die Teil-Exit-Codes sind
+1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher, 8 = Knossos.NET,
+16 = Meta Horizon Link und 32 = Rai Pal. Die vollständige Zuordnung steht in
+[`EVENTIDS.md`](EVENTIDS.md).
 
 Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
 `-silent -login rschwilden` meldete sich Steam über das gespeicherte Token an.
