@@ -3033,7 +3033,7 @@ if ($script:stepEnabled['ComponentCleanup']) {
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB', 'LyX') -Action {
-        Update-MikTexPackage
+        Update-MikTexPackage -RestrictedMode:$script:restrictedMode
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -3075,7 +3075,7 @@ if ($script:stepEnabled['ArtCraft']) {
 $script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
 if ($script:stepEnabled['Games']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
-        Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes
+        Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 14. Dezember 2026 · Aktuelle Version: 0.51.0
+Stand: 15. Dezember 2026 · Aktuelle Version: 0.51.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.51.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.51.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.51.1 - 2026-12-15
+
+- Eingeschränkter Modus ohne UAC: `Update-GameLauncher` und `Update-MikTexPackage` erhalten den internen Schalter `-RestrictedMode`; das Hauptskript reicht `$script:restrictedMode` in den Aktionen weiter.
+- Rai Pal: Benötigt ein verfügbares Programm-Update unter `Program Files` Administratorrechte, wird es im eingeschränkten Modus nicht mehr heruntergeladen und ohne UAC-Abfrage mit Warnung (EventID 11205) übersprungen. Rai Pal startet trotzdem mit der installierten Version für Datenbasis und Spielescan.
+- LyX: Liegt die Installation außerhalb des Benutzerprofils und wäre eine Erhöhung nötig, wird das Update im eingeschränkten Modus vor dem Download mit Warnung (EventID 10905) übersprungen; ein MiKTeX-Benutzer-Setup bleibt ohne UAC nutzbar.
+- Tests: neue Fälle für RestrictedMode in Rai Pal (kein Download, Warnung, Scan läuft weiter) und LyX (kein Download/UAC, Warnung in Schritt 9) sowie Verdrahtung im Hauptskript.
 
 ## 0.51.0 - 2026-12-14
 

@@ -33,7 +33,10 @@
         Im erhoehten Wartungslauf wechselt der Schritt in den Benutzerkontext.
         Ein verfuegbares Rai-Pal-Update installiert vorher der erhoehte
         Elternprozess, damit das Setup unter 'Program Files' ohne
-        UAC-Abfrage auskommt.
+        UAC-Abfrage auskommt. Im eingeschraenkten Benutzermodus
+        ('-RestrictedMode') wird ein Rai-Pal-Programm-Update, das
+        Administratorrechte verlangt, ohne Download mit Warnung
+        uebersprungen; Datenabfrage und Spielescan laufen weiter.
 
     .PARAMETER TimeoutMinutes
         Gesamtzeit des Schritts in Minuten (Standard 40). Daraus werden die
@@ -53,6 +56,11 @@
         vorab; im Benutzerkontext noetige Erhoehungen gelten dann als
         Fehler statt als Rueckfrage.
 
+    .PARAMETER RestrictedMode
+        Intern: eingeschraenkter Benutzermodus ohne UAC. Ein Rai-Pal-Update,
+        das Administratorrechte verlangt, wird ohne Download und Installation
+        mit Warnung uebersprungen; Datenabfrage und Spielescan laufen weiter.
+
     .EXAMPLE
         Update-GameLauncher
 
@@ -67,7 +75,9 @@
 
         [switch]$SkipContextSwitch,
 
-        [switch]$SuppressElevationPrompt
+        [switch]$SuppressElevationPrompt,
+
+        [switch]$RestrictedMode
     )
 
     $stepName = 'Spiele aktualisieren'
@@ -267,7 +277,7 @@
         }
 
         try {
-            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:$SuppressElevationPrompt -LogPath $LogPath
+            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:($SuppressElevationPrompt -or $RestrictedMode) -RestrictedMode:$RestrictedMode -LogPath $LogPath
             'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         catch {

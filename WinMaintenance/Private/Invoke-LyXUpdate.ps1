@@ -13,9 +13,16 @@
 
         Liegt die Installation ausserhalb des Benutzerprofils (im
         Referenzsystem 'C:\LaTeX\LyX'), wird das Setup erhoeht gestartet.
+        Im eingeschraenkten Modus ('RestrictedMode') unterbleiben Download
+        und UAC-Abfrage; die Funktion meldet 'erhoeht-erforderlich'.
         Scheitert die Abfrage oder der Download wegen fehlender
         Netzwerkverbindung, gilt LyX als uebersprungen (Status 'offline'),
         nicht als Fehler des Schritts.
+
+    .PARAMETER RestrictedMode
+        Eingeschraenkter Benutzermodus: Benoetigt ein Update ausserhalb des
+        Benutzerprofils Administratorrechte, wird es vor dem Download
+        uebersprungen.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe.
@@ -32,6 +39,8 @@
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
+        [switch]$RestrictedMode,
+
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
@@ -79,6 +88,29 @@
         return (& $makeResult 'aktuell' $installation.Version "LyX ist bereits aktuell ($($installation.Version)).")
     }
 
+    $needsElevation = $false
+    if (-not (Test-IsElevated)) {
+        $installRoot = $installation.InstallPath.TrimEnd('\')
+        $userRoots = @($env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA) |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+            ForEach-Object { ([string]$_).TrimEnd('\') }
+        $inUserScope = $false
+        foreach ($userRoot in $userRoots) {
+            if ($installRoot.StartsWith($userRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                $inUserScope = $true
+                break
+            }
+        }
+        $needsElevation = -not $inUserScope
+    }
+
+    if ($needsElevation -and $RestrictedMode) {
+        $message = "LyX-Update $($release.Version) verfuegbar - Installation ausserhalb des Benutzerprofils erfordert Administratorrechte und wird im eingeschraenkten Modus uebersprungen."
+        "LyX: Update $($release.Version) verfuegbar, Installation ausserhalb des Benutzerprofils erfordert Administratorrechte - im eingeschraenkten Modus ohne Download uebersprungen." |
+            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        return (& $makeResult 'erhoeht-erforderlich' $installation.Version $message)
+    }
+
     $workDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_LyX_' + [guid]::NewGuid().ToString('N'))
     try {
         New-Item -ItemType Directory -Path $workDirectory -Force | Out-Null
@@ -107,22 +139,6 @@
         $signature = Get-AuthenticodeSignature -LiteralPath $installerPath -ErrorAction SilentlyContinue
         $signatureStatus = if ($null -ne $signature) { [string]$signature.Status } else { 'unbekannt' }
         "LyX: Installer-Signatur: $signatureStatus (Hersteller nutzt GPG-Signatur)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-
-        $needsElevation = $false
-        if (-not (Test-IsElevated)) {
-            $installRoot = $installation.InstallPath.TrimEnd('\')
-            $userRoots = @($env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA) |
-                Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-                ForEach-Object { ([string]$_).TrimEnd('\') }
-            $inUserScope = $false
-            foreach ($userRoot in $userRoots) {
-                if ($installRoot.StartsWith($userRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
-                    $inUserScope = $true
-                    break
-                }
-            }
-            $needsElevation = -not $inUserScope
-        }
 
         $arguments = "/S /D=$($installation.InstallPath)"
         try {

@@ -41,6 +41,11 @@
     .PARAMETER SkipElevation
         Intern: verhindert einen erneuten Kontextwechsel im Kindprozess.
 
+    .PARAMETER RestrictedMode
+        Intern: eingeschraenkter Benutzermodus ohne UAC. Ein LyX-Update, das
+        ausserhalb des Benutzerprofils Administratorrechte verlangt, wird
+        ohne Download mit Warnung uebersprungen.
+
     .EXAMPLE
         Update-MikTexPackage
 
@@ -54,7 +59,9 @@
     param(
         [string]$LogPath = $script:MaintenanceLogFile,
 
-        [switch]$SkipElevation
+        [switch]$SkipElevation,
+
+        [switch]$RestrictedMode
     )
 
     $mikTexCommand = Get-MikTexCommand
@@ -112,6 +119,9 @@
             $childParameters = @{
                 SkipElevation = $true
                 LogPath = $LogPath
+            }
+            if ($RestrictedMode) {
+                $childParameters.RestrictedMode = $true
             }
             $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-MikTexPackage' -Parameters $childParameters -LogPath $LogPath
             [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
@@ -245,15 +255,15 @@
             Write-MaintenanceLogSection -Name 'LyX' -LogPath $LogPath | Out-Null
             $lyxWatch = [System.Diagnostics.Stopwatch]::StartNew()
             try {
-                $lyxResult = Invoke-LyXUpdate -LogPath $LogPath
+                $lyxResult = Invoke-LyXUpdate -RestrictedMode:$RestrictedMode -LogPath $LogPath
                 $lyxWatch.Stop()
                 $lyxSeconds = $lyxWatch.Elapsed.TotalSeconds
                 $lyxStatus = [string]$lyxResult.Status
                 if ($lyxStatus -in @('erledigt', 'aktuell', 'aktualisiert')) {
                     Write-MaintenanceStepOutcome -Name 'LyX' -Status 'erledigt' -ElapsedSeconds $lyxSeconds -LogPath $LogPath | Out-Null
                 }
-                elseif ($lyxStatus -in @('nicht installiert', 'uebersprungen', 'offline')) {
-                    if ($lyxStatus -in @('uebersprungen', 'offline')) {
+                elseif ($lyxStatus -in @('nicht installiert', 'uebersprungen', 'offline', 'erhoeht-erforderlich')) {
+                    if ($lyxStatus -in @('uebersprungen', 'offline', 'erhoeht-erforderlich')) {
                         Write-MaintenanceEvent -Message $lyxResult.Message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
                         Write-Warning $lyxResult.Message
                     }

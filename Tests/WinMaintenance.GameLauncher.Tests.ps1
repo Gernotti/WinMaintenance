@@ -456,6 +456,28 @@ Describe 'Update-GameLauncher' {
 
             Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter { $SuppressElevationPrompt -eq $true }
         }
+
+        It 'reicht den eingeschraenkten Modus ohne UAC an Rai Pal weiter' {
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { }
+            Mock Invoke-UbisoftConnectUpdate { }
+            Mock Invoke-EpicGamesLauncherUpdate { }
+            Mock Invoke-KnossosUpdate { }
+            Mock Invoke-MetaHorizonUpdate { }
+            Mock Invoke-RaiPalUpdate { }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Update-GameLauncher -TimeoutMinutes 40 -RestrictedMode -LogPath ([IO.Path]::GetTempPath())
+
+            Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter {
+                $SuppressElevationPrompt -eq $true -and $RestrictedMode -eq $true
+            }
+        }
     }
 }
 
@@ -513,6 +535,37 @@ Describe 'Update-RaiPalInstallation' {
 
                 $result.Status | Should -Be 'erhoeht-erforderlich'
                 Should -Invoke Start-Process -Times 0 -Exactly
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laedt im eingeschraenkten Modus kein Update, das Administratorrechte verlangt' {
+            $installation = [pscustomobject]@{
+                InstallPath = 'C:\Program Files\Hardware\VR\RaiPal'
+                ExePath = 'C:\Program Files\Hardware\VR\RaiPal\Rai-Pal.exe'
+                Version = '0.24.1'
+            }
+
+            Mock Get-RaiPalRelease {
+                [pscustomobject]@{ Version = '2.0.0'; Tag = 'v2.0.0'; DownloadUrl = 'https://example.invalid/updater-windows.zip'; SizeBytes = 2 }
+            }
+            Mock Test-IsElevated { $false }
+            Mock Test-IsUnderProgramFilesRoot { $true }
+            Mock Invoke-WebRequest { }
+            Mock Start-Process { }
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $result = Update-RaiPalInstallation -Installation $installation -RestrictedMode -LogPath $log
+
+                $result.Status | Should -Be 'erhoeht-erforderlich'
+                $result.AvailableVersion | Should -Be '2.0.0'
+                $result.Message | Should -Match '2\.0\.0'
+                Should -Invoke Invoke-WebRequest -Times 0 -Exactly
+                Should -Invoke Start-Process -Times 0 -Exactly
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'ohne Download uebersprungen'
             }
             finally {
                 Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
@@ -791,6 +844,55 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
                 Invoke-RaiPalUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'step.log')
 
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter { $HideWindows -eq $true }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'warnt im eingeschraenkten Modus vor einem Update und fuehrt den Scan trotzdem aus' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_raipal_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            Mock Get-RaiPalInstallation {
+                [pscustomobject]@{
+                    InstallPath = 'C:\Program Files\Hardware\VR\RaiPal'
+                    ExePath = (Join-Path $root 'Rai-Pal.exe')
+                    Version = '1.0.1'
+                    LogPath = (Join-Path $root 'raipal.log')
+                }
+            }
+            Mock Update-RaiPalInstallation {
+                [pscustomobject]@{
+                    Status = 'erhoeht-erforderlich'
+                    Version = '1.0.1'
+                    Message = 'Rai-Pal-Update 2.0.0 verfuegbar - Programm-Update im eingeschraenkten Modus uebersprungen (erfordert Administratorrechte).'
+                    AvailableVersion = '2.0.0'
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 40; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+            Mock Write-Warning { }
+
+            try {
+                Invoke-RaiPalUpdate -TimeoutMinutes 5 -RestrictedMode -LogPath (Join-Path $root 'step.log')
+
+                Should -Invoke Update-RaiPalInstallation -Times 1 -Exactly -ParameterFilter {
+                    $SuppressElevationPrompt -eq $true -and $RestrictedMode -eq $true
+                }
+                Should -Invoke Start-Process -Times 1 -Exactly
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11205 }
+                Should -Invoke Write-Warning -Times 1 -Exactly
+                Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
+                Should -Invoke Write-MaintenanceStepOutcome -Times 0 -Exactly
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

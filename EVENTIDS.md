@@ -191,10 +191,10 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
-| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler) |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler/Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen) |
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
-| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
 | 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | Keine Installation, winget, laufende VM, Extension Pack |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | Conda fehlt, Environment-Update |
