@@ -17,7 +17,10 @@
         nicht erhoeht, wird nur das Setup ueber eine UAC-Abfrage gestartet -
         ausser 'SuppressElevationPrompt' ist gesetzt. Im Wartungslauf installiert
         der erhoehte Elternprozess das Update vorab, sodass im
-        Benutzerkontext keine Rueckfrage mehr anfaellt.
+        Benutzerkontext keine Rueckfrage mehr anfaellt. Im eingeschraenkten
+        Modus ('RestrictedMode') wird ein Update, das Administratorrechte
+        verlangt, nicht heruntergeladen: Es gibt eine Warnung, und der
+        automatische Spielescan laeuft mit der installierten Version weiter.
 
         Ist keine Netzwerkverbindung verfuegbar, gilt der Anbieter als
         uebersprungen, nicht als fehlgeschlagen.
@@ -27,7 +30,13 @@
 
     .PARAMETER SuppressElevationPrompt
         Keine UAC-Abfrage. Ein noetiges Update, das Administratorrechte
-        verlangt, gilt dann als fehlgeschlagen statt still zu warten.
+        verlangt, gilt dann als fehlgeschlagen statt still zu warten, sofern
+        nicht 'RestrictedMode' gesetzt ist.
+
+    .PARAMETER RestrictedMode
+        Eingeschraenkter Benutzermodus ohne UAC. Ein Programm-Update, das
+        Administratorrechte verlangt, wird mit Warnung uebersprungen; der
+        Spielescan wird trotzdem ausgefuehrt.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe.
@@ -40,6 +49,8 @@
         [int]$TimeoutMinutes = 5,
 
         [switch]$SuppressElevationPrompt,
+
+        [switch]$RestrictedMode,
 
         [string]$LogPath = $script:MaintenanceLogFile
     )
@@ -80,7 +91,7 @@
     $started = Get-Date
 
     try {
-        $install = Update-RaiPalInstallation -Installation $installation -SuppressElevationPrompt:$SuppressElevationPrompt -LogPath $LogPath
+        $install = Update-RaiPalInstallation -Installation $installation -SuppressElevationPrompt:($SuppressElevationPrompt -or $RestrictedMode) -RestrictedMode:$RestrictedMode -LogPath $LogPath
 
         if ($install.Status -eq 'offline' -or $install.Status -eq 'abgebrochen') {
             Complete-MaintenanceStep -StepId 12 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $install.Message -LogPath $LogPath
@@ -89,11 +100,21 @@
             return
         }
 
+        $updateSkipped = $false
+        $availableVersion = ''
         if ($install.Status -eq 'erhoeht-erforderlich') {
-            # Ohne Erhoehung laesst sich die Installation unter Program Files
-            # nicht beschreiben; das ist ein Fehler des Schritts, keine
-            # stille Auslassung.
-            throw $install.Message
+            if (-not $RestrictedMode) {
+                # Ohne Erhoehung laesst sich die Installation unter Program Files
+                # nicht beschreiben; im erhoehten Lauf ist das ein Fehler des
+                # Schritts, keine stille Auslassung.
+                throw $install.Message
+            }
+            $updateSkipped = $true
+            if ($null -ne $install.PSObject.Properties['AvailableVersion']) {
+                $availableVersion = [string]$install.AvailableVersion
+            }
+            Write-MaintenanceEvent -Message $install.Message -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
+            Write-Warning $install.Message
         }
 
         $updated = $install.Status -eq 'aktualisiert'
@@ -116,6 +137,11 @@
 
         if ($updated) {
             "Rai Pal: aktualisiert auf $($install.Version)." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        elseif ($updateSkipped) {
+            $versionText = if ([string]::IsNullOrWhiteSpace($availableVersion)) { 'Update' } else { "Update $availableVersion" }
+            "Rai Pal: Version $($installation.Version) beibehalten ($versionText verfuegbar, Programm-Update uebersprungen)." |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         else {
             "Rai Pal: bereits aktuell ($($installation.Version))." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null

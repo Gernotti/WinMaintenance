@@ -141,6 +141,30 @@ Describe 'Invoke-LyXUpdate' {
             $result.Message | Should -Match 'offline'
         }
 
+        It 'ueberspringt im eingeschraenkten Modus ein Update ausserhalb des Benutzerprofils ohne Download und UAC' {
+            Mock Get-LyXInstallation {
+                [pscustomobject]@{ InstallPath = 'C:\LaTeX\LyX'; ExePath = 'C:\LaTeX\LyX\bin\LyX.exe'; Version = '2.5.0' }
+            }
+            Mock Get-Process { @() }
+            Mock Get-LyXRelease { [pscustomobject]@{ Version = '2.5.3'; DownloadUrl = 'https://example.invalid/LyX-253-Installer-1-x64.exe' } }
+            Mock Test-IsElevated { $false }
+            Mock Invoke-WebRequest { }
+            Mock Start-Process { }
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_lyx_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $result = Invoke-LyXUpdate -RestrictedMode -LogPath $log
+
+                $result.Status | Should -Be 'erhoeht-erforderlich'
+                $result.Message | Should -Match '2\.5\.3'
+                Should -Invoke Invoke-WebRequest -Times 0 -Exactly
+                Should -Invoke Start-Process -Times 0 -Exactly
+                (Get-Content -LiteralPath $log -Raw) | Should -Match 'ohne Download uebersprungen'
+            }
+            finally {
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'laedt und installiert den NSIS-Installer still mit Zielordner' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_lyx_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path (Join-Path $root 'bin') -Force | Out-Null
@@ -289,6 +313,45 @@ Describe 'Update-MikTexPackage mit LyX' {
                 $log | Should -Match 'LyX ist bereits aktuell'
                 Should -Invoke Invoke-LyXUpdate -Times 1 -Exactly
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10901 }
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet ein im eingeschraenkten Modus uebersprungenes LyX-Update als Warnung' {
+            Mock Write-EventLog { }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $false }
+            Mock Test-IsElevated { $false }
+            Mock miktex {
+                $global:LASTEXITCODE = 0
+                'Mock miktex'
+            }
+            Mock Get-LyXInstallation {
+                [pscustomobject]@{ InstallPath = 'C:\LaTeX\LyX'; ExePath = 'C:\LaTeX\LyX\bin\LyX.exe'; Version = '2.5.0' }
+            }
+            Mock Invoke-LyXUpdate {
+                [pscustomobject]@{
+                    Status = 'erhoeht-erforderlich'
+                    Version = '2.5.0'
+                    Message = 'LyX-Update 2.5.3 verfuegbar - Installation ausserhalb des Benutzerprofils erfordert Administratorrechte und wird im eingeschraenkten Modus uebersprungen.'
+                }
+            }
+            Mock Write-Warning { }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $true
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+            try {
+                { Update-MikTexPackage -RestrictedMode -LogPath $logFile } | Should -Not -Throw
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'erfordert Administratorrechte'
+                Should -Invoke Invoke-LyXUpdate -Times 1 -Exactly -ParameterFilter { $RestrictedMode -eq $true }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-Warning -Times 1 -Exactly
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce

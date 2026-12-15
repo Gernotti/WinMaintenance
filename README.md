@@ -379,8 +379,13 @@ Wartungsskript läuft im eingeschränkten Benutzermodus ohne UAC-Freigabe.“, d
 Tageslog nennt zusätzlich die nicht verfügbaren Schritte (EventID 2010).
 Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
 JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
-und die Abschlussmeldung. Einen eigenen Exit-Code gibt es dafür nicht; **99**
-bleibt für eine abgebrochene Erhöhung reserviert.
+und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
+UAC-Abfragen. Programm-Updates, die Administratorrechte verlangen (Rai Pal
+unter `Program Files`, LyX außerhalb des Benutzerprofils), werden ohne
+Download mit Warnung übersprungen; Datenabfrage, Datenbasis-Aktualisierung
+und Spielescan laufen weiter, soweit sie ohne Erhöhung möglich sind. Einen
+eigenen Exit-Code gibt es dafür nicht; **99** bleibt für eine abgebrochene
+Erhöhung reserviert.
 
 MiKTeX bildet einen Sonderfall: Das Skript ermittelt **vor** der TUI und vor
 der Rechteprüfung, ob ein Shared-Setup oder ein Benutzer-Setup vorliegt
@@ -705,11 +710,14 @@ lädt `Invoke-LyXUpdate` den offiziellen 64-Bit-NSIS-Installer ins temporäre
 Arbeitsverzeichnis, protokolliert Größe, SHA-256 und Signaturstatus und
 installiert still mit `/S /D=<Installationsordner>`. Das Setup ist laut
 Prüfung `NotSigned` (LyX signiert per GPG); die Datei wird vor der Ausführung
-auf Größe geprüft. Läuft LyX bereits, ist eine Abfrage nicht möglich oder
-schlägt der Download fehl, gilt der Unterpunkt als übersprungen (Warnung mit
-EventID 10905); ein Setupfehler scheitert mit Bit 8. Der Schritt läuft mit
-einem Watchdog von 15 Minuten, damit Downloads und Installation abgeschlossen
-werden können.
+auf Größe geprüft. Liegt die Installation außerhalb des Benutzerprofils und
+läuft der Aufrufer im eingeschränkten Modus (`Update-MikTexPackage
+-RestrictedMode`), wird ein verfügbares Update vor dem Download übersprungen
+und als Warnung (EventID 10905) gemeldet. Läuft LyX bereits, ist eine Abfrage
+nicht möglich oder schlägt der Download fehl, gilt der Unterpunkt als
+übersprungen (Warnung mit EventID 10905); ein Setupfehler scheitert mit
+Bit 8. Der Schritt läuft mit einem Watchdog von 15 Minuten, damit Downloads
+und Installation abgeschlossen werden können.
 
 `Update-JavaRuntime` aktualisiert ausschließlich **Oracle JRE 8** - getrennt
 für x64 und x86 - über
@@ -1006,8 +1014,13 @@ enthaltene `RaiPal-Setup.exe` und installiert es still mit
 bricht der Anbieter ab und startet kein Setup. Liegt die Installation unter
 `Program Files`, erledigt das im Wartungslauf der erhöhte Elternprozess
 (Abschnitt „Rai Pal (Update vorab)“ im Log); der de-elevierte Kindprozess
-erhält dafür `-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Nur
-ein manuell ohne Erhöhung gestarteter Aufruf fragt die Erhöhung noch ab. Danach
+erhält dafür `-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Im
+eingeschränkten Modus (`Update-GameLauncher -RestrictedMode`) wird ein Update,
+das Administratorrechte verlangt, nicht heruntergeladen und nicht installiert:
+Es erscheint eine Warnung (EventID 11205) mit der verfügbaren Version, und
+Rai Pal startet danach mit der installierten Version für Datenbasis und
+Spielescan. Nur ein manuell ohne Erhöhung gestarteter Aufruf ohne
+`-RestrictedMode` fragt die Erhöhung noch ab. Danach
 startet Rai Pal für den automatischen Scan; beobachtet werden die Prozesse und
 das Log `%APPDATA%\raicuparta\rai-pal\data\logs\Rai Pal.log`. Das Rai-Pal-Fenster
 wird während des Scans mit `Wait-GameLauncherIdle -HideWindows` im

@@ -16,7 +16,9 @@
         der Aufrufer nicht erhoeht ist und die Installation unter
         'Program Files' liegt, wird das Setup per UAC erhoeht; mit
         '-SuppressElevationPrompt' unterbleibt auch das und die Funktion meldet
-        'erhoeht-erforderlich'.
+        'erhoeht-erforderlich'. Mit '-RestrictedMode' wird ein Update, das
+        Administratorrechte verlangt, vor dem Download uebersprungen und mit
+        Status 'erhoeht-erforderlich' samt verfuegbarer Version gemeldet.
 
         Vor dem Entpacken wird die SHA-256 des heruntergeladenen ZIPs mit der
         Pruefsumme aus dem GitHub-Release verglichen. Fehlt die Pruefsumme oder
@@ -31,6 +33,12 @@
     .PARAMETER SuppressElevationPrompt
         Keine UAC-Abfrage. Ist eine Erhoehung noetig, meldet die Funktion
         'erhoeht-erforderlich' statt das Setup zu starten.
+
+    .PARAMETER RestrictedMode
+        Eingeschraenkter Benutzermodus: Ein Update, das unter 'Program Files'
+        Administratorrechte verlangt, wird nicht heruntergeladen und nicht
+        installiert; die Funktion meldet 'erhoeht-erforderlich' mit der
+        verfuegbaren Version.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe.
@@ -52,16 +60,19 @@
 
         [switch]$SuppressElevationPrompt,
 
+        [switch]$RestrictedMode,
+
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
     $workDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_RaiPal_' + [guid]::NewGuid().ToString('N'))
     $result = {
-        param($Status, $Version, $Message)
+        param($Status, $Version, $Message, $AvailableVersion)
         [pscustomobject]@{
             Status = $Status
             Version = $Version
             Message = $Message
+            AvailableVersion = $AvailableVersion
         }
     }
 
@@ -98,11 +109,17 @@
 
         $elevate = $false
         if ((Test-IsUnderProgramFilesRoot -Path $Installation.InstallPath) -and -not (Test-IsElevated)) {
-            if ($SuppressElevationPrompt) {
-                $message = 'Rai-Pal-Update erfordert Administratorrechte; die erhoehte Installation im Vorlauf war nicht moeglich.'
-                'Rai Pal: Installation unter Program Files, Update ohne Erhoehung nicht moeglich.' |
+            if ($RestrictedMode) {
+                $message = "Rai-Pal-Update $($release.Version) verfuegbar - Programm-Update im eingeschraenkten Modus uebersprungen (erfordert Administratorrechte)."
+                "Rai Pal: Update $($release.Version) verfuegbar, Installation unter Program Files erfordert Administratorrechte - im eingeschraenkten Modus ohne Download uebersprungen." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                return (& $result 'erhoeht-erforderlich' $Installation.Version $message)
+                return (& $result 'erhoeht-erforderlich' $Installation.Version $message $release.Version)
+            }
+            if ($SuppressElevationPrompt) {
+                $message = "Rai-Pal-Update $($release.Version) erfordert Administratorrechte; die erhoehte Installation im Vorlauf war nicht moeglich."
+                "Rai Pal: Installation unter Program Files, Update $($release.Version) ohne Erhoehung nicht moeglich." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                return (& $result 'erhoeht-erforderlich' $Installation.Version $message $release.Version)
             }
             $elevate = $true
         }

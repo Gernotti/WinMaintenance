@@ -233,4 +233,11 @@ Describe 'MiKTeX-Sonderfall ohne UAC' {
         $scriptText.Contains('MiKTeX: Benutzer-Setup erkannt') | Should -Be $true
         $scriptText.Contains('MiKTeX: Shared-Setup erkannt') | Should -Be $true
     }
+
+    It 'reicht den eingeschraenkten Modus an Spiele und MiKTeX weiter' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode') | Should -Be $true
+        $scriptText.Contains('Update-MikTexPackage -RestrictedMode:$script:restrictedMode') | Should -Be $true
+    }
 }
