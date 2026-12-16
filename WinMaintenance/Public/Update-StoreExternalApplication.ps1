@@ -120,15 +120,10 @@
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
                 # Native Fehlerausgabe darf unter Windows PowerShell 5.1 nicht als Abbruch wirken.
-                $previousErrorActionPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Continue'
-                try {
-                    & $wingetCommand @wingetArguments *>&1 | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    $exitCode = $LASTEXITCODE
-                }
-                finally {
-                    $ErrorActionPreference = $previousErrorActionPreference
-                }
+                # winget schreibt UTF-8; die Ausgabe wird deshalb fuer den Aufruf
+                # als UTF-8 dekodiert, damit Umlaute nicht als Mojibake im Log landen.
+                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) -ArgumentList $wingetArguments | Out-Null
+                $exitCode = $LASTEXITCODE
 
                 if ($exitCode -eq $wingetNoUpdateExitCode) {
                     "'$name': winget meldet kein neueres Paket (Exit-Code $exitCode)." |

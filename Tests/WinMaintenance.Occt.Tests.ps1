@@ -160,8 +160,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_occt_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
-                Update-Occt -LogPath $log -WarningAction SilentlyContinue
+                $result = Update-Occt -LogPath $log -WarningAction SilentlyContinue
 
+                $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'OCCT nicht gefunden - Schritt uebersprungen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11305 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
@@ -185,8 +186,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -LogPath $log -WarningAction SilentlyContinue
+                $result = Update-Occt -LogPath $log -WarningAction SilentlyContinue
 
+                $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'OCCT laeuft bereits - Schritt uebersprungen'
                 Should -Invoke Get-OcctRelease -Times 0 -Exactly
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
@@ -221,8 +223,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -LogPath $log
+                $result = Update-Occt -LogPath $log
 
+                $result.Status | Should -Be 'bereits aktuell'
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'OCCT: bereits aktuell \(18\.0\.2\.0\)'
                 Should -Invoke Invoke-WebRequest -Times 0 -Exactly
@@ -266,8 +269,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -Path $root -LogPath $log
+                $result = Update-Occt -Path $root -LogPath $log
 
+                $result.Status | Should -Be 'aktualisiert'
                 ([IO.File]::ReadAllBytes($exe) -join ',') | Should -Be ($newBytes -join ',')
                 ([IO.File]::ReadAllText($config)) | Should -Be $configText
                 $content = Get-Content -LiteralPath $log -Raw
@@ -385,8 +389,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -RestrictedMode -LogPath $log -WarningAction SilentlyContinue
+                $result = Update-Occt -RestrictedMode -LogPath $log -WarningAction SilentlyContinue
 
+                $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'im eingeschraenkten Modus ohne Download uebersprungen'
                 Should -Invoke Invoke-WebRequest -Times 0 -Exactly
                 Should -Invoke Invoke-ElevatedCommand -Times 0 -Exactly
@@ -412,13 +417,30 @@ Describe 'Update-Occt' {
             Mock Test-IsUnderProgramFilesRoot { $true }
             Mock Test-IsElevated { $false }
             Mock Get-CurrentPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
-            Mock Invoke-ElevatedCommand { 0 }
+            Mock Invoke-ElevatedCommand {
+                $childScript = $null
+                for ($index = 0; $index -lt $ArgumentList.Count; $index++) {
+                    if ($ArgumentList[$index] -eq '-File' -and ($index + 1) -lt $ArgumentList.Count) {
+                        $childScript = $ArgumentList[$index + 1]
+                    }
+                }
+                if ($childScript -and (Test-Path -LiteralPath $childScript)) {
+                    $scriptText = [IO.File]::ReadAllText($childScript)
+                    $resultMatch = [regex]::Match($scriptText, "-ResultPath '((?:[^']|'')+)'")
+                    if ($resultMatch.Success) {
+                        $resultFile = $resultMatch.Groups[1].Value.Replace("''", "'")
+                        [IO.File]::WriteAllText($resultFile, '{"Name":"OCCT","Status":"aktualisiert","Reason":null}', (New-Object Text.UTF8Encoding $false))
+                    }
+                }
+                0
+            }
             Mock Get-OcctRelease { throw 'darf nicht im unerhoehten Prozess laufen' }
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -LogPath $log
+                $result = Update-Occt -LogPath $log
 
+                $result.Status | Should -Be 'aktualisiert'
                 Should -Invoke Invoke-ElevatedCommand -Times 1 -Exactly
                 Should -Invoke Get-OcctRelease -Times 0 -Exactly
             }
@@ -441,8 +463,9 @@ Describe 'Update-Occt' {
 
             $log = Join-Path $root 'occt.log'
             try {
-                Update-Occt -LogPath $log -WarningAction SilentlyContinue
+                $result = Update-Occt -LogPath $log -WarningAction SilentlyContinue
 
+                $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'Release-Abfrage fehlgeschlagen - Schritt uebersprungen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 11305 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning

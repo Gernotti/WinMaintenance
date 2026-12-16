@@ -75,6 +75,10 @@
         Intern: der erhoehte Elternprozess hat Start- und Abschlussmarker des
         Schritts uebernommen und ruft OCCT nach dem Kindprozess selbst auf.
 
+    .PARAMETER CountsPath
+        Intern: Datei, in der der de-elevierte Kindprozess seine Zaehler fuer
+        die spaetere Gesamtsumme im Elternprozess ablegt.
+
     .EXAMPLE
         Update-CliTool
 
@@ -96,7 +100,9 @@
         # nach allen Werkzeugen abgeschlossen wird.
         [switch]$IncludeCompanionTools,
 
-        [switch]$SkipStepLifecycle
+        [switch]$SkipStepLifecycle,
+
+        [string]$CountsPath
     )
 
     $definitions = @(Get-CliToolDefinition)
@@ -126,6 +132,13 @@
 
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
 
+        # Bei den Zusatzwerkzeugen uebernimmt der erhoehte Prozess die
+        # Start-/Abschlussmarker und ruft OCCT nach dem de-elevierten
+        # Kindprozess selbst auf; der Kindprozess erledigt nur die
+        # Benutzerwerkzeuge (inkl. JDownloader und BleachBit) und legt seine
+        # Zaehler fuer die gemeinsame Gesamtsumme in CountsPath ab.
+        $ownsStepLifecycle = [bool]$IncludeCompanionTools
+        $countsPath = $null
         $childParameters = @{
             SkipElevation = $true
             LogPath = $LogPath
@@ -139,39 +152,99 @@
         if ($RestrictedMode) {
             $childParameters.RestrictedMode = $true
         }
-
-        # Bei den Zusatzwerkzeugen uebernimmt der erhoehte Prozess die
-        # Start-/Abschlussmarker und ruft OCCT nach dem de-elevierten
-        # Kindprozess selbst auf; der Kindprozess erledigt nur die
-        # Benutzerwerkzeuge (inkl. JDownloader und BleachBit).
-        $ownsStepLifecycle = [bool]$IncludeCompanionTools
-        $elevatedStopwatch = $null
         if ($ownsStepLifecycle) {
             $childParameters.SkipStepLifecycle = $true
+            $countsPath = Join-Path $tempDirectory 'cli-tool-counts.json'
+            $childParameters.CountsPath = $countsPath
         }
 
         $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-CliTool' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
+        $elevatedStopwatch = $null
         if ($ownsStepLifecycle) {
             $elevatedStopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+            Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
         }
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 60
+            $childCounts = $null
+            if ($ownsStepLifecycle -and (Test-Path -LiteralPath $countsPath)) {
+                try {
+                    $childCounts = Get-Content -LiteralPath $countsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                }
+                catch {
+                    $childCounts = $null
+                }
+            }
             if ($exitCode -ne 0) {
+                if ($ownsStepLifecycle -and $null -ne $childCounts) {
+                    $childFailed = @()
+                    if ($null -ne $childCounts.PSObject.Properties['failed']) {
+                        $childFailed = @($childCounts.failed)
+                    }
+                    "CLI-Tools: $([int]$childCounts.updated) aktualisiert, $([int]$childCounts.current) bereits aktuell, $([int]$childCounts.skipped) uebersprungen, $($childFailed.Count) fehlgeschlagen." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
                 throw (New-MaintenanceContextFailureException -FunctionName 'CLI-Tool-Aktualisierung' -ExitCode $exitCode -ChildLog $childLog)
             }
             if ($ownsStepLifecycle) {
+                $updatedCount = 0
+                $currentCount = 0
+                $skippedCount = 0
+                $totalCount = 0
+                $failedTools = @()
+                if ($null -ne $childCounts) {
+                    if ($null -ne $childCounts.PSObject.Properties['updated']) { $updatedCount = [int]$childCounts.updated }
+                    if ($null -ne $childCounts.PSObject.Properties['current']) { $currentCount = [int]$childCounts.current }
+                    if ($null -ne $childCounts.PSObject.Properties['skipped']) { $skippedCount = [int]$childCounts.skipped }
+                    if ($null -ne $childCounts.PSObject.Properties['counted']) { $totalCount = [int]$childCounts.counted }
+                    if ($null -ne $childCounts.PSObject.Properties['failed']) {
+                        $failedTools = @($childCounts.failed | ForEach-Object { [string]$_ })
+                    }
+                }
+
+                $occtResult = $null
+                $occtError = $null
                 try {
-                    Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
+                    $occtResult = Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
                 }
                 catch {
-                    Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-                    Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
-                    throw
+                    $failedTools += 'OCCT'
+                    $occtError = $_
                 }
-                Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $elevatedStopwatch -LogPath $LogPath
+                if ($null -ne $occtResult) {
+                    switch ([string]$occtResult.Status) {
+                        'aktualisiert' { $updatedCount++ }
+                        'bereits aktuell' { $currentCount++ }
+                        default { $skippedCount++ }
+                    }
+                }
+                else {
+                    $skippedCount++
+                }
+                $totalCount++
+
+                "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+                if ($null -ne $occtError) {
+                    Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $occtError.Exception.Message -LogPath $LogPath
+                    Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($occtError.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
+                    throw $occtError
+                }
+
+                $stepStatus = 'erledigt'
+                $stepReason = $null
+                if ($totalCount -gt 0 -and $skippedCount -eq $totalCount) {
+                    $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
+                    Write-Warning $message
+                    $stepStatus = 'uebersprungen'
+                    $stepReason = $message
+                }
+                Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $elevatedStopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
             }
         }
         finally {
@@ -188,8 +261,8 @@
         $stopwatch = $null
         if (-not $SkipStepLifecycle) {
             $stopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+            Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
         }
-        Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
 
         # Die Werkzeuge geben ihre Ausgabe als UTF-8 aus; PowerShell dekodiert
         # native Ausgaben sonst mit der OEM-Codepage (Buchstabensalat wie
@@ -387,28 +460,67 @@
             Write-MaintenanceStepOutcome -Name 'Pester' -Status 'erledigt' -ElapsedSeconds $pesterProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
 
-        # JDownloader und BleachBit gehoeren zum selben Schritt. Sie laufen
-        # vor dem Abschlussmarker, damit der Fortschritt und die Zeitmessung
-        # den Schritt erst nach beiden Werkzeugen beenden.
+        # JDownloader, BleachBit und OCCT gehoeren zum selben Schritt. Sie
+        # laufen vor dem Abschlussmarker, damit der Fortschritt und die
+        # Zeitmessung den Schritt erst nach allen Werkzeugen beenden. OCCT
+        # zaehlt wie die regulaeren CLI-Werkzeuge in der Gesamtsumme mit.
+        $occtError = $null
         if ($IncludeCompanionTools) {
             Update-JDownloader -LogPath $LogPath
             Update-BleachBitWinapp2 -LogPath $LogPath
             if (-not $SkipStepLifecycle) {
-                Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
+                $occtResult = $null
+                try {
+                    $occtResult = Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
+                }
+                catch {
+                    $failedTools += 'OCCT'
+                    $occtError = $_
+                }
+                if ($null -ne $occtResult) {
+                    switch ([string]$occtResult.Status) {
+                        'aktualisiert' { $updatedCount++ }
+                        'bereits aktuell' { $currentCount++ }
+                        default { $skippedCount++ }
+                    }
+                }
+                else {
+                    $skippedCount++
+                }
             }
         }
 
-        "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
-            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        $summaryLine = "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen."
+        if (-not [string]::IsNullOrWhiteSpace($CountsPath)) {
+            $countsPayload = [ordered]@{
+                updated = $updatedCount
+                current = $currentCount
+                skipped = $skippedCount
+                failed = @($failedTools)
+                counted = $definitions.Count
+            } | ConvertTo-Json -Depth 3
+            [IO.File]::WriteAllText($CountsPath, $countsPayload, (New-Object Text.UTF8Encoding $false))
+        }
+        else {
+            $summaryLine | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
 
+        $countedToolCount = $definitions.Count
+        if ($IncludeCompanionTools) {
+            $countedToolCount++
+        }
         $stepStatus = 'erledigt'
         $stepReason = $null
-        if ($definitions.Count -gt 0 -and $skippedCount -eq $definitions.Count) {
+        if ($countedToolCount -gt 0 -and $skippedCount -eq $countedToolCount) {
             $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
+        }
+
+        if ($null -ne $occtError) {
+            throw $occtError
         }
 
         if ($failedTools.Count -gt 0) {

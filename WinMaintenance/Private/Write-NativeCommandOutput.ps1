@@ -29,6 +29,11 @@
         Der Aufrufer kann sie damit auswerten, ohne die Logausgabe zu
         unterdruecken.
 
+    .PARAMETER OutputEncoding
+        Optionale Konsolen-Codepage fuer die Dauer des Werkzeugaufrufs, z. B.
+        UTF-8 fuer winget unter Windows PowerShell 5.1. Vorher und nach dem
+        Aufruf bleibt die urspruengliche Codepage erhalten.
+
     .EXAMPLE
         Write-NativeCommandOutput -FilePath 'sfc' -ArgumentList @('/scannow')
     #>
@@ -43,10 +48,25 @@
 
         # Gibt die geschriebenen Zeilen zusaetzlich als Objekte zurueck.
         # Die Logausgabe bleibt zeilenweise und fortlaufend.
-        [switch]$PassThru
+        [switch]$PassThru,
+
+        [System.Text.Encoding]$OutputEncoding
     )
 
     $previousErrorAction = $ErrorActionPreference
+    $previousOutputEncoding = $null
+    $outputEncodingChanged = $false
+    if ($null -ne $OutputEncoding) {
+        try {
+            $previousOutputEncoding = [Console]::OutputEncoding
+            [Console]::OutputEncoding = $OutputEncoding
+            $outputEncodingChanged = $true
+        }
+        catch {
+            Write-Verbose "Konsolen-Codepage konnte nicht umgestellt werden: $($_.Exception.Message)"
+        }
+    }
+
     $captured = New-Object System.Collections.Generic.List[string]
     try {
         $ErrorActionPreference = 'Continue'
@@ -62,6 +82,14 @@
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
     }
     finally {
+        if ($outputEncodingChanged) {
+            try {
+                [Console]::OutputEncoding = $previousOutputEncoding
+            }
+            catch {
+                Write-Verbose "Konsolen-Codepage konnte nicht wiederhergestellt werden: $($_.Exception.Message)"
+            }
+        }
         $ErrorActionPreference = $previousErrorAction
     }
 

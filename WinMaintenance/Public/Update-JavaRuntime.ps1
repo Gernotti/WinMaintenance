@@ -256,7 +256,7 @@
             $global:LASTEXITCODE = 0
 
             try {
-                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) -ArgumentList @(
                     'upgrade', '--id', 'Oracle.JavaRuntimeEnvironment', '--architecture', $target.Architecture,
                     '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements',
                     '--include-unknown'
@@ -328,7 +328,7 @@
                     # --force: winget betrachtet Oracle.JavaRuntimeEnvironment
                     # architekturuebergreifend als installiert und wuerde ohne
                     # --force nur "kein Upgrade" melden.
-                    Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                    Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) -ArgumentList @(
                         'install', '--id', 'Oracle.JavaRuntimeEnvironment', '--architecture', $architecture,
                         '--force', '--silent', '--disable-interactivity', '--accept-package-agreements',
                         '--accept-source-agreements'

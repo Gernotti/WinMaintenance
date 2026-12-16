@@ -211,7 +211,7 @@
             $global:LASTEXITCODE = 0
 
             try {
-                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -ArgumentList @(
+                Write-NativeCommandOutput -FilePath $wingetCommand -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) -ArgumentList @(
                     'upgrade', '--id', 'Oracle.VirtualBox', '--silent', '--disable-interactivity',
                     '--accept-package-agreements', '--accept-source-agreements'
                 )

@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 16. Dezember 2026 · Aktuelle Version: 0.54.0
+Stand: 16. Dezember 2026 · Aktuelle Version: 0.55.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.54.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.55.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.55.0 - 2026-12-16
+
+- Recorder und Rechtekontext: `Tools\Start-RecordedRun.ps1` prüft die Erhöhung der Start-Shell und startet WinMaintenance in einer nicht erhöhten Shell zwingend mit `-SkipElevation` (ohne doppelten Schalter, falls bereits übergeben). Damit löst WinMaintenance keinen UAC-Selbstneustart in einer eigenen Shell aus; der gesamte Lauf bleibt im ConPTY-Mitschnitt sichtbar.
+- OCCT-Zählung: `Update-Occt` liefert ein Ergebnisobjekt (`aktualisiert`, `bereits aktuell`, `uebersprungen`, `abgebrochen`), das `Update-CliTool` wie ein reguläres CLI-Werkzeug in der Abschlusszeile `CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` mitzählt. Im erhöhten Vollauf übergibt der de-elevierte Kindprozess seine Zähler per JSON-Datei an den Elternprozess; die Zeile erscheint erst nach OCCT. Der Startabschnitt des Schritts wird im Elternprozess zusammen mit dem Schrittmarker geschrieben, sodass Log-Zeitstempel und Dauer zum EventLog passen.
+- winget-Codepage: `Write-NativeCommandOutput` erhält einen optionalen `-OutputEncoding`-Schalter; alle winget-Aufrufe in VirtualBox, Java und den Store-fremden Anwendungen dekodieren die UTF-8-Ausgabe damit auch unter Windows PowerShell 5.1 ohne Mojibake (`verfügbar` statt `verf├╝gbar`).
+- Lauf-Sperre: `Exit-MaintenanceRunLock` entfernt `WinMaintenance_active.json` nach dem Schließen des exklusiven Dateihandles; der Lock bleibt weiterhin ausschließlich das offene Handle, ein nicht erworbenes Lock-Objekt löscht keine aktive Datei.
+- Tests: neue und angepasste Fälle für Recorder-DryRun/Schalter, OCCT-Ergebnis und Zählung inklusive Kindprozess-Zählerdatei, UTF-8-Dekodierung und winget-Aufrufer sowie Aufräumen der Sperrdatei.
 
 ## 0.54.0 - 2026-12-16
 

@@ -37,7 +37,9 @@ herstellen.
   (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) und
   `Start-RecordedRun.ps1` (Starter für ConPTY und den einfachen
   Prozessmitschnitt; Engine und Rechtekontext über Schalter, automatischer
-  Rückfall auf Plain ohne TUI). Die Aufzeichnungen landen im Benutzerprofil
+  Rückfall auf Plain ohne TUI; in nicht erhöhter Shell erzwingt er
+  `-SkipElevation`, damit kein UAC-Selbstneustart den Mitschnitt verlässt).
+  Die Aufzeichnungen landen im Benutzerprofil
   neben dem Tageslog: `WinMaintenance-ConPTY_<Stempel>.log` und
   `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` (ConPTY) bzw.
   `WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log`
