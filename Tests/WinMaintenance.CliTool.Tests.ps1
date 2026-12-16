@@ -109,13 +109,14 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'fuehrt JDownloader und BleachBit vor dem Abschluss des Schritts aus' {
+        It 'fuehrt JDownloader, BleachBit und OCCT vor dem Abschluss des Schritts aus' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition { @() }
             Mock Test-IsElevated { $false }
             $script:MaintenanceForceCurrentContext = $false
             Mock Update-JDownloader { $script:companionCalls += 'JDownloader' }
             Mock Update-BleachBitWinapp2 { $script:companionCalls += 'BleachBit' }
+            Mock Update-Occt { $script:companionCalls += 'OCCT' }
             $script:companionCalls = @()
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -124,7 +125,37 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             try {
                 Update-CliTool -IncludeCompanionTools
 
-                ($script:companionCalls -join ',') | Should -Be 'JDownloader,BleachBit'
+                ($script:companionCalls -join ',') | Should -Be 'JDownloader,BleachBit,OCCT'
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laesst bei erhoehtem Aufrufer OCCT im erhoehten Elternprozess laufen' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition { @() }
+            Mock Test-IsElevated { $true }
+            Mock Invoke-UnelevatedScript {
+                $script:childText = [IO.File]::ReadAllText($ScriptPath)
+                0
+            }
+            $script:childText = ''
+            $script:occtCalls = 0
+            Mock Update-Occt { $script:occtCalls++ }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -IncludeCompanionTools
+
+                $script:occtCalls | Should -Be 1
+                $script:childText | Should -Match 'SkipStepLifecycle'
+                Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
             }

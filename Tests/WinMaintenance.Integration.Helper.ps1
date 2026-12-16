@@ -171,6 +171,7 @@ $env:WINMAINTENANCE_TEST_GAME_LAUNCHERS = '1'
 $env:WINMAINTENANCE_TEST_LYX = '1'
 $env:WINMAINTENANCE_TEST_JDOWNLOADER = '1'
 $env:WINMAINTENANCE_TEST_BLEACHBIT = '1'
+$env:WINMAINTENANCE_TEST_OCCT = '1'
 $env:WINMAINTENANCE_TEST_RECYCLE_BIN = '1'
 # Diagnose-Pakete im Test standardmaessig aus; nur mit -Diagnostics an.
 $env:WINMAINTENANCE_TEST_NO_DIAGNOSTICS = if ($Diagnostics) { '0' } else { '1' }

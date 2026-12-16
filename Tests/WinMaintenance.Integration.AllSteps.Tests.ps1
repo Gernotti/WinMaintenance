@@ -30,10 +30,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 23
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
-            # 23 gestartet; SFC 2 und WSL zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            # 24 gestartet; SFC 2 und WSL zusaetzlich als uebersprungen.
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 26
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -59,6 +59,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'CLI-Tools aktualisieren',
                 'JDownloader',
                 'BleachBit winapp2.ini',
+                'OCCT',
                 'Datentraegerbereinigung',
                 'Entwickler-Caches leeren',
                 'Defragmentierung',

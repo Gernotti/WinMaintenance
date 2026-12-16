@@ -369,7 +369,7 @@ mit `nach <Dauer>`. Ein übersprungener oder gescheiterter Unterpunkt zählt
 damit ebenso als abgeschlossen wie ein erfolgreicher. Endet der Hauptschritt,
 gelten noch offene Unterpunkte als beendet; der Balken bleibt nicht auf einem
 offenen Eintrag stehen. Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb
-von Schritt 14, und Schritt 13 wird erst nach JDownloader und BleachBit
+von Schritt 14, und Schritt 13 wird erst nach JDownloader, BleachBit und OCCT
 abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben
 ihren Abschlussmarker wieder ins Log.
 
@@ -408,8 +408,9 @@ Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
 JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
 und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
 UAC-Abfragen. Programm-Updates, die Administratorrechte verlangen (Rai Pal
-unter `Program Files`, LyX außerhalb des Benutzerprofils), werden ohne
-Download mit Warnung übersprungen; Datenabfrage, Datenbasis-Aktualisierung
+unter `Program Files`, LyX außerhalb des Benutzerprofils, OCCT unter
+`Program Files\Zubehoer`), werden ohne Download mit Warnung übersprungen;
+Datenabfrage, Datenbasis-Aktualisierung
 und Spielescan laufen weiter, soweit sie ohne Erhöhung möglich sind. Einen
 eigenen Exit-Code gibt es dafür nicht; **99** bleibt für eine abgebrochene
 Erhöhung reserviert.
@@ -553,7 +554,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen) |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext) |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -565,6 +566,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, aktiviert pausierte/zurueckgestellte Manifeste, `steam://validate/<AppID>`, danach `-shutdown`) |
 | `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
 | `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
+| `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 13 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 21: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -796,7 +798,10 @@ dem Java-Update.
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
-`pi update --extensions`). Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
+`pi update --extensions`). Mit `-IncludeCompanionTools` folgen JDownloader,
+BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten Vollauf
+werden die Benutzerwerkzeuge im de-elevierten Kindprozess ausgeführt, während
+OCCT erhöht im Elternprozess läuft. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
 `Command`, `Arguments`, `Description`, `UpToDatePattern`, optional
 `VersionCheck`). Fehlt ein Werkzeug, wird es
@@ -1356,6 +1361,36 @@ Aufrufer de-eleviert. Das Log nennt Exit-Code, Dauer sowie Größe und Stand der
 Datei vorher/nachher; ist sie unverändert, steht dort `winapp2.ini
 unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 13
 übersprungen.
+
+### OCCT
+
+`Update-Occt` läuft ebenfalls mit dem Schalter **CLI-Tools aktualisieren**
+(Schritt 13) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
+Die portable Installation liegt standardmäßig unter
+`C:\Program Files\Zubehoer\OCCT.exe` neben `OCCT.config.json`. Der eingebaute
+OCCT-Updater ist GUI-basiert und wird nicht verwendet. Stattdessen liest
+`Get-OcctRelease` die neueste stabile Personal-Fassung aus den
+winget-Manifesten (`OCBase.OCCT.Personal`: Version, offizielle Download-URL,
+SHA-256, Release-Datum). Da die v17-Launcher-EXE keine auswertbare Dateiversion
+trägt, vergleicht `Update-Occt` den SHA-256 der vorhandenen `OCCT.exe` mit der
+Prüfsumme der neuesten Fassung; bei Gleichstand lautet die Logzeile
+`OCCT: bereits aktuell (<Version>).`
+
+Bei einer neueren Fassung lädt der Schritt die offizielle Portable-EXE, prüft
+Größe, SHA-256 und die gültige Authenticode-Signatur von OCBASE und ersetzt nur
+`OCCT.exe`; `OCCT.config.json` bleibt unverändert erhalten. Für den Austausch
+wird die neue Datei im Zielordner zwischengespeichert, die bisherige EXE
+gesichert und bei einem Fehler zurückgeschrieben. Laufen Prozesse `OCCT` oder
+`OCCTGUI` (oder werden sie während des Downloads gestartet), gilt der Schritt
+als übersprungen, damit kein Stresstest gestört wird. Fehlt OCCT, schlagen
+Release-Abruf oder Download fehl, wird mit Warnung des Schritts 13
+(EventID 11305) übersprungen; abweichende Prüfsummen oder Signaturen sind
+Fehler (EventID 11306). Das Ersetzen unter `Program Files` benötigt
+Administratorrechte: Im erhöhten Vollauf läuft nur OCCT im Elternprozess,
+während die übrigen CLI-Werkzeuge, JDownloader und BleachBit de-eleviert
+bleiben. Ein direkter, nicht erhöhter Aufruf erhöht einmalig über
+`Invoke-ElevatedCommand`; im eingeschränkten Modus wird ein nötiges Update ohne
+UAC-Abfrage und ohne Download übersprungen.
 
 ### Microsoft-Store-Updates
 
