@@ -15,7 +15,7 @@
     - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal)
     - VirtualBox-Update inklusive Extension Pack
     - Conda-Update (laeuft im Benutzerkontext)
-    - CLI-Tools aktualisieren (opencode, pi, llmfit; JDownloader und BleachBit; Benutzerkontext)
+    - CLI-Tools aktualisieren (opencode, pi, llmfit; JDownloader und BleachBit im Benutzerkontext; OCCT erhoeht)
     - Datentraegerbereinigung (inkl. Systemdateien)
     - Temporaere Verzeichnisse leeren (Dienste, UWP,
       Windows-Update-Cache, Absturzabbilder)
@@ -3164,22 +3164,22 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 13. CLI-Tools, JDownloader und BleachBit (Exit-Code 13)
-#    JDownloader und BleachBit haben keinen eigenen TUI-Eintrag; sie
+# 13. CLI-Tools, JDownloader, BleachBit und OCCT (Exit-Code 13)
+#    JDownloader, BleachBit und OCCT haben keinen eigenen TUI-Eintrag; sie
 #    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, nach Conda.
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    # Statische Werkzeugliste plus Pester und die beiden Zusatzwerkzeuge.
-    # Die Reihenfolge entspricht dem Lauf; JDownloader und BleachBit laufen
-    # jetzt innerhalb von Update-CliTool, damit der Schritt erst nach ihnen
-    # abgeschlossen wird.
+    # Statische Werkzeugliste plus Pester und die drei Zusatzwerkzeuge.
+    # Die Reihenfolge entspricht dem Lauf; JDownloader, BleachBit und OCCT
+    # laufen innerhalb von Update-CliTool, damit der Schritt erst danach
+    # abgeschlossen wird. OCCT wird im erhoehten Kontext ersetzt.
     $cliToolSubSteps = @(
         & $maintenanceModule {
             @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name })
         }
-    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini')
+    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini', 'OCCT')
     $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
-        Update-CliTool -IncludeCompanionTools
+        Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

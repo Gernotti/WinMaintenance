@@ -109,7 +109,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 10 | 10 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal) | 11000–11006 |
 | 11 | 11 | VirtualBox-Update | `Update-VirtualBox` | 11100–11106 |
 | 12 | 12 | Conda Update (Python) | `Update-CondaPackage` | 11200–11206 |
-| 13 | 13 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11300–11306 |
+| 13 | 13 | CLI-Tools, JDownloader, BleachBit, OCCT | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2`, `Update-Occt` | 11300–11306 |
 | 14 | 14 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 11400–11406 |
 | 15 | 15 | Entwickler-Caches leeren | `Clear-DevCache` | 11500–11506 |
 | 16 | 16 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11600–11606 |
@@ -162,7 +162,7 @@ weiterhin der Schrittposition.
 | 10 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, Rai Pal |
 | 11 VirtualBox | Basisinstallation, Extension Pack |
 | 12 Conda (Python) | Conda, dann die Environments in Conda-Reihenfolge |
-| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
+| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader, BleachBit und OCCT als eigene Teile |
 | 14 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
 | 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
 | 17 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
@@ -196,7 +196,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, winget, laufende VM, Extension Pack |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Conda fehlt, Environment-Update |
-| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; OCCT (fehlend/laufend/Release- oder Downloadfehler/im eingeschraenkten Modus uebersprungen als Warnung, Pruefsummen-/Signaturfehler als Fehler); Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |

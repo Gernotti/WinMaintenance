@@ -41,6 +41,16 @@
         Das Log nennt dabei die gepinnte Version, z. B.
         'Pester (PowerShell 7): bereits aktuell auf V6.3.0 (Projekt-Pin)'.
 
+        Mit -IncludeCompanionTools laufen zusaetzlich JDownloader, BleachBit
+        (winapp2.ini) und OCCT als Unterpunkte desselben Schritts. JDownloader
+        und BleachBit laufen im Benutzerkontext; OCCT wird unter Program Files
+        ersetzt. Ist der Aufrufer erhoeht, uebernimmt er fuer diesen Fall
+        Start-/Abschlussmarker und fuehrt OCCT selbst erhoeht aus, waehrend
+        der Kindprozess die uebrigen Werkzeuge im Benutzerkontext erledigt.
+        Ein direkter, nicht erhoehter Aufruf erreicht OCCT ueber
+        'Invoke-ElevatedCommand' (eine UAC-Abfrage) bzw. ueberspringt es mit
+        -RestrictedMode ohne UAC.
+
     .PARAMETER Name
         Optional: nur die genannten Eintraege ausfuehren, z. B. -Name 'opencode'.
         Ohne Angabe werden alle definierten Werkzeuge aktualisiert.
@@ -50,6 +60,20 @@
 
     .PARAMETER SkipElevation
         Intern: verhindert eine erneute De-Elevation im Kindprozess.
+
+    .PARAMETER RestrictedMode
+        Intern: eingeschraenkter Benutzermodus ohne UAC; wird an OCCT
+        weitergegeben, damit ein Update unter Program Files ohne Download
+        uebersprungen wird.
+
+    .PARAMETER IncludeCompanionTools
+        Fuehrt JDownloader, BleachBit und OCCT als Teil desselben Schritts aus.
+        Das Wartungsskript setzt den Schalter, damit Schritt 13 erst nach
+        allen Werkzeugen abgeschlossen wird.
+
+    .PARAMETER SkipStepLifecycle
+        Intern: der erhoehte Elternprozess hat Start- und Abschlussmarker des
+        Schritts uebernommen und ruft OCCT nach dem Kindprozess selbst auf.
 
     .EXAMPLE
         Update-CliTool
@@ -65,10 +89,14 @@
 
         [switch]$SkipElevation,
 
-        # Fuehrt JDownloader und BleachBit als Teil desselben Schritts aus.
-        # Das Wartungsskript setzt den Schalter, damit Schritt 13 erst nach
-        # beiden Werkzeugen abgeschlossen wird.
-        [switch]$IncludeCompanionTools
+        [switch]$RestrictedMode,
+
+        # Fuehrt JDownloader, BleachBit und OCCT als Teil desselben Schritts
+        # aus. Das Wartungsskript setzt den Schalter, damit Schritt 13 erst
+        # nach allen Werkzeugen abgeschlossen wird.
+        [switch]$IncludeCompanionTools,
+
+        [switch]$SkipStepLifecycle
     )
 
     $definitions = @(Get-CliToolDefinition)
@@ -108,14 +136,42 @@
         if ($IncludeCompanionTools) {
             $childParameters.IncludeCompanionTools = $true
         }
+        if ($RestrictedMode) {
+            $childParameters.RestrictedMode = $true
+        }
+
+        # Bei den Zusatzwerkzeugen uebernimmt der erhoehte Prozess die
+        # Start-/Abschlussmarker und ruft OCCT nach dem de-elevierten
+        # Kindprozess selbst auf; der Kindprozess erledigt nur die
+        # Benutzerwerkzeuge (inkl. JDownloader und BleachBit).
+        $ownsStepLifecycle = [bool]$IncludeCompanionTools
+        $elevatedStopwatch = $null
+        if ($ownsStepLifecycle) {
+            $childParameters.SkipStepLifecycle = $true
+        }
 
         $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-CliTool' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
+
+        if ($ownsStepLifecycle) {
+            $elevatedStopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+        }
 
         try {
             $exitCode = Invoke-UnelevatedScript -ScriptPath $childScript -LogFile $childLog -TimeoutMinutes 60
             if ($exitCode -ne 0) {
                 throw (New-MaintenanceContextFailureException -FunctionName 'CLI-Tool-Aktualisierung' -ExitCode $exitCode -ChildLog $childLog)
+            }
+            if ($ownsStepLifecycle) {
+                try {
+                    Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
+                }
+                catch {
+                    Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
+                    Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
+                    throw
+                }
+                Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $elevatedStopwatch -LogPath $LogPath
             }
         }
         finally {
@@ -129,7 +185,10 @@
     $previousTerm = $env:TERM
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+        $stopwatch = $null
+        if (-not $SkipStepLifecycle) {
+            $stopwatch = Start-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren'
+        }
         Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
 
         # Die Werkzeuge geben ihre Ausgabe als UTF-8 aus; PowerShell dekodiert
@@ -334,6 +393,9 @@
         if ($IncludeCompanionTools) {
             Update-JDownloader -LogPath $LogPath
             Update-BleachBitWinapp2 -LogPath $LogPath
+            if (-not $SkipStepLifecycle) {
+                Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
+            }
         }
 
         "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
@@ -353,7 +415,9 @@
             throw (New-MaintenanceFailureException -Message "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')" -Part @($definitions.Name) -FailedPart $failedTools)
         }
 
-        Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        if (-not $SkipStepLifecycle) {
+            Complete-MaintenanceStep -StepId 13 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+        }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath

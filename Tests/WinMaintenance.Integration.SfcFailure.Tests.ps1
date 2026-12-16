@@ -29,13 +29,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
-            # Alle 24 Schrittstarts (WSL ist im Sandkasten nicht verfuegbar).
+            # Alle 25 Schrittstarts (WSL ist im Sandkasten nicht verfuegbar).
             # SFC ScanNow scheitert; sein Abschluss entfaellt. Der zweite
             # Durchlauf startet nicht, weil SFC und DISM keine Reparatur
             # gemeldet haben.
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 23
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10106' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10306' }) | Measure-Object).Count   | Should -Be 0

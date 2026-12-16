@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 16. Dezember 2026 · Aktuelle Version: 0.53.0
+Stand: 16. Dezember 2026 · Aktuelle Version: 0.54.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.53.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.54.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.54.0 - 2026-12-16
+
+- OCCT in Schritt 13: Neue öffentliche Funktion `Update-Occt` läuft als Unterpunkt von „CLI-Tools aktualisieren“ (mit `Update-CliTool -IncludeCompanionTools`, nach JDownloader und BleachBit). `Get-OcctInstallation` erkennt `OCCT.exe` samt `OCCT.config.json` (Standard `Program Files\Zubehoer`); `Get-OcctRelease` liest die neueste Version, Download-URL, SHA-256 und das Release-Datum aus dem winget-Manifest `OCBase.OCCT.Personal`.
+- Vergleich und Austausch: Die Portable-EXE trägt keine auswertbare Dateiversion, daher wird der SHA-256 der vorhandenen `OCCT.exe` mit der Prüfsumme der neuesten Fassung verglichen. Bei Bedarf wird die offizielle Portable-EXE geladen, SHA-256 und Authenticode-Signatur von OCBASE geprüft und nur `OCCT.exe` ersetzt; `OCCT.config.json` bleibt unverändert. Die bisherige EXE wird gesichert und bei einem Fehler zurückgeschrieben.
+- Kontexte und Fehler: Laufendes OCCT (`OCCT`/`OCCTGUI`) führt zum Überspringen; fehlende Installation, Release- oder Downloadfehler warnen als übersprungen (EventID 11305), Prüfsummen- und Signaturfehler sind Fehler (EventID 11306). Im erhöhten Vollauf liegen Start/Abschluss des Schritts und OCCT beim Elternprozess, während der de-elevierte Kindprozess CLI-Werkzeuge, Pester, JDownloader und BleachBit erledigt. Direkte nicht erhöhte Aufrufe nutzen einmalig `Invoke-ElevatedCommand`; `-RestrictedMode` überspringt Updates unter Program Files ohne UAC und Download.
+- Tests: neue Fälle für Installation, Release-Auswahl (inkl. numerischer Sortierung), laufendes OCCT, bereits aktuell per SHA-256, Download/Austausch mit erhaltener Konfiguration, falsche Prüfsumme, ungültige Signatur, eingeschränkten Modus, Selbst-Erhöhung, Release-Fehler sowie die geänderte Schrittfolge in `Update-CliTool` und im Integrationstest.
 
 ## 0.53.0 - 2026-12-16
 
