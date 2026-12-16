@@ -13,8 +13,8 @@
         Anzeigename des Schritts fuer EventLog, Logabschnitt und Statusausgabe.
 
     .PARAMETER StepId
-        Position des Schritts im Wartungslauf (2 fuer den ersten,
-        4 fuer den zweiten Durchlauf). Bestimmt die EventIDs.
+        Position des Schritts im Wartungslauf (1 fuer den ersten,
+        3 fuer den zweiten Durchlauf). Bestimmt die EventIDs.
 
     .PARAMETER ResultPath
         Optionaler Pfad fuer das ausgewertete Ergebnis (JSON). Der
@@ -25,14 +25,14 @@
         Invoke-SfcScan -StepName 'SFC'
 
     .EXAMPLE
-        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 3
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string]$StepName = 'SFC',
 
         [ValidateRange(1, 89)]
-        [int]$StepId = 2,
+        [int]$StepId = 1,
 
         # Optionaler Pfad fuer das ausgewertete Ergebnis (JSON). Der
         # Wartungslauf nutzt ihn fuer die Entscheidung ueber den zweiten

@@ -114,7 +114,30 @@ mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
 `←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau.
 Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
 über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
-vor dem Auswahlbild, nicht erst im laufenden Skript.
+vor dem Auswahlbild, nicht erst im laufenden Skript. Die Auswahlpunkte bleiben
+in der TUI immer bearbeitbar (auch bei aktivem Windows-Servicing, fehlender
+UAC-Freigabe oder fehlendem WSL-Passwort); die Einschränkungen wirken erst
+beim Start des Laufs.
+
+**Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript
+die exklusiv geöffnete Lauf-Sperre `%USERPROFILE%\WinMaintenance_active.json`
+(Startzeit, Prozess-ID und Modus). Ist bereits eine Vollwartung aktiv, nennt
+die Konsole ihre Laufzeit (`Die vor x Minuten gestartete Vollwartung ist noch
+aktiv.`) und öffnet interaktiv das TUI im reinen Konfigurationsmodus: kein
+Countdown, keine UAC- oder WSL-Passwortabfrage, alle Punkte änderbar, F2
+speichert, Esc beendet; Enter und der automatische Start sind mit Warnung
+gesperrt. Nicht-interaktive Aufrufe (`-UseSavedConfig`, `-AllSteps`) enden mit
+Exit-Code **95**. Die Sperre wird atomar unmittelbar vor dem eigentlichen Lauf
+erworben (Temp-Verzeichnis und Signale entstehen erst danach) und am Laufende
+freigegeben; nach einem Absturz gibt Windows das Dateihandle automatisch frei.
+Die Konfiguration `WinMaintenance.json` wird einmalig nach dem TUI vor dem
+ersten Schritt gelesen; spätere Änderungen durch eine zweite Instanz
+beeinflussen den laufenden Lauf nicht.
+
+- Bereits während des Laufs im TUI gespeicherte Änderungen (F2) werden erst
+beim nächsten Lauf wirksam.
+- Ein paralleler Lauf wird nicht gestartet; die aktive Instanz bleibt unberührt.
+
 Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 
 | Option | Wirkung |
@@ -148,10 +171,13 @@ Schalter lässt sich nicht auf die vollständige Hilfe umbiegen.
 
 **WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` und
 `-DisableWatchdog` gibt es höchstens eine Prüfung bzw. Abfrage. Liegt kein
-gültiges Passwort vor, bleibt das Ubuntu-Update aus; im TUI wird nicht erneut
-gefragt. `-SkipWslUpdate` überspringt die Prüfung vollständig.
-`-NoPasswordPrompt` prüft nur ein vorhandenes Passwort und deaktiviert das
-Ubuntu-Update sonst ohne jede Eingabe – gedacht für automatisierte Abläufe.
+gültiges Passwort vor, bleibt das Ubuntu-Update beim Start aus und wird mit
+Warnung übersprungen; die Auswahl im TUI bleibt trotzdem frei änderbar. Wird
+WSL im TUI eingeschaltet, ist eine erneute Passwortabfrage möglich; die
+Auswahl bleibt auch bei Abbruch gespeichert. `-SkipWslUpdate` überspringt die
+Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein vorhandenes Passwort und
+deaktiviert das Ubuntu-Update sonst ohne jede Eingabe – gedacht für
+automatisierte Abläufe.
 
 Alle Ausgaben werden in die Logdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD_HH-mm.log` geschrieben. Der Name
@@ -215,7 +241,7 @@ unvollständige Tagesdatei bewertet.
 
 Scheitert ein Schrittprozess mit einem Exit-Code ungleich 0, schreibt der
 Elternprozess das Gescheitert-Ereignis des Schritts (Versatz 3, z. B.
-11203 für Spiele aktualisieren) ins EventLog.
+11003 für Spiele aktualisieren) ins EventLog.
 
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
@@ -343,7 +369,7 @@ mit `nach <Dauer>`. Ein übersprungener oder gescheiterter Unterpunkt zählt
 damit ebenso als abgeschlossen wie ein erfolgreicher. Endet der Hauptschritt,
 gelten noch offene Unterpunkte als beendet; der Balken bleibt nicht auf einem
 offenen Eintrag stehen. Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb
-von Schritt 1, und Schritt 14 wird erst nach JDownloader und BleachBit
+von Schritt 14, und Schritt 13 wird erst nach JDownloader und BleachBit
 abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben
 ihren Abschlussmarker wieder ins Log.
 
@@ -365,18 +391,19 @@ gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
-nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert alle Schritte, die
-Administratorrechte benötigen (Datenträgerbereinigung, SFC/DISM, DISM WinSxS-Bereinigung,
-Defragmentierung, Chocolatey, Bloatware, Java, ArtCraft, VirtualBox,
-Windows Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der
-TUI-Ablauf bleibt dabei unverändert. Defender-Update und Spybot-Update laufen
-ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Unteroption) aus. Die
-TUI zeigt „Ohne UAC
-(Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
-betroffenen Zeilen abgewählt dar; die gespeicherte Auswahl bleibt erhalten und
-gilt beim nächsten erhöhten Lauf wieder. Nach dem Start meldet die Konsole „Das
-Wartungsskript läuft im eingeschränkten Benutzermodus ohne UAC-Freigabe.“, das
-Tageslog nennt zusätzlich die nicht verfügbaren Schritte (EventID 2010).
+nicht ab. Es läuft im Benutzerkontext weiter und überspringt beim Start alle
+Schritte, die Administratorrechte benötigen (SFC/DISM, Chocolatey, Bloatware,
+DISM WinSxS-Bereinigung, MiKTeX-Shared-Setup, Java, ArtCraft, VirtualBox,
+Datenträgerbereinigung, Defragmentierung, Windows Update). `-SkipElevation`
+erzwingt diesen Modus ohne UAC-Abfrage; der TUI-Ablauf bleibt dabei unverändert.
+Defender-Update und Spybot-Update laufen ohne Erhöhung; beim Spybot bleibt nur
+der System-Scan (Unteroption) aus. Die TUI zeigt den Hinweis „Ohne UAC
+(Admin-Freigabe) benötigte Schritte werden beim Start übersprungen; die Auswahl
+bleibt änderbar.“ und lässt alle Zeilen und Unteroptionen bearbeitbar; die
+Auswahl wird unverändert gespeichert und gilt beim nächsten erhöhten Lauf
+wieder. Nach dem Start meldet die Konsole „Das Wartungsskript läuft im
+eingeschränkten Benutzermodus ohne UAC-Freigabe.“, das Tageslog nennt
+zusätzlich die nicht verfügbaren Schritte (EventID 2010).
 Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
 JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
 und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
@@ -391,9 +418,10 @@ MiKTeX bildet einen Sonderfall: Das Skript ermittelt **vor** der TUI und vor
 der Rechteprüfung, ob ein Shared-Setup oder ein Benutzer-Setup vorliegt
 (`Get-MikTexCommand` und `Test-MikTexSharedSetup`, Ergebnis im Vorab-Log). Ein
 Benutzer-Setup läuft ohne `--admin` im Benutzerkontext und bleibt deshalb auch
-ohne UAC wählbar; der TUI erhält dafür `-MikTexNoElevation`. Gesperrt wird
-MiKTeX nur bei einem Shared-Setup oder wenn das Setup nicht ermittelbar ist
-(konservativ). EventID 2010 nennt MiKTeX entsprechend nur in diesen Fällen als
+ohne UAC ausführbar; der TUI erhält dafür `-MikTexNoElevation`. Bei einem
+Shared-Setup oder wenn das Setup nicht ermittelbar ist (konservativ), wird der
+Schritt ohne UAC beim Start übersprungen; die Auswahl im TUI bleibt trotzdem
+änderbar. EventID 2010 nennt MiKTeX entsprechend nur in diesen Fällen als
 nicht verfügbar.
 
 ### Exit-Codes und EventIDs
@@ -406,7 +434,8 @@ noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
 für skripteigene Codes reserviert: **99** ist für eine abgebrochene
 UAC-Erhöhung reserviert (die Wartung läuft stattdessen eingeschränkt), **98**
 Fehler beim Finalisieren der Logdateien, **97** Benutzerabbruch während des
-Laufs (`c` oder `Strg+C`).
+Laufs (`c` oder `Strg+C`), **95** ein aktiver paralleler Lauf (siehe oben),
+**96** Parameter- oder Konfigurationsfehler.
 Teil-Exit-Codes sind Bitmasken der Einzelaktionen eines Schritts.
 
 Die vollständige Übersicht – Schrittpositionen, reguläre Exit-Codes,
@@ -422,7 +451,8 @@ gescheitert, Info, Warnung, Fehler).
 | 0 | Erfolg |
 | 1–21 | Position des Schritts im Ablauf |
 | 22 | Zusammenfassung nicht erreicht (harter Abbruch) |
-| 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler |
+| 95 | Paralleler Lauf aktiv; neuer Wartungslauf abgelehnt (interaktiv nur Konfigurationsmodus) |
+| 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler, 95 = aktiver Parallellauf |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
 | 99 | reserviert (UAC-Erhöhung abgebrochen; Wartung läuft eingeschränkt) |
 
@@ -533,8 +563,8 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
-| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 14 (CLI-Tools) |
-| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 14 (CLI-Tools) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
 | `Update-StoreExternalApplication` | Unteroption zu Schritt 21: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
@@ -574,18 +604,21 @@ vor dem TUI die Prozesse `TiWorker.exe`, `TrustedInstaller.exe` und
 `DismHost.exe`, offene CBS-Pakete (`PackagesPending`), nicht abgeschlossene
 CBS-Sitzungen, einen von CBS gemeldeten Haenger (`HangDetect`), einen
 haengenden `wuauserv` (`StopPending`) und die Update-Orchestrierung
-(`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, deaktiviert der Lauf
-SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die DISM WinSxS-Bereinigung temporaer; die TUI zeigt die Zeilen
-abgewaehlt und nennt den Grund, das Log und EventID 2018 halten den Befund
-fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim naechsten
-Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen diese Sperre
-bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
+(`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, überspringt der Lauf
+SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die DISM WinSxS-Bereinigung
+temporaer; die TUI lässt die Auswahlpunkte dabei frei änderbar und zeigt die
+zwei Zeilen `Windows-Servicing ist aktiv: SFC ScanNow und DISM sind
+deaktiviert, ebenso die WinSxS-Bereinigung.` sowie `Grund: … Nach einem
+Neustart stehen sie wieder zur Verfügung.` an. Das Log und EventID 2018 halten
+den Befund fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim
+naechsten Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen
+diese Sperre bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
 Rechtekontext, letzter Lauf, WSL-Passwortpruefung sowie Neustart- und
 Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 18) und überspringt den Schritt; der restliche Wartungslauf bleibt
+(Warnung des Schritts 20) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 `AGENTS.md`, Regel 11). Meldet PSWindowsUpdate nach einer erfolgreichen
 Installation einen Fehler (bekannt: `NullReferenceException` in 2.2.1.5),
@@ -620,7 +653,7 @@ auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`) oder dass die
 Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist (`0x89000010`),
 wiederholt der Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler
 bestehen, gilt genau dieses Laufwerk als `uebersprungen` (Grund in der
-Logdatei, Warnung 10505 im EventLog, Meldung `Defragmentierung: <Laufwerk>
+Logdatei, Warnung 11705 im EventLog, Meldung `Defragmentierung: <Laufwerk>
 nicht bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet
 als `erledigt`. Anlass waren die Läufe am 26.11.2026 (Retrim auf `E:` wegen
 eines laufenden Vorgangs nicht ausgeführt, aber als erledigt gewertet) und am
@@ -698,7 +731,7 @@ Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage, und MiKTeX
 meldet nicht "security risk: running with elevated privileges". Fehlt MiKTeX,
 wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 9).
 Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
-Timeout was reached"), wird er als Warnung protokolliert (EventID 10905) und
+Timeout was reached"), wird er als Warnung protokolliert (EventID 10705) und
 der Schritt läuft weiter. Andere Befehlsfehler lassen die übrigen Befehle
 weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 9). Der
 Abschluss steht als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y
@@ -713,9 +746,9 @@ Prüfung `NotSigned` (LyX signiert per GPG); die Datei wird vor der Ausführung
 auf Größe geprüft. Liegt die Installation außerhalb des Benutzerprofils und
 läuft der Aufrufer im eingeschränkten Modus (`Update-MikTexPackage
 -RestrictedMode`), wird ein verfügbares Update vor dem Download übersprungen
-und als Warnung (EventID 10905) gemeldet. Läuft LyX bereits, ist eine Abfrage
+und als Warnung (EventID 10705) gemeldet. Läuft LyX bereits, ist eine Abfrage
 nicht möglich oder schlägt der Download fehl, gilt der Unterpunkt als
-übersprungen (Warnung mit EventID 10905); ein Setupfehler scheitert mit
+übersprungen (Warnung mit EventID 10705); ein Setupfehler scheitert mit
 Bit 8. Der Schritt läuft mit einem Watchdog von 15 Minuten, damit Downloads
 und Installation abgeschlossen werden können.
 
@@ -790,7 +823,7 @@ Prüfung fehl (offline, npm-Fehler), läuft die Installation wie bisher und das
 Log vermerkt `Versionsprüfung nicht möglich`.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
-Schritt 6 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
+Schritt 4 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
 `llmfit update` auf und frischt nur die Modelldatenbank aus HuggingFace auf
 (`%APPDATA%\llmfit\hf_models_cache.json`).
 
@@ -833,7 +866,7 @@ das Paket ebenfalls als übersprungen, nicht als fehlgeschlagen; der nächste La
 versucht es erneut. Vorübergehende Netzwerkfehler bei der Release-Abfrage oder
 beim Download (Zeitüberschreitung, nicht auflösbarer Host, abgelehnte
 Verbindung) zählen nicht als Anwendungsfehler: Sie werden als Warnung
-(EventID 11005) protokolliert, das betroffene Programm wird übersprungen und
+(EventID 10905) protokolliert, das betroffene Programm wird übersprungen und
 der Schritt läuft weiter. Ein HTTP-Status 4xx (außer 408/429) bleibt dagegen ein
 echter Fehler. Der Download hat ein hartes Zeitlimit von fünf Minuten; ein
 hängender Download endet dadurch als Warnung und nicht erst nach dem
@@ -981,9 +1014,15 @@ wartet auf eine ruhige Phase und blendet dabei `EpicGamesLauncher`,
 (`-HideWindows`). Damit verschwindet auch das Fenster „Update verfügbar“, das
 der Launcher bei einem Selbstupdate zeigt. Anschließend vergleicht sie die
 App-Versionen aus `C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat`
-(Rückfall:
-die `.item`-Manifeste). Geänderte Einträge werden mit alter und neuer Version
-protokolliert. Nur die selbst gestarteten Prozesse werden beendet.
+(Rückfall: die `.item`-Manifeste) und liest die Launcher-Installation erneut.
+Geänderte Einträge werden mit alter und neuer Version protokolliert. Ändert
+sich die Launcher-Version selbst, steht `Launcher: <alt> -> <neu>
+(aktualisiert|aeltere Version)` und in der Bilanz `Launcher aktualisiert` bzw.
+`Launcher-Rueckschritt`. Ist das Selbstupdate bereits unter
+`C:\ProgramData\Epic\EpicGamesLauncher\Data\Update\Install` bereitgestellt,
+aber noch nicht aktiv, erscheint `Update auf <Version> bereitgestellt; wird
+beim naechsten Start aktiv.` statt „keine Aktualisierung erkannt“. Nur die
+selbst gestarteten Prozesse werden beendet.
 
 **Meta Horizon Link:** Erkannt wird die Installation über den
 Deinstallationseintrag `Meta Horizon Link` (früher `Oculus`) oder den
@@ -1017,7 +1056,7 @@ bricht der Anbieter ab und startet kein Setup. Liegt die Installation unter
 erhält dafür `-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Im
 eingeschränkten Modus (`Update-GameLauncher -RestrictedMode`) wird ein Update,
 das Administratorrechte verlangt, nicht heruntergeladen und nicht installiert:
-Es erscheint eine Warnung (EventID 11205) mit der verfügbaren Version, und
+Es erscheint eine Warnung (EventID 11005) mit der verfügbaren Version, und
 Rai Pal startet danach mit der installierten Version für Datenbasis und
 Spielescan. Nur ein manuell ohne Erhöhung gestarteter Aufruf ohne
 `-RestrictedMode` fragt die Erhöhung noch ab. Danach
@@ -1029,8 +1068,8 @@ gilt der Anbieter als übersprungen, nicht als fehlgeschlagen. Läuft Rai Pal
 bereits, wird nichts angefasst. Das Setup ist laut Protokoll `NotSigned`; die
 Signatur wird protokolliert, die Inhaltsbindung leistet die SHA-256-Prüfung.
 
-Alle Anbieter verwenden die EventIDs des Schritts 12: Warnungen und
-Übersprünge erscheinen als `11202` bzw. `11205`, Fehler als `11206`; die
+Alle Anbieter verwenden die EventIDs des Schritts 10: Warnungen und
+Übersprünge erscheinen als `11002` bzw. `11005`, Fehler als `11006`; die
 Meldung nennt den Anbieter (Steam, Ubisoft Connect, Epic Games Launcher,
 Knossos.NET, Meta Horizon Link, Rai Pal). Die Teil-Exit-Codes sind
 1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher, 8 = Knossos.NET,
@@ -1058,7 +1097,7 @@ weiteren Eintrag ergänzen. Unterstützt werden sechs Typen:
 | `Appx` | `Get-AppxPackage` (Paketname), optional mit `AllUsers = $true` für alle Benutzer | `Remove-AppxPackage` (optional `-AllUsers`) plus best-effort Entfernung der Bereitstellung; ein optionaler `InventoryKey` räumt den XPD-Inventareintrag auf (z. B. bei Microsoft 365 Companions) |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
 | `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
-| `Capability` | CBS-Vorpr�fung, dann `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
+| `Capability` | CBS-Vorprüfung, dann `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
 | `OptionalFeature` | `Win32_OptionalFeature` (CIM, Feature-Zustand `Enabled`); Rueckfall: CBS-Vorpruefung und `Get-WindowsOptionalFeature` | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
 
 Für `Capability` prüft `Test-BloatwareCbsPackagePresent` zuerst die
@@ -1213,8 +1252,8 @@ geleert. Weitere Verzeichnisse ergänzt man über einen zusätzlichen Eintrag in
 
 Das Löschen erfordert erhöhte Rechte (Dienstekonten, Windows-Update-Cache);
 ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
-Vollwartung läuft die Bereinigung als Teil von Schritt 1
-(Datenträgerbereinigung) und teilt sich dessen Exit-Code 1. Zuerst werden die
+Vollwartung läuft die Bereinigung als Teil von Schritt 14
+(Datenträgerbereinigung) und teilt sich dessen Exit-Code 14. Zuerst werden die
 temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
 Aufrufe teilen sich ein Watchdog-Zeitbudget von **11 Minuten**. Bei
 Zeitüberschreitung wird der Prozessbaum sofort beendet
@@ -1259,13 +1298,13 @@ und `dosvc` (Delivery Optimization), löscht den Inhalt von
 `%SystemRoot%\SoftwareDistribution\Download` und startet zuvor laufende
 Dienste wieder. Gesperrte Dateien – etwa weil Windows Update gerade aktiv ist
 oder ein Neustart aussteht – werden übersprungen; der Schritt gilt dennoch als
-erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **14**
+erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **20**
 (Windows-Update-Schritt).
 
 ### JDownloader 2
 
 `Update-JDownloader` läuft mit dem TUI-Schalter **CLI-Tools aktualisieren**
-(Schritt 14), zwischen den CLI-Tool-Updates und dem Conda-Update; einen
+(Schritt 13), nach dem Conda-Update; einen
 eigenen TUI-Eintrag gibt es nicht. Es erkennt die Installation an
 `JDownloader.jar` und
 `build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
@@ -1290,7 +1329,7 @@ Benutzerkontext; ein erhöhter Aufrufer wird de-eleviert.
 ### BleachBit winapp2.ini
 
 `Update-BleachBitWinapp2` läuft ebenfalls mit dem Schalter **CLI-Tools
-aktualisieren** (Schritt 14). Es ruft `bleachbit_console.exe
+aktualisieren** (Schritt 13). Es ruft `bleachbit_console.exe
 --update-winapp2` auf.
 BleachBit legt die Datei im Benutzerprofil unter
 `%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
@@ -1359,7 +1398,7 @@ wird nichts installiert, die Liste mit Warnung des Schritts 21 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
 
 Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
-schließt der Schritt als `erledigt` mit Warnung 12005 ab; die Warnung nennt die
+schließt der Schritt als `erledigt` mit Warnung 11905 ab; die Warnung nennt die
 manuell zu prüfenden Apps. Ohne verfügbare Updates endet der Schritt wie
 Windows Update als `erledigt` (Grundzeile mit explizit null Aktualisierungen).
 `uebersprungen` bleibt den Fällen vorbehalten, in denen nichts installiert
@@ -1726,7 +1765,7 @@ apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
 `Invoke-ElevatedCommand`, `Invoke-UnelevatedCommand`). Wrapper und Kindskript
 werden dabei vor dem erhöhten Start zum Lesen geöffnet und bleiben bis zum
 Prozessende gesperrt, damit sie zwischen Staging und Ausführung nicht ersetzt
-werden können. Für die Schritte 16 und 17 kommen
+werden können. Für VirtualBox, WSL und Spybot kommen
 `Get-VirtualBoxInstallation`, `Get-VirtualBoxLatestVersion`,
 `Get-VirtualBoxExtensionPack`, `Get-VirtualBoxRunningMachine` und
 `Install-VirtualBoxExtensionPack` (VirtualBox) sowie `Get-SpybotInstallation`
@@ -1751,7 +1790,7 @@ fasst sie zu einer ZIP neben dem Tageslog zusammen und
 
 ## Systemdateien manuell reparieren (SFC + DISM)
 
-Die SFC/DISM-Gruppe (Schritte 2–4) folgt dem manuellen Ablauf überein. Die
+Die SFC/DISM-Gruppe (Schritte 1–3) folgt dem manuellen Ablauf überein. Die
 Reparatur in der richtigen Reihenfolge ausgeführt funktioniert wie folgt
 (auf einer **erhöhten** Eingabeaufforderung):
 

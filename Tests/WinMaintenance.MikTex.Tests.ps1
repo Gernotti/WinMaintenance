@@ -2,10 +2,10 @@
 # Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Geprueft wird:
-# - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 10905)
-# - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 10901
-# - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 10906)
-# - Netzwerk-Timeout: Warnung statt Schrittfehler (EventID 10905)
+# - fehlendes MiKTeX: Schritt wird ohne Fehler uebersprungen (EventID 10705)
+# - erfolgreicher Ablauf: drei Befehle, Bewertungszeile, EventID 10701
+# - fehlgeschlagener Befehl: Schritt schlaegt fehl (EventID 10706)
+# - Netzwerk-Timeout: Warnung statt Schrittfehler (EventID 10705)
 # - -WhatIf: keine Befehle, Abschluss als abgebrochen
 # - Shared-Setup wird erhoeht, Benutzer-Setup de-eleviert ausgefuehrt
 
@@ -57,7 +57,7 @@ Describe 'Update-MikTexPackage' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'MiKTeX \(miktex\) nicht gefunden'
                 $log | Should -Match 'MiKTeX/LaTeX Update uebersprungen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10905 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10705 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -178,7 +178,7 @@ Describe 'Update-MikTexPackage' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'MiKTeX/LaTeX: 3 von 3 Befehlen erfolgreich, 0 fehlgeschlagen'
                 $log | Should -Match 'Shared-Setup erkannt.*--admin'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10901 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10701 }
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -243,7 +243,7 @@ Describe 'Update-MikTexPackage' {
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'MiKTeX/LaTeX: 2 von 3 Befehlen erfolgreich, 1 fehlgeschlagen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10906 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10706 }
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -280,7 +280,7 @@ Describe 'Update-MikTexPackage' {
                 $log | Should -Match '1 Netzwerkwarnungen'
                 $log | Should -Not -Match 'MiKTeX/LaTeX Update gescheitert'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10905 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 10705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

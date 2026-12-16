@@ -91,31 +91,32 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 98 | Fehler beim Finalisieren der Logdateien/Zusammenfassung |
 | 97 | Benutzerabbruch während des Laufs (Taste c, Esc oder Strg+C) |
 | 96 | Parameter- oder Konfigurationsfehler vor dem Lauf (ungültige Optionskombination, fehlende Konfigurationsdatei für Backup/Swap) |
+| 95 | Ein paralleler WinMaintenance-Lauf ist bereits aktiv; ein neuer Lauf wird nicht gestartet (interaktiv bleibt nur der Konfigurationsmodus offen) |
 | 91 | `-TestServicing`: Servicing ist aktiv (Sperre erkannt) |
 | 90 | `-TestServicing`: Prüfung nicht möglich (unerwarteter Fehler) |
 
 | Pos | Code | Schritt | Modulfunktion | EventID-Bereich |
 |---:|---:|---|---|---|
-| 1 | 1 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 10100–10106 |
-| 2 | 2 | SFC ScanNow | `Invoke-SfcScan` | 10200–10206 |
-| 3 | 3 | DISM RestoreHealth | `Repair-ComponentStore` | 10300–10306 |
-| 4 | 4 | SFC (zweiter Durchlauf) | `Invoke-SfcScan` | 10400–10406 |
-| 5 | 5 | Defragmentierung | `Optimize-Drive` | 10500–10506 |
-| 6 | 6 | Chocolatey Upgrade | `Update-ChocolateyPackage` | 10600–10606 |
-| 7 | 7 | Bloatware deinstallieren | `Remove-Bloatware` | 10700–10706 |
-| 8 | 8 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 10800–10806 |
-| 9 | 9 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10900–10906 |
-| 10 | 10 | Java-Updates | `Update-JavaRuntime` | 11000–11006 |
-| 11 | 11 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 11100–11106 |
-| 12 | 12 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal) | 11200-11206 |
-| 13 | 13 | VirtualBox-Update | `Update-VirtualBox` | 11300–11306 |
-| 14 | 14 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11400–11406 |
-| 15 | 15 | Conda Update (Python) | `Update-CondaPackage` | 11500–11506 |
-| 16 | 16 | Entwickler-Caches leeren | `Clear-DevCache` | 11600–11606 |
-| 17 | 17 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11700–11706 |
-| 18 | 18 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 11800–11806 |
-| 19 | 19 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11900–11906 |
-| 20 | 20 | Spybot-Update | `Update-Spybot` | 12000–12006 |
+| 1 | 1 | SFC ScanNow | `Invoke-SfcScan` | 10100–10106 |
+| 2 | 2 | DISM RestoreHealth | `Repair-ComponentStore` | 10200–10206 |
+| 3 | 3 | SFC (zweiter Durchlauf) | `Invoke-SfcScan` | 10300–10306 |
+| 4 | 4 | Chocolatey Upgrade | `Update-ChocolateyPackage` | 10400–10406 |
+| 5 | 5 | Bloatware deinstallieren | `Remove-Bloatware` | 10500–10506 |
+| 6 | 6 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 10600–10606 |
+| 7 | 7 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10700–10706 |
+| 8 | 8 | Java-Updates | `Update-JavaRuntime` | 10800–10806 |
+| 9 | 9 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 10900–10906 |
+| 10 | 10 | Spiele aktualisieren | `Update-GameLauncher` (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal) | 11000–11006 |
+| 11 | 11 | VirtualBox-Update | `Update-VirtualBox` | 11100–11106 |
+| 12 | 12 | Conda Update (Python) | `Update-CondaPackage` | 11200–11206 |
+| 13 | 13 | CLI-Tools, JDownloader, BleachBit | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2` | 11300–11306 |
+| 14 | 14 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 11400–11406 |
+| 15 | 15 | Entwickler-Caches leeren | `Clear-DevCache` | 11500–11506 |
+| 16 | 16 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11600–11606 |
+| 17 | 17 | Defragmentierung | `Optimize-Drive` | 11700–11706 |
+| 18 | 18 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11800–11806 |
+| 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
+| 20 | 20 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 12000–12006 |
 | 21 | 21 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 12100–12106 |
 | 22 | 22 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
 
@@ -154,24 +155,24 @@ weiterhin der Schrittposition.
 
 | Schritt | Teile (Bit 1, 2, 4, …) |
 |---|---|
-| 1 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
-| 5 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
-| 7 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
-| 9 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB, LyX |
-| 10 Java | x64, x86 |
-| 11 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
-| 12 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, Rai Pal |
-| 13 VirtualBox | Basisinstallation, Extension Pack |
-| 14 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
-| 15 Conda (Python) | Conda, dann die Environments in conda-Reihenfolge |
-| 16 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
-| 18 Windows Update | Update-Cache, Windows-Updates |
-| 19 Defender | Signaturupdate, Schnellscan |
-| 20 Spybot | Signaturupdate, Scan |
+| 5 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
+| 7 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB, LyX |
+| 8 Java | x64, x86 |
+| 9 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
+| 10 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, Rai Pal |
+| 11 VirtualBox | Basisinstallation, Extension Pack |
+| 12 Conda (Python) | Conda, dann die Environments in Conda-Reihenfolge |
+| 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader und BleachBit als eigene Teile |
+| 14 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
+| 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
+| 17 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
+| 18 Defender | Signaturupdate, Schnellscan |
+| 19 Spybot | Signaturupdate, Scan |
+| 20 Windows Update | Update-Cache, Windows-Updates |
 | 21 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
 
 Ein Papierkorb-Fehler belegt keinen Teil-Code; bleibt der Papierkorb auch
-nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 1).
+nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 14).
 Extension-Pack-Fehler bleiben Warnungen. Die Zuordnung entsteht in `New-MaintenanceFailureException`; die
 Konsole erhält die Meldung über die Markerzeile aus
 `Get-MaintenanceChildScriptText` und `Get-MaintenanceFailureSummary`.
@@ -183,26 +184,26 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 
 | Schritt | Start | Abschluss | Übersprungen/abgebrochen | Gescheitert | Detail-Info | Warnung | Fehler | Typische Meldungen (Warnung/Fehler) |
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1 | 10100 | 10101 | 10102 | 10103 | 10104 | 10105 | 10106 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
-| 2 | 10200 | 10201 | 10202 | 10203 | 10204 | 10205 | 10206 | SFC ScanNow, Ergebnisauswertung |
-| 3 | 10300 | 10301 | 10302 | 10303 | 10304 | 10305 | 10306 | DISM-Fehler |
-| 4 | 10400 | 10401 | 10402 | 10403 | 10404 | 10405 | 10406 | `sfc /scannow`-Fehler im zweiten Lauf |
-| 5 | 10500 | 10501 | 10502 | 10503 | 10504 | 10505 | 10506 | Laufwerk, Watchdog, `defrag` |
-| 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | Chocolatey fehlt, `choco upgrade` |
-| 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Deinstallation, Dienst, Autostart |
-| 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
-| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler/Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen) |
-| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
-| 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
-| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
-| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | Keine Installation, winget, laufende VM, Extension Pack |
-| 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
-| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | Conda fehlt, Environment-Update |
-| 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
-| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | WSL fehlt, kein apt, `apt-get` |
-| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
-| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan |
-| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Spybot fehlt, Signaturupdate, Scan, Funde |
+| 1 | 10100 | 10101 | 10102 | 10103 | 10104 | 10105 | 10106 | SFC ScanNow, Ergebnisauswertung |
+| 2 | 10200 | 10201 | 10202 | 10203 | 10204 | 10205 | 10206 | DISM-Fehler |
+| 3 | 10300 | 10301 | 10302 | 10303 | 10304 | 10305 | 10306 | `sfc /scannow`-Fehler im zweiten Lauf |
+| 4 | 10400 | 10401 | 10402 | 10403 | 10404 | 10405 | 10406 | Chocolatey fehlt, `choco upgrade` |
+| 5 | 10500 | 10501 | 10502 | 10503 | 10504 | 10505 | 10506 | Deinstallation, Dienst, Autostart |
+| 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
+| 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler/Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen) |
+| 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
+| 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, winget, laufende VM, Extension Pack |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Conda fehlt, Environment-Update |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen |
+| 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
+| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
+| 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
+| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Laufwerk, Watchdog, `defrag` |
+| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan |
+| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Spybot fehlt, Signaturupdate, Scan, Funde |
+| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
 | 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |
 
 ### Hinweise zur Auswertung

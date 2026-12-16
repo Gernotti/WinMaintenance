@@ -327,7 +327,7 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $content | Should -Match 'Laufwerkoptimierungsdienst nicht erreichbar \(defrag Exit-Code 0x89000010\)'
                 $content | Should -Not -Match 'Retrim: C: \(SSD\) uebersprungen'
                 $content | Should -Match '=== Defragmentierung erledigt nach'
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11705 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -416,10 +416,10 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $content | Should -Match 'nicht bearbeitet \(defrag-Fehler\)'
                 $content | Should -Match '=== Defragmentierung erledigt nach'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10502
+                    $EventId -eq 11702
                 }
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -454,8 +454,8 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $content | Should -Match 'Laufwerk ist belegt \(defrag Exit-Code 0x89000000\)'
                 $content | Should -Not -Match 'Retrim: C: \(SSD\) uebersprungen'
                 $content | Should -Match '=== Defragmentierung erledigt nach'
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10502 }
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11702 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11705 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -487,8 +487,8 @@ Describe 'Optimize-Drive (Dateisystem- und Medientyp-Whitelist)' {
                 $content | Should -Match 'Retrim: E: \(SSD\) uebersprungen'
                 $content | Should -Match 'defrag meldet Exit-Code 0x89000000'
                 $content | Should -Match '=== Defragmentierung erledigt nach'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10502 }
-                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 10505 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11702 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11705 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

@@ -105,9 +105,7 @@ function Get-TuiStepDefinition {
     param()
 
     return @(
-        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'Sfc1'; name = 'SFC ScanNow'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 6 },
-        @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 0 },
         @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
@@ -116,13 +114,15 @@ function Get-TuiStepDefinition {
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 25 },
         @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 40 },
         @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 8 },
-        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 8 },
         @{ id = 'Conda'; name = 'Conda Update (Python)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 7 },
+        @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 8 },
+        @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Bereinigung'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'; enabled = $true; requiresElevation = $false; timeout = 2 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
-        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 12 },
+        @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
+        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 12 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 4 }
     )
 }
@@ -173,7 +173,9 @@ function New-TuiState {
         [string]$WslBlockedReason = '',
         [bool]$DisableWatchdog = $false,
         [hashtable]$BlockedSteps = @{},
-        [bool]$MikTexRequiresElevation = $true
+        [bool]$MikTexRequiresElevation = $true,
+        [bool]$StartBlocked = $false,
+        [string]$StartBlockedReason = ''
     )
 
     return @{
@@ -192,6 +194,8 @@ function New-TuiState {
         wslBlockedReason = $WslBlockedReason
         watchdogDisabled = $DisableWatchdog
         blockedSteps = $BlockedSteps
+        startBlocked = $StartBlocked
+        startBlockedReason = $StartBlockedReason
         dismRestoreHealth = $false
         dismTimeout = 25
         cursor = 0
@@ -280,19 +284,11 @@ function Test-TuiStepAvailable {
         Prueft, ob ein Schritt in diesem Lauf ausfuehrbar ist.
 
     .DESCRIPTION
-        Ohne UAC-Freigabe (State-Feld 'elevationAvailable' ist falsch) sind
-        Schritte mit 'requiresElevation' nicht verfuegbar. Sie werden in der
-        TUI als abgewaehlt dargestellt und lassen sich nicht einschalten; die
-        gespeicherte Auswahl bleibt aber erhalten.
-
-        Schritte im Feld 'blockedSteps' sind fuer diesen Lauf gesperrt, etwa
-        SFC und DISM bei aktivem Windows-Servicing. Auch sie erscheinen
-        abgewaehlt, ohne die gespeicherte Auswahl zu veraendern.
-
-        MiKTeX bildet einen Sonderfall: Ein Benutzer-Setup laeuft ohne
-        Administratorrechte, ein Shared-Setup nicht. Das Feld
-        'mikTexRequiresElevation' des Zustands ueberschreibt deshalb den
-        statischen Wert aus der Schrittdefinition.
+        Auswahlpunkte im TUI bleiben immer bearbeitbar. Fehlende UAC-Freigabe,
+        aktives Windows-Servicing oder ein fehlendes WSL-Passwort sperren nur
+        die Ausfuehrung beim Start; die gespeicherte Konfiguration darf frei
+        geaendert werden. Nur ein bereits aktiver paralleler Lauf blockiert
+        den Start selbst (Feld 'startBlocked').
 
     .EXAMPLE
         Test-TuiStepAvailable -State $state -Index 0
@@ -307,14 +303,7 @@ function Test-TuiStepAvailable {
         [int]$Index
     )
 
-    if ($Index -lt 0 -or $Index -ge $State.steps.Count) { return $false }
-    if ($State.blockedSteps -and $State.blockedSteps.ContainsKey([string]$State.steps[$Index].id)) { return $false }
-    $requiresElevation = [bool]$State.steps[$Index].requiresElevation
-    if ($State.steps[$Index].id -eq 'MikTex' -and $State.ContainsKey('mikTexRequiresElevation')) {
-        $requiresElevation = [bool]$State.mikTexRequiresElevation
-    }
-    if ([bool]$State.elevationAvailable) { return $true }
-    return -not $requiresElevation
+    return ($Index -ge 0 -and $Index -lt $State.steps.Count)
 }
 
 function Get-TuiOptionRow {
@@ -394,13 +383,11 @@ function Get-TuiOptionDescriptor {
     foreach ($definition in (Get-TuiOptionDefinition)) {
         if ($definition.StepId -eq $id) {
             $enabled = [bool]$State[$definition.Flag]
-            $optionRequiresElevation = [bool]$definition.RequiresElevation
-            $optionAvailable = -not ($optionRequiresElevation -and -not [bool]$State.elevationAvailable)
             $stepAvailable = Test-TuiStepAvailable -State $State -Index $Index
             $stepEnabled = [bool]$State.steps[$Index].enabled
 
-            $usable = $optionAvailable
-            $effective = $enabled -and $optionAvailable
+            $usable = $true
+            $effective = $enabled
             if ($definition.ContainsKey('RequiresAvailable') -and [bool]$definition.RequiresAvailable) {
                 $usable = $usable -and $stepAvailable
                 $effective = $effective -and $stepAvailable
@@ -417,7 +404,7 @@ function Get-TuiOptionDescriptor {
                 Enabled = $enabled
                 Usable = $usable
                 Gated = [bool]$definition.Gated
-                RequiresElevation = $optionRequiresElevation
+                RequiresElevation = [bool]$definition.RequiresElevation
                 Effective = $effective
             }
         }
@@ -627,6 +614,8 @@ function Reset-TuiState {
     $wslBlockedReason = [string]$State.wslBlockedReason
     $watchdogDisabled = [bool]$State.watchdogDisabled
     $blockedSteps = $State.blockedSteps
+    $startBlocked = [bool]$State.startBlocked
+    $startBlockedReason = [string]$State.startBlockedReason
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
@@ -642,10 +631,9 @@ function Reset-TuiState {
     $State.watchdogDisabled = $watchdogDisabled
     # Servicing-Sperren sind Eigenschaften des Laufs, keine Auswahl.
     $State.blockedSteps = $blockedSteps
-    if (-not $wslAvailable -or $wslPasswordRequired) {
-        $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
-        if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }
-    }
+    # Ein aktiver paralleler Lauf sperrt den Start, nicht die Konfiguration.
+    $State.startBlocked = $startBlocked
+    $State.startBlockedReason = $startBlockedReason
     Update-TuiDependency -State $State
 }
 
@@ -662,6 +650,7 @@ function Invoke-TuiKey {
           'json'      - JSON-Vorschau anfordern
           'speichern' - F2: speichern, weiter anzeigen
           'start'     - Enter: speichern und Wartung starten
+          'start-blocked' - Enter bei aktivem parallelem Lauf: nur Warnung
           'abbrechen' - Escape, c oder Strg+C: ohne Speichern beenden
 
     .EXAMPLE
@@ -724,33 +713,35 @@ function Invoke-TuiKey {
         }
         'Spacebar' {
             if ($State.pane -eq 0) {
-                # Ohne UAC nicht verfuegbare Schritte bleiben aus; die
-                # gespeicherte Auswahl wird nicht veraendert.
-                if (-not (Test-TuiStepAvailable -State $State -Index $State.cursor)) {
-                    return 'weiter'
-                }
-
-                # WSL: ohne apt-Distribution gesperrt; fehlt das Passwort,
-                # loest das Aktivieren die Abfrage im aufrufenden TUI aus.
+                # Auswahlpunkte bleiben immer aenderbar; Einschraenkungen
+                # wirken erst beim Start des Laufs.
+                $postAction = 'weiter'
                 $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
-                if ($State.cursor -eq $wslIndex) {
-                    if (-not [bool]$State.wslAvailable) {
-                        return 'wsl-unavailable'
-                    }
-                    if ([bool]$State.wslPasswordRequired -and -not [bool]$State.steps[$wslIndex].enabled) {
-                        return 'wsl-prompt'
-                    }
-                }
-
                 $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
+                $willEnable = $false
                 if ($State.cursor -eq $sfc1 -and $State.steps[$sfc1].enabled) {
                     # SFC ScanNow abwaehlen: DISM bleibt unabhaengig waehlbar.
                     $State.steps[$sfc1].enabled = $false
                 }
                 else {
-                    $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
+                    $willEnable = -not [bool]$State.steps[$State.cursor].enabled
+                    $State.steps[$State.cursor].enabled = $willEnable
+                }
+
+                # WSL: im reinen Konfigurationsmodus eines aktiven Laufs wird
+                # nicht abgefragt. Sonst loest das Einschalten die optionale
+                # Passwortabfrage aus; die Auswahl bleibt auch bei Abbruch
+                # gespeichert und wird beim Start notfalls uebersprungen.
+                if ($State.cursor -eq $wslIndex -and $willEnable -and -not [bool]$State.startBlocked) {
+                    if (-not [bool]$State.wslAvailable) {
+                        $postAction = 'wsl-unavailable'
+                    }
+                    elseif ([bool]$State.wslPasswordRequired) {
+                        $postAction = 'wsl-prompt'
+                    }
                 }
                 Update-TuiDependency -State $State
+                return $postAction
             }
             else {
                 # Unteroptionen nur umschalten, wenn der Hauptpunkt aktiviert ist.
@@ -788,6 +779,7 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'Enter' {
+            if ([bool]$State.startBlocked) { return 'start-blocked' }
             return 'start'
         }
         'F2' {

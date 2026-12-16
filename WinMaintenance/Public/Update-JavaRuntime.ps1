@@ -92,7 +92,7 @@
         'Java: 0 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -103,7 +103,7 @@
         'Java: 0 aktualisiert, 0 uebersprungen, 0 fehlgeschlagen.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -158,7 +158,7 @@
     $checkProgressWatch = $null
     $updateProgressWatch = $null
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 8 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         $checkProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
         Write-MaintenanceLogSection -Name 'Java: Pruefung' -LogPath $LogPath | Out-Null
@@ -204,8 +204,8 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Write-MaintenanceStepOutcome -Name 'Java: Aktualisierung' -Status 'uebersprungen' -Reason $reason -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
             # Bereits aktuell ist der Normalfall, keine Warnung.
-            Write-MaintenanceEvent -Message "$stepName`: $reason" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Info) -Type Information
-            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'erledigt' -Reason $reason -LogPath $LogPath
+            Write-MaintenanceEvent -Message "$stepName`: $reason" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Info) -Type Information
+            Complete-MaintenanceStep -StepId 8 -Name $stepName -Stopwatch $stopwatch -Status 'erledigt' -Reason $reason -LogPath $LogPath
             return
         }
 
@@ -226,10 +226,10 @@
                 $reason = "Laufende Java-Prozesse: $processList. Update wird im Standardlauf nicht erzwungen."
                 "Java: 0 aktualisiert, $($installations.Count) uebersprungen (laufende Java-Prozesse), 0 fehlgeschlagen." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message "$stepName uebersprungen: $reason" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
                 Write-Warning "$stepName uebersprungen: $reason"
                 Write-MaintenanceStepOutcome -Name 'Java: Aktualisierung' -Status 'uebersprungen' -Reason $reason -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
-                Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
+                Complete-MaintenanceStep -StepId 8 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $reason -LogPath $LogPath
                 return
             }
 
@@ -291,7 +291,7 @@
                     $staleArchitectures += $target.Architecture
                     $message = "Java $($target.Architecture): winget bietet kein Update, obwohl die Oracle-Baseline $($baseline.Version) neuer ist als die installierte Version $($target.Version) - bitte manuell pruefen."
                     $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
                 }
                 else {
                     $currentArchitectures += $target.Architecture
@@ -319,7 +319,7 @@
             foreach ($architecture in $missingArchitectures) {
                 $message = "Java ${architecture}: Installation nach dem Update nicht mehr vorhanden - wird wiederhergestellt."
                 $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Warning) -Type Warning
 
                 "--- winget install Oracle.JavaRuntimeEnvironment --architecture $architecture --force ---" |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -431,14 +431,14 @@
         }
 
         Write-MaintenanceStepOutcome -Name 'Java: Aktualisierung' -Status 'erledigt' -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 8 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         if ($null -ne $updateProgressWatch) {
             Write-MaintenanceStepOutcome -Name 'Java: Aktualisierung' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Java-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Java-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
         throw
     }
 }

@@ -57,7 +57,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should -Match 'NichtInstalliert: nicht installiert - uebersprungen'
                 $log | Should -Match 'Bloatware: 1 von 2 unerwuenschten Programmen installiert, 1 deinstalliert\.'
                 Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It
-                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 10705 } -Scope It
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -eq 10505 } -Scope It
             }
             finally {
                 Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
@@ -87,7 +87,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should -Match 'Bloatware: 0 von 2 unerwuenschten Programmen installiert, 0 deinstalliert\.'
                 $log | Should -Match '=== Bloatware deinstallieren erledigt nach .*\|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10704 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                    $EventId -eq 10504 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
                 }
                 Should -Invoke Uninstall-BloatwareInstallation -Times 0 -Exactly -Scope It
             }
@@ -135,7 +135,7 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
                 $log | Should -Match 'Gut: Gut deinstalliert\.'
                 $log | Should -Match 'Bloatware: 2 von 2 unerwuenschten Programmen installiert, 1 deinstalliert\. 1 fehlgeschlagen\.'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 10706 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 10506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
             finally {

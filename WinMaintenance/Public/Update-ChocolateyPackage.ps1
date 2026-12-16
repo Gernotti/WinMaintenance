@@ -28,13 +28,13 @@
         $message = 'Chocolatey (choco) nicht gefunden - Schritt uebersprungen.'
         Write-MaintenanceLogSection -Name 'Chocolatey Upgrade' | Out-Null
         Write-MaintenanceStepOutcome -Name 'Chocolatey Upgrade' -Status 'uebersprungen' -Reason $message
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 4 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade'
+        $stopwatch = Start-MaintenanceStep -StepId 4 -Name 'Chocolatey Upgrade'
 
         $proceed = $PSCmdlet.ShouldProcess('Chocolatey-Pakete', 'choco upgrade all -y')
         if ($proceed) {
@@ -99,12 +99,12 @@
 
                     $skipReason = "Chocolatey: Ein externer Installationsvorgang blockiert mindestens ein Paket (Exit-Code 1618).$rebootHint Beim naechsten Lauf erneut versuchen."
                     $skipReason | Write-MaintenanceLogOutput -LogPath $script:MaintenanceLogFile | Out-Null
-                    Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 4 -Kind Warning) -Type Warning
                     $updateProgressStatus = 'uebersprungen'
                     $updateProgressReason = $skipReason
                     Write-MaintenanceStepOutcome -Name 'Paket-Update' -Status $updateProgressStatus -Reason $updateProgressReason -ElapsedSeconds $updateProgressWatch.Elapsed.TotalSeconds | Out-Null
                     $updateProgressWatch = $null
-                    Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $skipReason
+                    Complete-MaintenanceStep -StepId 4 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $skipReason
                     return
                 }
 
@@ -139,15 +139,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 4 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 6 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 4 -Name 'Chocolatey Upgrade' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Chocolatey Upgrade' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Chocolatey Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Chocolatey Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 4 -Kind Error) -Type Error
         throw
     }
 }

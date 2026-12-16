@@ -46,11 +46,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startRows = @($rows | Where-Object { $startIds -contains (($_ -split '\|')[0]) })
             $startedSteps = @($startRows | ForEach-Object { ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2])))) -replace ' gestartet\.$', '' })
             $expectedOrder = @(
-                'Datentraegerbereinigung',
                 'SFC ScanNow',
                 'DISM RestoreHealth',
-                'Defragmentierung',
-                'Retrim: C: (SSD)',
                 'Chocolatey Upgrade',
                 'Bloatware deinstallieren',
                 'DISM WinSxS-Bereinigung',
@@ -58,16 +55,19 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Java-Updates',
                 'Spiele aktualisieren',
                 'VirtualBox-Update',
+                'Conda Update (Python)',
                 'CLI-Tools aktualisieren',
                 'JDownloader',
                 'BleachBit winapp2.ini',
-                'Conda Update (Python)',
+                'Datentraegerbereinigung',
                 'Entwickler-Caches leeren',
-                'Windows Update',
+                'Defragmentierung',
+                'Retrim: C: (SSD)',
                 'Defender Update + Schnellscan',
                 'Defender Update: Signaturupdate',
                 'Defender Update: Schnellscan',
                 'Spybot-Update',
+                'Windows Update',
                 'Store-Aktualisierung'
             )
             ($startedSteps -join '|') | Should -Be ($expectedOrder -join '|')

@@ -80,7 +80,7 @@
         groesserer Ausgabe bleiben die letzten Zeichen erhalten.
 
     .EXAMPLE
-        New-MaintenanceDiagnosticSection -StepName 'SFC' -StepExitCode 2 -ProcessExitCode 2 -Message 'Fehler'
+        New-MaintenanceDiagnosticSection -StepName 'SFC' -StepExitCode 1 -ProcessExitCode 2 -Message 'Fehler'
 
     .OUTPUTS
         System.String (Pfad des Abschnittsordners).

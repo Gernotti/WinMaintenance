@@ -45,6 +45,11 @@ Describe 'TUI: Build-Kennung' {
 
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
+    It 'ordnet die Schritte in der finalen Reihenfolge an' {
+        $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,ComponentCleanup,MikTex,Java,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,DevCache,Wsl,Defrag,Defender,Spybot,WinUpdate,Store'
+    }
+
     It 'enthaelt 19 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
         $steps.Count | Should -Be 19
@@ -67,15 +72,20 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($groups -join ',') | Should -Be 'Reparatur,Updates,Bereinigung,Sicherheit'
     }
 
-    It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor dem Store-Schritt' {
+    It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor Windows Update und Store' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'Java') | Should -Be 7
-        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 8
-        [Array]::IndexOf($ids, 'Games') | Should -Be 9
-        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 10
-        [Array]::IndexOf($ids, 'CliTools') | Should -Be 11
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 17
+        [Array]::IndexOf($ids, 'Java') | Should -Be 5
+        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 6
+        [Array]::IndexOf($ids, 'Games') | Should -Be 7
+        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 8
+        [Array]::IndexOf($ids, 'Conda') | Should -Be 9
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 10
+        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 11
+        [Array]::IndexOf($ids, 'Wsl') | Should -Be 13
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 14
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 16
+        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 17
         [Array]::IndexOf($ids, 'Store') | Should -Be 18
     }
 
@@ -90,7 +100,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,1,4,7,12,15,17,18'
+        ($rows -join ',') | Should -Be '0,2,5,9,11,16,17,18'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -108,7 +118,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
 
-        $index | Should -Be 5
+        $index | Should -Be 3
         $state.steps[$index].name | Should -Be 'DISM WinSxS-Bereinigung'
         $state.steps[$index].enabled | Should -BeFalse
         $state.steps[$index].requiresElevation | Should -BeTrue
@@ -147,13 +157,18 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state.dismRestoreHealth | Should -BeTrue
     }
 
-    It 'sperrt die DISM-Unteroption bei aktivem Windows-Servicing' {
+    It 'laesst die DISM-Unteroption trotz Servicing-Hinweis bedienbar' {
         $state = New-TuiState -BlockedSteps @{ Sfc1 = 'Windows-Servicing aktiv' }
         $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
 
-        $descriptor.Usable | Should -BeFalse
+        $descriptor.Usable | Should -BeTrue
         $descriptor.Effective | Should -BeFalse
+        $state.pane = 1
+        $state.cursor = $index
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.dismRestoreHealth | Should -BeTrue
+        (Get-TuiOptionDescriptor -State $state -Index $index).Effective | Should -BeTrue
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -200,7 +215,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'liefert fuer Zeilen ohne Unteroption nichts' {
         $state = New-TuiState
-        Get-TuiOptionDescriptor -State $state -Index 2 | Should -Be $null
+        Get-TuiOptionDescriptor -State $state -Index 1 | Should -Be $null
         Get-TuiOptionDescriptor -State $state -Index 99 | Should -Be $null
     }
 }
@@ -225,7 +240,7 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.cursor = 14
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 15
+        $state.cursor | Should -Be 16
         $state.prevCursor | Should -Be 14
     }
 
@@ -261,21 +276,21 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
 Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
-    It 'sperrt SFC, DISM und SFC 2 bei aktivem Windows-Servicing' {
+    It 'laesst SFC, DISM und SFC 2 trotz Windows-Servicing aenderbar' {
         $state = New-TuiState -BlockedSteps @{
             Sfc1 = 'Windows-Servicing aktiv'
             Dism = 'Windows-Servicing aktiv'
             Sfc2 = 'Windows-Servicing aktiv'
         }
 
-        foreach ($id in @('Sfc1', 'Dism', 'Sfc2')) {
+        foreach ($id in @('Sfc1', 'ComponentCleanup')) {
             $index = Find-TuiStepIndex -State $state -Id $id
-            (Test-TuiStepAvailable -State $state -Index $index) | Should -BeFalse
+            (Test-TuiStepAvailable -State $state -Index $index) | Should -BeTrue
 
             $state.cursor = $index
             $before = [bool]$state.steps[$index].enabled
             Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-            [bool]$state.steps[$index].enabled | Should -Be $before
+            [bool]$state.steps[$index].enabled | Should -Be (-not $before)
         }
     }
 
@@ -287,6 +302,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
         $state.blockedSteps.ContainsKey('Sfc1') | Should -BeTrue
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled | Should -BeTrue
+        (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id 'Sfc1')) | Should -BeTrue
     }
 
     It 'schaltet eine Unteroption um, solange der Hauptpunkt aktiv ist' {
@@ -371,23 +387,11 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.cleanupOldLogs | Should -Be $true
     }
 
-    It 'deaktiviert den zweiten SFC-Lauf ohne DISM' {
+    It 'fuehrt fuer den zweiten SFC-Lauf keinen eigenen TUI-Punkt' {
         $state = New-TuiState
-        $dism = Find-TuiStepIndex -State $state -Id 'Dism'
-        $state.steps[$dism].enabled = $false
-        Update-TuiDependency -State $state
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc2')].enabled | Should -Be $false
-    }
-
-    It 'laesst den zweiten SFC-Lauf ohne SFC und DISM nicht einschalten' {
-        $state = New-TuiState
-        $dism = Find-TuiStepIndex -State $state -Id 'Dism'
-        $state.steps[$dism].enabled = $false
-        Update-TuiDependency -State $state
-
-        $state.cursor = Find-TuiStepIndex -State $state -Id 'Sfc2'
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.steps[$state.cursor].enabled | Should -Be $false
+        (Find-TuiStepIndex -State $state -Id 'Sfc2') | Should -Be -1
+        $objekt = ConvertTo-TuiConfigObject -State $state
+        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeFalse
     }
 
     It 'passt den Timeout mit links und rechts an und bleibt bei 0 stehen' {
@@ -428,7 +432,7 @@ Describe 'TUI: Watchdog deaktivieren' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.watchdogDisabled | Should -Be $true
-        $state.steps[0].timeout | Should -Be 11
+        $state.steps[0].timeout | Should -Be 6
     }
 }
 
@@ -503,6 +507,20 @@ Describe 'TUI: Tastenaktionen' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'Enter') | Should -Be 'start'
     }
 
+    It 'verweigert den Start bei aktivem parallelem Lauf und laesst F2 zu' {
+        $state = New-TuiState -StartBlocked $true -StartBlockedReason 'Die vor 3 Minuten gestartete Vollwartung ist noch aktiv.'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Enter') | Should -Be 'start-blocked'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F2') | Should -Be 'speichern'
+
+        # Auswahl und Timeout bleiben trotz Startblockade bearbeitbar.
+        $state.cursor = 0
+        $state.pane = 0
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.steps[0].enabled | Should -Be $false
+        Invoke-TuiKey -State $state -Key (New-TestKey 'RightArrow') | Out-Null
+        $state.steps[0].timeout | Should -Be 7
+    }
+
     It 'liefert speichern fuer F2' {
         $state = New-TuiState
         Invoke-TuiKey -State $state -Key (New-TestKey 'F2') | Should -Be 'speichern'
@@ -546,7 +564,7 @@ Describe 'TUI: Tastenaktionen' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.steps[0].enabled | Should -Be $true
-        $state.steps[0].timeout | Should -Be 11
+        $state.steps[0].timeout | Should -Be 6
         $state.spybotScan | Should -Be $false
         $state.storeExt | Should -Be $false
         $state.bloatAutostart | Should -Be $true
@@ -744,7 +762,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.wslPasswordRequired | Should -Be $false
     }
 
-    It 'sperrt WSL ohne apt-Distribution und meldet wsl-unavailable' {
+    It 'meldet WSL ohne apt-Distribution, laesst die Auswahl aber aenderbar' {
         $state = New-TuiState -WslAvailable $false
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -752,10 +770,10 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$wsl].enabled | Should -Be $true
     }
 
-    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an' {
+    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an und behaelt die Auswahl' {
         $state = New-TuiState -WslPasswordRequired $true
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -763,7 +781,18 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-prompt'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$wsl].enabled | Should -Be $true
+    }
+
+    It 'fragt im aktiven Konfigurationsmodus nicht nach dem WSL-Passwort' {
+        $state = New-TuiState -WslPasswordRequired $true -StartBlocked $true -StartBlockedReason 'Die vor 2 Minuten gestartete Vollwartung ist noch aktiv.'
+        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
+        $state.steps[$wsl].enabled = $false
+        $state.cursor = $wsl
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'weiter'
+        $state.steps[$wsl].enabled | Should -Be $true
     }
 
     It 'schaltet WSL ohne Passwortbedarf normal um' {
@@ -777,7 +806,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.steps[$wsl].enabled | Should -Be $true
     }
 
-    It 'behaelt WSL bei F5 aus, wenn das Passwort fehlt' {
+    It 'stellt WSL bei F5 auf den Standard zurueck, obwohl das Passwort fehlt' {
         $state = New-TuiState -WslPasswordRequired $true
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -785,10 +814,10 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.wslPasswordRequired | Should -Be $true
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$wsl].enabled | Should -Be $true
     }
 
-    It 'sperrt WSL mit BlockedReason und behaelt den Grund' {
+    It 'meldet WSL mit BlockedReason, behaelt den Grund und laesst die Auswahl aenderbar' {
         $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -797,7 +826,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
 
         $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$wsl].enabled | Should -Be $true
     }
 
     It 'behaelt den WSL-Grund bei F5' {
@@ -809,7 +838,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
 
         $state.wslAvailable | Should -Be $false
         $state.wslBlockedReason | Should -Be 'gesperrt'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$wsl].enabled | Should -Be $true
     }
 }
 

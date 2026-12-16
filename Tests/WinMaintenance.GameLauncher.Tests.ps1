@@ -342,7 +342,7 @@ Describe 'Update-GameLauncher' {
             ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
             $message | Should -Match 'Ubisoft Connect'
             $failureCode | Should -Be 2
-            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11206 } -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11006 } -Times 1 -Exactly
         }
 
         It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {
@@ -738,6 +738,7 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
             }
             Mock Get-Process { @() }
             Mock Get-EpicInstalledApplication { @() }
+            Mock Get-EpicStagedLauncherVersion { '' }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
             Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
@@ -789,6 +790,7 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
                 if ($script:EpicCalls -eq 1) { return $script:EpicBefore }
                 return $script:EpicAfter
             }
+            Mock Get-EpicStagedLauncherVersion { '' }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
             Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
@@ -808,6 +810,84 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
                 Remove-Variable -Name EpicBefore, EpicAfter, EpicCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'erkennt ein Launcher-Selbstupdate an der neuen Launcher-Version' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $logPath = Join-Path $root 'epic.log'
+            $script:EpicInstallCalls = 0
+
+            Mock Get-EpicGamesLauncherInstallation {
+                $script:EpicInstallCalls++
+                $version = if ($script:EpicInstallCalls -eq 1) { '20.3.10-0+UE5' } else { '20.3.12-0+UE5' }
+                [pscustomobject]@{
+                    LauncherPath = (Join-Path $root 'EpicGamesLauncher.exe')
+                    ManifestPath = (Join-Path $root 'LauncherInstalled.dat')
+                    Version = '1.3.135.0'
+                    LauncherVersion = $version
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Get-EpicInstalledApplication { @() }
+            Mock Get-EpicStagedLauncherVersion { '' }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 113; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath $logPath
+
+                $content = Get-Content -LiteralPath $logPath -Raw
+                $content | Should -Match 'Epic Games Launcher: 20\.3\.10-0\+UE5 -> 20\.3\.12-0\+UE5 \(aktualisiert\)'
+                $content | Should -Match 'Epic Games Launcher: Launcher aktualisiert \(Laufzeit 01:53\)'
+                $content | Should -Not -Match 'keine Aktualisierung erkannt'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Variable -Name EpicInstallCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet ein bereitgestelltes Launcher-Update statt keiner Aktualisierung' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $logPath = Join-Path $root 'epic.log'
+
+            Mock Get-EpicGamesLauncherInstallation {
+                [pscustomobject]@{
+                    LauncherPath = (Join-Path $root 'EpicGamesLauncher.exe')
+                    ManifestPath = (Join-Path $root 'LauncherInstalled.dat')
+                    Version = '1.3.135.0'
+                    LauncherVersion = '20.3.10-0+UE5'
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Get-EpicInstalledApplication { @() }
+            Mock Get-EpicStagedLauncherVersion { '20.3.12-0+UE5' }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 113; TimedOut = $false; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath $logPath
+
+                $content = Get-Content -LiteralPath $logPath -Raw
+                $content | Should -Match 'Update auf 20\.3\.12-0\+UE5 bereitgestellt; wird beim naechsten Start aktiv\.'
+                $content | Should -Match 'Epic Games Launcher: Launcher-Update bereitgestellt \(Laufzeit 01:53\)'
+                $content | Should -Not -Match 'keine Aktualisierung erkannt'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -889,7 +969,7 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
                 }
                 Should -Invoke Start-Process -Times 1 -Exactly
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly
-                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11205 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
                 Should -Invoke Write-Warning -Times 1 -Exactly
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
                 Should -Invoke Write-MaintenanceStepOutcome -Times 0 -Exactly

@@ -206,7 +206,7 @@ function ConvertTo-TuiScreen {
 
     $rows += New-Row ''
     if (-not $State.elevationAvailable) {
-        $rows += New-Row 'Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.' 'Yellow'
+        $rows += New-Row 'Ohne UAC (Admin-Freigabe) benoetigte Schritte werden beim Start uebersprungen; die Auswahl bleibt aenderbar.' 'Yellow'
     }
     # Dauerhafte Hinweise (z. B. ausstehender Neustart) stehen ueber der
     # Statuszeile und bleiben waehrend der gesamten Auswahl sichtbar.
@@ -249,7 +249,12 @@ function ConvertTo-TuiScreen {
     # er an der Tastengruppe geteilt, damit kein Hinweis (etwa
     # 'J=JSON-Vorschau') abgeschnitten wird. Bei sehr schmalen Fenstern
     # entfaellt der Rahmen, damit die Begrenzung nicht in die Kuerzung laeuft.
-    $legendKeys = ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard'
+    $legendKeys = if ([bool]$State.startBlocked) {
+        ' Enter=Start gesperrt Esc/C=Abbruch F2=Sichern F5=Standard'
+    }
+    else {
+        ' Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard'
+    }
     $timeoutLegend = ', ←/→ = Timeout'
     if ([bool]$State.watchdogDisabled) {
         # Keine Timeout-Bearbeitung in diesem Lauf: Der Hinweis wird durch

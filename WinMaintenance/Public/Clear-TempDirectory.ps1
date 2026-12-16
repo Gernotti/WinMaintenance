@@ -147,7 +147,7 @@
         $skipReason = 'Windows Installer aktiv (Global\_MSIExecute); Temp-Bereinigung uebersprungen, um laufende Installationen nicht zu stoeren.'
         Write-MaintenanceLogSection -Name 'Temporaere Verzeichnisse leeren' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Temp-Bereinigung uebersprungen: $skipReason" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Skipped) -Type Warning
+        Write-MaintenanceEvent -Message "Temp-Bereinigung uebersprungen: $skipReason" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Skipped) -Type Warning
         return
     }
 
@@ -156,7 +156,7 @@
         $stepName = 'Temporaere Verzeichnisse leeren'
         $subStepWatch = [System.Diagnostics.Stopwatch]::StartNew()
         if (-not $SkipStepLog) {
-            $stopwatch = Start-MaintenanceStep -StepId 1 -Name $stepName
+            $stopwatch = Start-MaintenanceStep -StepId 14 -Name $stepName
         }
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
@@ -307,10 +307,10 @@
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $SkipStepLog) {
-            Complete-MaintenanceStep -StepId 1 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 14 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
         }
         else {
-            # Innerhalb von Schritt 1: nur der Unterpunkt-Abschluss fuer den
+            # Innerhalb von Schritt 14: nur der Unterpunkt-Abschluss fuer den
             # zweiten Balken, kein eigener Hauptschritt.
             Write-MaintenanceStepOutcome -Name $stepName -Status 'erledigt' -ElapsedSeconds $subStepWatch.Elapsed.TotalSeconds -LogPath $LogPath
         }
@@ -323,7 +323,7 @@
             $failureMessage = $failure.Message
         }
         Write-MaintenanceStepOutcome -Name 'Temporaere Verzeichnisse leeren' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Temp-Bereinigung Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure
         }

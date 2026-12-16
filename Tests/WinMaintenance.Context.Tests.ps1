@@ -273,7 +273,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
             }
         }
 
-        It 'ueberspringt choco mit Warnung 10605, wenn es nicht gefunden wird' {
+        It 'ueberspringt choco mit Warnung 10405, wenn es nicht gefunden wird' {
             Mock Write-EventLog { }
             Mock Get-Command { $null } -ParameterFilter { $Name -eq 'choco' }
             Mock choco { $global:LASTEXITCODE = 0; 'Mock: choco upgrade' }
@@ -290,7 +290,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 $content | Should -Match 'Grund: Chocolatey \(choco\) nicht gefunden'
                 $content | Should -Match '=== Chocolatey Upgrade uebersprungen \|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10605 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 10405 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -325,7 +325,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 $content | Should -Match 'wiederhole das Upgrade einmal'
                 $content | Should -Match 'Chocolatey Upgrade erledigt'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10601 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                    $EventId -eq 10401 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
                 }
             }
             finally {
@@ -355,7 +355,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 $content | Should -Match 'Beim naechsten Lauf erneut versuchen'
                 $content | Should -Match '=== Chocolatey Upgrade uebersprungen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10602 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                    $EventId -eq 10402 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
                 }
             }
             finally {
@@ -381,7 +381,7 @@ Describe 'Update-ChocolateyPackage (Rechtekontext)' {
                 # Die Bereinigung laeuft auch nach einem fehlgeschlagenen Upgrade.
                 Should -Invoke Stop-InstallerStartedApplication -Times 1 -Exactly
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10606 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 10406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
             finally {
@@ -657,7 +657,7 @@ exit /b 0
                 (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should -Be 1
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match "Conda-Environment 'EnvA' fehlgeschlagen"
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
+                    $EventId -eq 11206 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
                 }
             }
             finally {
@@ -687,7 +687,7 @@ exit /b 0
             }
         }
 
-        It 'ueberspringt conda mit Warnung 11505, wenn es nicht gefunden wird' {
+        It 'ueberspringt conda mit Warnung 11205, wenn es nicht gefunden wird' {
             Mock Write-EventLog { }
             Mock Resolve-CondaExecutable { $null }
             $script:MaintenanceForceCurrentContext = $false
@@ -702,7 +702,7 @@ exit /b 0
                 $content | Should -Match 'Grund: Conda nicht gefunden'
                 $content | Should -Match '=== Conda Update \(Python\) uebersprungen \|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -728,7 +728,7 @@ exit /b 0
                 try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
                 $thrown | Should -Match 'fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
+                    $EventId -eq 11206 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
                 }
             }
             finally {
