@@ -16,12 +16,13 @@
         uebersprungen, damit keine laufende Sitzung beendet wird.
 
         Steam plant ausstehende Spiel-Updates selbst ein und laedt sie teils
-        erst Tage spaeter ('ScheduledAutoUpdate' in der Zukunft). Ein blosses
-        '-silent -login' loest solche Updates nicht aus. Fuer ausstehende Apps
-        stossen wir deshalb nach der Anmeldung 'steam://validate/<AppID>' an;
-        pausierte Downloads und Spiele, die Steam nur beim Start aktualisiert
-        (AutoUpdateBehavior 1), bleiben unangetastet und gelten als
-        uebersprungen.
+        erst Tage spaeter ('ScheduledAutoUpdate' in der Zukunft); pausierte
+        Downloads bleiben ohne Eingriff liegen. Vor dem Start werden deshalb
+        fuer ausstehende Apps das Pause-Bit 512 entfernt und Zukunfts-
+        zeitpunkte auf 0 gesetzt (Manifest-Bearbeitung nur bei beendetem
+        Steam). Danach stoesst der Ablauf 'steam://validate/<AppID>' an;
+        Spiele, die Steam nur beim Start aktualisiert (AutoUpdateBehavior 1),
+        bleiben unangetastet und gelten als uebersprungen.
 
         Waehrend Anmeldung und Update werden die Fenster von 'steam' und
         'steamwebhelper' im Sekundentakt ausgeblendet (ShowWindow/SW_HIDE).
@@ -32,7 +33,7 @@
         Bleibt ein Update auch nach dem Anstoss zurueckgestellt (Zeitpunkt
         hinter dem Ende des Wartungsfensters, noch kein Byte geladen), gilt
         die App als uebersprungen: Steam holt sie spaeter selbst. Der Schritt
-        wartet nicht darauf und meldet sie als Warnung des Schritts 11, nicht
+        wartet nicht darauf und meldet sie als Warnung des Schritts 10, nicht
         als Fehler.
 
         Im erhoehten Wartungslauf wird der gesamte Ablauf ueber
@@ -40,7 +41,7 @@
         nicht mit Administratorrechten laufen.
 
     .PARAMETER TimeoutMinutes
-        Maximale Wartezeit auf Login und Downloads (Standard 30 Minuten).
+        Maximale Wartezeit auf Login und Downloads (Standard 9 Minuten).
         Der Schritt-Watchdog sollte etwas darueber liegen.
 
     .PARAMETER LogPath
@@ -58,7 +59,7 @@
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [int]$TimeoutMinutes = 30,
+        [int]$TimeoutMinutes = 9,
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
@@ -173,6 +174,29 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
+        # Pausierte und in die Zukunft verschobene Updates vor dem Start
+        # aktivieren (Steam laeuft hier noch nicht). Die normale
+        # Erzwungen-Pruefung weiter unten ueberspringt nur noch Apps ohne
+        # Updateanforderung oder mit AutoUpdateBehavior 1.
+        $activationById = @{}
+        foreach ($app in $pending) {
+            $flags = [int]$app.StateFlags
+            if (($flags -band 2) -eq 0) { continue }
+            if ($null -ne $app.PSObject.Properties['AutoUpdateBehavior'] -and [int]$app.AutoUpdateBehavior -eq 1) { continue }
+
+            $activation = Enable-SteamPendingDownload -App $app
+            $activationById[[string]$app.AppId] = $activation
+            if ($activation.ClearedPause) {
+                "$($app.Name): pausierter Download wird aktiviert (Pause-Bit entfernt)." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            if ($activation.ClearedSchedule) {
+                $scheduledText = [DateTimeOffset]::FromUnixTimeSeconds([long]$app.ScheduledAutoUpdate).LocalDateTime.ToString('yyyy-MM-dd HH:mm:ss')
+                "$($app.Name): geplante Aktualisierung ($scheduledText) wird auf sofort umgestellt." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
         $steamStarted = $false
         $skipReason = $null
         $clientUpdated = $false
@@ -261,13 +285,6 @@
                         continue
                     }
 
-                    if (($app.StateFlags -band 512) -ne 0) {
-                        $skippedApps += $app
-                        "$($app.Name): Download ist in Steam pausiert - nicht erzwungen (StateFlags $($app.StateFlags))." |
-                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                        continue
-                    }
-
                     if ($autoUpdateBehavior -eq 1) {
                         $skippedApps += $app
                         "$($app.Name): Steam aktualisiert nur beim Spielstart (AutoUpdateBehavior 1) - nicht erzwungen." |
@@ -283,7 +300,13 @@
 
                     if ($scheduledAutoUpdate -gt $nowUnix) {
                         $scheduledText = [DateTimeOffset]::FromUnixTimeSeconds($scheduledAutoUpdate).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss')
-                        $forceReason = "von Steam zurueckgestellt bis $scheduledText"
+                        $activation = $activationById[[string]$app.AppId]
+                        if ($null -ne $activation -and [bool]$activation.ClearedSchedule) {
+                            $forceReason = 'geplante Aktualisierung aufgehoben'
+                        }
+                        else {
+                            $forceReason = "von Steam zurueckgestellt bis $scheduledText"
+                        }
                     }
                     else {
                         $forceReason = 'sofort ausstehend'

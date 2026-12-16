@@ -39,9 +39,11 @@
         uebersprungen; Datenabfrage und Spielescan laufen weiter.
 
     .PARAMETER TimeoutMinutes
-        Gesamtzeit des Schritts in Minuten (Standard 40). Daraus werden die
+        Gesamtzeit des Schritts in Minuten (Standard 29). Daraus werden die
         Zeitanteile der Anbieter abgeleitet. Der Wert 0 bedeutet: keine
-        Vorgabe, es gilt der Standard von 40 Minuten.
+        Vorgabe, es gilt der Standard von 29 Minuten. Bei einem direkten
+        Aufruf ohne Zeitvorgabe wird das Budget an reale Steam-Restdownloads
+        angepasst.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei
@@ -69,7 +71,7 @@
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [int]$TimeoutMinutes = 40,
+        [int]$TimeoutMinutes = 29,
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
@@ -81,7 +83,11 @@
     )
 
     $stepName = 'Spiele aktualisieren'
-    $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 40 }
+    $effectiveTimeout = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 29 }
+    if (-not $PSBoundParameters.ContainsKey('TimeoutMinutes') -or $TimeoutMinutes -le 0) {
+        $adaptiveBudget = Get-GameLauncherAdaptiveTimeout -TimeoutMinutes $effectiveTimeout
+        $effectiveTimeout = [int]$adaptiveBudget.EffectiveTimeoutMinutes
+    }
     $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes $effectiveTimeout
 
     if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal)')) {
