@@ -1,8 +1,8 @@
 # WinMaintenance – Versionshistorie
 
-Stand: 15. Dezember 2026 · Aktuelle Version: 0.51.1
+Stand: 16. Dezember 2026 · Aktuelle Version: 0.52.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.51.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.52.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,14 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.52.0 - 2026-12-16
+
+- Paralleler Lauf: Lauf-Sperre `%USERPROFILE%\WinMaintenance_active.json` mit exklusivem Dateihandle, Startzeit, Prozess-ID und Modus. Eine zweite Instanz meldet `Die vor x Minuten gestartete Vollwartung ist noch aktiv.`, öffnet interaktiv das TUI im reinen Konfigurationsmodus (kein Countdown, keine UAC-/WSL-Passwortabfrage, F2 speichert, Enter gesperrt) und endet nicht-interaktiv mit Exit-Code 95. Die Sperre wird atomar vor Temp-Verzeichnis und Signalen erworben und am Laufende freigegeben.
+- TUI: Auswahlpunkte und Unteroptionen bleiben auch bei aktivem Windows-Servicing, fehlender UAC-Freigabe und fehlendem WSL-Passwort vollständig bearbeitbar; Einschränkungen setzt das Hauptskript erst beim Start durch. Der Servicing-Hinweis ist auf zwei Zeilen gekürzt (`Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.` plus Grund/Neustarthinweis).
+- Schrittfolge neu geordnet: 1 SFC, 2 DISM, 3 SFC 2, 4 Chocolatey, 5 Bloatware, 6 WinSxS, 7 MiKTeX/LaTeX, 8 Java, 9 ArtCraft, 10 Spiele, 11 VirtualBox, 12 Conda, 13 CLI-Tools/JDownloader/BleachBit, 14 Datenträgerbereinigung, 15 Entwickler-Caches, 16 WSL, 17 Defragmentierung, 18 Defender, 19 Spybot, 20 Windows Update, 21 Microsoft Store. Exit-Codes, EventID-Bereiche, Teil-Exit-Codes und Dokumentation wurden mitgezogen.
+- Epic Games Launcher: `Invoke-EpicGamesLauncherUpdate` liest die Launcher-Version nach der Wartezeit erneut, meldet Launcher-Selbstupdates und erkennt ein bereitgestelltes, noch nicht aktives Update über `Get-EpicStagedLauncherVersion` (`Update auf <Version> bereitgestellt; wird beim naechsten Start aktiv.`).
+- Tests: Lauf-Sperre und parallele Erkennung, TUI-Konfigurationsmodus mit gesperrtem Enter/F2, Freigabe der Auswahlpunkte, zweizeilige Servicing-Warnung, neue Schrittfolge sowie Epic-Launcher-Selbstupdate und bereitgestelltes Update.
 
 ## 0.51.1 - 2026-12-15
 

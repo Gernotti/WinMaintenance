@@ -124,7 +124,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             Invoke-MetaHorizonUpdate -TimeoutMinutes 3 -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_meta.log')
 
             Should -Invoke Start-Process -Times 0 -Exactly
-            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11205 }
+            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
             Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
         }
 
@@ -144,7 +144,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
 
             Should -Invoke Start-Process -Times 0 -Exactly
             Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
-            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11205 }
+            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
         }
 
         It 'startet den Client versteckt, wartet und vergleicht Kern und Bibliothek' {
@@ -211,7 +211,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             }
         }
 
-        It 'meldet einen Fehler mit EventID 11206' {
+        It 'meldet einen Fehler mit EventID 11006' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_meta_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             $client = Join-Path $root 'Client.exe'
@@ -236,7 +236,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
                 $message = ''
                 try { Invoke-MetaHorizonUpdate -TimeoutMinutes 3 -LogPath $logFile } catch { $message = $_.Exception.Message }
                 $message | Should -Match 'Start kaputt'
-                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11206 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11006 }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

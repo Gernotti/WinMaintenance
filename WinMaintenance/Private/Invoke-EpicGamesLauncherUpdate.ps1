@@ -6,7 +6,9 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Startet den Launcher still
         ('-silent'), wartet auf eine ruhige Phase und vergleicht anschliessend
-        die App-Versionen aus 'LauncherInstalled.dat'. Der Launcher aktualisiert
+        die App-Versionen aus 'LauncherInstalled.dat'. Zusaetzlich wird die
+        Launcher-Version vorher/nachher verglichen und ein bereitgestelltes
+        Selbstupdate im Update-Ordner erkannt. Der Launcher aktualisiert
         sich selbst und die installierten Apps; die Funktion beendet nur die
         Prozesse, die sie selbst gestartet hat.
 
@@ -44,7 +46,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Epic Games Launcher: nicht installiert, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -55,7 +57,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Epic Games Launcher: laeuft bereits, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -66,7 +68,7 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -StepId 12 -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $started = Get-Date
@@ -117,12 +119,68 @@
         }
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
+        $launcherState = ''
+        $launcherVersionAfter = ''
+        try {
+            $afterInstallation = Get-EpicGamesLauncherInstallation
+            if ($null -ne $afterInstallation) {
+                $launcherVersionAfter = [string]$afterInstallation.LauncherVersion
+            }
+        }
+        catch {
+            Write-Verbose "Epic-Launcher-Version nach dem Lauf nicht lesbar: $($_.Exception.Message)"
+        }
+        $launcherVersionBefore = [string]$installation.LauncherVersion
+        if (-not [string]::IsNullOrWhiteSpace($launcherVersionAfter) -and
+            -not [string]::IsNullOrWhiteSpace($launcherVersionBefore) -and
+            $launcherVersionAfter -ne $launcherVersionBefore) {
+            $launcherComparison = Compare-ApplicationVersion -Left $launcherVersionAfter -Right $launcherVersionBefore
+            if ($launcherComparison -gt 0) {
+                $launcherState = 'aktualisiert'
+                $launcherDirection = 'aktualisiert'
+            }
+            elseif ($launcherComparison -lt 0) {
+                $launcherState = 'rueckschritt'
+                $launcherDirection = 'aeltere Version'
+            }
+            else {
+                $launcherState = 'geaendert'
+                $launcherDirection = 'geaendert'
+            }
+            "Epic Games Launcher: $launcherVersionBefore -> $launcherVersionAfter ($launcherDirection)" |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+        else {
+            $stagedLauncherVersion = [string](Get-EpicStagedLauncherVersion)
+            $installedLauncherVersion = if (-not [string]::IsNullOrWhiteSpace($launcherVersionAfter)) {
+                $launcherVersionAfter
+            }
+            else {
+                $launcherVersionBefore
+            }
+            if (-not [string]::IsNullOrWhiteSpace($stagedLauncherVersion) -and
+                -not [string]::IsNullOrWhiteSpace($installedLauncherVersion) -and
+                (Compare-ApplicationVersion -Left $stagedLauncherVersion -Right $installedLauncherVersion) -gt 0) {
+                $launcherState = 'bereitgestellt'
+                "Epic Games Launcher: Update auf $stagedLauncherVersion bereitgestellt; wird beim naechsten Start aktiv." |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+
+        $parts = @()
+        switch ($launcherState) {
+            'aktualisiert' { $parts += 'Launcher aktualisiert' }
+            'rueckschritt' { $parts += 'Launcher-Rueckschritt' }
+            'geaendert' { $parts += 'Launcher geaendert' }
+            'bereitgestellt' { $parts += 'Launcher-Update bereitgestellt' }
+        }
         if ($changed.Count -gt 0) {
-            $parts = @()
             if ($upgraded.Count -gt 0) { $parts += "$($upgraded.Count) aktualisiert" }
             if ($downgraded.Count -gt 0) { $parts += "$($downgraded.Count) Rueckschritt(e)" }
             $neutralCount = $changed.Count - $upgraded.Count - $downgraded.Count
             if ($neutralCount -gt 0) { $parts += "$neutralCount geaendert" }
+        }
+        if ($parts.Count -gt 0) {
             "Epic Games Launcher: $($parts -join ', ') (Laufzeit $runtime)." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
@@ -135,11 +193,11 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        Complete-MaintenanceStep -StepId 12 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Epic-Games-Launcher-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Epic-Games-Launcher-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
         throw
     }
     finally {

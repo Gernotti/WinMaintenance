@@ -52,7 +52,7 @@
     )
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung'
+        $stopwatch = Start-MaintenanceStep -StepId 14 -Name 'Datentraegerbereinigung'
 
         $proceed = $PSCmdlet.ShouldProcess('VolumeCaches', 'StateFlags0001 nur fuer die Handler der Allowlist setzen und cleanmgr /sagerun:1 ausfuehren')
         if ($proceed) {
@@ -166,7 +166,7 @@
                 if ($logCleanup.Failed -gt 0) {
                     $cleanupWarning = "Datentraegerbereinigung: $($logCleanup.Failed) alte WinMaintenance-Datei(en) konnten nicht geloescht werden."
                     $cleanupWarning | Write-MaintenanceLogOutput | Out-Null
-                    Write-MaintenanceEvent -Message $cleanupWarning -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $cleanupWarning -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
                 }
             }
 
@@ -248,7 +248,7 @@
                         $detailText = if (-not [string]::IsNullOrWhiteSpace($recycleErrorText)) { " $recycleErrorText" } else { '' }
                         $message = ("Papierkorb konnte nicht vollstaendig geleert werden: $($recycleAfter.ItemCount) Eintraege verbleiben nach $attemptText (Exit-Code $recycleExitCode). $timeoutText$detailText").Trim()
                         $message | Write-MaintenanceLogOutput | Out-Null
-                        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Warning) -Type Warning
+                        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
                         $recycleFailureMessage = $message
                     }
                 }
@@ -272,15 +272,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 14 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 1 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 14 -Name 'Datentraegerbereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Datentraegerbereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Datentraegerbereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 1 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Datentraegerbereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
         throw
     }
 }

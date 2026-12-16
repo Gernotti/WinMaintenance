@@ -25,11 +25,11 @@
 
         Meldet ein Befehl einen voruebergehenden Netzwerk-Timeout (z. B.
         'Sorry, but: Timeout was reached'), wird er als Warnung protokolliert
-        (EventID 10805) und der Schritt laeuft weiter. Andere Befehlsfehler
+        (EventID 10705) und der Schritt laeuft weiter. Andere Befehlsfehler
         lassen den Schritt am Ende scheitern.
 
         Fehlt MiKTeX auf dem System, wird der Schritt mit einer Warnung
-        uebersprungen (Warnung des Schritts 8).
+        uebersprungen (Warnung des Schritts 7).
 
         Die Ausgabe wird in die Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log'
         geschrieben. Der Watchdog (maximale Laufzeit) wird vom aufrufenden
@@ -69,7 +69,7 @@
         $message = 'MiKTeX (miktex) nicht gefunden - Schritt uebersprungen.'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name 'MiKTeX/LaTeX Update' -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -152,7 +152,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 9 -Name 'MiKTeX/LaTeX Update'
+        $stopwatch = Start-MaintenanceStep -StepId 7 -Name 'MiKTeX/LaTeX Update'
         Write-MaintenanceLogSection -Name 'MiKTeX/LaTeX Update' -LogPath $LogPath | Out-Null
 
         if ($useAdmin) {
@@ -211,7 +211,7 @@
                     $commandName = $commandLabels[$commandKey]
                     $networkMessage = "MiKTeX: $commandName - Netzwerk-Timeout, als Warnung gewertet."
                     $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
                     Write-Warning $networkMessage
                     $progressReason = $networkMessage
                 }
@@ -264,7 +264,7 @@
                 }
                 elseif ($lyxStatus -in @('nicht installiert', 'uebersprungen', 'offline', 'erhoeht-erforderlich')) {
                     if ($lyxStatus -in @('uebersprungen', 'offline', 'erhoeht-erforderlich')) {
-                        Write-MaintenanceEvent -Message $lyxResult.Message -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Warning) -Type Warning
+                        Write-MaintenanceEvent -Message $lyxResult.Message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
                         Write-Warning $lyxResult.Message
                     }
                     Write-MaintenanceStepOutcome -Name 'LyX' -Status 'uebersprungen' -Reason $lyxResult.Message -ElapsedSeconds $lyxSeconds -LogPath $LogPath | Out-Null
@@ -297,11 +297,11 @@
             throw (New-MaintenanceFailureException -Message $failureText -Part $partNames -FailedPart $failedNames)
         }
 
-        Complete-MaintenanceStep -StepId 9 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 7 -Name 'MiKTeX/LaTeX Update' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'MiKTeX/LaTeX Update' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "MiKTeX-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 9 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "MiKTeX-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Error) -Type Error
         throw
     }
 }

@@ -26,7 +26,9 @@ param(
     [string]$PendingRebootReason = '',
     [switch]$ServicingActive,
     [string]$ServicingActiveReason = '',
-    [switch]$MikTexNoElevation
+    [switch]$MikTexNoElevation,
+    [switch]$ActiveRun,
+    [string]$ActiveRunMessage = ''
 )
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'WinMaintenance.mock.json' }
 if (-not $WslBlockedReason -and $WslUnavailable) {
@@ -42,8 +44,7 @@ if (-not [string]::IsNullOrWhiteSpace($PendingRebootReason)) {
     $noticeLines += 'Ein Neustart vor dem Lauf wird empfohlen (Installer-Updates: 1618/3010).'
 }
 if ($ServicingActive) {
-    $noticeLines += 'Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.'
-    $noticeLines += 'Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt.'
+    $noticeLines += 'Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.'
     if (-not [string]::IsNullOrWhiteSpace($ServicingActiveReason)) {
         $noticeLines += "Grund: $ServicingActiveReason. Nach einem Neustart stehen sie wieder zur Verfuegung."
     }
@@ -51,15 +52,12 @@ if ($ServicingActive) {
         $noticeLines += 'Nach einem Neustart stehen sie wieder zur Verfuegung.'
     }
 }
-
-# Bei aktivem Servicing bleiben die Reparaturschritte in der Anzeige gesperrt.
-# Die gespeicherte Auswahl wird nicht veraendert; sie gilt beim naechsten Lauf
-# ohne aktives Servicing wieder.
-$blockedSteps = @{}
-if ($ServicingActive) {
-    foreach ($blockedStepId in @('Sfc1', 'Dism', 'Sfc2', 'ComponentCleanup')) {
-        $blockedSteps[$blockedStepId] = $ServicingActiveReason
+if ($ActiveRun) {
+    if ([string]::IsNullOrWhiteSpace($ActiveRunMessage)) {
+        $ActiveRunMessage = 'Die gestartete Vollwartung ist noch aktiv.'
     }
+    $noticeLines += $ActiveRunMessage
+    $noticeLines += 'Konfigurationsaenderungen sind moeglich (F2); ein neuer Lauf ist waehrenddessen gesperrt.'
 }
 
 . (Join-Path $PSScriptRoot 'TUI.State.ps1')
@@ -78,22 +76,19 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation)
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
 
 $showSaved = $false
 
-# Ubuntu-Update: ohne apt-Distribution gesperrt; fehlt das Passwort, ist der
-# Schritt zunaechst aus und wird erst nach erfolgreicher Abfrage aktiviert.
+# Zeile des Ubuntu-Schritts fuer die optionale Passwortabfrage.
 $wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
-if ($wslIndex -ge 0 -and (-not $state.wslAvailable -or $state.wslPasswordRequired)) {
-    $state.steps[$wslIndex].enabled = $false
-}
 
-# Der Countdown laeuft immer; eine fehlende WSL-Freigabe aendert daran nichts.
-$countdownActive = $true
+# Der Countdown laeuft im normalen Modus immer; bei einem aktiven
+# parallelen Lauf ist der Start gesperrt und es gibt keinen Countdown.
+$countdownActive = -not $ActiveRun
 $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
@@ -213,6 +208,15 @@ while (-not $started -and -not $script:cancelled) {
 
     switch ($action) {
         'json' { $jsonLastKey = Get-Date; $showCancelled = $false }
+        'start-blocked' {
+            $blockedText = [string]$state.startBlockedReason
+            if ([string]::IsNullOrWhiteSpace($blockedText)) {
+                $blockedText = 'Die gestartete Vollwartung ist noch aktiv.'
+            }
+            $statusMessage = "Start nicht moeglich: $blockedText"
+            $statusColor = 'Yellow'
+            $showCancelled = $false
+        }
         'wsl-prompt' {
             # Aktivieren des Ubuntu-Updates: sofortige Passwortabfrage.
             $credential = $null
@@ -241,12 +245,14 @@ while (-not $started -and -not $script:cancelled) {
                 $statusColor = 'Green'
             }
             else {
-                $state.steps[$wslIndex].enabled = $false
+                # Die Auswahl bleibt gespeichert und aenderbar. Ohne gueltiges
+                # Passwort ueberspringt das Hauptskript den Schritt beim Start.
+                $state.steps[$wslIndex].enabled = $true
                 if ($null -ne $credential) {
-                    $statusMessage = "Ubuntu-Update deaktiviert: $($credential.Message)"
+                    $statusMessage = "Ubuntu-Update bleibt gewaehlt, wird beim Start aber uebersprungen: $($credential.Message)"
                 }
                 else {
-                    $statusMessage = 'Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich.'
+                    $statusMessage = 'Ubuntu-Update bleibt gewaehlt, wird beim Start aber uebersprungen: Passwortpruefung nicht moeglich.'
                 }
                 $statusColor = 'Yellow'
             }

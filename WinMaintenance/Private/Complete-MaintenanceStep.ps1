@@ -40,13 +40,13 @@
         Telemetrie-Eintraege (z. B. Retrim je Laufwerk) genutzt.
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw
+        Complete-MaintenanceStep -Name 'SFC' -StepId 1 -Stopwatch $sw
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -StepId 17 -Stopwatch $sw -Status uebersprungen
+        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -StepId 16 -Stopwatch $sw -Status uebersprungen
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw -Status abgebrochen -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+        Complete-MaintenanceStep -Name 'SFC' -StepId 1 -Stopwatch $sw -Status abgebrochen -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
     #>
     [CmdletBinding()]
     param(

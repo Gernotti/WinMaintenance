@@ -65,11 +65,14 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
         $state.steps.Count | Should -Be 19
         $stepRows.Count | Should -Be 19
-        (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | Datentraegerbereinigung') | Should -Be $true
-        (Get-RowText $stepRows[17]).Contains('18 |  [x]  | Spybot-Update') | Should -Be $true
-        (Get-RowText $stepRows[17]).Contains('5m') | Should -Be $true
-        (Get-RowText $stepRows[8]).Contains('ArtCraft-Apps aktualisieren') | Should -Be $true
-        (Get-RowText $stepRows[9]).Contains('Spiele aktualisieren') | Should -Be $true
+        (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | SFC ScanNow') | Should -Be $true
+        (Get-RowText $stepRows[0]).Contains('6m') | Should -Be $true
+        (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Spybot-Update') | Should -Be $true
+        (Get-RowText $stepRows[16]).Contains('5m') | Should -Be $true
+        (Get-RowText $stepRows[8]).Contains('VirtualBox-Update') | Should -Be $true
+        (Get-RowText $stepRows[9]).Contains('Conda Update (Python)') | Should -Be $true
+        (Get-RowText $stepRows[10]).Contains('CLI-Tools aktualisieren') | Should -Be $true
+        (Get-RowText $stepRows[17]).Contains('Windows Update') | Should -Be $true
         (Get-RowText $stepRows[18]).Contains('Microsoft Store Updates') | Should -Be $true
     }
 
@@ -107,7 +110,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[ ] Vollstaendigen System-Scan durchfuehren') | Should -Be $true
 
-        $spybot | Should -Be 17
+        $spybot | Should -Be 16
     }
 
     It 'hebt die Cursorzeile in der linken Spalte hervor' {
@@ -128,32 +131,32 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[17].segments.Count | Should -Be 2
-        $stepRows[17].segments[0].bg | Should -BeNullOrEmpty
-        $stepRows[17].segments[1].bg | Should -Be 'Cyan'
+        $stepRows[16].segments.Count | Should -Be 2
+        $stepRows[16].segments[0].bg | Should -BeNullOrEmpty
+        $stepRows[16].segments[1].bg | Should -Be 'Cyan'
     }
 
     It 'blendet die Zeile ohne Unteroption in der rechten Spalte nicht hervor' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 2
+        $state.cursor = 1
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[2].segments.Count | Should -Be 1
-        $stepRows[2].segments[0].bg | Should -BeNullOrEmpty
+        $stepRows[1].segments.Count | Should -Be 1
+        $stepRows[1].segments[0].bg | Should -BeNullOrEmpty
     }
 
-    It 'zeigt ohne UAC den Hinweis und abgewaehlte erhoehte Schritte' {
+    It 'zeigt ohne UAC den Hinweis und laesst die Auswahl aenderbar' {
         $state = New-TuiState -ElevationAvailable $false
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $text = Get-ScreenText $rows
 
-        $text.Contains('Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.') | Should -Be $true
+        $text.Contains('Ohne UAC (Admin-Freigabe) benoetigte Schritte werden beim Start uebersprungen; die Auswahl bleibt aenderbar.') | Should -Be $true
 
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
-        (Get-RowText $stepRows[0]).Contains(' [ ]') | Should -Be $true
-        (Get-RowText $stepRows[9]).Contains(' [x]') | Should -Be $true
+        (Get-RowText $stepRows[0]).Contains(' [x]') | Should -Be $true
+        (Get-RowText $stepRows[2]).Contains(' [x]') | Should -Be $true
     }
 
     It 'blendet den UAC-Hinweis bei vorhandener Erhoehung aus' {
@@ -217,10 +220,10 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         $text.Contains('←/→ = Timeout') | Should -Be $false
-        # Defragmentierung (Zeile 3) hat keine Unteroption: Prefix und Timeout sind getrennt.
-        $stepRows[2].segments.Count | Should -Be 2
-        $stepRows[2].segments[1].text.Trim() | Should -Be '15m'
-        $stepRows[2].segments[1].fg | Should -Be 'DarkGray'
+        # Chocolatey (Zeile 2) hat keine Unteroption: Prefix und Timeout sind getrennt.
+        $stepRows[1].segments.Count | Should -Be 2
+        $stepRows[1].segments[1].text.Trim() | Should -Be '11m'
+        $stepRows[1].segments[1].fg | Should -Be 'DarkGray'
 
         $legende = Get-RowText $rows[$rows.Count - 2]
         $legende.Contains('↑/↓/Tab + Leer = Auswahl') | Should -Be $true
@@ -376,12 +379,12 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains('[Console]::Clear()') | Should -Be $true
     }
 
-    It 'laesst den Countdown immer laufen' {
-        # Eine fehlende WSL-Freigabe haelt den Countdown nicht mehr an; der
-        # Schritt wird stattdessen deaktiviert.
+    It 'laesst den Countdown im normalen Modus laufen und im aktiven Konfigurationsmodus aus' {
+        # Eine fehlende WSL-Freigabe haelt den Countdown nicht an; nur ein
+        # aktiver paralleler Lauf startet ohne Countdown.
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 
-        ([regex]::Matches($inhalt, '\$countdownActive = \$true')).Count | Should -Be 1
+        ([regex]::Matches($inhalt, '\$countdownActive = -not \$ActiveRun')).Count | Should -Be 1
         $inhalt.Contains('Test-TuiCountdownActive') | Should -Be $false
     }
 
@@ -493,29 +496,36 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
         $tuiText.Contains('[switch]$ServicingActive') | Should -Be $true
         $tuiText.Contains('[string]$ServicingActiveReason') | Should -Be $true
-        $tuiText.Contains('Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.') | Should -Be $true
+        $tuiText.Contains('Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.') | Should -Be $true
     }
 
-    It 'zeigt gesperrte SFC/DISM-Zeilen und den Servicing-Hinweis im Auswahlbild' {
-        $state = New-TuiState -BlockedSteps @{
-            Sfc1 = 'TiWorker.exe laeuft'
-            Dism = 'TiWorker.exe laeuft'
-            Sfc2 = 'TiWorker.exe laeuft'
-            ComponentCleanup = 'TiWorker.exe laeuft'
-        }
+    It 'zeigt bei aktivem Windows-Servicing genau zwei Hinweiszeilen und fordert den Status nicht' {
+        $state = New-TuiState
         $notice = @(
-            'Windows-Servicing ist aktiv: SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert.'
-            'Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt.'
+            'Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.'
+            'Grund: TiWorker.exe laeuft. Nach einem Neustart stehen sie wieder zur Verfuegung.'
         )
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40 `
                 -CountdownSeconds 5 -NoticeLines $notice)
 
-        $text.Contains('SFC ScanNow und DISM (inkl. SFC 2) sind deaktiviert') | Should -Be $true
-        $text.Contains('Auch die DISM WinSxS-Bereinigung ist fuer diesen Lauf gesperrt') | Should -Be $true
+        $text.Contains('Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.') | Should -Be $true
+        $text.Contains('Grund: TiWorker.exe laeuft. Nach einem Neustart stehen sie wieder zur Verfuegung.') | Should -Be $true
+        $text.Contains('Auch die DISM WinSxS-Bereinigung') | Should -Be $false
         $text.Contains('Start der Wartung in') | Should -Be $true
-        foreach ($id in @('Sfc1', 'ComponentCleanup')) {
-            (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id $id)) | Should -BeFalse
-        }
+        (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id 'Sfc1')) | Should -Be $true
+    }
+
+    It 'zeigt aktiven Parallellauf mit Startblockade, F2-Hinweis und Sperrlegende' {
+        $state = New-TuiState -StartBlocked $true -StartBlockedReason 'Die vor 3 Minuten gestartete Vollwartung ist noch aktiv.'
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -NoticeLines @(
+            'Die vor 3 Minuten gestartete Vollwartung ist noch aktiv.'
+            'Konfigurationsaenderungen sind moeglich (F2); ein neuer Lauf ist waehrenddessen gesperrt.'
+        )
+        $text = Get-ScreenText $rows
+        $text.Contains('Die vor 3 Minuten gestartete Vollwartung ist noch aktiv.') | Should -Be $true
+        $text.Contains('Konfigurationsaenderungen sind moeglich (F2); ein neuer Lauf ist waehrenddessen gesperrt.') | Should -Be $true
+        $text.Contains('Enter=Start gesperrt') | Should -Be $true
+        $text.Contains('F2=Sichern') | Should -Be $true
     }
 
     It 'definiert alle Zeichenfunktionen in TUI.Render.ps1' {

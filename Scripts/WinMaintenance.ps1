@@ -5,26 +5,26 @@
 .DESCRIPTION
     Fuehrt die komplette Windows-Wartung in einem einzigen Lauf aus:
 
-    - Datentraegerbereinigung (inkl. Systemdateien)
-    - Temporaere Verzeichnisse leeren (Dienste, UWP,
-      Windows-Update-Cache, Absturzabbilder)
     - Systemdateireparatur (SFC -> DISM -> SFC)
-    - Defragmentierung (nur HDDs)
     - Chocolatey-Paketupdates (laeuft im erhoehten Kontext)
+    - Bloatware deinstallieren
+    - Komponentenspeicher bereinigen (DISM WinSxS-Bereinigung)
     - MiKTeX-/LaTeX-Paketupdates (Shared-Setup erhoeht, Benutzer-Setup im Benutzerkontext)
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
     - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
     - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal)
     - VirtualBox-Update inklusive Extension Pack
-    - CLI-Tools aktualisieren (opencode, pi, llmfit; laeuft im Benutzerkontext)
     - Conda-Update (laeuft im Benutzerkontext)
+    - CLI-Tools aktualisieren (opencode, pi, llmfit; JDownloader und BleachBit; Benutzerkontext)
+    - Datentraegerbereinigung (inkl. Systemdateien)
+    - Temporaere Verzeichnisse leeren (Dienste, UWP,
+      Windows-Update-Cache, Absturzabbilder)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Ubuntu-Update (WSL, apt-get ueber sudo)
-    - Windows Update
+    - Defragmentierung (nur HDDs)
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
-    - JDownloader aktualisieren (Updater headless, ohne Downloads; Benutzerkontext)
-    - BleachBit winapp2.ini aktualisieren (Benutzerkontext)
+    - Windows Update
     - Microsoft Store Updates (laeuft im Benutzerkontext)
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
@@ -132,8 +132,9 @@
     Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen
     (reserviert; die Wartung laeuft stattdessen eingeschraenkt),
-    98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung
-    (Tabelle in README.md).
+    98 = Fehler beim Finalisieren der Logdateien/Zusammenfassung,
+    97 = Benutzerabbruch, 96 = Parameter-/Konfigurationsfehler,
+    95 = paralleler Lauf aktiv (Tabelle in README.md).
 #>
 
 #Requires -Version 5.1
@@ -487,6 +488,34 @@ else {
     $currentEngineLabel = "Windows PowerShell $($PSVersionTable.PSVersion)"
 }
 $preflightMessages.Add("PowerShell-Engine: $currentEngineLabel.") | Out-Null
+
+# ------------------------------------------------------------
+# Paralleler Lauf: Vor UAC, WSL-Abfrage und Temp-Verzeichnis pruefen, ob
+# bereits eine Vollwartung aktiv ist. Dann erscheint die Warnung sofort,
+# das TUI bietet nur Konfigurationsaenderungen (F2) an und ein neuer Lauf
+# wird mit Exit-Code 95 abgelehnt.
+# ------------------------------------------------------------
+$activeTuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
+$consoleInteractive = $false
+if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
+    $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and
+    $Host.Name -eq 'ConsoleHost' -and
+    (Test-Path -LiteralPath $activeTuiScript)) {
+    try { $consoleInteractive = -not [Console]::IsOutputRedirected } catch { $consoleInteractive = $false }
+}
+$activeRun = & $maintenanceModule { Get-MaintenanceActiveRun }
+if ($null -ne $activeRun) {
+    Write-Host $activeRun.Message -ForegroundColor Yellow
+    if ($consoleInteractive) {
+        $activeTuiArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $activeTuiScript, '-ConfigPath', $configPath,
+            '-ActiveRun', '-ActiveRunMessage', $activeRun.Message)
+        & $powerShellPath @activeTuiArgs
+        exit 0
+    }
+    Write-Host 'Ein neuer Wartungslauf ist nicht moeglich, solange die Vollwartung aktiv ist.' -ForegroundColor Yellow
+    exit 95
+}
+
 # ------------------------------------------------------------
 # Rechtepruefung: bei Bedarf selbst erhoeht neu starten. Wird die
 # UAC-Freigabe verweigert, laeuft die Wartung im eingeschraenkten
@@ -530,21 +559,33 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
     }
 }
 
-# Eigenes temporaeres Arbeitsverzeichnis des Laufs neben dem Hauptskript
-# (parallel zu WinMaintenance.json und .secrets) anlegen. Schlaegt das fehl,
-# wird 'temp_WinMaintenance' im systemeigenen Temp-Verzeichnis verwendet.
-$maintenanceTempRoot = & $maintenanceModule {
-    param($ScriptDirectory)
-    Initialize-MaintenanceTempRoot -ScriptDirectory $ScriptDirectory
-} $PSScriptRoot
+# Lauf-Sperre und temporaeres Arbeitsverzeichnis werden erst unmittelbar
+# vor dem eigentlichen Lauf erworben bzw. angelegt. So fasst eine zweite
+# Instanz im Konfigurationsmodus weder die Sperre noch Temp-Dateien oder
+# Signale des aktiven Laufs an.
+$scriptRunLock = $null
+$maintenanceTempRoot = $null
 
 function Invoke-MaintenanceTempRootCleanup {
     [CmdletBinding()]
     param()
 
+    if ($null -ne $scriptRunLock) {
+        try {
+            & $maintenanceModule {
+                param($Lock)
+                Exit-MaintenanceRunLock -Lock $Lock
+            } $scriptRunLock
+        }
+        catch {
+            Write-Verbose "Lauf-Sperre nicht freigebbar: $($_.Exception.Message)"
+        }
+        $scriptRunLock = $null
+    }
+
     try {
         $tempRootRemoved = & $maintenanceModule { Remove-MaintenanceTempRoot }
-        if (-not $tempRootRemoved) {
+        if (-not $tempRootRemoved -and -not [string]::IsNullOrWhiteSpace($maintenanceTempRoot)) {
             Write-Verbose "Temporaeres Arbeitsverzeichnis konnte nicht vollstaendig entfernt werden: $maintenanceTempRoot"
         }
     }
@@ -913,6 +954,66 @@ $script:uacRestrictedSteps = @{}
 # Schritte, die in diesem Lauf wegen aktiven Windows-Servicing ausbleiben.
 $script:servicingRestrictedSteps = @{}
 
+$tuiLaunched = $false
+$tuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
+if ($consoleInteractive) {
+    $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
+    if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
+    if ($wslBlockedReason) {
+        $tuiArgList += @('-WslBlockedReason', $wslBlockedReason)
+    }
+    elseif ($wslUnavailable) {
+        $tuiArgList += '-WslUnavailable'
+    }
+    if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
+    if ($mikTexSetup -in @('User', 'NotInstalled')) { $tuiArgList += '-MikTexNoElevation' }
+    if ($DisableWatchdog) { $tuiArgList += '-DisableWatchdog' }
+    if ($pendingRebootState.Pending) {
+        $tuiArgList += @('-PendingRebootReason', ($pendingRebootState.Reasons -join ', '))
+    }
+    if ($servicingState.Active) {
+        $tuiArgList += '-ServicingActive'
+        $tuiArgList += @('-ServicingActiveReason', ($servicingState.Reasons -join '; '))
+    }
+    $tuiLaunched = $true
+    & $powerShellPath @tuiArgList
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
+        Invoke-MaintenanceTempRootCleanup
+        exit 0
+    }
+}
+
+# Lauf-Sperre atomar erwerben, bevor Temp-Verzeichnis oder Signale angelegt
+# werden. Verliert diese Instanz das Rennen gegen einen parallel gestarteten
+# Lauf, erscheint die Warnung; interaktiv bleibt das TUI im
+# Konfigurationsmodus offen, sonst endet der Aufruf mit Exit-Code 95.
+$runLock = & $maintenanceModule {
+    param($Mode)
+    Enter-MaintenanceRunLock -Mode $Mode
+} 'Vollwartung'
+if (-not $runLock.Acquired) {
+    $raceActiveRun = $runLock.ActiveRun
+    Write-Host $raceActiveRun.Message -ForegroundColor Yellow
+    Write-Host 'Ein neuer Wartungslauf ist nicht moeglich, solange die Vollwartung aktiv ist.' -ForegroundColor Yellow
+    if ($consoleInteractive -and $tuiLaunched) {
+        $raceTuiArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath,
+            '-ActiveRun', '-ActiveRunMessage', $raceActiveRun.Message)
+        & $powerShellPath @raceTuiArgs
+        exit 0
+    }
+    exit 95
+}
+$scriptRunLock = $runLock
+
+# Eigenes temporaeres Arbeitsverzeichnis des Laufs neben dem Hauptskript
+# (parallel zu WinMaintenance.json und .secrets) anlegen. Schlaegt das fehl,
+# wird 'temp_WinMaintenance' im systemeigenen Temp-Verzeichnis verwendet.
+$maintenanceTempRoot = & $maintenanceModule {
+    param($ScriptDirectory)
+    Initialize-MaintenanceTempRoot -ScriptDirectory $ScriptDirectory
+} $PSScriptRoot
+
 # Abbruchsignal fuer die Kindprozesse: Der Elternprozess schreibt die Stufe
 # in eine Datei; die Modulfunktionen lesen sie an den Teilabschnitt-Grenzen.
 Get-ChildItem -LiteralPath $maintenanceTempRoot -Filter 'WinMaintenance_Abort_*.txt' -File -ErrorAction SilentlyContinue |
@@ -953,42 +1054,6 @@ Set-Content -LiteralPath $script:watchdogSignalPath -Value $(if ($script:watchdo
 $env:WINMAINTENANCE_WATCHDOG_SIGNAL = $script:watchdogSignalPath
 if ($script:watchdogDisabled) {
     Write-Host 'Watchdog fuer diesen Lauf deaktiviert (-DisableWatchdog); mit t wird er wieder aktiviert.' -ForegroundColor Yellow
-}
-
-$tuiLaunched = $false
-if ($PSCmdlet.ParameterSetName -eq 'Interactive' -and
-    $env:WINMAINTENANCE_TEST_CONTEXT -ne 'Current' -and $Host.Name -eq 'ConsoleHost') {
-    try { $interactive = -not [Console]::IsOutputRedirected } catch { $interactive = $false }
-    if ($interactive) {
-        $tuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
-        if (Test-Path -LiteralPath $tuiScript) {
-            $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
-            if ($wslPasswordRequired) { $tuiArgList += '-WslPasswordRequired' }
-            if ($wslBlockedReason) {
-                $tuiArgList += @('-WslBlockedReason', $wslBlockedReason)
-            }
-            elseif ($wslUnavailable) {
-                $tuiArgList += '-WslUnavailable'
-            }
-            if ($restrictedMode) { $tuiArgList += '-SkipElevation' }
-            if ($mikTexSetup -in @('User', 'NotInstalled')) { $tuiArgList += '-MikTexNoElevation' }
-            if ($DisableWatchdog) { $tuiArgList += '-DisableWatchdog' }
-            if ($pendingRebootState.Pending) {
-                $tuiArgList += @('-PendingRebootReason', ($pendingRebootState.Reasons -join ', '))
-            }
-            if ($servicingState.Active) {
-                $tuiArgList += '-ServicingActive'
-                $tuiArgList += @('-ServicingActiveReason', ($servicingState.Reasons -join '; '))
-            }
-            $tuiLaunched = $true
-            & $powerShellPath @tuiArgList
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
-                Invoke-MaintenanceTempRootCleanup
-                exit 0
-            }
-        }
-    }
 }
 
 # Strg+C waehrend des Laufs als Tasteneingabe empfangen, damit es den
@@ -1082,14 +1147,27 @@ if ($restrictedMode) {
     $script:bloatAutostartDisable = $false
 }
 
-# WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Ohne
-# Passwort bleibt der Schritt aus, sofern nicht das TUI ihn nach erfolgreicher
-# Abfrage aktiviert hat (dann steht er in der JSON).
+# WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Hat
+# das TUI ein sudo-Passwort erfolgreich geprueft und gespeichert, gilt der
+# Schritt weiter; ohne gueltiges Passwort bleibt er aus, auch wenn die
+# Auswahl im TUI frei aenderbar ist.
+if ($wslPasswordRequired -and $tuiLaunched -and $script:stepEnabled['Wsl']) {
+    try {
+        $postTuiWslCredential = Confirm-WslSudoCredential -NoPasswordPrompt
+        if ($postTuiWslCredential.Success) {
+            $wslPasswordRequired = $false
+        }
+    }
+    catch {
+        Write-Verbose "WSL-Passwort nach TUI nicht pruefbar: $($_.Exception.Message)"
+    }
+}
 if ($wslBlockedReason -or $wslUnavailable) {
     $script:stepEnabled['Wsl'] = $false
 }
-elseif ($wslPasswordRequired -and -not $tuiLaunched) {
+elseif ($wslPasswordRequired) {
     $script:stepEnabled['Wsl'] = $false
+    Write-Host 'Ubuntu-Update wird uebersprungen: kein gueltiges WSL-sudo-Passwort vorhanden.' -ForegroundColor Yellow
 }
 
 # ------------------------------------------------------------
@@ -1386,11 +1464,11 @@ foreach ($stepId in $stepDisplayNames.Keys) {
 # Numerische Schrittposition fuer Get-MaintenanceStepEventId. Die Ids sind
 # interne Kurznamen; nur die Position bestimmt den EventID-Block.
 $script:stepNumberByStepId = @{
-    'DiskCleanup' = 1; 'Sfc1' = 2; 'Dism' = 3; 'Sfc2' = 4; 'Defrag' = 5
-    'Choco' = 6; 'Bloatware' = 7; 'ComponentCleanup' = 8; 'MikTex' = 9
-    'Java' = 10; 'ArtCraft' = 11; 'Games' = 12; 'VirtualBox' = 13
-    'CliTools' = 14; 'Conda' = 15; 'DevCache' = 16; 'Wsl' = 17
-    'WinUpdate' = 18; 'Defender' = 19; 'Spybot' = 20; 'Store' = 21
+    'Sfc1' = 1; 'Dism' = 2; 'Sfc2' = 3; 'Choco' = 4; 'Bloatware' = 5
+    'ComponentCleanup' = 6; 'MikTex' = 7; 'Java' = 8; 'ArtCraft' = 9; 'Games' = 10
+    'VirtualBox' = 11; 'Conda' = 12; 'CliTools' = 13; 'DiskCleanup' = 14
+    'DevCache' = 15; 'Wsl' = 16; 'Defrag' = 17; 'Defender' = 18; 'Spybot' = 19
+    'WinUpdate' = 20; 'Store' = 21
 }
 
 function Write-MaintenanceStepSkip {
@@ -2845,40 +2923,15 @@ function Format-MaintenanceRepairResult {
 }
 
 # ============================================================
-# 1. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
-#    Verzeichnisse (Exit-Code 1)
-#    Der Watchdog beendet bei Zeitueberschreitung sofort (-ImmediateKillOnTimeout):
-#    cleanmgr laeuft im versteckten Wrapper ohne Fenster, ein sanfter Abbruch
-#    kann dort nicht greifen.
-# ============================================================
-if ($script:stepEnabled['DiskCleanup']) {
-    # Temp-Bereinigung, Papierkorb und cleanmgr sind die drei Unterpunkte des
-    # Schritts. Temp laeuft mit -SkipStepLog, damit es keinen eigenen
-    # Hauptschritt mehr vortaeuscht, aber weiterhin seinen Abschnitt und
-    # Abschlussmarker fuer den zweiten Balken schreibt. cleanmgr arbeitet
-    # alle Volumes in einem Aufruf ab; eine Laufwerksschleife gibt es hier
-    # bewusst nicht.
-    $diskCleanupSubSteps = @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
-        # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
-        Clear-TempDirectory -SkipStepLog
-        Invoke-DiskCleanup
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Datentraegerbereinigung'
-}
-
-# ============================================================
-# 2. SFC ScanNow - prueft und repariert Systemdateien (Exit-Code 2)
+# 1. SFC ScanNow - prueft und repariert Systemdateien (Exit-Code 1)
 #    DISM RestoreHealth ist eine Unteroption und laeuft nur, wenn sie im
 #    TUI aktiviert wurde. Der zweite SFC-Durchlauf folgt nur bei einer
-#    nachgewiesenen Reparatur (siehe Schritt 4).
+#    nachgewiesenen Reparatur (siehe Schritt 3).
 # ============================================================
 $sfcResult = $null
 if ($script:stepEnabled['Sfc1']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC ScanNow' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Sfc1'] -SubStepNames @('Systemsuche') -Action {
-        Invoke-SfcScan -StepName 'SFC ScanNow' -StepId 2 -ResultPath $script:sfcResultPath
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC ScanNow' -StepExitCode 1 -WatchdogMinutes $script:stepTimeout['Sfc1'] -SubStepNames @('Systemsuche') -Action {
+        Invoke-SfcScan -StepName 'SFC ScanNow' -StepId 1 -ResultPath $script:sfcResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $sfcResult = Read-MaintenanceRepairResult -Path $script:sfcResultPath
@@ -2888,14 +2941,14 @@ if ($script:stepEnabled['Sfc1']) {
 }
 
 # ============================================================
-# 3. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 3)
+# 2. DISM - repariert den Komponentenstore (WinSxS, Exit-Code 2)
 #    Die Funktion prueft zuerst mit ScanHealth und ruft RestoreHealth nur
 #    bei einem reparierbaren Store auf. Das Ergebnis entscheidet mit ueber
 #    den zweiten SFC-Durchlauf.
 # ============================================================
 $dismResult = $null
 if ($script:stepEnabled['Dism']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Dism'] -SubStepNames @('ScanHealth', 'RestoreHealth') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM RestoreHealth' -StepExitCode 2 -WatchdogMinutes $script:stepTimeout['Dism'] -SubStepNames @('ScanHealth', 'RestoreHealth') -Action {
         Repair-ComponentStore -ResultPath $script:dismResultPath
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2906,8 +2959,8 @@ if ($script:stepEnabled['Dism']) {
 }
 
 # ============================================================
-# 4. SFC (zweiter Durchlauf) - nur wenn SFC und DISM aktiv sind und
-#    mindestens einer von beiden tatsaechlich repariert hat (Exit-Code 4).
+# 3. SFC (zweiter Durchlauf) - nur wenn SFC und DISM aktiv sind und
+#    mindestens einer von beiden tatsaechlich repariert hat (Exit-Code 3).
 # ============================================================
 $sfcRepaired = ($null -ne $sfcResult -and [bool]$sfcResult.Repaired)
 $dismRepaired = ($null -ne $dismResult -and [bool]$dismResult.Repaired)
@@ -2920,8 +2973,8 @@ elseif (-not ($sfcRepaired -or $dismRepaired)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($sfc2Reason)) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Sfc2'] -SubStepNames @('Systemsuche') -Action {
-        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 4
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'SFC (zweiter Durchlauf)' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['Sfc2'] -SubStepNames @('Systemsuche') -Action {
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 3
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -2929,33 +2982,10 @@ if ([string]::IsNullOrWhiteSpace($sfc2Reason)) {
 }
 
 # ============================================================
-# 5. Defragmentierung - nur HDDs, SSDs werden uebersprungen
-#    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
-#    der Schritt-Watchdog bleibt daher deaktiviert.
-# ============================================================
-if ($script:stepEnabled['Defrag']) {
-    # Laufwerksliste fuer den zweiten Balken. Die Namen sind bewusst
-    # medienunabhaengig ('Laufwerk C:'), damit sie vor dem Schritt ohne
-    # zusaetzliche Get-DiskMediaType-Abfragen feststehen. Detailangaben
-    # (HDD/SSD, Retrim) stehen weiterhin im Tageslog.
-    $defragSubSteps = @(
-        & $maintenanceModule {
-            @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem } | ForEach-Object { "Laufwerk $($_.DriveLetter):" })
-        }
-    )
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
-        Optimize-Drive
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Defragmentierung'
-}
-
-# ============================================================
-# 6. Chocolatey - aktualisiert alle Pakete
+# 4. Chocolatey - aktualisiert alle Pakete
 # ============================================================
 if ($script:stepEnabled['Choco']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 6 -WatchdogMinutes $script:stepTimeout['Choco'] -SubStepNames @('Paket-Update', 'Nachbereinigung') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Chocolatey Upgrade' -StepExitCode 4 -WatchdogMinutes $script:stepTimeout['Choco'] -SubStepNames @('Paket-Update', 'Nachbereinigung') -Action {
         Update-ChocolateyPackage
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -2964,7 +2994,7 @@ if ($script:stepEnabled['Choco']) {
 }
 
 # ============================================================
-# 7. Bloatware entfernen - nach Chocolatey, damit neu mitinstallierte
+# 5. Bloatware entfernen - nach Chocolatey, damit neu mitinstallierte
 #    unerwuenschte Programme direkt wieder verschwinden. Der Watchdog ist
 #    standardmaessig deaktiviert (Timeout 0): Deinstallationen duerfen nicht
 #    gewaltsam abgebrochen werden. Wird im TUI ein Timeout gesetzt,
@@ -2984,7 +3014,7 @@ if ($script:stepEnabled['Bloatware']) {
         } $script:bloatAutostartDisable
     )
 
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
         Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3005,19 +3035,19 @@ if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -an
     }
     catch {
         Write-Host "Bloatware-Autostarts fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-        Write-MaintenanceStepEvent -Message "Bloatware-Autostarts fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-StepEventId -StepId 7 -Kind Error) -Type Error
-        $ExitCode = 7
+        Write-MaintenanceStepEvent -Message "Bloatware-Autostarts fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-StepEventId -StepId 5 -Kind Error) -Type Error
+        $ExitCode = 5
     }
 }
 
 # ============================================================
-# 8. DISM WinSxS-Bereinigung - entfernt abgeloeste
+# 6. DISM WinSxS-Bereinigung - entfernt abgeloeste
 #    Komponenten aus WinSxS (Exit-Code 8). Standardmaessig aus; nur auf
 #    ausdrueckliche Auswahl. Der Watchdog ist grosszuegig, weil der Lauf
 #    auch nach Patchtagen lange dauern kann.
 # ============================================================
 if ($script:stepEnabled['ComponentCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -SubStepNames @('Komponentenspeicher') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 6 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -SubStepNames @('Komponentenspeicher') -Action {
         Invoke-ComponentStoreCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3026,13 +3056,13 @@ if ($script:stepEnabled['ComponentCleanup']) {
 }
 
 # ============================================================
-# 9. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
-#    (Exit-Code 9). Shared-Setup: erhoeht mit 'miktex --admin'.
+# 7. MiKTeX/LaTeX - Paketdatenbank und Pakete aktualisieren
+#    (Exit-Code 7). Shared-Setup: erhoeht mit 'miktex --admin'.
 #    Benutzer-Setup: im Benutzerkontext ohne --admin und ohne UAC.
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB', 'LyX') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB', 'LyX') -Action {
         Update-MikTexPackage -RestrictedMode:$script:restrictedMode
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3041,13 +3071,13 @@ if ($script:stepEnabled['MikTex']) {
 }
 
 # ============================================================
-# 10. Java-Updates - Oracle JRE 8 x64/x86 (Exit-Code 10).
+# 8. Java-Updates - Oracle JRE 8 x64/x86 (Exit-Code 8).
 #    Benoetigt Administratorrechte; Watchdog 7 Minuten fuer Download
 #    und MSI-Installation je Architektur. Laufen Java-Prozesse der
 #    JRE-8-Installationen, wird mit Warnung uebersprungen.
 # ============================================================
 if ($script:stepEnabled['Java']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['Java'] -SubStepNames @('Java: Pruefung', 'Java: Aktualisierung') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Java-Updates' -StepExitCode 8 -WatchdogMinutes $script:stepTimeout['Java'] -SubStepNames @('Java: Pruefung', 'Java: Aktualisierung') -Action {
         if ($script:javaStopProcesses) { Update-JavaRuntime -StopJavaProcesses } else { Update-JavaRuntime }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3056,11 +3086,11 @@ if ($script:stepEnabled['Java']) {
 }
 
 # ============================================================
-# 11. ArtCraft-Apps aktualisieren - ArtCraft-Suite inklusive ArtCraft
-#     selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 11)
+# 9. ArtCraft-Apps aktualisieren - ArtCraft-Suite inklusive ArtCraft
+#    selbst und Launcher, headless ueber MSI/NSIS (Exit-Code 9)
 # ============================================================
 if ($script:stepEnabled['ArtCraft']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -SubStepNames @('ArtCraft: Pruefung', 'ArtCraft: Installation') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'ArtCraft-Apps aktualisieren' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['ArtCraft'] -SubStepNames @('ArtCraft: Pruefung', 'ArtCraft: Installation') -Action {
         Update-ArtCraftApplication
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3069,12 +3099,12 @@ if ($script:stepEnabled['ArtCraft']) {
 }
 
 # ============================================================
-# 12. Spiele aktualisieren - Steam, Ubisoft Connect, Epic, Knossos.NET,
-#     Meta Horizon Link und Rai Pal in dieser Reihenfolge (Exit-Code 12)
+# 10. Spiele aktualisieren - Steam, Ubisoft Connect, Epic, Knossos.NET,
+#     Meta Horizon Link und Rai Pal in dieser Reihenfolge (Exit-Code 10)
 # ============================================================
 $script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
 if ($script:stepEnabled['Games']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 12 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
         Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3083,12 +3113,12 @@ if ($script:stepEnabled['Games']) {
 }
 
 # ============================================================
-# 13. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 13).
+# 11. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 11).
 #    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
 #    Version; laufende virtuelle Maschinen fuehren zum Skip.
 # ============================================================
 if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -SubStepNames @('VirtualBox: Basisinstallation', 'VirtualBox: Extension Pack') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -SubStepNames @('VirtualBox: Basisinstallation', 'VirtualBox: Extension Pack') -Action {
         Update-VirtualBox
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3097,32 +3127,8 @@ if ($script:stepEnabled['VirtualBox']) {
 }
 
 # ============================================================
-# 14. CLI-Tools, JDownloader und BleachBit (Exit-Code 14)
-#    JDownloader und BleachBit haben keinen eigenen TUI-Eintrag; sie
-#    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, zwischen
-#    den CLI-Tools und Conda.
-# ============================================================
-if ($script:stepEnabled['CliTools']) {
-    # Statische Werkzeugliste plus Pester und die beiden Zusatzwerkzeuge.
-    # Die Reihenfolge entspricht dem Lauf; JDownloader und BleachBit laufen
-    # jetzt innerhalb von Update-CliTool, damit der Schritt erst nach ihnen
-    # abgeschlossen wird.
-    $cliToolSubSteps = @(
-        & $maintenanceModule {
-            @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name })
-        }
-    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini')
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
-        Update-CliTool -IncludeCompanionTools
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-Host "CLI-Tools aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
-}
-
-# ============================================================
-# 15. Conda - aktualisiert Conda selbst, optional alle Environments
-#     (laeuft im Benutzerkontext, Exit-Code 15)
+# 12. Conda - aktualisiert Conda selbst, optional alle Environments
+#     (laeuft im Benutzerkontext, Exit-Code 12)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
     # Conda selbst plus alle Environments ausser base, sofern die Unteroption
@@ -3138,7 +3144,7 @@ if ($script:stepEnabled['Conda']) {
             }
         )
     }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['Conda'] -SubStepNames $condaSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['Conda'] -SubStepNames $condaSubSteps -Action {
         Update-CondaPackage -SkipEnvironments:(-not $script:condaAllEnvironments)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3147,7 +3153,55 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 16. Entwickler-Caches leeren - pip, NuGet (Exit-Code 16)
+# 13. CLI-Tools, JDownloader und BleachBit (Exit-Code 13)
+#    JDownloader und BleachBit haben keinen eigenen TUI-Eintrag; sie
+#    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, nach Conda.
+# ============================================================
+if ($script:stepEnabled['CliTools']) {
+    # Statische Werkzeugliste plus Pester und die beiden Zusatzwerkzeuge.
+    # Die Reihenfolge entspricht dem Lauf; JDownloader und BleachBit laufen
+    # jetzt innerhalb von Update-CliTool, damit der Schritt erst nach ihnen
+    # abgeschlossen wird.
+    $cliToolSubSteps = @(
+        & $maintenanceModule {
+            @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name })
+        }
+    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini')
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
+        Update-CliTool -IncludeCompanionTools
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-Host "CLI-Tools aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
+}
+
+# ============================================================
+# 14. Datentraegerbereinigung - inkl. Systemdateien und temporaerer
+#    Verzeichnisse (Exit-Code 14)
+#    Der Watchdog beendet bei Zeitueberschreitung sofort (-ImmediateKillOnTimeout):
+#    cleanmgr laeuft im versteckten Wrapper ohne Fenster, ein sanfter Abbruch
+#    kann dort nicht greifen.
+# ============================================================
+if ($script:stepEnabled['DiskCleanup']) {
+    # Temp-Bereinigung, Papierkorb und cleanmgr sind die drei Unterpunkte des
+    # Schritts. Temp laeuft mit -SkipStepLog, damit es keinen eigenen
+    # Hauptschritt mehr vortaeuscht, aber weiterhin seinen Abschnitt und
+    # Abschlussmarker fuer den zweiten Balken schreibt. cleanmgr arbeitet
+    # alle Volumes in einem Aufruf ab; eine Laufwerksschleife gibt es hier
+    # bewusst nicht.
+    $diskCleanupSubSteps = @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
+        # Temp-Verzeichnisse zuerst leeren, damit ein cleanmgr-Abbruch sie nicht verhindert.
+        Clear-TempDirectory -SkipStepLog
+        Invoke-DiskCleanup
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'Datentraegerbereinigung'
+}
+
+# ============================================================
+# 15. Entwickler-Caches leeren - pip, NuGet (Exit-Code 15)
 # ============================================================
 if ($script:stepEnabled['DevCache']) {
     $devCacheSubSteps = @(
@@ -3155,7 +3209,7 @@ if ($script:stepEnabled['DevCache']) {
             @(Get-DevCacheDefinition | ForEach-Object { [string]$_.Name })
         }
     )
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['DevCache'] -SubStepNames $devCacheSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['DevCache'] -SubStepNames $devCacheSubSteps -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3164,10 +3218,10 @@ if ($script:stepEnabled['DevCache']) {
 }
 
 # ============================================================
-# 17. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 17)
+# 16. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 16)
 # ============================================================
 if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Wsl'] -SubStepNames @('apt-get') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['Wsl'] -SubStepNames @('apt-get') -Action {
         Update-WslDistribution -NoPasswordPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3176,7 +3230,63 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 18. Windows Update - OS-Updates installieren (Exit-Code 18)
+# 17. Defragmentierung - nur HDDs, SSDs werden uebersprungen
+#    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
+#    der Schritt-Watchdog bleibt daher deaktiviert.
+# ============================================================
+if ($script:stepEnabled['Defrag']) {
+    # Laufwerksliste fuer den zweiten Balken. Die Namen sind bewusst
+    # medienunabhaengig ('Laufwerk C:'), damit sie vor dem Schritt ohne
+    # zusaetzliche Get-DiskMediaType-Abfragen feststehen. Detailangaben
+    # (HDD/SSD, Retrim) stehen weiterhin im Tageslog.
+    $defragSubSteps = @(
+        & $maintenanceModule {
+            @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem } | ForEach-Object { "Laufwerk $($_.DriveLetter):" })
+        }
+    )
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
+        Optimize-Drive
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'Defragmentierung'
+}
+
+# ============================================================
+# 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
+# ============================================================
+if ($script:stepEnabled['Defender']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames @('Defender Update: Signaturupdate', 'Defender Update: Schnellscan') -Action {
+        Invoke-DefenderMaintenance
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan'
+}
+
+# ============================================================
+# 19. Spybot - Signaturen und Programm aktualisieren (Exit-Code 19).
+#    Der System-Scan mit Bereinigung ist die TUI-Unteroption
+#    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
+#    der Watchdog deckt auch lange Scans ab.
+# ============================================================
+if ($script:stepEnabled['Spybot']) {
+    $spybotSubSteps = if ($script:spybotScan) {
+        @('Spybot: Signaturupdate', 'Spybot: Scan')
+    }
+    else {
+        @('Spybot: Signaturupdate')
+    }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
+        if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
+}
+
+# ============================================================
+# 20. Windows Update - OS-Updates installieren (Exit-Code 20)
 # ============================================================
 if ($script:stepEnabled['WinUpdate']) {
     $winUpdateSubSteps = if ($script:windowsUpdateCacheClear) {
@@ -3185,7 +3295,7 @@ if ($script:stepEnabled['WinUpdate']) {
     else {
         @('Windows-Updates')
     }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
         try {
@@ -3205,39 +3315,6 @@ if ($script:stepEnabled['WinUpdate']) {
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
     Write-MaintenanceStepSkip -DisplayName 'Windows Update'
-}
-
-# ============================================================
-# 19. Defender - Signaturen + Schnellscan (Exit-Code 19)
-# ============================================================
-if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames @('Defender Update: Signaturupdate', 'Defender Update: Schnellscan') -Action {
-        Invoke-DefenderMaintenance
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan'
-}
-
-# ============================================================
-# 20. Spybot - Signaturen und Programm aktualisieren (Exit-Code 20).
-#    Der System-Scan mit Bereinigung ist die TUI-Unteroption
-#    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
-#    der Watchdog deckt auch lange Scans ab.
-# ============================================================
-if ($script:stepEnabled['Spybot']) {
-    $spybotSubSteps = if ($script:spybotScan) {
-        @('Spybot: Signaturupdate', 'Spybot: Scan')
-    }
-    else {
-        @('Spybot: Signaturupdate')
-    }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
-        if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
 }
 
 # ============================================================

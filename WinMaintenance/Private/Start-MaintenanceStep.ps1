@@ -19,7 +19,7 @@
         Position des Schritts im Wartungslauf (1 bis 89).
 
     .EXAMPLE
-        $sw = Start-MaintenanceStep -Name 'SFC' -StepId 2
+        $sw = Start-MaintenanceStep -Name 'SFC' -StepId 1
     #>
     # Reine Telemetrie: protokolliert nur Startzeit und EventLog, veraendert
     # keinen Systemzustand. Daher bewusst ohne ShouldProcess.

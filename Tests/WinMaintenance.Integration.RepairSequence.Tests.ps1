@@ -25,7 +25,7 @@ Describe 'SFC-Reparaturfolge (Integration)' {
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
-            ($ids | Where-Object { $_ -eq '10400' } | Measure-Object).Count | Should -Be 1
+            ($ids | Where-Object { $_ -eq '10300' } | Measure-Object).Count | Should -Be 1
 
             $logFile = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)[0]
             $logContent = Get-Content -LiteralPath $logFile.FullName -Raw
@@ -54,7 +54,7 @@ Describe 'SFC-Reparaturfolge (Integration)' {
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
-            ($ids | Where-Object { $_ -eq '10400' } | Measure-Object).Count | Should -Be 1
+            ($ids | Where-Object { $_ -eq '10300' } | Measure-Object).Count | Should -Be 1
 
             $logFile = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)[0]
             $logContent = Get-Content -LiteralPath $logFile.FullName -Raw

@@ -87,7 +87,7 @@
     if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal)')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
-        Write-MaintenanceEvent -Message 'Spiele aktualisieren abgebrochen (ShouldProcess/WhatIf).' -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Skipped) -Type Warning
+        Write-MaintenanceEvent -Message 'Spiele aktualisieren abgebrochen (ShouldProcess/WhatIf).' -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Skipped) -Type Warning
         return
     }
 
@@ -134,7 +134,7 @@
                     }
                 }
                 catch {
-                    Write-MaintenanceEvent -Message "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Error) -Type Error
+                    Write-MaintenanceEvent -Message "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
                     Write-Warning "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)"
                 }
             }
@@ -173,7 +173,7 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -StepId 12 -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $failures = @()
@@ -295,11 +295,11 @@
             throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -FailedPart $failures)
         }
 
-        Complete-MaintenanceStep -StepId 12 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Spiele-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Spiele-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
         throw
     }
 }

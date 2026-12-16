@@ -119,8 +119,8 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Temporaere Verzeichnisse leeren'
                 $log | Should -Match 'Temporaere Verzeichnisse: 4 Dateien und 1 Verzeichnisse geloescht, es verbleiben 0 Eintraege in Benutzung'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10100 }
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10101 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11400 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11401 }
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
@@ -410,7 +410,7 @@ Describe 'Clear-TempDirectory (temporaere Verzeichnisse)' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Temp-Bereinigung uebersprungen'
                 $log | Should -Match '=== Temporaere Verzeichnisse leeren uebersprungen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10102 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11402 }
             }
             finally {
                 Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
