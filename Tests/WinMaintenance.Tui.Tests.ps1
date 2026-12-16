@@ -93,7 +93,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
 
         $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should -Be 25
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 40
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 29
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
     }
 

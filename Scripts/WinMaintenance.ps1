@@ -937,7 +937,7 @@ $script:stepTimeout = @{
     'ComponentCleanup' = 41;
     'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
     'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 40
+    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 29
 }
 $script:javaStopProcesses = $false
 $script:bloatAutostartDisable = $true
@@ -3102,7 +3102,18 @@ if ($script:stepEnabled['ArtCraft']) {
 # 10. Spiele aktualisieren - Steam, Ubisoft Connect, Epic, Knossos.NET,
 #     Meta Horizon Link und Rai Pal in dieser Reihenfolge (Exit-Code 10)
 # ============================================================
-$script:gamesTimeoutMinutes = [Math]::Max(0, [int]$script:stepTimeout['Games'])
+$gamesBaseTimeout = [Math]::Max(0, [int]$script:stepTimeout['Games'])
+$gamesBudget = & $maintenanceModule {
+    param($BaseTimeoutMinutes)
+    Get-GameLauncherAdaptiveTimeout -TimeoutMinutes $BaseTimeoutMinutes
+} $gamesBaseTimeout
+$script:gamesTimeoutMinutes = [int]$gamesBudget.EffectiveTimeoutMinutes
+if ($script:stepEnabled['Games'] -and $gamesBudget.ExtraMinutes -gt 0) {
+    $remainingGbText = ([double]$gamesBudget.RemainingGigabytes).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+    $gamesBudgetMessage = "Spiele: Steam-Restdownload $remainingGbText GB; Steam-Budget $($gamesBudget.BaseSteamMinutes) -> $($gamesBudget.SteamMinutes) min, Schrittbudget $($gamesBudget.BaseTimeoutMinutes) -> $($gamesBudget.EffectiveTimeoutMinutes) min."
+    Write-Host $gamesBudgetMessage -ForegroundColor Gray
+    $gamesBudgetMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+}
 if ($script:stepEnabled['Games']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
         Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode

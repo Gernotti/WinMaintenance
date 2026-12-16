@@ -1,8 +1,8 @@
-# WinMaintenance – Versionshistorie
+﻿# WinMaintenance – Versionshistorie
 
-Stand: 16. Dezember 2026 · Aktuelle Version: 0.52.0
+Stand: 16. Dezember 2026 · Aktuelle Version: 0.53.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.52.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.53.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.53.0 - 2026-12-16
+
+- Steam-Zeitbudget: Der Standardanteil sinkt von 20 auf 9 Minuten, der Standard-Watchdog von „Spiele aktualisieren“ von 40 auf 29 Minuten (Ubisoft, Epic, Knossos.NET, Meta Horizon Link und Rai Pal je 3 Minuten, 5 Minuten Reserve). Die gespeicherten Konfigurationen `Scripts\WinMaintenance.json` und `Deploy\WinMaintenance.json` stehen ebenfalls auf 29 Minuten.
+- Adaptives Budget: `Get-SteamRemainingDownloadSize`, `Get-SteamAdaptiveTimeout` und `Get-GameLauncherAdaptiveTimeout` bilden die Restmenge aus `BytesToDownload − BytesDownloaded` und erhöhen Steam auf `max(9, 4 + 5 × angefangene GB Restdownload)` sowie das Gesamtbudget auf `max(29, Steam-Minuten + 20)` – ohne Sicherheitsobergrenze. Das Hauptskript setzt das erhöhte Budget vor dem Schritt für den äußeren Watchdog und die innere Wartezeit und protokolliert Restmenge und Budget. Beispiel: 1,80 GB Restdownload ergeben 14 Steam- und 34 Gesamtminuten, 5,39 GB ergeben 34 Steam- und 54 Gesamtminuten.
+- Steam-Aktivierung: `Enable-SteamPendingDownload` entfernt bei ausstehenden Updates vor dem Steam-Start das Pause-Bit 512 aus `StateFlags` und setzt eine in der Zukunft liegende `ScheduledAutoUpdate`-Planung auf 0; danach stößt `Update-SteamClient` wie bisher `steam://validate/<AppID>` an. Pausierte und zurückgestellte Downloads gelten nicht mehr vorab als übersprungen; bleibt ein Update nach dem Anstoß erneut zurückgestellt, greift weiterhin die Warnung als Rückfall.
+- Tests: neue Fälle für Restmengenberechnung, adaptive Formel ohne Obergrenze, Budgeterhöhung 29→34/54, laufendes Spiel/Steam, Manifest-Aktivierung für Pause/Zukunft sowie geänderte Standardwerte; README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
 
 ## 0.52.0 - 2026-12-16
 

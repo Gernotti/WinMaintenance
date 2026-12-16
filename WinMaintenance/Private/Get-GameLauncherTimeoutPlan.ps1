@@ -5,10 +5,10 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Der Schritt hat einen gemeinsamen
-        Watchdog (Standard 40 Minuten). Steam benoetigt wegen Anmeldung und
-        Client-Update-Check den groessten Anteil; die fuenf weiteren Launcher
-        bekommen einen kleinen, festen Anteil. Der Rest bleibt als Reserve
-        fuer Start, Protokollierung und das Beenden der Prozesse.
+        Watchdog (Standard 29 Minuten). Steam benoetigt wegen Anmeldung und
+        Client-Update-Check 9 Minuten Standardanteil; die fuenf weiteren
+        Launcher bekommen einen kleinen, festen Anteil. Der Rest bleibt als
+        Reserve fuer Start, Protokollierung und das Beenden der Prozesse.
 
         Die Aufteilung ist bewusst konservativ: Steam erhaelt hoechstens
         'Gesamtzeit minus 20 Minuten', die uebrigen Anbieter hoechstens sechs
@@ -16,10 +16,10 @@
         dass die Summe die Gesamtzeit nicht ueberschreitet.
 
     .PARAMETER TimeoutMinutes
-        Gesamtzeit des Schritts in Minuten.
+        Gesamtzeit des Schritts in Minuten (Standard 29).
 
     .EXAMPLE
-        Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
+        Get-GameLauncherTimeoutPlan -TimeoutMinutes 29
 
     .OUTPUTS
         PSCustomObject mit Steam, Auxiliary und Reserved (Minuten).
@@ -27,7 +27,7 @@
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [int]$TimeoutMinutes = 40
+        [int]$TimeoutMinutes = 29
     )
 
     $total = [Math]::Max(5, $TimeoutMinutes)
@@ -35,7 +35,7 @@
 
     # Fuenf Anbieter teilen sich den Rest. Ein Minimum von einer Minute je
     # Anbieter ist besser als ein sofortiger Abbruch; bei der Vorgabe von
-    # 40 Minuten bleiben drei Minuten je Anbieter und fuenf Minuten Reserve.
+    # 29 Minuten bleiben drei Minuten je Anbieter und fuenf Minuten Reserve.
     $auxiliaryCount = 5
     $remaining = [Math]::Max($auxiliaryCount, $total - $steam)
     $auxiliary = [int][Math]::Floor($remaining / $auxiliaryCount) - 1

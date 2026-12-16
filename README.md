@@ -561,8 +561,8 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 40 Minuten |
-| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, `steam://validate/<AppID>` fuer zurueckgestellte Updates, danach `-shutdown`) |
+| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert |
+| `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, aktiviert pausierte/zurueckgestellte Manifeste, `steam://validate/<AppID>`, danach `-shutdown`) |
 | `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
 | `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
@@ -893,11 +893,26 @@ in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
 
 Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft, Epic und
 Meta Horizon Link aktualisierten Stände sieht. Der Standard-Watchdog beträgt
-**40 Minuten**; daraus werden Steam 20 Minuten und Ubisoft, Epic, Knossos.NET,
+**29 Minuten**; daraus werden Steam 9 Minuten und Ubisoft, Epic, Knossos.NET,
 Meta Horizon Link sowie Rai Pal je 3 Minuten zugeteilt, 5 Minuten bleiben als
-Reserve. Läuft ein Anbieter in einen Fehler, werden die übrigen weiterhin
-versucht; der Schritt schlägt am Ende fehl, wenn mindestens ein Anbieter einen
-Fehler gemeldet hat.
+Reserve.
+
+Vor dem Start des Schritts prüft `Get-GameLauncherAdaptiveTimeout` die
+ausstehenden Steam-Updates. Aus `BytesToDownload − BytesDownloaded` aller Apps,
+die ein Update anfordern und nicht auf „nur beim Start aktualisieren“ stehen,
+wird die Restmenge gebildet. Steam erhält dann
+`max(9, 4 + 5 × angefangene GB Restdownload)` Minuten; das Gesamtbudget wächst
+auf `max(29, Steam-Minuten + 20)`. Eine zusätzliche Obergrenze gibt es nicht:
+Liegen reale Downloads vor, dauert das Update eben seine Zeit, und die
+Timeouts dienen der Erkennung irregulärer Hänger. Das erhöhte Budget gilt für
+den äußeren Watchdog des Schritts und die innere Steam-Wartezeit; das Log nennt
+Restmenge und beide Budgetwerte. Beispiele: 1,80 GB Restdownload ergeben
+14 Steam-Minuten und 34 Minuten gesamt, 5,39 GB ergeben 34 Steam- und 54
+Gesamtminuten. Läuft Steam oder ein Spiel, bleibt das Standardbudget.
+
+Läuft ein Anbieter in einen Fehler, werden die übrigen weiterhin versucht;
+der Schritt schlägt am Ende fehl, wenn mindestens ein Anbieter einen Fehler
+gemeldet hat.
 
 Knossos.NET meldet beim Start Launcher-, Kampagnen- und Engine-Aktualisierungen
 selbst an (`auto_update` und `auto_update_fso_builds` in den Einstellungen). Der
@@ -962,17 +977,21 @@ deshalb nicht nötig.
 
 Steam plant ausstehende Spiel-Updates selbst ein: `ScheduledAutoUpdate` im
 App-Manifest steht dann Tage in der Zukunft, der Client protokolliert
-`Update delayed`, und `-silent -login` allein lädt nichts. Für jede ausstehende
-App stößt der Schritt deshalb nach der Anmeldung `steam://validate/<AppID>` an;
-der laufende Client holt das Update dann sofort (im Test 16.11.2026: 6 MB in
-unter einer Minute, aus „Update delayed“ wurde ein abgeschlossenes Update).
-Das Log nennt je App `Update erzwungen (steam://validate/…; von Steam
-zurückgestellt bis …)`. Nicht erzwungen werden bewusst:
+`Update delayed`, und `-silent -login` allein lädt nichts. Pausierte Downloads
+tragen `StateFlags` Bit 512. Solange Steam nicht läuft, bereitet der Schritt
+beide Fälle vor dem Start vor (`Enable-SteamPendingDownload`): Er entfernt
+Bit 512 aus `StateFlags` und setzt einen in der Zukunft liegenden
+`ScheduledAutoUpdate`-Wert auf 0. Danach startet Steam und stößt für jede
+ausstehende App `steam://validate/<AppID>` an; der laufende Client holt das
+Update dann sofort (im Test 16.11.2026: 6 MB in unter einer Minute, aus
+„Update delayed“ wurde ein abgeschlossenes Update). Das Log nennt
+`pausierter Download wird aktiviert (Pause-Bit entfernt)`,
+`geplante Aktualisierung (…) wird auf sofort umgestellt` sowie
+`Update erzwungen (steam://validate/…; sofort ausstehend/geplante
+Aktualisierung aufgehoben)`. Nicht erzwungen werden bewusst:
 
-- Downloads, die der Benutzer in Steam **pausiert** hat (`StateFlags` Bit 512),
 - Spiele, die Steam laut `AutoUpdateBehavior` 1 **nur beim Spielstart**
   aktualisiert,
-- Apps, deren Update bereits läuft (die laufenden Update-Bits sind gesetzt),
 - Apps ohne `StateFlags` Bit 2 (kein Update angefordert, etwa beim
   Deinstallieren).
 
@@ -981,13 +1000,12 @@ Schritt wartet nicht auf sie. Die Validierung prüft die Spieldateien und kann
 dadurch modifizierte Dateien ersetzen – für den Regelfall ist das gewünscht,
 weil ohnehin ein Update ansteht.
 
-Bleibt ein Update trotz des Anstoßes zurückgestellt – geplanter Zeitpunkt
-hinter dem Ende des Wartungsfensters und noch kein Byte geladen –, gilt die App
-ebenfalls als übersprungen und wird als Warnung des Schritts 11 gemeldet; der
-Schritt wartet nicht darauf und schlägt nicht fehl. Beispiel 16.11.2026:
-SpaceEngine, `Update delayed for 810719 secs` (9,4 Tage),
-`BytesDownloaded` 0. Vorher lief der Schritt deshalb 20 Minuten ins Zeitlimit
-und meldete Exit-Code 11.
+Bleibt ein Update trotz des Anstoßes erneut zurückgestellt – geplanter
+Zeitpunkt wieder hinter dem Ende des Wartungsfensters und noch kein Byte
+geladen –, gilt die App als übersprungen und wird als Warnung des Schritts 10
+gemeldet; der Schritt wartet nicht darauf und schlägt nicht fehl. Beispiel
+16.11.2026: SpaceEngine, `Update delayed for 810719 secs` (9,4 Tage),
+`BytesDownloaded` 0.
 
 **Ubisoft Connect:** Erkannt wird der Launcher über den Deinstallationseintrag
 oder den Standardpfad `Program Files (x86)\Ubisoft\Ubisoft Game Launcher`. Läuft

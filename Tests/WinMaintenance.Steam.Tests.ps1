@@ -340,16 +340,40 @@ Describe 'Update-SteamClient' {
             }
         }
 
-        It 'erzwingt keinen pausierten Download und wertet ihn als uebersprungen' {
+        It 'aktiviert einen pausierten Download und laedt ihn herunter' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_paused_' + [guid]::NewGuid().ToString('N'))
+            $steamApps = Join-Path $root 'steamapps'
+            New-Item -ItemType Directory -Path $steamApps -Force | Out-Null
+            $manifest = Join-Path $steamApps 'appmanifest_410340.acf'
+            [IO.File]::WriteAllText($manifest, @'
+"AppState"
+{
+	"appid"		"410340"
+	"name"		"Liftoff"
+	"StateFlags"		"518"
+	"ScheduledAutoUpdate"		"0"
+}
+'@, (New-Object Text.UTF8Encoding $false))
+            $marker = Join-Path $root 'updated.marker'
             Mock Get-SteamInstallation {
-                [pscustomobject]@{ SteamPath = 'C:\Steam'; SteamExe = 'C:\Steam\steam.exe'; AutoLoginUser = 'tester'; RunningAppID = 0 }
+                [pscustomobject]@{ SteamPath = $root; SteamExe = (Join-Path $root 'steam.exe'); AutoLoginUser = 'tester'; RunningAppID = 0 }
             }
             Mock Get-SteamAppState {
-                @([pscustomobject]@{
-                        Library = 'C:\Steam\steamapps'; AppId = '410340'; Name = 'Liftoff'; StateFlags = 518
-                        BytesDownloaded = 100; BytesToDownload = 6097029; LastUpdated = 1000
-                        ScheduledAutoUpdate = 0; AutoUpdateBehavior = 0
-                    })
+                if (Test-Path -LiteralPath $marker) {
+                    @([pscustomobject]@{
+                            Library = $steamApps; AppId = '410340'; Name = 'Liftoff'; StateFlags = 4
+                            BytesDownloaded = 6097029; BytesToDownload = 6097029; LastUpdated = 2000
+                            ScheduledAutoUpdate = 0; AutoUpdateBehavior = 0
+                        })
+                }
+                else {
+                    Set-Content -LiteralPath $marker -Value 'seen' -Encoding Ascii
+                    @([pscustomobject]@{
+                            Library = $steamApps; AppId = '410340'; Name = 'Liftoff'; StateFlags = 518
+                            BytesDownloaded = 100; BytesToDownload = 6097029; LastUpdated = 1000
+                            ScheduledAutoUpdate = 0; AutoUpdateBehavior = 0
+                        })
+                }
             }
             Mock Get-SteamClientVersion { '1794536281' }
             Mock Read-SteamLogDelta { [pscustomobject]@{ Text = '[Logged On, 4, 7]' + "`n" + 'Nothing to do'; Offset = 0 } }
@@ -359,16 +383,78 @@ Describe 'Update-SteamClient' {
             Mock Write-EventLog { }
             Mock Get-Process { @() }
 
-            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_' + [guid]::NewGuid().ToString('N') + '.log')
+            $log = Join-Path $root 'steam.log'
             try {
                 Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
                 $content = Get-Content -LiteralPath $log -Raw
-                $content | Should -Match 'Liftoff: Download ist in Steam pausiert'
-                $content | Should -Match 'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
-                Should -Invoke Start-Process -Times 1 -Exactly -Scope It
+                $content | Should -Match 'Liftoff: pausierter Download wird aktiviert \(Pause-Bit entfernt\)'
+                $content | Should -Match 'Liftoff: Update erzwungen \(steam://validate/410340; sofort ausstehend\)'
+                $content | Should -Match 'Liftoff: aktualisiert'
+                $content | Should -Match 'Steam: 1 Spiele aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                ([IO.File]::ReadAllText($manifest)) | Should -Match '"StateFlags"\s+"6"'
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains 'steam://validate/410340' }
             }
             finally {
-                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'aktiviert ein in die Zukunft verschobenes Update und laedt es herunter' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_steam_sched_' + [guid]::NewGuid().ToString('N'))
+            $steamApps = Join-Path $root 'steamapps'
+            New-Item -ItemType Directory -Path $steamApps -Force | Out-Null
+            $manifest = Join-Path $steamApps 'appmanifest_410340.acf'
+            $future = [DateTimeOffset]::UtcNow.AddDays(3).ToUnixTimeSeconds()
+            [IO.File]::WriteAllText($manifest, @"
+"AppState"
+{
+	"appid"		"410340"
+	"name"		"Liftoff"
+	"StateFlags"		"6"
+	"ScheduledAutoUpdate"		"$future"
+}
+"@, (New-Object Text.UTF8Encoding $false))
+            $marker = Join-Path $root 'updated.marker'
+            Mock Get-SteamInstallation {
+                [pscustomobject]@{ SteamPath = $root; SteamExe = (Join-Path $root 'steam.exe'); AutoLoginUser = 'tester'; RunningAppID = 0 }
+            }
+            Mock Get-SteamAppState {
+                if (Test-Path -LiteralPath $marker) {
+                    @([pscustomobject]@{
+                            Library = $steamApps; AppId = '410340'; Name = 'Liftoff'; StateFlags = 4
+                            BytesDownloaded = 6097029; BytesToDownload = 6097029; LastUpdated = 2000
+                            ScheduledAutoUpdate = 0; AutoUpdateBehavior = 0
+                        })
+                }
+                else {
+                    Set-Content -LiteralPath $marker -Value 'seen' -Encoding Ascii
+                    @([pscustomobject]@{
+                            Library = $steamApps; AppId = '410340'; Name = 'Liftoff'; StateFlags = 6
+                            BytesDownloaded = 0; BytesToDownload = 6097029; LastUpdated = 1000
+                            ScheduledAutoUpdate = $future; AutoUpdateBehavior = 0
+                        })
+                }
+            }
+            Mock Get-SteamClientVersion { '1794536281' }
+            Mock Read-SteamLogDelta { [pscustomobject]@{ Text = '[Logged On, 4, 7]' + "`n" + 'Nothing to do'; Offset = 0 } }
+            Mock Start-Process { }
+            Mock Stop-SteamClient { $true }
+            Mock Start-Sleep { }
+            Mock Write-EventLog { }
+            Mock Get-Process { @() }
+
+            $log = Join-Path $root 'steam.log'
+            try {
+                Update-SteamClient -SkipContextSwitch -TimeoutMinutes 1 -LogPath $log
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should -Match 'Liftoff: geplante Aktualisierung .* wird auf sofort umgestellt'
+                $content | Should -Match 'Liftoff: Update erzwungen \(steam://validate/410340; geplante Aktualisierung aufgehoben\)'
+                $content | Should -Match 'Liftoff: aktualisiert'
+                ([IO.File]::ReadAllText($manifest)) | Should -Match '"ScheduledAutoUpdate"\s+"0"'
+                Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains 'steam://validate/410340' }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
 

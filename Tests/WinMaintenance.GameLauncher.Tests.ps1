@@ -23,6 +23,15 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
     InModuleScope WinMaintenance {
 
+        It 'teilt die Standardwerte 29 Minuten in 9 plus fuenfmal 3 mit Reserve' {
+            $plan = Get-GameLauncherTimeoutPlan
+
+            $plan.Steam | Should -Be 9
+            $plan.Auxiliary | Should -Be 3
+            $plan.Reserved | Should -Be 5
+            ($plan.Steam + 5 * $plan.Auxiliary + $plan.Reserved) | Should -Be 29
+        }
+
         It 'teilt 40 Minuten in 20 plus fuenfmal 3 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
 
