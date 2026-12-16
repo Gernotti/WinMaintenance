@@ -43,6 +43,14 @@
         Intern: eingeschraenkter Benutzermodus ohne UAC. Ein Update unter
         Program Files wird ohne Download uebersprungen.
 
+    .PARAMETER ResultPath
+        Intern: Datei, in der der erhoehte Kindprozess sein Ergebnis als JSON
+        ablegt. Ohne Angabe wird nur das Ergebnisobjekt zurueckgegeben.
+
+    .OUTPUTS
+        PSCustomObject mit Name, Status (aktualisiert, bereits aktuell,
+        uebersprungen oder abgebrochen) und Reason. Fehler werden geworfen.
+
     .EXAMPLE
         Update-Occt
 
@@ -61,8 +69,25 @@
 
         [switch]$SkipElevation,
 
-        [switch]$RestrictedMode
+        [switch]$RestrictedMode,
+
+        [string]$ResultPath
     )
+
+    $resultPath = $ResultPath
+    $completeOutcome = {
+        param([string]$Status, [string]$Reason)
+
+        $outcome = [pscustomobject]@{
+            Name = 'OCCT'
+            Status = $Status
+            Reason = $Reason
+        }
+        if (-not [string]::IsNullOrWhiteSpace($resultPath)) {
+            [IO.File]::WriteAllText($resultPath, ($outcome | ConvertTo-Json -Depth 3 -Compress), (New-Object Text.UTF8Encoding $false))
+        }
+        return $outcome
+    }
 
     $stepName = 'OCCT'
     $installation = Get-OcctInstallation -Path $Path
@@ -73,7 +98,7 @@
         Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
         Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
-        return
+        return (& $completeOutcome 'uebersprungen' $message)
     }
 
     $runningProcesses = @(Get-Process -Name 'OCCT', 'OCCTGUI' -ErrorAction SilentlyContinue)
@@ -84,14 +109,14 @@
         Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
         Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
         Write-Warning $message
-        return
+        return (& $completeOutcome 'uebersprungen' $message)
     }
 
     if (-not $PSCmdlet.ShouldProcess('OCCT', "auf Updates pruefen und '$($installation.ExePath)' ersetzen")) {
         $skipStopwatch = Start-MaintenanceStep -StepId 13 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
-        return
+        return (& $completeOutcome 'abgebrochen' 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).')
     }
 
     $isElevated = Test-IsElevated
@@ -102,14 +127,17 @@
         $childScript = Join-Path $tempDirectory 'update-occt.ps1'
         $moduleManifest = (Resolve-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'WinMaintenance.psd1')).Path
 
+        $resultFile = Join-Path $tempDirectory 'result.json'
         $childParameters = @{
             SkipElevation = $true
             LogPath = $LogPath
+            ResultPath = $resultFile
         }
         if ($Path) {
             $childParameters.Path = $Path
         }
-        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-Occt' -Parameters $childParameters -LogPath $LogPath
+        $childCall = Format-MaintenanceChildCall -CommandName 'Update-Occt' -Parameters $childParameters
+        $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -Call "`$null = $childCall" -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
         try {
@@ -123,11 +151,17 @@
                 $appendedText = (Read-SteamLogDelta -Path $LogPath -Offset $logOffsetBefore).Text
                 throw (New-MaintenanceContextFailureException -FunctionName 'OCCT-Update' -ExitCode $exitCode -Text $appendedText)
             }
+            if (-not (Test-Path -LiteralPath $resultFile)) {
+                throw 'OCCT: Der erhoehte Kindprozess hat kein Ergebnis hinterlassen.'
+            }
+            $childOutcome = Get-Content -LiteralPath $resultFile -Raw -Encoding UTF8 | ConvertFrom-Json
+            $childStatus = if ($null -ne $childOutcome.PSObject.Properties['Status']) { [string]$childOutcome.Status } else { 'uebersprungen' }
+            $childReason = if ($null -ne $childOutcome.PSObject.Properties['Reason']) { [string]$childOutcome.Reason } else { $null }
+            return (& $completeOutcome $childStatus $childReason)
         }
         finally {
             Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
-        return
     }
 
     $workDirectory = $null
@@ -149,7 +183,7 @@
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning $message
-            return
+            return (& $completeOutcome 'uebersprungen' $message)
         }
 
         "OCCT: verfuegbar $($release.Version) ($($release.DownloadUrl))" |
@@ -164,7 +198,7 @@
             "OCCT: bereits aktuell ($($release.Version))." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
-            return
+            return (& $completeOutcome 'bereits aktuell' $null)
         }
 
         if ($needsElevation -and $RestrictedMode) {
@@ -174,7 +208,7 @@
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning $message
-            return
+            return (& $completeOutcome 'uebersprungen' $message)
         }
 
         $workDirectory = Join-Path (Get-MaintenanceTempRoot) ('WinMaintenance_OCCT_' + [guid]::NewGuid().ToString('N'))
@@ -192,7 +226,7 @@
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning $message
-            return
+            return (& $completeOutcome 'uebersprungen' $message)
         }
 
         $downloadItem = Get-Item -LiteralPath $downloadPath -ErrorAction Stop
@@ -224,7 +258,7 @@
             Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
             Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
             Write-Warning $message
-            return
+            return (& $completeOutcome 'uebersprungen' $message)
         }
 
         $suffix = [guid]::NewGuid().ToString('N')
@@ -267,6 +301,7 @@
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceEvent -Message "OCCT auf $($release.Version) aktualisiert." -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Info) -Type Information
         Complete-MaintenanceStep -StepId 13 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        return (& $completeOutcome 'aktualisiert' $null)
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath

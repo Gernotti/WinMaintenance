@@ -42,6 +42,7 @@ Describe 'Lauf-Sperre (paralleler Lauf)' {
                 Exit-MaintenanceRunLock -Lock $lock
                 $lock = $null
                 (Get-MaintenanceActiveRun -LockPath $path) | Should -Be $null
+                (Test-Path -LiteralPath $path) | Should -Be $false
             }
             finally {
                 if ($null -ne $lock) { Exit-MaintenanceRunLock -Lock $lock }
@@ -63,14 +64,21 @@ Describe 'Lauf-Sperre (paralleler Lauf)' {
                 $null -ne $second.ActiveRun | Should -Be $true
                 $second.ActiveRun.Message | Should -Match 'Vollwartung ist noch aktiv'
 
-                Exit-MaintenanceRunLock -Lock $first
-                $first = $null
+                # Freigeben eines nicht erworbenen Lock-Objekts darf die aktive
+                # Sperrdatei des ersten Prozesses nicht entfernen.
                 Exit-MaintenanceRunLock -Lock $second
                 $second = $null
+                (Test-Path -LiteralPath $path) | Should -Be $true
+                ($null -ne (Get-MaintenanceActiveRun -LockPath $path)) | Should -Be $true
+
+                Exit-MaintenanceRunLock -Lock $first
+                $first = $null
+                (Test-Path -LiteralPath $path) | Should -Be $false
 
                 $again = Enter-MaintenanceRunLock -LockPath $path
                 $again.Acquired | Should -Be $true
                 Exit-MaintenanceRunLock -Lock $again
+                (Test-Path -LiteralPath $path) | Should -Be $false
             }
             finally {
                 if ($null -ne $first) { Exit-MaintenanceRunLock -Lock $first }
@@ -88,6 +96,7 @@ Describe 'Lauf-Sperre (paralleler Lauf)' {
                 $lock = Enter-MaintenanceRunLock -LockPath $path
                 $lock.Acquired | Should -Be $true
                 Exit-MaintenanceRunLock -Lock $lock
+                (Test-Path -LiteralPath $path) | Should -Be $false
             }
             finally {
                 Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue

@@ -116,7 +116,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceForceCurrentContext = $false
             Mock Update-JDownloader { $script:companionCalls += 'JDownloader' }
             Mock Update-BleachBitWinapp2 { $script:companionCalls += 'BleachBit' }
-            Mock Update-Occt { $script:companionCalls += 'OCCT' }
+            Mock Update-Occt { $script:companionCalls += 'OCCT'; [pscustomobject]@{ Name = 'OCCT'; Status = 'aktualisiert'; Reason = $null } }
             $script:companionCalls = @()
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -128,9 +128,71 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 ($script:companionCalls -join ',') | Should -Be 'JDownloader,BleachBit,OCCT'
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'zaehlt OCCT als bereits aktuelles Werkzeug in der Gesamtsumme mit' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-JDownloader { }
+            Mock Update-BleachBitWinapp2 { }
+            Mock Update-Occt { [pscustomobject]@{ Name = 'OCCT'; Status = 'bereits aktuell'; Reason = $null } }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -IncludeCompanionTools
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
+                $log.LastIndexOf('CLI-Tools: 1 aktualisiert') | Should -BeGreaterThan $log.LastIndexOf('=== OCCT')
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'schreibt im Kindprozess die Zaehler fuer den Elternprozess in eine Datei' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-JDownloader { }
+            Mock Update-BleachBitWinapp2 { }
+            Mock Update-Occt { throw 'darf im Kindprozess nicht laufen' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $countsFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.json')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -IncludeCompanionTools -SkipStepLifecycle -CountsPath $countsFile
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Not -Match 'CLI-Tools: \d+ aktualisiert'
+                $counts = Get-Content -LiteralPath $countsFile -Raw | ConvertFrom-Json
+                $counts.updated | Should -Be 1
+                $counts.current | Should -Be 0
+                $counts.skipped | Should -Be 0
+                $counts.counted | Should -Be 1
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile, $countsFile -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -140,11 +202,16 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             Mock Test-IsElevated { $true }
             Mock Invoke-UnelevatedScript {
                 $script:childText = [IO.File]::ReadAllText($ScriptPath)
+                $countsMatch = [regex]::Match($script:childText, "-CountsPath '((?:[^']|'')+)'")
+                if ($countsMatch.Success) {
+                    $countsFile = $countsMatch.Groups[1].Value.Replace("''", "'")
+                    [IO.File]::WriteAllText($countsFile, '{"updated":1,"current":2,"skipped":0,"failed":[],"counted":3}', (New-Object Text.UTF8Encoding $false))
+                }
                 0
             }
             $script:childText = ''
             $script:occtCalls = 0
-            Mock Update-Occt { $script:occtCalls++ }
+            Mock Update-Occt { $script:occtCalls++; [pscustomobject]@{ Name = 'OCCT'; Status = 'aktualisiert'; Reason = $null } }
             $script:MaintenanceForceCurrentContext = $false
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -155,9 +222,12 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
                 $script:occtCalls | Should -Be 1
                 $script:childText | Should -Match 'SkipStepLifecycle'
+                $script:childText | Should -Match 'CountsPath'
                 Should -Invoke Invoke-UnelevatedScript -Times 1 -Exactly
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
+                $log | Should -Match 'CLI-Tools: 2 aktualisiert, 2 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
+                ([regex]::Matches($log, '=== CLI-Tools aktualisieren \|')).Count | Should -Be 1
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

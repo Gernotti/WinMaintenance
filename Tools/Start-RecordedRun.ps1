@@ -25,7 +25,10 @@
 
     Die Engine des Kindprozesses und der Rechtekontext der Start-Shell werden
     ueber Schalter festgelegt. Sie werden geprueft, nicht umgeschaltet: Das
-    ConPTY-Kind erbt den Token der Start-Shell.
+    ConPTY-Kind erbt den Token der Start-Shell. Ist die Start-Shell nicht
+    erhoeht, wird WinMaintenance zwingend mit -SkipElevation gestartet, damit
+    es keine eigene erhoehte Shell per UAC startet und die Aufzeichnung im
+    ConPTY erhalten bleibt.
 
     Alle Aufzeichnungen landen im Benutzerprofil, also neben dem Tageslog des
     Laufs. Der Zeitstempel folgt dem Tageslog (Jahr-Monat-Tag_Stunde-Minute);
@@ -505,6 +508,11 @@ New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 $maintenanceArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath)
 if ($UseSavedConfig) {
     $maintenanceArguments += '-UseSavedConfig'
+}
+# Eine nicht erhoehte Start-Shell verhindert den UAC-Selbstneustart von
+# WinMaintenance, damit der gesamte Lauf durch die ConPTY-Aufzeichnung laeuft.
+if (-not $isAdmin -and ($ScriptArgument -notcontains '-SkipElevation')) {
+    $maintenanceArguments += '-SkipElevation'
 }
 $maintenanceArguments += $ScriptArgument
 

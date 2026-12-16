@@ -129,7 +129,10 @@ speichert, Esc beendet; Enter und der automatische Start sind mit Warnung
 gesperrt. Nicht-interaktive Aufrufe (`-UseSavedConfig`, `-AllSteps`) enden mit
 Exit-Code **95**. Die Sperre wird atomar unmittelbar vor dem eigentlichen Lauf
 erworben (Temp-Verzeichnis und Signale entstehen erst danach) und am Laufende
-freigegeben; nach einem Absturz gibt Windows das Dateihandle automatisch frei.
+freigegeben; dabei schließt das Skript das Dateihandle und entfernt
+`WinMaintenance_active.json`. Nach einem Absturz gibt Windows das Dateihandle
+automatisch frei; eine verbliebene Datei ohne offenes Handle blockiert keinen
+neuen Lauf.
 Die Konfiguration `WinMaintenance.json` wird einmalig nach dem TUI vor dem
 ersten Schritt gelesen; spätere Änderungen durch eine zweite Instanz
 beeinflussen den laufenden Lauf nicht.
@@ -225,8 +228,9 @@ Abschlusszeile, z. B.
 mit vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
 (z. B. bei `-WhatIf`), Fehler als `gescheitert` mit `Fehler: …` – damit ist
 auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. Die Ausgaben von `winget`, `sfc`
-und den CLI-Tools werden mit der passenden Codepage dekodiert (Umlaute und
-Rahmenzeichen bleiben lesbar).
+und den CLI-Tools werden mit der passenden Codepage dekodiert (`winget` unter
+Windows PowerShell 5.1 ausdrücklich als UTF-8); Umlaute und Rahmenzeichen
+bleiben lesbar.
 
 Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
@@ -801,13 +805,16 @@ Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `pi update --extensions`). Mit `-IncludeCompanionTools` folgen JDownloader,
 BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten Vollauf
 werden die Benutzerwerkzeuge im de-elevierten Kindprozess ausgeführt, während
-OCCT erhöht im Elternprozess läuft. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
+OCCT erhöht im Elternprozess läuft. Der Kindprozess übergibt seine Zähler an
+den Elternprozess; OCCT zählt mit seinem Ergebnis (aktualisiert, bereits aktuell
+oder übersprungen) in derselben Gesamtsumme mit. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
 `Command`, `Arguments`, `Description`, `UpToDatePattern`, optional
 `VersionCheck`). Fehlt ein Werkzeug, wird es
 übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.
 Der Abschluss steht als Zeile
-`CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log.
+`CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log;
+sie erscheint nach OCCT und umfasst auch dessen Ergebnis.
 
 Ob ein Werkzeug wirklich etwas geändert hat, entscheidet seine Ausgabe: Meldet es
 selbst, dass nichts zu tun war (z. B. `opencode`: „already installed“, `llmfit`:
@@ -1309,6 +1316,11 @@ gelöschten LOG-, ZIP- und Aufzeichnungsdateien, die übersprungenen Dateien
 sowie die freigegebene Datenmenge. Nicht löschbare Dateien erscheinen als
 Warnung (EventID 2011), der Lauf läuft weiter.
 
+**Aufzeichnung:** `Start-RecordedRun.ps1` startet WinMaintenance in einer nicht
+erhöhten Shell zwingend mit `-SkipElevation`, damit der UAC-Selbstneustart keine
+eigene Shell öffnet und der gesamte Lauf im ConPTY-Mitschnitt bleibt. In einer
+erhöhten Shell erbt das Kind den erhöhten Token direkt.
+
 ### Windows-Update-Cache leeren (Unteroption)
 
 das TUI bietet unter dem Schritt „Windows Update“ die Unteroption
@@ -1366,6 +1378,9 @@ unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 13
 
 `Update-Occt` läuft ebenfalls mit dem Schalter **CLI-Tools aktualisieren**
 (Schritt 13) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
+Es liefert ein Ergebnisobjekt mit Status `aktualisiert`, `bereits aktuell`,
+`uebersprungen` oder `abgebrochen`, das `Update-CliTool` in die Abschlusszeile
+`CLI-Tools: ...` einrechnet.
 Die portable Installation liegt standardmäßig unter
 `C:\Program Files\Zubehoer\OCCT.exe` neben `OCCT.config.json`. Der eingebaute
 OCCT-Updater ist GUI-basiert und wird nicht verwendet. Stattdessen liest
