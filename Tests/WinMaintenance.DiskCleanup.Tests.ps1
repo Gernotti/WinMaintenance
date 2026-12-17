@@ -91,6 +91,28 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }
 
+        It 'stoesst waehrend cleanmgr das Fenster-Neuzeichnen an und protokolliert die Impulse' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Start-CleanmgrWindowKeepAlive { [pscustomobject]@{ Refresher = $null; ProcessName = 'cleanmgr'; IntervalMilliseconds = 2000 } }
+            Mock Stop-CleanmgrWindowKeepAlive { [pscustomobject]@{ ImpulseCount = 3; WindowTouchCount = 5; LastWindowCount = 1; LastError = '' } }
+
+            Invoke-DiskCleanup
+
+            Should -Invoke Start-CleanmgrWindowKeepAlive -Times 1 -Exactly
+            Should -Invoke Stop-CleanmgrWindowKeepAlive -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'cleanmgr-Fenster: 3 Neuzeichnen-Impuls(e) an 5 Fensteraufruf(en).*'
+            }
+        }
+
         It 'protokolliert aktive und abgewaehlte Handler sortiert' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }

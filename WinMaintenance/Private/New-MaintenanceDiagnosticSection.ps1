@@ -22,6 +22,8 @@
           servicing.txt        Ergebnis der Servicing-Erkennung zum Fehlerzeitpunkt
           dism-log.txt         letzte 200 Zeilen aus DISM\\dism.log
           cbs-log.txt          letzte 200 Zeilen aus CBS\\CBS.log
+          setupcln-log.txt     letzte 200 Zeilen aus System32\\LogFiles\\setupcln\\setupact.log
+                               (zeigt bei cleanmgr den Fortschritt je Laufwerk)
           konfiguration.json   TUI-Konfiguration (falls vorhanden)
           WinMaintenance.psd1  Modulmanifest (Version/ReleaseNotes)
 
@@ -310,7 +312,8 @@
 
     foreach ($logInfo in @(
             @{ Name = 'dism-log.txt'; Path = (Join-Path $env:SystemRoot 'Logs\DISM\dism.log') },
-            @{ Name = 'cbs-log.txt'; Path = (Join-Path $env:SystemRoot 'Logs\CBS\CBS.log') })) {
+            @{ Name = 'cbs-log.txt'; Path = (Join-Path $env:SystemRoot 'Logs\CBS\CBS.log') },
+            @{ Name = 'setupcln-log.txt'; Path = (Join-Path $env:SystemRoot 'System32\LogFiles\setupcln\setupact.log') })) {
         try {
             if (Test-Path -LiteralPath $logInfo.Path) {
                 $tailLines = @(Get-Content -LiteralPath $logInfo.Path -Tail 200 -ErrorAction Stop)

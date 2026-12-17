@@ -70,6 +70,7 @@ Describe 'New-MaintenanceDiagnosticSection' {
                 (Test-Path -LiteralPath (Join-Path $section 'umgebung.txt')) | Should -Be $true
                 (Test-Path -LiteralPath (Join-Path $section 'prozesse.txt')) | Should -Be $true
                 (Test-Path -LiteralPath (Join-Path $section 'ereignisse.txt')) | Should -Be $true
+                (Test-Path -LiteralPath (Join-Path $section 'setupcln-log.txt')) | Should -Be $true
                 (Test-Path -LiteralPath (Join-Path $section 'aktion.ps1')) | Should -Be $true
                 (Test-Path -LiteralPath (Join-Path $section 'schritt-ausgabe.txt')) | Should -Be $true
                 (Test-Path -LiteralPath (Join-Path $section 'WinMaintenance.psd1')) | Should -Be $true

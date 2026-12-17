@@ -263,7 +263,58 @@
 
             $cleanmgrProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
             Write-MaintenanceLogSection -Name 'cleanmgr' | Out-Null
-            Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'cleanmgr.exe') -ArgumentList @('/sagerun:1')
+            # Bekannter cleanmgr-Fehler: /sagerun bleibt am Fortschrittsfenster
+            # haengen, bis das Fenster neu gezeichnet oder die Maus bewegt wird.
+            # Im versteckten Schrittprozess bleibt das sonst bis zum Watchdog
+            # unbemerkt (Laeufe 16./17.12.2026: Abbruch nach dem D:-Durchlauf).
+            # Ein Hintergrund-Timer stoesst deshalb waehrend des Laufs
+            # regelmaessig Neuzeichnen und WM_MOUSEMOVE an; die Wirkung wird
+            # im Log zusammengefasst.
+            $cleanmgrKeepAlive = $null
+            $cleanmgrRefreshError = ''
+            try {
+                try {
+                    $cleanmgrKeepAlive = Start-CleanmgrWindowKeepAlive -ProcessName 'cleanmgr' -IntervalMilliseconds 2000
+                }
+                catch {
+                    $cleanmgrRefreshError = $_.Exception.Message
+                    $cleanmgrKeepAlive = $null
+                }
+
+                Write-NativeCommandOutput -FilePath (Resolve-SystemToolPath -Name 'cleanmgr.exe') -ArgumentList @('/sagerun:1')
+            }
+            finally {
+                if ($null -ne $cleanmgrKeepAlive) {
+                    try {
+                        $cleanmgrRefresh = Stop-CleanmgrWindowKeepAlive -KeepAlive $cleanmgrKeepAlive
+                        if (-not [string]::IsNullOrWhiteSpace([string]$cleanmgrRefresh.LastError)) {
+                            $cleanmgrRefreshError = [string]$cleanmgrRefresh.LastError
+                        }
+                        $impulseCount = [int]$cleanmgrRefresh.ImpulseCount
+                        $windowTouchCount = [int]$cleanmgrRefresh.WindowTouchCount
+                        if ($impulseCount -gt 0) {
+                            "cleanmgr-Fenster: $impulseCount Neuzeichnen-Impuls(e) an $windowTouchCount Fensteraufruf(en)." |
+                                Write-MaintenanceLogOutput | Out-Null
+                        }
+                        elseif (-not [string]::IsNullOrWhiteSpace($cleanmgrRefreshError)) {
+                            "cleanmgr-Fenster: Neuzeichnen nicht verfuegbar: $cleanmgrRefreshError" |
+                                Write-MaintenanceLogOutput | Out-Null
+                        }
+                        else {
+                            'cleanmgr-Fenster: kein Fenster waehrend des Laufs gesehen (kein Neuzeichnen noetig).' |
+                                Write-MaintenanceLogOutput | Out-Null
+                        }
+                    }
+                    catch {
+                        "cleanmgr-Fenster: Neuzeichnen-Auswertung fehlgeschlagen: $($_.Exception.Message)" |
+                            Write-MaintenanceLogOutput | Out-Null
+                    }
+                }
+                elseif (-not [string]::IsNullOrWhiteSpace($cleanmgrRefreshError)) {
+                    "cleanmgr-Fenster: Neuzeichnen nicht verfuegbar: $cleanmgrRefreshError" |
+                        Write-MaintenanceLogOutput | Out-Null
+                }
+            }
             Write-MaintenanceStepOutcome -Name 'cleanmgr' -Status 'erledigt' -ElapsedSeconds $cleanmgrProgressWatch.Elapsed.TotalSeconds | Out-Null
 
             if (-not [string]::IsNullOrWhiteSpace($recycleFailureMessage)) {

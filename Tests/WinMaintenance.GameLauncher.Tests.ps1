@@ -192,6 +192,96 @@ Describe 'Get-EpicGamesLauncherInstallation' {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'findet das neue EGLv2-Layout mit der EXE direkt im Installationsordner' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $launcher = Join-Path $root 'EpicGamesLauncher.exe'
+            Set-Content -LiteralPath $launcher -Value 'dummy' -Encoding Ascii
+
+            try {
+                Mock Get-ItemProperty {
+                    [pscustomobject]@{
+                        DisplayName = 'Epic Games Launcher'
+                        DisplayVersion = '0.136.1'
+                        InstallLocation = $root
+                    }
+                }
+
+                $result = Get-EpicGamesLauncherInstallation
+
+                $result.LauncherPath | Should -Be $launcher
+                $result.Version | Should -Be '0.136.1'
+                $result.InstallPath | Should -Be $root
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'faellt ohne Registry-Eintrag auf den benutzerlokalen EGLv2-Pfad zurueck' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            $launcherDir = Join-Path $root 'Epic Games\Launcher'
+            New-Item -ItemType Directory -Path $launcherDir -Force | Out-Null
+            $launcher = Join-Path $launcherDir 'EpicGamesLauncher.exe'
+            Set-Content -LiteralPath $launcher -Value 'dummy' -Encoding Ascii
+
+            try {
+                Mock Get-ItemProperty { $null }
+
+                $result = Get-EpicGamesLauncherInstallation -LocalAppData $root
+
+                $result.LauncherPath | Should -Be $launcher
+                $result.InstallPath | Should -Be $launcherDir
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Get-EpicStagedLauncherVersion' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest die Version aus dem neuen direkten Staged-Pfad' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $staged = Join-Path $root 'EpicGamesLauncher.exe'
+            Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\cmd.exe') -Destination $staged -Force
+            $expected = [string](Get-Item -LiteralPath $staged).VersionInfo.ProductVersion
+
+            try {
+                (Get-EpicStagedLauncherVersion -StagedLauncherPath '' -StagedLauncherDirectPath $staged) | Should -Be $expected
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liest die Version aus dem alten Portal-Staged-Pfad' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            $stagedDir = Join-Path $root 'Portal\Binaries\Win64'
+            New-Item -ItemType Directory -Path $stagedDir -Force | Out-Null
+            $staged = Join-Path $stagedDir 'EpicGamesLauncher.exe'
+            Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\cmd.exe') -Destination $staged -Force
+            $expected = [string](Get-Item -LiteralPath $staged).VersionInfo.ProductVersion
+
+            try {
+                (Get-EpicStagedLauncherVersion -StagedLauncherPath $staged -StagedLauncherDirectPath '') | Should -Be $expected
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'liefert eine leere Version, wenn keine Staged-Datei vorhanden ist' {
+            $missingOld = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_fehl_' + [guid]::NewGuid().ToString('N'))
+            $missingNew = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_fehl_' + [guid]::NewGuid().ToString('N'))
+
+            (Get-EpicStagedLauncherVersion -StagedLauncherPath $missingOld -StagedLauncherDirectPath $missingNew) | Should -Be ''
+        }
     }
 }
 
