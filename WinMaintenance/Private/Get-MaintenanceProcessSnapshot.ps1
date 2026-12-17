@@ -5,8 +5,8 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Liefert je Prozess Name, PID,
-        Eltern-PID, Startzeit, Arbeitsspeicher und - soweit lesbar - die
-        Kommandozeile. Prozesse, die zum uebergebenen Schritt-Prozess gehoeren
+        Eltern-PID, Startzeit, Arbeitsspeicher, CPU-Zeit, Threadanzahl und -
+        soweit lesbar - die Kommandozeile. Prozesse, die zum uebergebenen Schritt-Prozess gehoeren
         (er selbst und alle Nachfahren), werden mit '[Schritt]' markiert.
 
         Die Aufnahme dient dem Vergleich vor und nach einem Abbruch. Lauf
@@ -66,7 +66,21 @@
                     $started = 'unbekannt'
                 }
                 $workingSet = [math]::Round([double]$process.WorkingSet64 / 1MB, 1)
-                $lines.Add(('{0} (PID {1}, Start {2}, WS {3} MB)' -f $process.ProcessName, $process.Id, $started, $workingSet))
+                $cpuSeconds = 0.0
+                try {
+                    if ($null -ne $process.CPU) { $cpuSeconds = [math]::Round([double]$process.CPU, 1) }
+                }
+                catch {
+                    $cpuSeconds = 0.0
+                }
+                $threadCount = 0
+                try {
+                    if ($null -ne $process.Threads) { $threadCount = [int]$process.Threads.Count }
+                }
+                catch {
+                    $threadCount = 0
+                }
+                $lines.Add(('{0} (PID {1}, Start {2}, WS {3} MB, CPU {4} s, Threads {5})' -f $process.ProcessName, $process.Id, $started, $workingSet, $cpuSeconds, $threadCount))
             }
         }
         catch {
@@ -110,13 +124,35 @@
             $workingSet = [math]::Round([double]$process.WorkingSetSize / 1MB, 1)
         }
 
+        # CPU-Gesamtzeit (User + Kernel, 100-ns-Einheiten) und Threadanzahl
+        # helfen bei der Einordnung, ob ein haengender Prozess noch arbeitet
+        # oder untaetig auf ein Fenster-/I/O-Ereignis wartet.
+        $cpuSeconds = 0.0
+        try {
+            $userTicks = 0.0
+            $kernelTicks = 0.0
+            if ($null -ne $process.UserModeTime) { $userTicks = [double]$process.UserModeTime }
+            if ($null -ne $process.KernelModeTime) { $kernelTicks = [double]$process.KernelModeTime }
+            $cpuSeconds = [math]::Round(($userTicks + $kernelTicks) / 10000000.0, 1)
+        }
+        catch {
+            $cpuSeconds = 0.0
+        }
+        $threadCount = 0
+        try {
+            if ($null -ne $process.ThreadCount) { $threadCount = [int]$process.ThreadCount }
+        }
+        catch {
+            $threadCount = 0
+        }
+
         $marker = ''
         if ($stepProcesses.ContainsKey([int]$process.ProcessId)) {
             $marker = ' [Schritt]'
         }
 
-        $lines.Add(('{0} (PID {1}, PPID {2}, Start {3}, WS {4} MB){5}' -f `
-                    $process.Name, $process.ProcessId, $process.ParentProcessId, $started, $workingSet, $marker))
+        $lines.Add(('{0} (PID {1}, PPID {2}, Start {3}, WS {4} MB, CPU {5} s, Threads {6}){7}' -f `
+                    $process.Name, $process.ProcessId, $process.ParentProcessId, $started, $workingSet, $cpuSeconds, $threadCount, $marker))
 
         if (-not [string]::IsNullOrWhiteSpace($process.CommandLine)) {
             $commandLine = [string]$process.CommandLine

@@ -506,9 +506,10 @@ der vollständigen Tagesdatei.
 |---|---|
 | `zusammenfassung.txt` | Schritt, Status, Schritt- und Kind-Exit-Code, Dauer, Meldung, Engine, Erhöhung, Modulversion, Git-Commit |
 | `umgebung.txt` | Betriebssystem, Kultur, Arbeitsverzeichnis, Laufwerke mit freiem Platz |
-| `prozesse.txt` | laufende Prozesse nach dem Abbruch (PID, Eltern-PID, Startzeit, Kommandozeile) |
+| `prozesse.txt` | laufende Prozesse nach dem Abbruch (PID, Eltern-PID, Startzeit, Arbeitsspeicher, CPU-Zeit, Threadanzahl, Kommandozeile) |
 | `prozesse-vor-abbruch.txt` | dieselbe Aufnahme vor Karenz und Kill; zeigt den hängenden Prozessbaum (nur bei Watchdog-, Abbruch- oder Skip-Beendigung) |
 | `ereignisse.txt` | letzte 50 Ereignisse der Quelle `FullMaintenanceScript` (6 Stunden) |
+| `setupcln-log.txt` | letzte 200 Zeilen aus `setupact.log`, u. a. der Fortschritt von `cleanmgr` je Laufwerk |
 | `aktion.ps1` | Quelltext der ausgeführten Schrittaktion |
 | `schritt-ausgabe.txt` | eingefangene Standardausgabe und -fehler des Schritts |
 | `aufnahmen/` | Staging- und Kindprotokolle, die beim Abbruch oder bei einem zwangsweise beendeten Schritt gesichert wurden |
@@ -1036,8 +1037,13 @@ Spiel zurück, deshalb nennt das Log Laufzeit und Erkenntnisstand
 Prozesse werden wieder beendet.
 
 **Epic Games Launcher:** Der Launcher wird über den Deinstallationseintrag
-gefunden, auch wenn er außerhalb von `Program Files` liegt (im Referenzsystem
-`D:\SteamLibrary\Epic Games`). Läuft er bereits, wird der Anbieter
+gefunden, auch wenn er außerhalb von `Program Files` liegt (im alten Layout
+z. B. unter `D:\SteamLibrary\Epic Games` mit
+`Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe`). Seit dem EGLv2-Layout
+liegt die EXE benutzerlokal direkt unter
+`%LOCALAPPDATA%\Epic Games\Launcher\EpicGamesLauncher.exe`; die Erkennung prüft
+diesen direkten Pfad zuerst und fällt auch ohne passenden Registry-Eintrag auf
+`%LOCALAPPDATA%\Epic Games\Launcher` zurück. Läuft er bereits, wird der Anbieter
 übersprungen. Sonst startet er mit `EpicGamesLauncher.exe -silent`; die Funktion
 wartet auf eine ruhige Phase und blendet dabei `EpicGamesLauncher`,
 `EpicWebHelper` und `EpicGamesUpdater` im Sekundentakt aus
@@ -1049,10 +1055,12 @@ Geänderte Einträge werden mit alter und neuer Version protokolliert. Ändert
 sich die Launcher-Version selbst, steht `Launcher: <alt> -> <neu>
 (aktualisiert|aeltere Version)` und in der Bilanz `Launcher aktualisiert` bzw.
 `Launcher-Rueckschritt`. Ist das Selbstupdate bereits unter
-`C:\ProgramData\Epic\EpicGamesLauncher\Data\Update\Install` bereitgestellt,
-aber noch nicht aktiv, erscheint `Update auf <Version> bereitgestellt; wird
-beim naechsten Start aktiv.` statt „keine Aktualisierung erkannt“. Nur die
-selbst gestarteten Prozesse werden beendet.
+`C:\ProgramData\Epic\EpicGamesLauncher\Data\Update\Install` bereitgestellt
+(je nach Layout direkt als `EpicGamesLauncher.exe` oder unter
+`Portal\Binaries\Win64`), aber noch nicht aktiv, erscheint
+`Update auf <Version> bereitgestellt; wird beim naechsten Start aktiv.` statt
+„keine Aktualisierung erkannt“. Nur die selbst gestarteten Prozesse werden
+beendet.
 
 **Meta Horizon Link:** Erkannt wird die Installation über den
 Deinstallationseintrag `Meta Horizon Link` (früher `Oculus`) oder den
@@ -1291,7 +1299,15 @@ Zeitüberschreitung wird der Prozessbaum sofort beendet
 Fenster, eine Karenzzeit brächte nichts. Das Budget lag bis 0.41.3 bei
 9 Minuten; am 25.11.2026 brauchte die Bereinigung nach Patchtagen mehr als
 10 Minuten, der unmittelbar folgende Lauf nur 24 Sekunden. So verhindert ein
-hängender `cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Der
+hängender `cleanmgr` nicht mehr die vorherige Temp-Bereinigung. Gegen den
+bekannten `cleanmgr /sagerun`-Hänger am Fortschrittsfenster – der Prozess
+wartet dort ohne Mausbewegung auf ein Neuzeichnen – startet
+`Invoke-DiskCleanup` während des Aufrufs einen Hintergrund-Timer
+(`Start-CleanmgrWindowKeepAlive`), der alle 2 Sekunden die Top-Level-Fenster
+von `cleanmgr` per `RedrawWindow` neu zeichnet und `WM_MOUSEMOVE` sendet. Das
+Log nennt die Anzahl der Impulse und Fensteraufrufe als Zeile
+`cleanmgr-Fenster: …`; bleibt `cleanmgr` aus einem anderen Grund hängen,
+greift weiterhin der Watchdog. Der
 Windows-Update-Cache wird von Windows Update neu aufgebaut; hält ein laufendes
 Update Dateien gesperrt, werden sie übersprungen. Der Abschluss steht als Zeile
 `Temporaere Verzeichnisse: X Dateien und Y Verzeichnisse geloescht, es

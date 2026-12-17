@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 16. Dezember 2026 · Aktuelle Version: 0.55.0
+Stand: 17. Dezember 2026 · Aktuelle Version: 0.56.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.55.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.56.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.56.0 - 2026-12-17
+
+- Epic-Games-Launcher EGLv2: `Get-EpicGamesLauncherInstallation` prüft zusätzlich `EpicGamesLauncher.exe` direkt im Installationsordner und fällt ohne Registry-Eintrag auf `%LOCALAPPDATA%\Epic Games\Launcher` zurück; die alten `Portal\Binaries\Win64`-Pfade bleiben unterstützt. `Get-EpicStagedLauncherVersion` liest sowohl den neuen direkten Staged-Pfad als auch den alten Portal-Pfad und wählt die höhere Version. Anlass: Der auf 0.136.1 aktualisierte Per-User-Launcher wurde am 16./17.12. als „nicht installiert“ übersprungen.
+- cleanmgr-Fensterhänger: Während `cleanmgr /sagerun:1` sendet ein Hintergrund-Timer alle 2 Sekunden `WM_MOUSEMOVE` und ein `RedrawWindow` an die Top-Level-Fenster von `cleanmgr`, um dem bekannten Hänger am Fortschrittsfenster vorzubeugen. Das Log nennt Impulse und Fensteraufrufe (`cleanmgr-Fenster: …`); der Watchdog bleibt unverändert.
+- Diagnose: `Get-MaintenanceProcessSnapshot` nennt zusätzlich CPU-Gesamtzeit und Threadanzahl; das Diagnose-Paket enthält `setupcln-log.txt` mit den letzten 200 Zeilen aus `setupact.log` zur Auswertung des cleanmgr-Fortschritts je Laufwerk.
+- Tests: neue Fälle für das EGLv2-Layout, den benutzerlokalen Fallback, beide Staged-Pfade, den Fenster-Impulsgeber samt Logzeile und die zusätzliche Diagnosedatei.
 
 ## 0.55.0 - 2026-12-16
 
