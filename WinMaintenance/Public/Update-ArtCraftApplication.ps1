@@ -349,19 +349,29 @@
                 if ($prepared.Count -gt 0) {
                     $installResults = @(Invoke-ArtCraftInstallation -Package $prepared -LauncherPath $launcherPath -WorkDirectory $workDirectory)
 
-                    # Die Registrierung kann nach einer MSI-Installation kurz
-                    # nachziehen. Bis zu 12 Sekunden nachfassen, bevor eine
-                    # erfolgreiche Installation als nicht nachweisbar gilt.
-                    $installedAfter = @(Get-ArtCraftInstallation -LogPath $LogPath)
-                    for ($verifyAttempt = 1; $verifyAttempt -le 5; $verifyAttempt++) {
-                        $unconfirmed = @($prepared | Where-Object {
-                                $target = $_
-                                $current = $installedAfter | Where-Object { $_.Name -eq $target.Name } | Select-Object -First 1
-                                $null -eq $current -or (Compare-ApplicationVersion -Left $current.Version -Right $target.Version) -lt 0
-                            })
-                        if ($unconfirmed.Count -eq 0 -or $verifyAttempt -eq 5) { break }
-                        Start-Sleep -Seconds 3
+                    # Die Registrierung kann nach einer erfolgreichen
+                    # MSI-Installation kurz nachziehen. Nur dafuer bis zu
+                    # 12 Sekunden nachfassen; uebersprungene oder
+                    # fehlgeschlagene Ergebnisse brauchen keine Nachpruefung.
+                    $preparedToVerify = @($prepared | Where-Object {
+                            $target = $_
+                            @($installResults | Where-Object {
+                                    $_.Id -eq $target.Id -and $_.ExitCode -in @(0, 1641, 3010)
+                                }).Count -gt 0
+                        })
+                    $installedAfter = @()
+                    if ($preparedToVerify.Count -gt 0) {
                         $installedAfter = @(Get-ArtCraftInstallation -LogPath $LogPath)
+                        for ($verifyAttempt = 1; $verifyAttempt -le 5; $verifyAttempt++) {
+                            $unconfirmed = @($preparedToVerify | Where-Object {
+                                    $target = $_
+                                    $current = $installedAfter | Where-Object { $_.Name -eq $target.Name } | Select-Object -First 1
+                                    $null -eq $current -or (Compare-ApplicationVersion -Left $current.Version -Right $target.Version) -lt 0
+                                })
+                            if ($unconfirmed.Count -eq 0 -or $verifyAttempt -eq 5) { break }
+                            Start-Sleep -Seconds 3
+                            $installedAfter = @(Get-ArtCraftInstallation -LogPath $LogPath)
+                        }
                     }
 
                     foreach ($result in $installResults) {
