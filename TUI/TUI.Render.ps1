@@ -206,7 +206,7 @@ function ConvertTo-TuiScreen {
 
     $rows += New-Row ''
     if (-not $State.elevationAvailable) {
-        $rows += New-Row 'Ohne UAC (Admin-Freigabe) benoetigte Schritte werden beim Start uebersprungen; die Auswahl bleibt aenderbar.' 'Yellow'
+        $rows += New-Row 'Ohne UAC (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.' 'Yellow'
     }
     # Dauerhafte Hinweise (z. B. ausstehender Neustart) stehen ueber der
     # Statuszeile und bleiben waehrend der gesamten Auswahl sichtbar.

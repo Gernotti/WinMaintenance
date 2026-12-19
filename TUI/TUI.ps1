@@ -52,6 +52,17 @@ if ($ServicingActive) {
         $noticeLines += 'Nach einem Neustart stehen sie wieder zur Verfuegung.'
     }
 }
+# Bei aktivem Servicing bleiben die Reparaturschritte in der Anzeige gesperrt.
+# Entwickler-Caches leeren hat keinen eigenen TUI-Eintrag: der Punkt laeuft
+# automatisch mit der Datentraegerbereinigung, sobald diese aktiv ist.
+# Die gespeicherte Auswahl wird nicht veraendert; sie gilt beim naechsten Lauf
+# ohne aktives Servicing wieder.
+$blockedSteps = @{}
+if ($ServicingActive) {
+    foreach ($blockedStepId in @('Sfc1', 'Dism', 'Sfc2', 'ComponentCleanup')) {
+        $blockedSteps[$blockedStepId] = $ServicingActiveReason
+    }
+}
 if ($ActiveRun) {
     if ([string]::IsNullOrWhiteSpace($ActiveRunMessage)) {
         $ActiveRunMessage = 'Die gestartete Vollwartung ist noch aktiv.'
@@ -76,15 +87,19 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage
 Import-TuiConfig -State $state -Path $ConfigPath
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
 
 $showSaved = $false
 
-# Zeile des Ubuntu-Schritts fuer die optionale Passwortabfrage.
+# Ubuntu-Update: ohne apt-Distribution gesperrt; fehlt das Passwort, ist der
+# Schritt zunaechst aus und wird erst nach erfolgreicher Abfrage aktiviert.
 $wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
+if ($wslIndex -ge 0 -and (-not $state.wslAvailable -or $state.wslPasswordRequired)) {
+    $state.steps[$wslIndex].enabled = $false
+}
 
 # Der Countdown laeuft im normalen Modus immer; bei einem aktiven
 # parallelen Lauf ist der Start gesperrt und es gibt keinen Countdown.
@@ -245,14 +260,12 @@ while (-not $started -and -not $script:cancelled) {
                 $statusColor = 'Green'
             }
             else {
-                # Die Auswahl bleibt gespeichert und aenderbar. Ohne gueltiges
-                # Passwort ueberspringt das Hauptskript den Schritt beim Start.
-                $state.steps[$wslIndex].enabled = $true
+                $state.steps[$wslIndex].enabled = $false
                 if ($null -ne $credential) {
-                    $statusMessage = "Ubuntu-Update bleibt gewaehlt, wird beim Start aber uebersprungen: $($credential.Message)"
+                    $statusMessage = "Ubuntu-Update deaktiviert: $($credential.Message)"
                 }
                 else {
-                    $statusMessage = 'Ubuntu-Update bleibt gewaehlt, wird beim Start aber uebersprungen: Passwortpruefung nicht moeglich.'
+                    $statusMessage = 'Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich.'
                 }
                 $statusColor = 'Yellow'
             }

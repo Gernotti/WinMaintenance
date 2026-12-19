@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 17. Dezember 2026 · Aktuelle Version: 0.56.0
+Stand: 19. Dezember 2026 · Aktuelle Version: 0.57.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.56.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.57.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.57.0 - 2026-12-19
+
+- Lauf-Sperre: `WinMaintenance_active.json` wird jetzt atomar nach der UAC-Erhöhung und vor den Vorabprüfungen sowie dem Öffnen des TUI erworben (der frühe Vorab-Check vor UAC bleibt). Eine zweite Instanz erkennt den aktiven Lauf damit schon vor dem TUI; im reinen Konfigurationsmodus bleibt das TUI wie bisher ohne Startmöglichkeit offen. Das temporäre Arbeitsverzeichnis und die Signale entstehen weiterhin erst nach den Vorabprüfungen unmittelbar vor dem eigentlichen Lauf.
+- TUI-Verfügbarkeit: Nicht verfügbare Auswahlpunkte werden wieder ausgegraut, als abgewählt dargestellt und nicht umgeschaltet (u. a. SFC/DISM/WinSxS bei aktivem Windows-Servicing, erhöhte Schritte und Unteroptionen ohne UAC-Freigabe, WSL ohne apt-Distribution oder gültiges Passwort). Unteroptionen sind nur bedienbar, wenn Hauptpunkt und Rechtebedarf es zulassen; im reinen Konfigurationsmodus eines parallelen Laufs bleiben alle Punkte wie beabsichtigt änderbar.
+- TUI-Reihenfolge und Entwickler-Caches: „Entwickler-Caches leeren“ hat keinen eigenen TUI-Eintrag mehr, sondern ist als Unteroption an die Datenträgerbereinigung gekoppelt und läuft automatisch mit, sobald diese aktiv ist (als eigener Ausführungsschritt 15 in der Konfiguration erhalten; ohne UAC-Freigabe bleibt er wie die Datenträgerbereinigung aus). Java-Updates steht vor MiKTeX/LaTeX, die DISM WinSxS-Bereinigung vor Ubuntu-Update (WSL), Microsoft Store Updates vor Windows Update.
+- Tests: frühe Lauf-Sperre vor Vorabprüfungen/TUI, gesperrte Auswahl und Unteroptionen, WSL-Sperre bei F5, Kopplung der Entwickler-Caches an die Datenträgerbereinigung samt Konfigurations-Roundtrip sowie die neue TUI-Reihenfolge ohne Entwickler-Caches-Eintrag. README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
 
 ## 0.56.0 - 2026-12-17
 

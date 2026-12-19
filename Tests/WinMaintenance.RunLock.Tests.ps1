@@ -124,18 +124,28 @@ Describe 'Hauptskript und TUI: aktiver Parallellauf' {
         $scriptText.Contains("'-ActiveRunMessage'") | Should -Be $true
     }
 
-    It 'erwirbt die Lauf-Sperre vor Temp-Verzeichnis und Signalen' {
+    It 'erwirbt die Lauf-Sperre frueh vor Vorabpruefungen, TUI, Temp-Verzeichnis und Signalen' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $tui = $scriptText.IndexOf('Wartung abgebrochen (TUI).')
+        $check = $scriptText.IndexOf('$activeRun = & $maintenanceModule { Get-MaintenanceActiveRun }')
         $lock = $scriptText.IndexOf('Enter-MaintenanceRunLock -Mode $Mode')
+        $preflight = $scriptText.IndexOf('$invocationText = & $maintenanceModule {')
+        $tui = $scriptText.IndexOf('Wartung abgebrochen (TUI).')
+        $tuiLaunch = $scriptText.IndexOf('& $powerShellPath @tuiArgList')
         $tempInit = $scriptText.IndexOf('Initialize-MaintenanceTempRoot -ScriptDirectory $ScriptDirectory')
         $signal = $scriptText.IndexOf('WinMaintenance_Abort_')
 
-        $tui | Should -BeGreaterThan -1
-        $lock | Should -BeGreaterThan $tui
+        $check | Should -BeGreaterThan -1
+        $lock | Should -BeGreaterThan -1
+        $lock | Should -BeGreaterThan $check
+        $lock | Should -BeLessThan $preflight
+        $lock | Should -BeLessThan $tui
+        $lock | Should -BeLessThan $tuiLaunch
+        $preflight | Should -BeLessThan $tui
         $tempInit | Should -BeGreaterThan $lock
+        $tempInit | Should -BeGreaterThan $tui
         $signal | Should -BeGreaterThan $tempInit
+        ([regex]::Matches($scriptText, 'Enter-MaintenanceRunLock -Mode \$Mode')).Count | Should -Be 1
         $scriptText.Contains('Exit-MaintenanceRunLock -Lock $Lock') | Should -Be $true
     }
 

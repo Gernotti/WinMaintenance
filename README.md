@@ -114,25 +114,39 @@ mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
 `←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau.
 Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
 über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
-vor dem Auswahlbild, nicht erst im laufenden Skript. Die Auswahlpunkte bleiben
-in der TUI immer bearbeitbar (auch bei aktivem Windows-Servicing, fehlender
-UAC-Freigabe oder fehlendem WSL-Passwort); die Einschränkungen wirken erst
-beim Start des Laufs.
+vor dem Auswahlbild, nicht erst im laufenden Skript.
+Die TUI-Einträge sind in dieser Reihenfolge angeordnet: SFC ScanNow, Chocolatey
+Upgrade, Bloatware deinstallieren, Java-Updates, MiKTeX/LaTeX Update,
+ArtCraft-Apps aktualisieren, Spiele aktualisieren, VirtualBox-Update, Conda
+Update (Python), CLI-Tools aktualisieren, Datenträgerbereinigung (Unteroption:
+Alte WinMaintenance-Logs löschen), DISM WinSxS-Bereinigung, Ubuntu-Update (WSL),
+Defragmentierung, Defender Update + Schnellscan, Spybot-Update, Microsoft Store
+Updates, Windows Update. Entwickler-Caches leeren hat keinen eigenen
+TUI-Eintrag und läuft automatisch mit der Datenträgerbereinigung.
+Nicht verfügbare Auswahlpunkte (z. B. SFC/DISM/WinSxS bei aktivem
+Windows-Servicing, erhöhte Schritte ohne UAC-Freigabe, WSL ohne
+apt-Distribution oder gültiges Passwort) werden ausgegraut, als abgewählt
+dargestellt und lassen sich nicht umschalten; die gespeicherte Auswahl bleibt
+erhalten und gilt beim nächsten Lauf wieder. Unteroptionen sind nur bedienbar,
+wenn Hauptpunkt und Rechtebedarf es zulassen; die Option Alte
+WinMaintenance-Logs löschen ist davon entkoppelt.
 
-**Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript
-die exklusiv geöffnete Lauf-Sperre `%USERPROFILE%\WinMaintenance_active.json`
-(Startzeit, Prozess-ID und Modus). Ist bereits eine Vollwartung aktiv, nennt
-die Konsole ihre Laufzeit (`Die vor x Minuten gestartete Vollwartung ist noch
-aktiv.`) und öffnet interaktiv das TUI im reinen Konfigurationsmodus: kein
-Countdown, keine UAC- oder WSL-Passwortabfrage, alle Punkte änderbar, F2
-speichert, Esc beendet; Enter und der automatische Start sind mit Warnung
-gesperrt. Nicht-interaktive Aufrufe (`-UseSavedConfig`, `-AllSteps`) enden mit
-Exit-Code **95**. Die Sperre wird atomar unmittelbar vor dem eigentlichen Lauf
-erworben (Temp-Verzeichnis und Signale entstehen erst danach) und am Laufende
+**Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
+ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
+`%USERPROFILE%\WinMaintenance_active.json` (Startzeit, Prozess-ID und Modus)
+wird von der ausführenden Instanz atomar nach der UAC-Erhöhung und vor den
+Vorabprüfungen sowie dem Öffnen des TUI erworben. Ist bereits eine Vollwartung
+aktiv, nennt die Konsole ihre Laufzeit (`Die vor x Minuten gestartete
+Vollwartung ist noch aktiv.`) und öffnet interaktiv das TUI im reinen
+Konfigurationsmodus: kein Countdown, keine UAC- oder WSL-Passwortabfrage, alle
+Punkte änderbar, F2 speichert, Esc beendet; Enter und der automatische Start
+sind mit Warnung gesperrt. Nicht-interaktive Aufrufe (`-UseSavedConfig`,
+`-AllSteps`) enden mit Exit-Code **95**. Die Sperre wird am Laufende
 freigegeben; dabei schließt das Skript das Dateihandle und entfernt
 `WinMaintenance_active.json`. Nach einem Absturz gibt Windows das Dateihandle
 automatisch frei; eine verbliebene Datei ohne offenes Handle blockiert keinen
-neuen Lauf.
+neuen Lauf. Temp-Verzeichnis und Signale entstehen erst nach den
+Vorabprüfungen unmittelbar vor dem eigentlichen Lauf.
 Die Konfiguration `WinMaintenance.json` wird einmalig nach dem TUI vor dem
 ersten Schritt gelesen; spätere Änderungen durch eine zweite Instanz
 beeinflussen den laufenden Lauf nicht.
@@ -175,12 +189,12 @@ Schalter lässt sich nicht auf die vollständige Hilfe umbiegen.
 **WSL-Passwort:** Bei einem Start mit einem Parameter außer `-SkipElevation` und
 `-DisableWatchdog` gibt es höchstens eine Prüfung bzw. Abfrage. Liegt kein
 gültiges Passwort vor, bleibt das Ubuntu-Update beim Start aus und wird mit
-Warnung übersprungen; die Auswahl im TUI bleibt trotzdem frei änderbar. Wird
-WSL im TUI eingeschaltet, ist eine erneute Passwortabfrage möglich; die
-Auswahl bleibt auch bei Abbruch gespeichert. `-SkipWslUpdate` überspringt die
-Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein vorhandenes Passwort und
-deaktiviert das Ubuntu-Update sonst ohne jede Eingabe – gedacht für
-automatisierte Abläufe.
+Warnung übersprungen. Im TUI ist der Schritt ohne apt-Distribution oder
+gültiges Passwort zunächst deaktiviert; das Einschalten löst bei fehlendem
+Passwort die Abfrage aus, und nur bei Erfolg bleibt er aktiv. `-SkipWslUpdate`
+überspringt die Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein
+vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede Eingabe –
+gedacht für automatisierte Abläufe.
 
 Alle Ausgaben werden in die Logdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD_HH-mm.log` geschrieben. Der Name
@@ -395,22 +409,22 @@ gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
-nicht ab. Es läuft im Benutzerkontext weiter und überspringt beim Start alle
+nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert beim Start alle
 Schritte, die Administratorrechte benötigen (SFC/DISM, Chocolatey, Bloatware,
 DISM WinSxS-Bereinigung, MiKTeX-Shared-Setup, Java, ArtCraft, VirtualBox,
 Datenträgerbereinigung, Defragmentierung, Windows Update). `-SkipElevation`
 erzwingt diesen Modus ohne UAC-Abfrage; der TUI-Ablauf bleibt dabei unverändert.
 Defender-Update und Spybot-Update laufen ohne Erhöhung; beim Spybot bleibt nur
 der System-Scan (Unteroption) aus. Die TUI zeigt den Hinweis „Ohne UAC
-(Admin-Freigabe) benötigte Schritte werden beim Start übersprungen; die Auswahl
-bleibt änderbar.“ und lässt alle Zeilen und Unteroptionen bearbeitbar; die
-Auswahl wird unverändert gespeichert und gilt beim nächsten erhöhten Lauf
-wieder. Nach dem Start meldet die Konsole „Das Wartungsskript läuft im
-eingeschränkten Benutzermodus ohne UAC-Freigabe.“, das Tageslog nennt
-zusätzlich die nicht verfügbaren Schritte (EventID 2010).
-Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Entwickler-Caches, WSL,
-JDownloader, BleachBit, Defender, Spybot (ohne System-Scan), Microsoft Store
-und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
+(Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
+betroffenen Zeilen ausgegraut und abgewählt dar; sie lassen sich nicht
+einschalten, und auch erhöhte Unteroptionen sind gesperrt. Die gespeicherte
+Auswahl bleibt erhalten und gilt beim nächsten erhöhten Lauf wieder. Nach dem
+Start meldet die Konsole „Das Wartungsskript läuft im eingeschränkten
+Benutzermodus ohne UAC-Freigabe.“, das Tageslog nennt zusätzlich die nicht
+verfügbaren Schritte (EventID 2010).
+Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, WSL, JDownloader, BleachBit,
+Defender, Spybot (ohne System-Scan), Microsoft Store und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
 UAC-Abfragen. Programm-Updates, die Administratorrechte verlangen (Rai Pal
 unter `Program Files`, LyX außerhalb des Benutzerprofils, OCCT unter
 `Program Files\Zubehoer`), werden ohne Download mit Warnung übersprungen;
@@ -423,10 +437,9 @@ MiKTeX bildet einen Sonderfall: Das Skript ermittelt **vor** der TUI und vor
 der Rechteprüfung, ob ein Shared-Setup oder ein Benutzer-Setup vorliegt
 (`Get-MikTexCommand` und `Test-MikTexSharedSetup`, Ergebnis im Vorab-Log). Ein
 Benutzer-Setup läuft ohne `--admin` im Benutzerkontext und bleibt deshalb auch
-ohne UAC ausführbar; der TUI erhält dafür `-MikTexNoElevation`. Bei einem
-Shared-Setup oder wenn das Setup nicht ermittelbar ist (konservativ), wird der
-Schritt ohne UAC beim Start übersprungen; die Auswahl im TUI bleibt trotzdem
-änderbar. EventID 2010 nennt MiKTeX entsprechend nur in diesen Fällen als
+ohne UAC wählbar; der TUI erhält dafür `-MikTexNoElevation`. Gesperrt wird
+MiKTeX nur bei einem Shared-Setup oder wenn das Setup nicht ermittelbar ist
+(konservativ). EventID 2010 nennt MiKTeX entsprechend nur in diesen Fällen als
 nicht verfügbar.
 
 ### Exit-Codes und EventIDs
@@ -613,13 +626,13 @@ CBS-Sitzungen, einen von CBS gemeldeten Haenger (`HangDetect`), einen
 haengenden `wuauserv` (`StopPending`) und die Update-Orchestrierung
 (`MoUsoCoreWorker`). Ist eines dieser Signale gesetzt, überspringt der Lauf
 SFC ScanNow, DISM, den zweiten SFC-Durchlauf und die DISM WinSxS-Bereinigung
-temporaer; die TUI lässt die Auswahlpunkte dabei frei änderbar und zeigt die
-zwei Zeilen `Windows-Servicing ist aktiv: SFC ScanNow und DISM sind
-deaktiviert, ebenso die WinSxS-Bereinigung.` sowie `Grund: … Nach einem
-Neustart stehen sie wieder zur Verfügung.` an. Das Log und EventID 2018 halten
-den Befund fest. Die gespeicherte Auswahl bleibt unveraendert und gilt beim
-naechsten Lauf ohne aktives Servicing wieder. Reine Neustart-Marker loesen
-diese Sperre bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
+temporaer. Die TUI zeigt die zwei Zeilen `Windows-Servicing ist aktiv: SFC
+ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.` sowie
+`Grund: … Nach einem Neustart stehen sie wieder zur Verfügung.` an; SFC, DISM
+und WinSxS sind ausgegraut, abgewählt und nicht umschaltbar. Das Log und
+EventID 2018 halten den Befund fest. Die gespeicherte Auswahl bleibt
+unveraendert und gilt beim naechsten Lauf ohne aktives Servicing wieder. Reine
+Neustart-Marker loesen diese Sperre bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
 Rechtekontext, letzter Lauf, WSL-Passwortpruefung sowie Neustart- und
 Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
@@ -694,8 +707,14 @@ als fehlgeschlagen.
 `Clear-DevCache` führt die in `Private/Get-DevCacheDefinition.ps1` hinterlegten
 Cache-Bereinigungen aus (derzeit `python -m pip cache purge` mit den
 Kandidaten `python`, `python3` und `py` sowie `dotnet nuget locals all
---clear`). Eine weitere Cache-Bereinigung ergänzt man durch einen zusätzlichen
-Eintrag in dieser Liste; `Clear-DevCache` selbst muss nicht geändert werden.
+--clear`). Der Schritt hat keinen eigenen TUI-Eintrag und ist als Unteroption
+der Datenträgerbereinigung implementiert: Sobald die Datenträgerbereinigung
+aktiviert ist, läuft `Clear-DevCache` automatisch mit (als eigener
+Ausführungsschritt 15 in der Konfiguration); ohne UAC-Freigabe ist die
+Datenträgerbereinigung gesperrt, sodass er dann ebenfalls ausbleibt. Die
+Bereinigung selbst läuft im Benutzerkontext. Eine weitere Cache-Bereinigung
+ergänzt man durch einen zusätzlichen Eintrag in dieser Liste; `Clear-DevCache`
+selbst muss nicht geändert werden.
 Optionale Felder:
 
 - `CommandCandidates`: weitere Befehlsnamen, die der Reihe nach probiert werden.
