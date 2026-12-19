@@ -559,10 +559,12 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
     }
 }
 
-# Lauf-Sperre und temporaeres Arbeitsverzeichnis werden erst unmittelbar
-# vor dem eigentlichen Lauf erworben bzw. angelegt. So fasst eine zweite
-# Instanz im Konfigurationsmodus weder die Sperre noch Temp-Dateien oder
-# Signale des aktiven Laufs an.
+# Die Lauf-Sperre wird relativ frueh nach der UAC-Erhoehung und vor den
+# Vorabpruefungen sowie dem TUI erworben. So erkennt eine zweite Instanz den
+# aktiven Lauf bereits vor dem Oeffnen des TUI; das temporaere Arbeits-
+# verzeichnis und die Signale entstehen erst unmittelbar vor dem eigentlichen
+# Lauf. Eine zweite Instanz im Konfigurationsmodus fasst weder Temp-Dateien
+# noch Signale des aktiven Laufs an.
 $scriptRunLock = $null
 $maintenanceTempRoot = $null
 
@@ -614,6 +616,28 @@ if ($isElevated -and $env:WINMAINTENANCE_TEST_MODE -ne '1') {
     }
     & $maintenanceModule { $script:MaintenanceForceCurrentContext = $false }
 }
+
+# Lauf-Sperre atomar erwerben, bevor Vorabpruefungen oder das TUI starten.
+# Verliert diese Instanz das Rennen gegen einen parallel gestarteten Lauf,
+# erscheint die Warnung; interaktiv bleibt das TUI im Konfigurationsmodus
+# offen, sonst endet der Aufruf mit Exit-Code 95.
+$runLock = & $maintenanceModule {
+    param($Mode)
+    Enter-MaintenanceRunLock -Mode $Mode
+} 'Vollwartung'
+if (-not $runLock.Acquired) {
+    $raceActiveRun = $runLock.ActiveRun
+    Write-Host $raceActiveRun.Message -ForegroundColor Yellow
+    if ($consoleInteractive) {
+        $raceTuiArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $activeTuiScript, '-ConfigPath', $configPath,
+            '-ActiveRun', '-ActiveRunMessage', $raceActiveRun.Message)
+        & $powerShellPath @raceTuiArgs
+        exit 0
+    }
+    Write-Host 'Ein neuer Wartungslauf ist nicht moeglich, solange die Vollwartung aktiv ist.' -ForegroundColor Yellow
+    exit 95
+}
+$scriptRunLock = $runLock
 
 # Rechtekontext fuer die Vorabpruefung festhalten. Die ausfuehrliche Meldung
 # mit den nicht verfuegbaren Schritten folgt weiter unten (EventID 2010).
@@ -984,28 +1008,6 @@ if ($consoleInteractive) {
     }
 }
 
-# Lauf-Sperre atomar erwerben, bevor Temp-Verzeichnis oder Signale angelegt
-# werden. Verliert diese Instanz das Rennen gegen einen parallel gestarteten
-# Lauf, erscheint die Warnung; interaktiv bleibt das TUI im
-# Konfigurationsmodus offen, sonst endet der Aufruf mit Exit-Code 95.
-$runLock = & $maintenanceModule {
-    param($Mode)
-    Enter-MaintenanceRunLock -Mode $Mode
-} 'Vollwartung'
-if (-not $runLock.Acquired) {
-    $raceActiveRun = $runLock.ActiveRun
-    Write-Host $raceActiveRun.Message -ForegroundColor Yellow
-    Write-Host 'Ein neuer Wartungslauf ist nicht moeglich, solange die Vollwartung aktiv ist.' -ForegroundColor Yellow
-    if ($consoleInteractive -and $tuiLaunched) {
-        $raceTuiArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath,
-            '-ActiveRun', '-ActiveRunMessage', $raceActiveRun.Message)
-        & $powerShellPath @raceTuiArgs
-        exit 0
-    }
-    exit 95
-}
-$scriptRunLock = $runLock
-
 # Eigenes temporaeres Arbeitsverzeichnis des Laufs neben dem Hauptskript
 # (parallel zu WinMaintenance.json und .secrets) anlegen. Schlaegt das fehl,
 # wird 'temp_WinMaintenance' im systemeigenen Temp-Verzeichnis verwendet.
@@ -1145,6 +1147,14 @@ if ($restrictedMode) {
     $script:spybotScan = $false
     # Autostart-Eintraege liegen auch unter HKLM; die Unteroption bleibt aus.
     $script:bloatAutostartDisable = $false
+}
+
+# Entwickler-Caches leeren ist eine Unteroption der Datentraegerbereinigung
+# ohne eigenen TUI-Eintrag: sie laeuft genau dann, wenn die
+# Datentraegerbereinigung fuer diesen Lauf aktiv ist (auch nach UAC-Sperre).
+$script:stepEnabled['DevCache'] = [bool]$script:stepEnabled['DiskCleanup']
+if ($script:uacRestrictedSteps.ContainsKey('DiskCleanup')) {
+    $script:uacRestrictedSteps['DevCache'] = $true
 }
 
 # WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Hat

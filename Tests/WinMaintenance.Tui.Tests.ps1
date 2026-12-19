@@ -45,15 +45,15 @@ Describe 'TUI: Build-Kennung' {
 
 Describe 'TUI: Schrittliste und Unteroptionen' {
 
-    It 'ordnet die Schritte in der finalen Reihenfolge an' {
+    It 'ordnet die Schritte in der finalen TUI-Reihenfolge an' {
         $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
-        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,ComponentCleanup,MikTex,Java,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,DevCache,Wsl,Defrag,Defender,Spybot,WinUpdate,Store'
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,Defrag,Defender,Spybot,Store,WinUpdate'
     }
 
-    It 'enthaelt 19 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 18 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should -Be 19
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 19
+        $steps.Count | Should -Be 18
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 18
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -61,10 +61,11 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $scriptText = Get-Content -LiteralPath $scriptPath -Raw
         $displayNames = [regex]::Matches($scriptText, "Invoke-MaintenanceStep -DisplayName '([^']+)'") |
             ForEach-Object { $_.Groups[1].Value } |
-            Where-Object { $_ -notin @('DISM RestoreHealth', 'SFC (zweiter Durchlauf)') }
+            Where-Object { $_ -notin @('DISM RestoreHealth', 'SFC (zweiter Durchlauf)', 'Entwickler-Caches leeren') }
         $expected = @($displayNames) + 'Microsoft Store Updates'
         $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
-        ($names -join '|') | Should -Be ($expected -join '|')
+        (($names | Sort-Object) -join '|') | Should -Be (($expected | Sort-Object) -join '|')
+        @(Get-TuiOptionDefinition | Where-Object { $_.Flag -eq 'devCache' }) | Should -BeNullOrEmpty
     }
 
     It 'verwendet die erwarteten Gruppennamen' {
@@ -72,21 +73,23 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($groups -join ',') | Should -Be 'Reparatur,Updates,Bereinigung,Sicherheit'
     }
 
-    It 'fuehrt ArtCraft und Spiele nach Java sowie VirtualBox davor, Spybot vor Windows Update und Store' {
+    It 'ordnet Java vor MiKTeX, WinSxS vor WSL sowie Store vor Windows Update an' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'Java') | Should -Be 5
-        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 6
-        [Array]::IndexOf($ids, 'Games') | Should -Be 7
-        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 8
-        [Array]::IndexOf($ids, 'Conda') | Should -Be 9
-        [Array]::IndexOf($ids, 'CliTools') | Should -Be 10
-        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 11
-        [Array]::IndexOf($ids, 'Wsl') | Should -Be 13
-        [Array]::IndexOf($ids, 'Defrag') | Should -Be 14
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 16
+        [Array]::IndexOf($ids, 'Java') | Should -Be 3
+        [Array]::IndexOf($ids, 'MikTex') | Should -Be 4
+        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 5
+        [Array]::IndexOf($ids, 'Games') | Should -Be 6
+        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 7
+        [Array]::IndexOf($ids, 'Conda') | Should -Be 8
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 9
+        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 10
+        [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 11
+        [Array]::IndexOf($ids, 'Wsl') | Should -Be 12
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 13
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 15
+        [Array]::IndexOf($ids, 'Store') | Should -Be 16
         [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 17
-        [Array]::IndexOf($ids, 'Store') | Should -Be 18
     }
 
     It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
@@ -100,7 +103,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,2,5,9,11,16,17,18'
+        ($rows -join ',') | Should -Be '0,2,3,8,10,15,16,17'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -118,7 +121,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
 
-        $index | Should -Be 3
+        $index | Should -Be 11
         $state.steps[$index].name | Should -Be 'DISM WinSxS-Bereinigung'
         $state.steps[$index].enabled | Should -BeFalse
         $state.steps[$index].requiresElevation | Should -BeTrue
@@ -157,18 +160,17 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state.dismRestoreHealth | Should -BeTrue
     }
 
-    It 'laesst die DISM-Unteroption trotz Servicing-Hinweis bedienbar' {
+    It 'sperrt die DISM-Unteroption bei aktivem Windows-Servicing' {
         $state = New-TuiState -BlockedSteps @{ Sfc1 = 'Windows-Servicing aktiv' }
         $index = Find-TuiStepIndex -State $state -Id 'Sfc1'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
 
-        $descriptor.Usable | Should -BeTrue
+        $descriptor.Usable | Should -BeFalse
         $descriptor.Effective | Should -BeFalse
         $state.pane = 1
         $state.cursor = $index
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.dismRestoreHealth | Should -BeTrue
-        (Get-TuiOptionDescriptor -State $state -Index $index).Effective | Should -BeTrue
+        $state.dismRestoreHealth | Should -BeFalse
     }
 
     It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
@@ -240,18 +242,18 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.cursor = 14
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 16
+        $state.cursor | Should -Be 15
         $state.prevCursor | Should -Be 14
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 18
+        $state.cursor = 17
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should -Be 18
+        $state.cursor | Should -Be 17
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -276,21 +278,21 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
 Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
-    It 'laesst SFC, DISM und SFC 2 trotz Windows-Servicing aenderbar' {
+    It 'sperrt SFC und WinSxS bei aktivem Windows-Servicing' {
         $state = New-TuiState -BlockedSteps @{
             Sfc1 = 'Windows-Servicing aktiv'
-            Dism = 'Windows-Servicing aktiv'
-            Sfc2 = 'Windows-Servicing aktiv'
+            ComponentCleanup = 'Windows-Servicing aktiv'
         }
 
         foreach ($id in @('Sfc1', 'ComponentCleanup')) {
             $index = Find-TuiStepIndex -State $state -Id $id
-            (Test-TuiStepAvailable -State $state -Index $index) | Should -BeTrue
+            (Test-TuiStepAvailable -State $state -Index $index) | Should -BeFalse
 
             $state.cursor = $index
+            $state.pane = 0
             $before = [bool]$state.steps[$index].enabled
             Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-            [bool]$state.steps[$index].enabled | Should -Be (-not $before)
+            [bool]$state.steps[$index].enabled | Should -Be $before
         }
     }
 
@@ -302,7 +304,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
         $state.blockedSteps.ContainsKey('Sfc1') | Should -BeTrue
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled | Should -BeTrue
-        (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id 'Sfc1')) | Should -BeTrue
+        (Test-TuiStepAvailable -State $state -Index (Find-TuiStepIndex -State $state -Id 'Sfc1')) | Should -BeFalse
     }
 
     It 'schaltet eine Unteroption um, solange der Hauptpunkt aktiv ist' {
@@ -330,6 +332,21 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.cleanupOldLogs | Should -Be $false
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
         $state.cleanupOldLogs | Should -Be $true
+    }
+
+    It 'koppelt Entwickler-Caches an die Datentraegerbereinigung ohne eigenen Schalter' {
+        $state = New-TuiState
+        $objekt = ConvertTo-TuiConfigObject -State $state
+        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeTrue
+        @(Get-TuiOptionDefinition | Where-Object { $_.Flag -eq 'devCache' }) | Should -BeNullOrEmpty
+        @($state.steps | Where-Object { $_.id -eq 'DevCache' }).Count | Should -Be 0
+
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'DiskCleanup')].enabled = $false
+        $objekt = ConvertTo-TuiConfigObject -State $state
+        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
+        $state.cleanupOldLogs = $true
+        $objekt = ConvertTo-TuiConfigObject -State $state
+        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
     }
 
     It 'schaltet die Conda-Environments-Unteroption um' {
@@ -658,7 +675,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps.Count | Should -Be 19
+            $state.steps.Count | Should -Be 18
             # ComponentCleanup ist standardmaessig aus.
             @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 1
             $state.steps[(Find-TuiStepIndex -State $state -Id 'ComponentCleanup')].enabled | Should -BeFalse
@@ -675,7 +692,7 @@ Describe 'TUI: Konfigurationsdatei' {
 
             $state = New-TuiState
             { Import-TuiConfig -State $state -Path $path } | Should -Not -Throw
-            $state.steps.Count | Should -Be 19
+            $state.steps.Count | Should -Be 18
             $state.steps[0].enabled | Should -Be $true
         }
         finally {
@@ -686,7 +703,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
         { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should -Not -Throw
-        $state.steps.Count | Should -Be 19
+        $state.steps.Count | Should -Be 18
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
@@ -698,7 +715,9 @@ Describe 'TUI: Konfigurationsdatei' {
         $objekt.steps.Count | Should -Be 21
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Dism'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Sfc2'
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'DevCache'
         (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeFalse
+        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeTrue
         $objekt.spybotScan | Should -Be $true
         $objekt.bloatwareAutostartDisable | Should -Be $true
         $objekt.storeExternalUpdates | Should -Be $false
@@ -752,6 +771,26 @@ Describe 'TUI: Konfigurationsdatei' {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         }
     }
+
+    It 'behaelt die Kopplung der Entwickler-Caches beim Konfigurations-Roundtrip' {
+        $state = New-TuiState
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'DiskCleanup')].enabled = $false
+
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Export-TuiConfig -State $state -Path $path
+            $gelesen = New-TuiState
+            Import-TuiConfig -State $gelesen -Path $path
+
+            $gelesen.steps[(Find-TuiStepIndex -State $gelesen -Id 'DiskCleanup')].enabled | Should -BeFalse
+            $objekt = ConvertTo-TuiConfigObject -State $gelesen
+            (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
+            (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).timeout) | Should -Be 2
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
@@ -762,7 +801,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.wslPasswordRequired | Should -Be $false
     }
 
-    It 'meldet WSL ohne apt-Distribution, laesst die Auswahl aber aenderbar' {
+    It 'sperrt WSL ohne apt-Distribution und meldet wsl-unavailable' {
         $state = New-TuiState -WslAvailable $false
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -770,10 +809,10 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 
-    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an und behaelt die Auswahl' {
+    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an' {
         $state = New-TuiState -WslPasswordRequired $true
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -781,7 +820,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-prompt'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 
     It 'fragt im aktiven Konfigurationsmodus nicht nach dem WSL-Passwort' {
@@ -806,7 +845,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.steps[$wsl].enabled | Should -Be $true
     }
 
-    It 'stellt WSL bei F5 auf den Standard zurueck, obwohl das Passwort fehlt' {
+    It 'behaelt WSL bei F5 aus, wenn das Passwort fehlt' {
         $state = New-TuiState -WslPasswordRequired $true
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -814,10 +853,10 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.wslPasswordRequired | Should -Be $true
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 
-    It 'meldet WSL mit BlockedReason, behaelt den Grund und laesst die Auswahl aenderbar' {
+    It 'sperrt WSL mit BlockedReason und behaelt den Grund' {
         $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
         $state.steps[$wsl].enabled = $false
@@ -826,7 +865,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
 
         $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 
     It 'behaelt den WSL-Grund bei F5' {
@@ -838,7 +877,7 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
 
         $state.wslAvailable | Should -Be $false
         $state.wslBlockedReason | Should -Be 'gesperrt'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$wsl].enabled | Should -Be $false
     }
 }
 

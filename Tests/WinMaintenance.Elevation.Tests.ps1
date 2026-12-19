@@ -76,13 +76,14 @@ Describe 'TUI ohne UAC-Freigabe' {
         }
     }
 
-    It 'laesst erhoehte Schritte trotz fehlender Erhoehung aenderbar' {
+    It 'macht erhoehte Schritte wirksam aus, ohne die Auswahl zu veraendern' {
         $state = New-TuiState -ElevationAvailable $false
         $sfc = Find-TuiStepIndex -State $state -Id 'Sfc1'
         $games = Find-TuiStepIndex -State $state -Id 'Games'
 
-        (Test-TuiStepAvailable -State $state -Index $sfc) | Should -Be $true
+        (Test-TuiStepAvailable -State $state -Index $sfc) | Should -Be $false
         (Test-TuiStepAvailable -State $state -Index $games) | Should -Be $true
+        # Gespeicherte Auswahl bleibt erhalten (gilt beim naechsten Lauf).
         $state.steps[$sfc].enabled | Should -Be $true
     }
 
@@ -93,19 +94,14 @@ Describe 'TUI ohne UAC-Freigabe' {
         (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $true
     }
 
-    It 'laesst ein MiKTeX-Shared-Setup ohne UAC in der Auswahl zu' {
+    It 'sperrt ein MiKTeX-Shared-Setup ohne UAC' {
         $state = New-TuiState -ElevationAvailable $false -MikTexRequiresElevation $true
         $mikTex = Find-TuiStepIndex -State $state -Id 'MikTex'
 
-        (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $true
-        $state.steps[$mikTex].enabled = $false
-        $state.cursor = $mikTex
-        $state.pane = 0
-        Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
-        $state.steps[$mikTex].enabled | Should -Be $true
+        (Test-TuiStepAvailable -State $state -Index $mikTex) | Should -Be $false
     }
 
-    It 'laesst einen erhoehten Schritt mit der Leertaste einschalten' {
+    It 'laesst einen erhoehten Schritt nicht mit der Leertaste einschalten' {
         $state = New-TuiState -ElevationAvailable $false
         $sfc = Find-TuiStepIndex -State $state -Id 'Sfc1'
         $state.steps[$sfc].enabled = $false
@@ -114,7 +110,7 @@ Describe 'TUI ohne UAC-Freigabe' {
 
         Invoke-TuiKey -State $state -Key (New-ElevationTestKey 'Spacebar') | Out-Null
 
-        $state.steps[$sfc].enabled | Should -Be $true
+        $state.steps[$sfc].enabled | Should -Be $false
     }
 
     It 'schaltet Schritte ohne Rechtebedarf weiterhin um' {
@@ -129,12 +125,12 @@ Describe 'TUI ohne UAC-Freigabe' {
         $state.steps[$games].enabled | Should -Be $true
     }
 
-    It 'laesst die Unteroption eines erhoehten Schritts bedienbar' {
+    It 'markiert die Unteroption eines erhoehten Schritts als nicht bedienbar' {
         $state = New-TuiState -ElevationAvailable $false
         $index = Find-TuiStepIndex -State $state -Id 'Java'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
         $descriptor.Gated | Should -Be $true
-        $descriptor.Usable | Should -Be $true
+        $descriptor.Usable | Should -Be $false
     }
 
     It 'behaelt die fehlende Erhoehung bei F5' {
@@ -144,7 +140,7 @@ Describe 'TUI ohne UAC-Freigabe' {
         $state.elevationAvailable | Should -Be $false
     }
 
-    It 'laesst Spybot-System-Scan und Update trotz fehlender UAC bearbeiten' {
+    It 'sperrt den Spybot-System-Scan ohne UAC, laesst das Update aber zu' {
         $state = New-TuiState -ElevationAvailable $false
         $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
 
@@ -153,8 +149,9 @@ Describe 'TUI ohne UAC-Freigabe' {
         $state.spybotScan = $true
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $spybot
         $descriptor.RequiresElevation | Should -Be $true
-        $descriptor.Usable | Should -Be $true
-        $descriptor.Effective | Should -Be $true
+        $descriptor.Usable | Should -Be $false
+        $descriptor.Effective | Should -Be $false
+        # Gespeicherte Auswahl bleibt erhalten.
         $descriptor.Enabled | Should -Be $true
     }
 
@@ -164,12 +161,14 @@ Describe 'TUI ohne UAC-Freigabe' {
         (Test-TuiStepAvailable -State $state -Index $defender) | Should -Be $true
     }
 
-    It 'laesst die Log-Aufraeum-Unteroption und den Schritt ohne UAC bearbeiten' {
+    It 'laesst die Log-Aufraeum-Unteroption unabhaengig von der Datentraegerbereinigung zu' {
         $state = New-TuiState -ElevationAvailable $false
         $disk = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
 
-        (Test-TuiStepAvailable -State $state -Index $disk) | Should -Be $true
+        # Der Schritt selbst braucht UAC ...
+        (Test-TuiStepAvailable -State $state -Index $disk) | Should -Be $false
 
+        # ... die entkoppelte Unteroption bleibt bedienbar.
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $disk
         $descriptor.Gated | Should -Be $false
         $descriptor.Usable | Should -Be $true
@@ -183,15 +182,16 @@ Describe 'TUI ohne UAC-Freigabe' {
         (Get-TuiOptionDescriptor -State $state -Index $disk).Effective | Should -Be $true
     }
 
-    It 'laesst die Bloatware-Autostart-Unteroption ohne UAC bedienbar' {
+    It 'sperrt die Bloatware-Autostart-Unteroption ohne UAC' {
         $state = New-TuiState -ElevationAvailable $false
         $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
         $state.bloatAutostart = $true
 
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
         $descriptor.RequiresElevation | Should -Be $true
-        $descriptor.Usable | Should -Be $true
-        $descriptor.Effective | Should -Be $true
+        $descriptor.Usable | Should -Be $false
+        $descriptor.Effective | Should -Be $false
+        # Gespeicherte Auswahl bleibt erhalten.
         $descriptor.Enabled | Should -Be $true
     }
 }
