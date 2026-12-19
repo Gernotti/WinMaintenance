@@ -251,6 +251,7 @@ $configActionName = [string]$ConfigAction
 
 $configPath = Join-Path $PSScriptRoot 'WinMaintenance.json'
 $configBackupPath = $configPath + '-bak'
+$moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
 
 function Write-CommandLineError {
     [CmdletBinding()]
@@ -258,6 +259,10 @@ function Write-CommandLineError {
 
     Write-Host "Parameterfehler: $Message" -ForegroundColor Red
     try {
+        if ($null -eq $maintenanceModule) {
+            Import-Module $moduleManifest -Force
+            $maintenanceModule = Get-Module -Name 'WinMaintenance'
+        }
         & $maintenanceModule {
             param($Message)
             Write-MaintenanceEvent -Message $Message -EventID 2012 -Type Warning
@@ -272,11 +277,61 @@ function Write-CommandLineError {
 # WinMaintenance.json: im Repo 'Scripts\.secrets', im Bundle 'Deploy\.secrets'.
 $env:WINMAINTENANCE_SECRETS_DIR = Join-Path $PSScriptRoot '.secrets'
 
+# -IncludeAllOptions ist nur zusammen mit -AllSteps zulaessig. Diese
+# Abhaengigkeit kann die Parameterbindung nicht ausdruecken, weil ein
+# optionaler Switch den Parametersatz bereits auswaehlt.
+if ($IncludeAllOptions -and -not $AllSteps) {
+    Write-CommandLineError '-IncludeAllOptions erfordert -AllSteps.'
+    exit 96
+}
+
+# ------------------------------------------------------------
+# Konfigurationsaktionen: nur die Aktion, danach Ende (kein UAC).
+# Erfolgreiche Aktionen brauchen das Modul nicht; Write-CommandLineError
+# importiert es fuer die EventLog-Protokollierung bei Fehlern nach.
+# ------------------------------------------------------------
+if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
+    switch ($configActionName) {
+        'Reset' {
+            if (Test-Path -LiteralPath $configPath) {
+                Remove-Item -LiteralPath $configPath -Force
+                Write-Host 'Konfiguration geloescht; beim naechsten Start gelten die Standardwerte.' -ForegroundColor Green
+            }
+            else {
+                Write-Host 'Keine Konfiguration vorhanden; die Standardwerte gelten bereits.' -ForegroundColor Gray
+            }
+            exit 0
+        }
+        'Backup' {
+            if (-not (Test-Path -LiteralPath $configPath)) {
+                Write-CommandLineError "ConfigAction Backup: '$configPath' ist nicht vorhanden."
+                exit 96
+            }
+            Copy-Item -LiteralPath $configPath -Destination $configBackupPath -Force
+            Write-Host "Konfiguration gesichert: $configBackupPath" -ForegroundColor Green
+            exit 0
+        }
+        'Swap' {
+            foreach ($requiredPath in @($configPath, $configBackupPath)) {
+                if (-not (Test-Path -LiteralPath $requiredPath)) {
+                    Write-CommandLineError "ConfigAction Swap: '$requiredPath' ist nicht vorhanden."
+                    exit 96
+                }
+            }
+            $swapTempPath = $configPath + '.swap'
+            Move-Item -LiteralPath $configPath -Destination $swapTempPath -Force
+            Move-Item -LiteralPath $configBackupPath -Destination $configPath -Force
+            Move-Item -LiteralPath $swapTempPath -Destination $configBackupPath -Force
+            Write-Host 'Konfiguration und Sicherung getauscht.' -ForegroundColor Green
+            exit 0
+        }
+    }
+}
+
 # ------------------------------------------------------------
 # Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
 # und die Modul-Hilfsfunktionen verfuegbar sind)
 # ------------------------------------------------------------
-$moduleManifest = Join-Path $PSScriptRoot '..\WinMaintenance\WinMaintenance.psd1'
 Import-Module $moduleManifest -Force
 $maintenanceModule = Get-Module -Name 'WinMaintenance'
 
@@ -368,55 +423,6 @@ if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
     $bundleTui = Join-Path $PSScriptRoot '.module\TUI\TUI.ps1'
     if (-not (Test-Path -LiteralPath $bundleTui)) { exit 1 }
     exit 0
-}
-
-# -IncludeAllOptions ist nur zusammen mit -AllSteps zulaessig. Diese
-# Abhaengigkeit kann die Parameterbindung nicht ausdruecken, weil ein
-# optionaler Switch den Parametersatz bereits auswaehlt.
-if ($IncludeAllOptions -and -not $AllSteps) {
-    Write-CommandLineError '-IncludeAllOptions erfordert -AllSteps.'
-    exit 96
-}
-
-# ------------------------------------------------------------
-# Konfigurationsaktionen: nur die Aktion, danach Ende (kein UAC).
-# ------------------------------------------------------------
-if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
-    switch ($configActionName) {
-        'Reset' {
-            if (Test-Path -LiteralPath $configPath) {
-                Remove-Item -LiteralPath $configPath -Force
-                Write-Host 'Konfiguration geloescht; beim naechsten Start gelten die Standardwerte.' -ForegroundColor Green
-            }
-            else {
-                Write-Host 'Keine Konfiguration vorhanden; die Standardwerte gelten bereits.' -ForegroundColor Gray
-            }
-            exit 0
-        }
-        'Backup' {
-            if (-not (Test-Path -LiteralPath $configPath)) {
-                Write-CommandLineError "ConfigAction Backup: '$configPath' ist nicht vorhanden."
-                exit 96
-            }
-            Copy-Item -LiteralPath $configPath -Destination $configBackupPath -Force
-            Write-Host "Konfiguration gesichert: $configBackupPath" -ForegroundColor Green
-            exit 0
-        }
-        'Swap' {
-            foreach ($requiredPath in @($configPath, $configBackupPath)) {
-                if (-not (Test-Path -LiteralPath $requiredPath)) {
-                    Write-CommandLineError "ConfigAction Swap: '$requiredPath' ist nicht vorhanden."
-                    exit 96
-                }
-            }
-            $swapTempPath = $configPath + '.swap'
-            Move-Item -LiteralPath $configPath -Destination $swapTempPath -Force
-            Move-Item -LiteralPath $configBackupPath -Destination $configPath -Force
-            Move-Item -LiteralPath $swapTempPath -Destination $configBackupPath -Force
-            Write-Host 'Konfiguration und Sicherung getauscht.' -ForegroundColor Green
-            exit 0
-        }
-    }
 }
 
 # Parameter fuer einen UAC-Neustart unveraendert weitergeben.

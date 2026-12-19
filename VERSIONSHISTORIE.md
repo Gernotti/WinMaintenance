@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 19. Dezember 2026 · Aktuelle Version: 0.57.0
+Stand: 19. Dezember 2026 · Aktuelle Version: 0.57.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.57.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.57.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.57.1 - 2026-12-19
+
+- Konfigurationsaktionen ohne Modulimport: `-ConfigAction` (und die Prüfung von `-IncludeAllOptions`) werden vor dem Laden des Moduls behandelt. Erfolgreiche Aktionen `Reset`/`Backup`/`Swap` beenden das Skript ohne die 232 Moduldateien zu importieren; nur `Write-CommandLineError` importiert das Modul für die EventID-2012-Protokollierung bei Fehlern nach. Die Funktion und die Exit-Codes bleiben unverändert; auch manuelle `-ConfigAction`-Aufrufe starten schneller.
+- ArtCraft-Nachprüfung nur bei Erfolg: `Update-ArtCraftApplication` fragt die installierte Version nach dem Installationslauf nur noch für Ergebnisse mit Erfolgs-Exit-Code 0/1641/3010 ab und wartet nur für diese bis zu fünfmal im 3-Sekunden-Abstand. Übersprungene (1618) und fehlgeschlagene Ergebnisse erhalten wie bisher ihre Logzeile und Zählung, sparen aber die wirkungslose 12-Sekunden-Warteschleife. Der 1618-Test sinkt von rund 12 s auf unter 1 s.
+- Aufteilung und Sandbox-Wiederverwendung in Tests: `WinMaintenance.Integration.RepairSequence.Tests.ps1` enthält nur noch das SFC-Szenario; das DISM-Szenario liegt in `WinMaintenance.Integration.DismRepairSequence.Tests.ps1` und kann parallel laufen. `WinMaintenance.CommandLine.Tests.ps1` legt den Modul-Sandkasten einmalig an, setzt die Konfigurationsdateien je Test zurück und räumt ihn im `AfterAll` auf, statt ihn 15-mal zu kopieren.
+- Messung: `CommandLine.Tests.ps1` 71,4/82,7 s → 44,5/53,1 s, `ArtCraft.Tests.ps1` 28,8/29,8 s → 17,6/19,2 s (PowerShell 5.1/7, Prototyp); die beiden RepairSequence-Szenarien brauchen einzeln 16 s und laufen parallel. Tests: 1063/1063 in beiden Engines, PSScriptAnalyzer 0 Befunde, Deploy-Bundle 0.57.1 und Drift-Check aktuell.
 
 ## 0.57.0 - 2026-12-19
 
