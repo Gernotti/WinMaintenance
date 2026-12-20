@@ -852,8 +852,9 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
                 Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 5 -LogPath (Join-Path $root 'epic.log')
 
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $HideWindows -eq $true -and ($ProcessName -contains 'EpicWebHelper')
+                    $HideWindows -eq $true -and ($ProcessName -contains 'EpicWebHelper') -and $IoNoiseThresholdBytes -eq 65536
                 }
+                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter { -not $GracefulOnly }
                 Should -Invoke Start-Process -Times 1 -Exactly -Scope It -ParameterFilter { $ArgumentList -contains '-silent' }
             }
             finally {
@@ -950,6 +951,49 @@ Describe 'Invoke-EpicGamesLauncherUpdate (Fenster)' {
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
                 Remove-Variable -Name EpicInstallCalls -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'beendet den gestarteten Launcher auch nach dem Zeitlimit' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_epic_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $logPath = Join-Path $root 'epic.log'
+
+            Mock Get-EpicGamesLauncherInstallation {
+                [pscustomobject]@{
+                    LauncherPath = (Join-Path $root 'EpicGamesLauncher.exe')
+                    ManifestPath = (Join-Path $root 'LauncherInstalled.dat')
+                    Version = '0.139.0'
+                    LauncherVersion = '0.139.0+g4a988bb'
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Get-EpicInstalledApplication { @() }
+            Mock Get-EpicStagedLauncherVersion { '' }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 183; TimedOut = $true; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 1 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes 3 -LogPath $logPath
+
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $TimeoutMinutes -eq 3 -and $IoNoiseThresholdBytes -eq 65536 -and $HideWindows -eq $true
+                }
+                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter {
+                    -not $GracefulOnly -and ($ProcessName -contains 'EpicGamesLauncher')
+                }
+                $content = Get-Content -LiteralPath $logPath -Raw
+                $content | Should -Match 'Zeitlimit nach 03:03 erreicht'
+                $content | Should -Match 'Epic Games Launcher beendet\.'
+                $content | Should -Not -Match 'laeuft nach dem Zeitlimit weiter'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
 
@@ -1108,6 +1152,47 @@ Describe 'Get-ProcessIoTransferTotal' {
             Mock Get-CimInstance { throw 'CIM nicht verfuegbar' }
 
             (Get-ProcessIoTransferTotal -ProcessId 10, 11) | Should -Be 0
+        }
+    }
+}
+
+Describe 'Wait-GameLauncherIdle (E/A-Hintergrundrauschen)' {
+
+    InModuleScope WinMaintenance {
+
+        BeforeEach {
+            $script:fakeClock = [datetime]'2026-01-01 00:00:00'
+            $script:fakeIo = 1000000
+            $script:fakeProcess = [pscustomobject]@{ Id = 4242; ProcessName = 'EpicGamesLauncher' }
+        }
+
+        AfterEach {
+            Remove-Variable -Name fakeClock, fakeIo, fakeProcess -Scope Script -ErrorAction SilentlyContinue
+        }
+
+        It 'ignoriert kleine E/A-Aenderungen als Hintergrundrauschen' {
+            Mock Get-Date { $script:fakeClock }
+            Mock Start-Sleep { param([int]$Seconds) $script:fakeClock = $script:fakeClock.AddSeconds($Seconds) }
+            Mock Get-Process { @($script:fakeProcess) }
+            Mock Get-ProcessIoTransferTotal { $script:fakeIo += 2048; return [double]$script:fakeIo }
+
+            $wait = Wait-GameLauncherIdle -ProcessName 'EpicGamesLauncher' -TimeoutMinutes 3 -MinimumSeconds 90 -IdleSeconds 30 -IoNoiseThresholdBytes 65536
+
+            $wait.TimedOut | Should -Be $false
+            $wait.SawProcess | Should -Be $true
+            [int]$wait.ElapsedSeconds | Should -Be 90
+        }
+
+        It 'wertet kleine Aenderungen ohne Schwellwert weiter als Aktivitaet und laeuft ins Zeitlimit' {
+            Mock Get-Date { $script:fakeClock }
+            Mock Start-Sleep { param([int]$Seconds) $script:fakeClock = $script:fakeClock.AddSeconds($Seconds) }
+            Mock Get-Process { @($script:fakeProcess) }
+            Mock Get-ProcessIoTransferTotal { $script:fakeIo += 2048; return [double]$script:fakeIo }
+
+            $wait = Wait-GameLauncherIdle -ProcessName 'EpicGamesLauncher' -TimeoutMinutes 1 -MinimumSeconds 90 -IdleSeconds 30
+
+            $wait.TimedOut | Should -Be $true
+            [int]$wait.ElapsedSeconds | Should -Be 60
         }
     }
 }

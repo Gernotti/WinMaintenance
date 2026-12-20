@@ -31,6 +31,13 @@
     .PARAMETER LogPath
         Optionale Protokolldateien, deren Wachstum als Aktivitaet zaehlt.
 
+    .PARAMETER IoNoiseThresholdBytes
+        Aenderungen der kumulierten E/A-Zaehler bis zu diesem Wert je
+        Abtastintervall gelten als Hintergrundrauschen und halten die ruhige
+        Phase nicht auf. Standard 0: jede Aenderung zaehlt als Aktivitaet.
+        Fuer den neuen Epic Games Launcher (EGLv2), der als Tray-Anwendung
+        regelmaessig wenige Bytes liest und schreibt, z. B. 65536.
+
     .PARAMETER HideWindows
         Blendet die Fenster der beobachteten Prozesse waehrend der Wartezeit
         aus (siehe Hide-GameLauncherWindow). Ein Launcher, der trotz stillem
@@ -55,6 +62,8 @@
         [int]$IdleSeconds = 20,
 
         [string[]]$LogPath,
+
+        [int64]$IoNoiseThresholdBytes = 0,
 
         [switch]$HideWindows
     )
@@ -99,8 +108,11 @@
             $lastActivity = Get-Date
         }
         elseif ($total -ne $lastTotal) {
+            $delta = [Math]::Abs([double]($total - $lastTotal))
             $lastTotal = $total
-            $lastActivity = Get-Date
+            if ($delta -gt $IoNoiseThresholdBytes) {
+                $lastActivity = Get-Date
+            }
         }
 
         if ($null -ne $LogPath) {

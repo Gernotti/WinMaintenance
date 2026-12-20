@@ -1022,7 +1022,10 @@ Die ruhige Phase erkennt `Wait-GameLauncherIdle` an den kumulierten
 E/A-Zählern der Prozesse und am Wachstum der übergebenen Protokolldateien. Die
 E/A-Zähler werden über CIM aus `Win32_Process` gelesen
 (`Get-ProcessIoTransferTotal`); die .NET-Klasse `System.Diagnostics.Process`
-stellt `ReadTransferCount`/`WriteTransferCount` in keiner Engine bereit.
+stellt `ReadTransferCount`/`WriteTransferCount` in keiner Engine bereit. Mit
+`-IoNoiseThresholdBytes` gelten kleine Änderungen je Abtastintervall als
+Hintergrundrauschen; der Epic Games Launcher nutzt 64 KiB, weil der neue
+EGLv2-Launcher als Tray-Anwendung laufend wenige Bytes liest und schreibt.
 
 Im erhöhten Wartungslauf wechselt der gesamte Schritt in den Benutzerkontext,
 damit die Launcher keine Dateien als Administrator anlegen und Spiele später
@@ -1133,7 +1136,14 @@ diesen direkten Pfad zuerst und fällt auch ohne passenden Registry-Eintrag auf
 wartet auf eine ruhige Phase und blendet dabei `EpicGamesLauncher`,
 `EpicWebHelper` und `EpicGamesUpdater` im Sekundentakt aus
 (`-HideWindows`). Damit verschwindet auch das Fenster „Update verfügbar“, das
-der Launcher bei einem Selbstupdate zeigt. Anschließend vergleicht sie die
+der Launcher bei einem Selbstupdate zeigt. Der neue Launcher (EGLv2, Rust/Tauri)
+bleibt nach der Update-Prüfung als Tray-Anwendung aktiv und erzeugt weiter
+kleine Hintergrund-E/A; die Wartezeit ignoriert deshalb Änderungen bis 64 KiB
+je Abtastintervall als Rauschen und läuft nicht mehr ins Zeitlimit. Am Ende
+beendet `Stop-StartedProcess` die selbst gestarteten Prozesse auch nach einem
+Zeitlimit zwangsweise per `taskkill /T /F` samt Kindprozessen (z. B. den
+WebView2-Prozessen); das Ausblenden hatte den Hauptfenster-Handle verborgen,
+sodass ein sanftes Schließen nicht möglich war. Anschließend vergleicht sie die
 App-Versionen aus `C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat`
 (Rückfall: die `.item`-Manifeste) und liest die Launcher-Installation erneut.
 Geänderte Einträge werden mit alter und neuer Version protokolliert. Ändert
@@ -1145,7 +1155,7 @@ sich die Launcher-Version selbst, steht `Launcher: <alt> -> <neu>
 `Portal\Binaries\Win64`), aber noch nicht aktiv, erscheint
 `Update auf <Version> bereitgestellt; wird beim naechsten Start aktiv.` statt
 „keine Aktualisierung erkannt“. Nur die selbst gestarteten Prozesse werden
-beendet.
+beendet, auch wenn die Wartezeit ins Zeitlimit gelaufen ist.
 
 **Meta Horizon Link:** Erkannt wird die Installation über den
 Deinstallationseintrag `Meta Horizon Link` (früher `Oculus`) oder den

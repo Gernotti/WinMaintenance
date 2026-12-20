@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 20. Dezember 2026 · Aktuelle Version: 0.58.0
+Stand: 20. Dezember 2026 · Aktuelle Version: 0.58.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.58.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.58.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,11 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.58.1 - 2026-12-20
+
+- Epic Games Launcher (EGLv2) beenden: Der neue Rust/Tauri-Launcher bleibt nach der Update-Prüfung als Tray-Anwendung aktiv und erzeugt im Hintergrund alle 10–60 s wenige Bytes E/A. `Wait-GameLauncherIdle` ignoriert diese Hintergrund-E/A für Epic über `-IoNoiseThresholdBytes 65536` (64 KiB je 10-s-Abtastintervall), sodass die Wartezeit nach der Mindestlaufzeit und ruhiger Phase endet statt ins 3-Minuten-Zeitlimit zu laufen. `Stop-StartedProcess` beendet die selbst gestarteten Prozesse auch nach einem Zeitlimit zwangsweise per `taskkill /PID <id> /T /F` samt Kindprozessen (WebView2); die Karenzzeit wird nur noch abgewartet, wenn `CloseMainWindow` Erfolg meldete, und nach dem Beenden wird bis zu 6 s auf das Entfernen aus der Prozessliste gewartet. Tests für Hintergrund-E/A und Erzwingung nach Zeitlimit; README, Manifest und Deploy-Bundle aktualisiert.
+- Anlass: Der neue Epic Launcher lief nach dem Reallauf vom 20.12.2026 weiter; er blieb im Timeout-Zweig mit `GracefulOnly` stehen, weil das ausgeblendete Fenster kein `CloseMainWindow` zuließ.
 
 ## 0.58.0 - 2026-12-20
 

@@ -12,6 +12,13 @@
         sich selbst und die installierten Apps; die Funktion beendet nur die
         Prozesse, die sie selbst gestartet hat.
 
+        Der neue Epic Games Launcher (EGLv2) bleibt als Tray-Anwendung aktiv
+        und liest/schreibt auch nach abgeschlossener Update-Pruefung
+        regelmaessig wenige Bytes. Die Wartezeit ignoriert deshalb kleine
+        E/A-Aenderungen als Hintergrundrauschen (-IoNoiseThresholdBytes),
+        damit sie nicht ins Zeitlimit laeuft. Die selbst gestarteten
+        Prozesse werden am Ende auch nach einem Zeitlimit beendet.
+
         Waehrend der Wartezeit blendet 'Wait-GameLauncherIdle -HideWindows'
         die Fenster von Launcher, WebHelper und Updater im Sekundentakt aus.
         Damit bleibt auch ein Popup wie 'Update verfuegbar' unsichtbar.
@@ -73,7 +80,6 @@
 
     $started = Get-Date
     $before = @(Get-EpicInstalledApplication -ManifestPath $installation.ManifestPath)
-    $waitTimedOut = $false
 
     try {
         "Epic Games Launcher: $($installation.LauncherPath)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -83,8 +89,7 @@
 
         Start-Process -FilePath $installation.LauncherPath -ArgumentList '-silent' -WindowStyle Hidden | Out-Null
         $wait = Wait-GameLauncherIdle -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
-            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 30 -HideWindows
-        $waitTimedOut = [bool]$wait.TimedOut
+            -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 90 -IdleSeconds 30 -IoNoiseThresholdBytes 65536 -HideWindows
 
         $after = @(Get-EpicInstalledApplication -ManifestPath $installation.ManifestPath)
         $beforeByName = @{}
@@ -202,13 +207,11 @@
     }
     finally {
         $stopped = Stop-StartedProcess -ProcessName @('EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater') `
-            -StartedAfter $started -GracefulOnly:$waitTimedOut
-        if ($waitTimedOut) {
-            $stillRunning = @(Get-Process -Name 'EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater' -ErrorAction SilentlyContinue)
-            if ($stillRunning.Count -gt 0) {
-                'Epic Games Launcher laeuft nach dem Zeitlimit weiter; der naechste Lauf prueft erneut.' |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            }
+            -StartedAfter $started
+        $stillRunning = @(Get-Process -Name 'EpicGamesLauncher', 'EpicWebHelper', 'EpicGamesUpdater' -ErrorAction SilentlyContinue)
+        if ($stillRunning.Count -gt 0) {
+            'Epic Games Launcher konnte nicht beendet werden; laeuft weiter.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
         elseif (($stopped.Closed + $stopped.Forced) -gt 0) {
             'Epic Games Launcher beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
