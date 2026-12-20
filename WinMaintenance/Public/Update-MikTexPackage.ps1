@@ -61,7 +61,15 @@
 
         [switch]$SkipElevation,
 
-        [switch]$RestrictedMode
+        [switch]$RestrictedMode,
+
+        [switch]$SkipPackageDatabase,
+
+        [switch]$SkipPackages,
+
+        [switch]$SkipFndb,
+
+        [switch]$SkipLyX
     )
 
     $mikTexCommand = Get-MikTexCommand
@@ -80,19 +88,21 @@
         $commandPrefix = @('--admin')
     }
     $commandDefinitions = @(
-        @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('packages', 'update-package-database') }
-        @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('packages', 'update') }
-        @{ Name = 'FNDB'; Bit = 4; Arguments = @('fndb', 'refresh') }
+        @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('packages', 'update-package-database'); Skip = [bool]$SkipPackageDatabase }
+        @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('packages', 'update'); Skip = [bool]$SkipPackages }
+        @{ Name = 'FNDB'; Bit = 4; Arguments = @('fndb', 'refresh'); Skip = [bool]$SkipFndb }
     )
+    $activeDefinitions = @($commandDefinitions | Where-Object { -not $_.Skip })
     $commands = New-Object System.Collections.Generic.List[object]
-    foreach ($definition in $commandDefinitions) {
+    foreach ($definition in $activeDefinitions) {
         $commands.Add([string[]](@($commandPrefix) + @($definition.Arguments)))
     }
     $commands = $commands.ToArray()
-    $partNames = @($commandDefinitions | ForEach-Object { $_.Name }) + @('LyX')
+    $partNames = @($activeDefinitions | ForEach-Object { $_.Name })
+    if (-not $SkipLyX) { $partNames += 'LyX' }
     $commandLabels = @{}
-    for ($index = 0; $index -lt $commandDefinitions.Count; $index++) {
-        $commandLabels[($commands[$index] -join ' ')] = $commandDefinitions[$index].Name
+    for ($index = 0; $index -lt $activeDefinitions.Count; $index++) {
+        $commandLabels[($commands[$index] -join ' ')] = $activeDefinitions[$index].Name
     }
 
     if (-not $PSCmdlet.ShouldProcess('MiKTeX/LaTeX-Pakete', 'Paketdatenbank und Pakete aktualisieren')) {
@@ -123,6 +133,10 @@
             if ($RestrictedMode) {
                 $childParameters.RestrictedMode = $true
             }
+            if ($SkipPackageDatabase) { $childParameters.SkipPackageDatabase = $true }
+            if ($SkipPackages) { $childParameters.SkipPackages = $true }
+            if ($SkipFndb) { $childParameters.SkipFndb = $true }
+            if ($SkipLyX) { $childParameters.SkipLyX = $true }
             $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-MikTexPackage' -Parameters $childParameters -LogPath $LogPath
             [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
 
@@ -236,12 +250,17 @@
         "MiKTeX/LaTeX: $succeededCommands von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen, $($networkWarnings.Count) Netzwerkwarnungen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        # Letzter Unterpunkt: LyX (sofern installiert) ueber die offizielle
-        # Downloadseite aktualisieren.
+        # Letzter Unterpunkt: LyX (sofern installiert und aktiviert) ueber die
+        # offizielle Downloadseite aktualisieren.
         $lyxResult = $null
         $lyxFailed = $false
         $lyxFailureMessage = ''
-        if (Test-MaintenanceAbortRequested) {
+        if ($SkipLyX) {
+            Write-MaintenanceLogSection -Name 'LyX' -LogPath $LogPath | Out-Null
+            'LyX-Update in den Detaileinstellungen abgewaehlt.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name 'LyX' -Status 'uebersprungen' -Reason 'Unteroption aus.' -LogPath $LogPath | Out-Null
+        }
+        elseif (Test-MaintenanceAbortRequested) {
             $lyxResult = [pscustomobject]@{
                 Status = 'uebersprungen'
                 Version = ''

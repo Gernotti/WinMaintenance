@@ -60,7 +60,8 @@ function Export-MaintenanceTestWrapper {
     param(
         [string]$WrapperPath,
         [string]$SandboxPath,
-        [string]$EventLogFile
+        [string]$EventLogFile,
+        [string[]]$ScriptArguments = @()
     )
 
     $runDir = Split-Path -Parent $WrapperPath
@@ -315,6 +316,9 @@ exit $LASTEXITCODE
     $wrapperText = $wrapperText.Replace('__EVENTS__', $EventLogFile)
     $wrapperText = $wrapperText.Replace('__CONDA_MOCK__', $condaMockPath)
     $wrapperText = $wrapperText.Replace('__SCRIPT__', $scriptCopy)
+    if ($ScriptArguments -and $ScriptArguments.Count -gt 0) {
+        $wrapperText = $wrapperText.Replace("& '$scriptCopy'", ("& '$scriptCopy' " + ($ScriptArguments -join ' ')))
+    }
 
     Set-Content -LiteralPath $WrapperPath -Value $wrapperText -Encoding Ascii
 }

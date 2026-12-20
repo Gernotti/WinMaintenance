@@ -148,7 +148,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[15].segments.Count | Should -Be 2
+        $stepRows[15].segments.Count | Should -Be 4
         $stepRows[15].segments[0].bg | Should -BeNullOrEmpty
         $stepRows[15].segments[1].bg | Should -Be 'Cyan'
     }
@@ -221,13 +221,16 @@ Describe 'TUI-Rendering: Bildaufbau' {
     It 'behaelt die Legende am unteren Rand' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
-        $legende = Get-RowText $rows[$rows.Count - 2]
+        $legendRows = @($rows[($rows.Count - 4)..($rows.Count - 1)] | ForEach-Object { Get-RowText $_ })
+        $legende = $legendRows -join "`n"
 
         $legende.Contains('Enter=Start') | Should -Be $true
         $legende.Contains('Esc/C=Abbruch') | Should -Be $true
         $legende.Contains('↑/↓/Tab + Leer = Auswahl') | Should -Be $true
         $legende.Contains('←/→ = Timeout') | Should -Be $true
         $legende.Contains('J=JSON-Vorschau') | Should -Be $true
+        $legende.Contains('Bild↓=Detaileinstellungen') | Should -Be $true
+        foreach ($zeile in $legendRows) { $zeile.Length | Should -Be 119 }
     }
 
     It 'graut bei deaktiviertem Watchdog die Timeouts aus und entfernt die Pfeil-Legende' {
@@ -250,12 +253,23 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeigt die Legende im breiten Fenster in einer Zeile' {
         $state = New-TuiState
-        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $rows = ConvertTo-TuiScreen -State $state -Width 160 -Height 40
         $legend = Get-RowText $rows[$rows.Count - 2]
 
-        $legend.StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard | ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau') | Should -Be $true
+        $legend.StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard | ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau | Bild↓=Detaileinstellungen') | Should -Be $true
         $legend.EndsWith('|') | Should -Be $true
-        $legend.Length | Should -Be 119
+        $legend.Length | Should -Be 159
+    }
+
+    It 'teilt die Legende im 120-Spalten-Fenster mit Detailhinweis in zwei Zeilen' {
+        $state = New-TuiState
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $boxZeilen = @($rows | ForEach-Object { Get-RowText $_ } | Where-Object { $_ -like '|*' })
+
+        $boxZeilen.Count | Should -Be 4
+        $boxZeilen[1].StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard') | Should -Be $true
+        $boxZeilen[2] | Should -Match 'Bild↓=Detaileinstellungen'
+        foreach ($zeile in $boxZeilen) { $zeile.Length | Should -Be 119 }
     }
 
     It 'teilt die Legende im 100-Spalten-Fenster ohne Abschneiden' {
@@ -267,7 +281,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $boxZeilen.Count | Should -Be 4
         $boxZeilen[0] | Should -Be ('|' + ('=' * 97) + '|')
         $boxZeilen[1].StartsWith('| Enter=Start Esc/C=Abbruch F2=Sichern F5=Standard') | Should -Be $true
-        $boxZeilen[2].StartsWith('| ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau') | Should -Be $true
+        $boxZeilen[2].StartsWith('| ↑/↓/Tab + Leer = Auswahl, ←/→ = Timeout | J=JSON-Vorschau | Bild↓=Detaileinstellungen') | Should -Be $true
         foreach ($zeile in $boxZeilen) {
             $zeile.Length | Should -Be 99
         }
@@ -339,6 +353,104 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $size = Get-TuiConsoleSize -DefaultWidth 111 -DefaultHeight 44
         $size.Width | Should -BeGreaterThan 0
         $size.Height | Should -BeGreaterThan 0
+    }
+}
+
+Describe 'TUI-Rendering: Detaileinstellungen' {
+
+    It 'zeigt die Details-Spalte und Linkmarker nur bei den 12 feinkonfigurierbaren Punkten' {
+        $state = New-TuiState
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+
+        (Get-RowText $rows[3]).Contains('Details') | Should -Be $true
+        @($stepRows | Where-Object { (Get-RowText $_) -match '›\s*$' }).Count | Should -Be 12
+        (Get-RowText $stepRows[1]) | Should -Not -Match '›'
+        (Get-RowText $stepRows[0]) | Should -Match '›\s*$'
+
+        $selectedMarkers = @($rows | Where-Object {
+                @($_.segments | Where-Object { $_.text -eq '›' -and $_.underline }).Count -gt 0
+            })
+        $selectedMarkers.Count | Should -Be 1
+        (Get-RowText $selectedMarkers[0]) | Should -Match 'SFC ScanNow'
+        @($rows | Where-Object {
+                @($_.segments | Where-Object { $_.text -eq '›' -and -not $_.underline }).Count -gt 0
+            }).Count | Should -Be 11
+    }
+
+    It 'zeigt die Detaileinstellungen mit Kontextspalte und vollbreiten Hinweisen' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Spybot'
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
+        $text = Get-ScreenText $rows
+
+        $text.Contains('Detaileinstellungen') | Should -Be $true
+        $text.Contains('#16 Spybot-Update') | Should -Be $true
+        $text.Contains('Hinweis / Kontext') | Should -Be $true
+        $text.Contains('Definitionen- und Programmupdate') | Should -Be $true
+        $text.Contains('Vollstaendigen System-Scan durchfuehren') | Should -Be $true
+        $text.Contains('Bild↓ führt zum nächsten feinkonfigurierbaren Punkt.') | Should -Be $true
+        $text.Contains('Ende halten blendet rechts den Detailblock zur markierten Unteroption ein.') | Should -Be $true
+        foreach ($row in $rows) {
+            (Get-RowText $row).Length | Should -BeLessThan 120
+        }
+        $noteRows = @($rows | ForEach-Object { Get-RowText $_ } | Where-Object { $_ -match '^\s+Hinweis:' })
+        $noteRows.Count | Should -BeGreaterThan 0
+        $noteRows[0].Length | Should -BeGreaterThan 58
+    }
+
+    It 'zeigt den Detailblock eine Zeile unter der Ueberschrift Hinweis / Kontext' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Spybot'
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -ShowDetailBlock
+        $rowTexts = @($rows | ForEach-Object { Get-RowText $_ })
+        $headerIndex = -1
+        for ($i = 0; $i -lt $rowTexts.Count; $i++) {
+            if ($rowTexts[$i].Contains('Hinweis / Kontext')) { $headerIndex = $i; break }
+        }
+        $headerIndex | Should -BeGreaterThan 0
+        $rowTexts[$headerIndex].Contains('+-- Detail:') | Should -Be $false
+        $rowTexts[$headerIndex + 1].Contains('+-- Detail: Definitionen- und Programmupdate') | Should -Be $true
+
+        $text = $rowTexts -join "`n"
+        $text.Contains('Unteroption: Definitionen- und Programmupdate') | Should -Be $true
+        $text.Contains('Hauptpunkt : #16 Spybot-Update (aktiv · 5m)') | Should -Be $true
+        $text.Contains('Konfig     : spybotUpdate') | Should -Be $true
+        $text.Contains('Abhängig   : ja · nur bei aktivem Hauptpunkt') | Should -Be $true
+        $text.Contains('Wirkung    :') | Should -Be $true
+        foreach ($row in $rows) {
+            (Get-RowText $row).Length | Should -BeLessThan 120
+        }
+    }
+
+    It 'haelt die lange Bloatware-Detailseite in der Fensterhoehe und scrollt zum Cursor' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Bloatware'
+        $state.detailCursor = 17
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 30 -ShowDetailBlock
+        $text = Get-ScreenText $rows
+
+        $rows.Count | Should -BeLessOrEqual 30
+        $text.Contains('Windows PowerShell 2.0') | Should -Be $true
+        $text.Contains('+-- Detail: Windows PowerShell 2.0') | Should -Be $true
+        foreach ($row in $rows) {
+            (Get-RowText $row).Length | Should -BeLessThan 120
+        }
+    }
+
+    It 'zeigt den Hinweis auf die naechsten Detaileinstellungen auch im schmalen Fenster ohne Ueberlauf' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'MikTex'
+        foreach ($breite in @(120, 100, 80)) {
+            $rows = ConvertTo-TuiScreen -State $state -Width $breite -Height 40 -ShowDetailBlock
+            foreach ($row in $rows) {
+                (Get-RowText $row).Length | Should -BeLessThan $breite
+            }
+        }
     }
 }
 

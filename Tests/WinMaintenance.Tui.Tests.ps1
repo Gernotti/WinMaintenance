@@ -389,19 +389,48 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.condaAllEnvironments = $true
         $state.cleanupOldLogs = $true
 
-        foreach ($id in @('Spybot', 'WinUpdate', 'Java', 'Store', 'Conda', 'DiskCleanup')) {
+        foreach ($id in @('Spybot', 'Java', 'Store', 'Conda', 'DiskCleanup')) {
             $index = Find-TuiStepIndex -State $state -Id $id
             $state.steps[$index].enabled = $false
         }
         Update-TuiDependency -State $state
 
         $state.spybotScan | Should -Be $false
-        $state.winUpdateCache | Should -Be $false
+        # Punkt 18 ist entkoppelt: bei abgewaehltem Hauptpunkt bleibt die
+        # isolierte Auswahl erhalten (Zuruecksetzen erfolgt beim Umschalten).
+        $state.winUpdateCache | Should -Be $true
         $state.javaStop | Should -Be $false
         $state.storeExt | Should -Be $false
         $state.condaAllEnvironments | Should -Be $false
         # Entkoppelte Unteroption bleibt auch bei abgewaehltem Hauptpunkt erhalten.
         $state.cleanupOldLogs | Should -Be $true
+    }
+
+    It 'waehlt den Update-Cache beim Abwaehlen von Windows Update mit ab' {
+        $state = New-TuiState
+        $state.winUpdateCache = $true
+        $cursorWinUpdate = Find-TuiStepIndex -State $state -Id 'WinUpdate'
+        $state.cursor = $cursorWinUpdate
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.steps[$cursorWinUpdate].enabled | Should -Be $false
+        $state.winUpdateCache | Should -Be $false
+    }
+
+    It 'laesst den Update-Cache bei abgewaehltem Windows Update isoliert zu' {
+        $state = New-TuiState
+        $winUpdate = Find-TuiStepIndex -State $state -Id 'WinUpdate'
+        $state.steps[$winUpdate].enabled = $false
+        $state.page = 'detail'
+        $state.detailStep = 'WinUpdate'
+        $state.detailCursor = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+
+        $state.winUpdateCache | Should -Be $true
+        Get-TuiDetailOptionDescriptor -State $state -StepId 'WinUpdate' -Index 0 | ForEach-Object { $_.Effective | Should -Be $true }
     }
 
     It 'fuehrt fuer den zweiten SFC-Lauf keinen eigenen TUI-Punkt' {
@@ -790,6 +819,220 @@ Describe 'TUI: Konfigurationsdatei' {
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'TUI: Detaileinstellungen und Detailblock' {
+
+    It 'liefert 12 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
+        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,Defender,Spybot,Store,WinUpdate'
+        Test-TuiDetailStep -StepId 'Sfc1' | Should -Be $true
+        Test-TuiDetailStep -StepId 'Spybot' | Should -Be $true
+        foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
+            Test-TuiDetailStep -StepId $id | Should -Be $false
+        }
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 50
+    }
+
+    It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Bloatware').Count | Should -Be 18
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'MikTex').Label | Should -Contain 'LyX-Update'
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Count | Should -Be 6
+        $cli = @(Get-TuiDetailOptionList -State (New-TuiState) -StepId 'CliTools')
+        $cli.Count | Should -Be 10
+        ($cli.Label -join '|') | Should -Match 'opencode'
+        ($cli.Label -join '|') | Should -Match 'OpenSpec'
+        ($cli.Label -join '|') | Should -Match 'OCCT'
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Defender').Label | Should -Be @('Definitions-Update', 'Defender-Schnellscan')
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Spybot').Label | Should -Be @('Definitionen- und Programmupdate', 'Vollstaendigen System-Scan durchfuehren')
+    }
+
+    It 'oeffnet die Detaileinstellungen mit Bild↓ und kehrt mit Bild↑ zurueck' {
+        $state = New-TuiState
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Should -Be 'weiter'
+        $state.page | Should -Be 'detail'
+        $state.detailStep | Should -Be 'Spybot'
+        $state.detailCursor | Should -Be 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
+        $state.detailCursor | Should -Be 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageUp') | Should -Be 'weiter'
+        $state.page | Should -Be 'main'
+    }
+
+    It 'meldet fuer Punkte ohne Detaileinstellungen detail-missing' {
+        $state = New-TuiState
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'Choco'
+        $state.pane = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Should -Be 'detail-missing'
+        $state.page | Should -Be 'main'
+    }
+
+    It 'springt mit Bild↓ auf der Detailseite zum naechsten feinkonfigurierbaren Punkt' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Sfc1'
+        $state.detailCursor = 1
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
+        $state.detailStep | Should -Be 'Bloatware'
+        $state.detailCursor | Should -Be 0
+        $state.detailStep = 'Bloatware'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
+        $state.detailStep | Should -Be 'Java'
+        $state.detailStep = 'WinUpdate'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
+        $state.detailStep | Should -Be 'Sfc1'
+    }
+
+    It 'liefert auf der Detailseite die Aktion detail-block fuer Ende' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Spybot'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'End') | Should -Be 'detail-block'
+        Invoke-TuiKey -State $state -Key ([ConsoleKeyInfo]::new([char]0, 'End', $false, $false, $false)) | Should -Be 'detail-block'
+    }
+
+    It 'schaltet abgeleitete Optionen zwischen auto und manuell um' {
+        $state = New-TuiState
+        $state.dismRestoreHealth = $true
+        $sfc2Default = Get-TuiDetailOptionDescriptor -State $state -StepId 'Sfc1' -Index 1
+        $sfc2Default.Mode | Should -Be 'auto'
+        $sfc2Default.Effective | Should -Be $true
+        $state.page = 'detail'
+        $state.detailStep = 'Sfc1'
+        $state.detailCursor = 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.sfcSecondPass | Should -Be 'off'
+        (Get-TuiDetailOptionDescriptor -State $state -StepId 'Sfc1' -Index 1).Effective | Should -Be $false
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.sfcSecondPass | Should -Be 'on'
+        (Get-TuiDetailOptionDescriptor -State $state -StepId 'Sfc1' -Index 1).TypeLabel | Should -Be 'manuell (ein)'
+
+        # Entwickler-Caches folgen im Modus auto der Datentraegerbereinigung.
+        $state = New-TuiState
+        (Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index 1).Effective | Should -Be $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'DiskCleanup')].enabled = $false
+        (Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index 1).Effective | Should -Be $false
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.devCache | Should -Be 'on'
+        (Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index 1).Effective | Should -Be $true
+    }
+
+    It 'schlaegt beim System-Scan das Definitionen-Update vor, ohne zu koppeln' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Spybot'
+        $state.detailCursor = 0
+        # Update zuerst abwaehlen
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.spybotUpdate | Should -Be $false
+        $state.detailCursor = 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'detail-suggestion'
+        $state.spybotScan | Should -Be $true
+        $state.spybotUpdate | Should -Be $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 40
+        # Update bleibt unabhaengig abwaehlbar, waehrend der Scan an bleibt.
+        $state.detailCursor = 0
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.spybotUpdate | Should -Be $false
+        $state.spybotScan | Should -Be $true
+    }
+
+    It 'schreibt alle Detaileinstellungen in die Konfiguration und liest sie zurueck' {
+        $state = New-TuiState
+        $state.sfcSecondPass = 'on'
+        $state.devCache = 'off'
+        $state.miktexPackageDatabase = $false
+        $state.lyxUpdate = $false
+        $state.gameSteam = $false
+        $state.cliOcct = $false
+        $state.defenderQuickScan = $false
+        $state.spybotUpdate = $false
+        $state.bloatwareNvidiaApp = $false
+        $state.bloatwarePowerShell2 = $false
+
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Export-TuiConfig -State $state -Path $path
+            $raw = Get-Content -LiteralPath $path -Raw
+            $raw | Should -Match '"sfcSecondPass":\s*"on"'
+            $raw | Should -Match '"devCache":\s*"off"'
+            $raw | Should -Match '"lyxUpdate":\s*false'
+            $raw | Should -Match '"bloatwareNvidiaApp":\s*false'
+
+            $gelesen = New-TuiState
+            Import-TuiConfig -State $gelesen -Path $path
+            $gelesen.sfcSecondPass | Should -Be 'on'
+            $gelesen.devCache | Should -Be 'off'
+            $gelesen.miktexPackageDatabase | Should -Be $false
+            $gelesen.lyxUpdate | Should -Be $false
+            $gelesen.gameSteam | Should -Be $false
+            $gelesen.cliOcct | Should -Be $false
+            $gelesen.defenderQuickScan | Should -Be $false
+            $gelesen.spybotUpdate | Should -Be $false
+            $gelesen.bloatwareNvidiaApp | Should -Be $false
+            $gelesen.bloatwarePowerShell2 | Should -Be $false
+            # Nicht gesetzte Werte bleiben auf dem Standard.
+            $gelesen.gameEpic | Should -Be $true
+            $gelesen.miktexPackages | Should -Be $true
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'behaelt die isolierte Update-Cache-Auswahl bei ausgeschaltetem Windows Update im Roundtrip' {
+        $state = New-TuiState
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'WinUpdate')].enabled = $false
+        $state.winUpdateCache = $true
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            Export-TuiConfig -State $state -Path $path
+            $gelesen = New-TuiState
+            Import-TuiConfig -State $gelesen -Path $path
+            Update-TuiDependency -State $gelesen
+            $gelesen.steps[(Find-TuiStepIndex -State $gelesen -Id 'WinUpdate')].enabled | Should -Be $false
+            $gelesen.winUpdateCache | Should -Be $true
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'behaelt die Detailseite bei F5 und setzt die Optionen zurueck' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Spybot'
+        $state.detailCursor = 1
+        $state.spybotScan = $true
+        $state.spybotUpdate = $false
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout = 40
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
+
+        $state.page | Should -Be 'detail'
+        $state.detailStep | Should -Be 'Spybot'
+        $state.detailCursor | Should -Be 0
+        $state.spybotScan | Should -Be $false
+        $state.spybotUpdate | Should -Be $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
+    }
+
+    It 'behandelt Tab und Pfeiltasten auf der Detailseite ohne Hauptmenue-Wechsel' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'Sfc1'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'unbehandelt'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'LeftArrow') | Should -Be 'unbehandelt'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'RightArrow') | Should -Be 'unbehandelt'
     }
 }
 

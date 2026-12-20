@@ -14,7 +14,11 @@
         Invoke-DefenderMaintenance
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
-    param()
+    param(
+        [switch]$SkipSignatureUpdate,
+
+        [switch]$SkipQuickScan
+    )
 
     $currentPart = $null
 
@@ -26,20 +30,26 @@
 
         $proceed = $PSCmdlet.ShouldProcess('Windows Defender', 'Signaturupdate und Schnellscan')
         if ($proceed) {
-            $currentPart = 'Signaturupdate'
-            $signatureStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate'
-            Write-MaintenanceLogSection -Name 'Defender Update: Signaturupdate' | Out-Null
-            Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
+            if ($SkipSignatureUpdate) {
+                'Signaturupdate in den Detaileinstellungen abgewaehlt.' | Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceStepOutcome -Name 'Defender Update: Signaturupdate' -Status 'uebersprungen' -Reason 'Unteroption aus.' | Out-Null
+            }
+            else {
+                $currentPart = 'Signaturupdate'
+                $signatureStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate'
+                Write-MaintenanceLogSection -Name 'Defender Update: Signaturupdate' | Out-Null
+                Update-MpSignature *>&1 | Write-MaintenanceLogOutput | Out-Null
 
-            try {
-                $signatureStatus = Get-MpComputerStatus -ErrorAction Stop
-                "Signaturversion: $($signatureStatus.AntivirusSignatureVersion) (Stand: $($signatureStatus.AntivirusSignatureLastUpdated))" |
-                    Write-MaintenanceLogOutput | Out-Null
+                try {
+                    $signatureStatus = Get-MpComputerStatus -ErrorAction Stop
+                    "Signaturversion: $($signatureStatus.AntivirusSignatureVersion) (Stand: $($signatureStatus.AntivirusSignatureLastUpdated))" |
+                        Write-MaintenanceLogOutput | Out-Null
+                }
+                catch {
+                    'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
+                }
+                Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch
             }
-            catch {
-                'Signaturupdate abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
-            }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Signaturupdate' -Stopwatch $signatureStopwatch
 
             if (Test-MaintenanceAbortRequested) {
                 'Defender: Schnellscan wegen Benutzerabbruch uebersprungen.' | Write-MaintenanceLogOutput | Out-Null
@@ -48,26 +58,32 @@
                 return
             }
 
-            $currentPart = 'Schnellscan'
-            $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan'
-            Write-MaintenanceLogSection -Name 'Defender Update: Schnellscan' | Out-Null
-            Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
+            if ($SkipQuickScan) {
+                'Defender-Schnellscan in den Detaileinstellungen abgewaehlt.' | Write-MaintenanceLogOutput | Out-Null
+                Write-MaintenanceStepOutcome -Name 'Defender Update: Schnellscan' -Status 'uebersprungen' -Reason 'Unteroption aus.' | Out-Null
+            }
+            else {
+                $currentPart = 'Schnellscan'
+                $scanStopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan'
+                Write-MaintenanceLogSection -Name 'Defender Update: Schnellscan' | Out-Null
+                Start-MpScan -ScanType QuickScan *>&1 | Write-MaintenanceLogOutput | Out-Null
 
-            try {
-                $scanStatus = Get-MpComputerStatus -ErrorAction Stop
-                if ($scanStatus.QuickScanResult) {
-                    $scanResult = $scanStatus.QuickScanResult
+                try {
+                    $scanStatus = Get-MpComputerStatus -ErrorAction Stop
+                    if ($scanStatus.QuickScanResult) {
+                        $scanResult = $scanStatus.QuickScanResult
+                    }
+                    else {
+                        $scanResult = 'abgeschlossen'
+                    }
+                    "Schnellscan: $scanResult (Ende: $($scanStatus.QuickScanEndTime))" |
+                        Write-MaintenanceLogOutput | Out-Null
                 }
-                else {
-                    $scanResult = 'abgeschlossen'
+                catch {
+                    'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
                 }
-                "Schnellscan: $scanResult (Ende: $($scanStatus.QuickScanEndTime))" |
-                    Write-MaintenanceLogOutput | Out-Null
+                Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch
             }
-            catch {
-                'Schnellscan abgeschlossen.' | Write-MaintenanceLogOutput | Out-Null
-            }
-            Complete-MaintenanceStep -StepId 18 -Name 'Defender Update: Schnellscan' -Stopwatch $scanStopwatch
         }
 
         if ($proceed) {

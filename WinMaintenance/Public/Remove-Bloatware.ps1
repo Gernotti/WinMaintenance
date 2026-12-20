@@ -56,6 +56,10 @@
         -Name 'NVIDIA App'. Ohne Angabe werden alle definierten Eintraege
         geprueft.
 
+    .PARAMETER ExcludeName
+        Optional: diese Eintraege von der Bearbeitung ausnehmen. Entspricht
+        den einzeln abgewaehlten Programmen der Detaileinstellungen.
+
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei
         verwendet.
@@ -84,6 +88,8 @@
     param(
         [string[]]$Name,
 
+        [string[]]$ExcludeName,
+
         [string]$LogPath = $script:MaintenanceLogFile,
 
         [switch]$SkipElevation,
@@ -103,8 +109,25 @@
         $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
     }
 
+    if ($ExcludeName) {
+        $unknownExcluded = @($ExcludeName | Where-Object { (Get-BloatwareDefinition).Name -notcontains $_ })
+        if ($unknownExcluded.Count -gt 0) {
+            $validNames = ((Get-BloatwareDefinition).Name) -join ', '
+            throw "Unbekannte Bloatware-Namen: $($unknownExcluded -join ', '). Gueltig sind: $validNames."
+        }
+        $definitions = @($definitions | Where-Object { $ExcludeName -notcontains $_.Name })
+    }
+
     if ($SkipAutostart) {
         $definitions = @($definitions | Where-Object { $_.Type -ne 'Autostart' })
+    }
+
+    if ($definitions.Count -eq 0) {
+        Write-MaintenanceLogSection -Name 'Bloatware deinstallieren' -LogPath $LogPath | Out-Null
+        $skipMessage = 'Keine Bloatware-Eintraege ausgewaehlt - Schritt uebersprungen.'
+        $skipMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Bloatware deinstallieren' -Status 'uebersprungen' -Reason $skipMessage -LogPath $LogPath
+        return
     }
 
     if (-not $PSCmdlet.ShouldProcess('Bloatware', 'definierte unerwuenschte Programme und Autostart-Eintraege entfernen/deaktivieren')) {
@@ -127,6 +150,9 @@
         }
         if ($Name) {
             $childParameters.Name = @($Name)
+        }
+        if ($ExcludeName) {
+            $childParameters.ExcludeName = @($ExcludeName)
         }
         if ($SkipAutostart) {
             $childParameters.SkipAutostart = $true

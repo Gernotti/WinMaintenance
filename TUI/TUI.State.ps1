@@ -149,10 +149,523 @@ function Get-TuiOptionDefinition {
         @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false; RequiresElevation = $true },
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
-        @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $true; RequiresElevation = $false },
+        @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $false; RequiresElevation = $true },
         @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true; RequiresElevation = $true },
         @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false }
     )
+}
+
+function Get-TuiDetailOptionDefinition {
+    <#
+    .SYNOPSIS
+        Liefert alle Optionen der Detaileinstellungen je Hauptpunkt.
+
+    .DESCRIPTION
+        Die Detaileinstellungen sind die zweite Seite der TUI. Jeder Eintrag
+        gehoert ueber StepId zu einem Hauptpunkt und beschreibt neben Label
+        und Default auch Kontext fuer den Detailblock (Ende): ConfigKey,
+        Hint, Description, Abhaengigkeiten und ob der Wert abgeleitet ist.
+        Abgeleitete Optionen (SFC 2, Entwickler-Caches) werden als Modus
+        'auto'/'on'/'off' gespeichert.
+
+    .EXAMPLE
+        Get-TuiDetailOptionDefinition | Where-Object StepId -eq 'Spybot'
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable[]])]
+    param()
+
+    $options = @()
+    $options += @{
+        StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Default = $false
+        Gated = $false; RequiresElevation = $true; RequiresAvailable = $true
+        ConfigKey = 'steps[Dism].enabled'; Hint = 'Timeout 25m · schaltet SFC mit ein'
+        Description = 'Startet DISM RestoreHealth im Umfeld von SFC ScanNow und schaltet SFC automatisch mit ein.'
+    }
+    $options += @{
+        StepId = 'Sfc1'; Flag = 'sfcSecondPass'; Label = 'SFC (zweiter Durchlauf)'; Default = 'auto'; Derived = $true
+        Gated = $false; RequiresElevation = $true; RequiresAvailable = $true
+        ConfigKey = 'sfcSecondPass'; Hint = 'abgeleitet (auto) · nur nach Reparatur'
+        AutoHint = 'folgt DISM + SFC; läuft nur nach gemeldeter Reparatur.'
+        Description = 'Zweiter SFC-Durchlauf nach gemeldeter Reparatur; ohne Reparaturergebnis wirkungslos.'
+    }
+    $options += @{
+        StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Default = $true
+        Gated = $false; RequiresElevation = $true
+        ConfigKey = 'bloatwareAutostartDisable'; Hint = 'unabhängig · benötigt Admin-Rechte'
+        Description = 'Deaktiviert Autostart-Einträge von Bloatware; benötigt Admin-Rechte und ist unabhängig schaltbar.'
+    }
+    $bloatwareItems = @(
+        @('bloatwareNvidiaApp', 'NVIDIA App', 'Registry', 'NVIDIA-App (Nachfolger von GeForce Experience).'),
+        @('bloatwareNvidiaHdAudio', 'NVIDIA HD-Audiotreiber', 'Registry', 'NVIDIA-HDMI-Audiotreiber, wird bei Treiberupdates mitinstalliert.'),
+        @('bloatwareGameBar', 'Game Bar', 'Appx', 'Xbox Game Bar (Microsoft.XboxGamingOverlay).'),
+        @('bloatwareXbox', 'Xbox', 'Appx', 'Xbox-App und zugehörige Store-Pakete.'),
+        @('bloatwareXboxService', 'Xbox-Service', 'Dienst', 'Xbox-Dienst; wird deaktiviert, nicht gelöscht.'),
+        @('bloatwareEdgeGameBar', 'Microsoft Edge fuer Game Bar', 'Appx', 'Edge Game Assist in der Game Bar.'),
+        @('bloatwareJavaAutoUpdater', 'Java Auto Updater (jusched)', 'Autostart', 'Autostart-Eintrag entfernen und Java-Update-Policy setzen.'),
+        @('bloatwareM365Companions', 'Microsoft 365 Companions', 'Appx', 'Begleit-Apps Calendar, People und Files; alle Benutzer.'),
+        @('bloatwareCortana', 'Cortana', 'Appx', 'Cortana-App; seit August 2023 deaktiviert.'),
+        @('bloatwareTeamsClassic', 'Teams (classic)', 'Appx', 'Microsoft Teams classic/free; das neue Teams (MSTeams) bleibt.'),
+        @('bloatwareTeamsMachineWide', 'Teams Machine-Wide Installer', 'Registry', 'Maschinenweiter Teams-Installer für neue Benutzer.'),
+        @('bloatwareWsa', 'Windows Subsystem for Android', 'Appx', 'WSA inklusive Android-Apps; Support endete am 05.03.2025.'),
+        @('bloatwareAmazonAppstore', 'Amazon Appstore', 'Appx', 'Amazon Appstore für Windows; Support endete am 05.03.2025.'),
+        @('bloatwareSkype', 'Skype', 'Appx', 'Skype-App; Dienst am 05.05.2025 eingestellt.'),
+        @('bloatwareXboxConsoleCompanion', 'Xbox Console Companion', 'Appx', 'Alte Xbox Console Companion App (Nachfolger: Xbox-App).'),
+        @('bloatwareWordPad', 'WordPad', 'Capability', 'WordPad-Capability; ab Windows 11 24H2 nicht mehr enthalten.'),
+        @('bloatwarePowerShell2', 'Windows PowerShell 2.0', 'OptionalFeature', 'Optionales Feature Windows PowerShell 2.0; ab August 2025 aus Windows entfernt.')
+    )
+    foreach ($item in $bloatwareItems) {
+        $options += @{
+            StepId = 'Bloatware'; Flag = $item[0]; Label = $item[1]; Default = $true
+            Gated = $true; RequiresElevation = $true
+            ConfigKey = $item[0]; Hint = ($item[2] + ' · entfernen')
+            Description = ('Bloatware-Liste: ' + $item[3])
+        }
+    }
+    $options += @{
+        StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Default = $false
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'javaStopProcesses'; Hint = 'nur bei aktivem Hauptpunkt'
+        Description = 'Beendet laufende JRE-8-Java-Prozesse vor dem Update; nur bei aktivem Hauptpunkt.'
+    }
+    $options += @{
+        StepId = 'MikTex'; Flag = 'miktexPackageDatabase'; Label = 'MiKTeX-Paketdatenbank aktualisieren'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'miktexPackageDatabase'; Hint = 'miktex packages update-package-database'
+        Description = 'Aktualisiert die MiKTeX-Paketdatenbank (miktex packages update-package-database).'
+    }
+    $options += @{
+        StepId = 'MikTex'; Flag = 'miktexPackages'; Label = 'MiKTeX-Pakete aktualisieren'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'miktexPackages'; Hint = 'miktex packages update'
+        Description = 'Aktualisiert die installierten MiKTeX-Pakete (miktex packages update).'
+    }
+    $options += @{
+        StepId = 'MikTex'; Flag = 'miktexFndb'; Label = 'MiKTeX-FNDB aktualisieren'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'miktexFndb'; Hint = 'miktex fndb refresh'
+        Description = 'Aktualisiert die MiKTeX-Dateinamendatenbank (miktex fndb refresh).'
+    }
+    $options += @{
+        StepId = 'MikTex'; Flag = 'lyxUpdate'; Label = 'LyX-Update'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'lyxUpdate'; Hint = 'offizieller LyX-Installer'
+        Description = 'Vergleicht die LyX-Version und installiert bei Bedarf den offiziellen 64-Bit-Installer still; laufendes LyX wird übersprungen.'
+    }
+    $gameItems = @(
+        @('gameSteam', 'Steam', 'Client + ausstehende Spiel-Downloads', 'Aktualisiert den Steam-Client und ausstehende Spiel-Downloads; läuft zuerst.'),
+        @('gameUbisoft', 'Ubisoft Connect', 'Launcher und verwaltete Spiele', 'Aktualisiert Ubisoft Connect und die darüber verwalteten Spiele.'),
+        @('gameEpic', 'Epic Games Launcher', 'Launcher, Engines und Apps', 'Aktualisiert Epic Games Launcher, Engines und installierte Apps.'),
+        @('gameKnossos', 'Knossos.NET', 'Launcher, Kampagnen und FSO-Engine', 'Aktualisiert Knossos.NET, installierte Kampagnen und die FSO-Engine.'),
+        @('gameMetaHorizon', 'Meta Horizon Link', 'Client, Kernpaket und Spielebibliothek', 'Aktualisiert Meta Horizon Link, Kernpaket und installierte Spielebibliothek.'),
+        @('gameRaiPal', 'Rai Pal', 'Programm-Update vorab, danach Spielescan', 'Aktualisiert Rai Pal vorab und startet danach den Spielescan; läuft bewusst zuletzt.')
+    )
+    foreach ($item in $gameItems) {
+        $options += @{
+            StepId = 'Games'; Flag = $item[0]; Label = $item[1]; Default = $true
+            Gated = $true; RequiresElevation = $false
+            ConfigKey = $item[0]; Hint = $item[2]; Description = $item[3]
+        }
+    }
+    $options += @{
+        StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'condaAllEnvironments'; Hint = 'nur bei aktivem Hauptpunkt'
+        Description = 'Aktualisiert alle Conda-Environments außer base vollständig; nur bei aktivem Hauptpunkt.'
+    }
+    $cliItems = @(
+        @('cliOpencode', 'opencode', 'opencode update', 'Aktualisiert die OpenCode-Kommandozeile (opencode update).', $false),
+        @('cliOpencodePlugins', 'opencode-Plugins', 'opencode plugin update', 'Aktualisiert die OpenCode-Plugins (opencode plugin update).', $false),
+        @('cliOpenspec', 'OpenSpec', 'npm install -g @fission-ai/openspec', 'Installiert die OpenSpec-CLI global per npm, nur bei neuerer Version.', $false),
+        @('cliLlmfit', 'llmfit', 'llmfit update', 'Aktualisiert die llmfit-Modelldatenbank (llmfit update).', $false),
+        @('cliPi', 'pi', 'pi update', 'Aktualisiert den pi-Agenten (pi update).', $false),
+        @('cliPiExtensions', 'pi-Erweiterungen', 'pi update --extensions', 'Aktualisiert die pi-Erweiterungen (pi update --extensions).', $false),
+        @('cliPester', 'Pester', 'PowerShell 5.1 + 7 · Projekt-Pin 6.3.0', 'Aktualisiert Pester in PowerShell 5.1 und 7 innerhalb der Hauptversion 6; Projekt-Pin 6.3.0.', $false),
+        @('cliJDownloader', 'JDownloader 2', 'JDownloader 2 · headless -forceupdate', 'Aktualisiert JDownloader 2 headless im Benutzerkontext; Downloads sind für den Lauf deaktiviert.', $false),
+        @('cliBleachBit', 'BleachBit (winapp2.ini)', 'bleachbit_console.exe --update-winapp2', 'Aktualisiert die BleachBit-winapp2.ini per bleachbit_console.exe --update-winapp2.', $false),
+        @('cliOcct', 'OCCT (portable)', 'OCCT Personal · Manifest + Signatur', 'Prüft das neueste OCCT-Personal-Manifest, verifiziert SHA-256 und Signatur und ersetzt die portable OCCT.exe.', $true)
+    )
+    foreach ($item in $cliItems) {
+        $options += @{
+            StepId = 'CliTools'; Flag = $item[0]; Label = $item[1]; Default = $true
+            Gated = $true; RequiresElevation = [bool]$item[4]
+            ConfigKey = $item[0]; Hint = $item[2]; Description = $item[3]
+        }
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Default = $false
+        Gated = $false; RequiresElevation = $false
+        ConfigKey = 'cleanupOldLogs'; Hint = 'unabhängig vom Hauptpunkt schaltbar'
+        Description = 'Löscht alte WinMaintenance-Logs im Benutzerprofil; unabhängig vom Hauptpunkt schaltbar.'
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'devCache'; Label = 'Entwickler-Caches leeren'; Default = 'auto'; Derived = $true
+        Gated = $false; RequiresElevation = $false
+        ConfigKey = 'devCache'; Hint = 'abgeleitet (auto) · folgt Datenträgerbereinigung'
+        AutoHint = 'folgt Datenträgerbereinigung; hier einzeln übersteuerbar.'
+        Description = 'Leert Entwickler-Caches (pip/NuGet); folgt automatisch der Datenträgerbereinigung, hier übersteuerbar.'
+    }
+    $options += @{
+        StepId = 'Defender'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'defenderSignatures'; Hint = 'Update-MpSignature'
+        Description = 'Aktualisiert die Windows-Defender-Signaturen per Update-MpSignature und protokolliert Version und Stand.'
+    }
+    $options += @{
+        StepId = 'Defender'; Flag = 'defenderQuickScan'; Label = 'Defender-Schnellscan'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'defenderQuickScan'; Hint = 'Start-MpScan -ScanType QuickScan'
+        Description = 'Startet den Windows-Defender-Schnellscan per Start-MpScan -ScanType QuickScan.'
+    }
+    $options += @{
+        StepId = 'Spybot'; Flag = 'spybotUpdate'; Label = 'Definitionen- und Programmupdate'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'spybotUpdate'; Hint = 'Vorschlag bei System-Scan · unabhängig'
+        Description = 'Aktualisiert Spybot-Signaturen und Programm über SDUpdateCmd.exe; unabhängig vom System-Scan.'
+    }
+    $options += @{
+        StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Default = $false
+        Gated = $true; RequiresElevation = $true
+        ConfigKey = 'spybotScan'; Hint = 'Scan + Bereinigung · benötigt Admin'
+        Description = 'Vollständiger System-Scan mit Bereinigung (SDScan.exe), benötigt Admin-Rechte. Aktiviert als Vorschlag das Definitionen-Update mit.'
+    }
+    $options += @{
+        StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Default = $false
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'storeExternalUpdates'; Hint = 'nur bei aktivem Hauptpunkt'
+        Description = 'Aktualisiert zusätzlich Store-fremde Apps (z.B. KeePassXC) über winget; nur bei aktivem Hauptpunkt.'
+    }
+    $options += @{
+        StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Default = $false
+        Gated = $false; RequiresElevation = $true
+        ConfigKey = 'windowsUpdateCacheClear'; Hint = 'isoliert schaltbar · Hauptpunkt aus wählt ab'
+        Description = 'Leert den Windows-Update-Cache vor der Update-Suche; isoliert schaltbar. Wird Windows Update abgewählt, wird die Option mit abgewählt.'
+    }
+    return $options
+}
+
+function Get-TuiDetailStepList {
+    <#
+    .SYNOPSIS
+        Liefert die Schritt-Ids mit Detaileinstellungen in TUI-Reihenfolge.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+
+    $defined = @(Get-TuiDetailOptionDefinition | ForEach-Object { [string]$_.StepId } | Select-Object -Unique)
+    $ids = @()
+    foreach ($step in (Get-TuiStepDefinition)) {
+        if ($defined -contains $step.id) { $ids += [string]$step.id }
+    }
+    return $ids
+}
+
+function Test-TuiDetailStep {
+    <#
+    .SYNOPSIS
+        Prueft, ob ein Hauptpunkt Detaileinstellungen besitzt.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [string]$StepId
+    )
+    return (@(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId }).Count -gt 0)
+}
+
+function Get-TuiNextDetailStepId {
+    <#
+    .SYNOPSIS
+        Liefert den naechsten feinkonfigurierbaren Punkt (zyklisch).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [string]$StepId
+    )
+    $ids = @(Get-TuiDetailStepList)
+    if ($ids.Count -eq 0) { return '' }
+    $index = [Array]::IndexOf($ids, $StepId)
+    if ($index -lt 0) { return $ids[0] }
+    return $ids[($index + 1) % $ids.Count]
+}
+
+function Get-TuiDetailStepNote {
+    <#
+    .SYNOPSIS
+        Liefert den Hinweistext einer Detaileinstellungen-Seite.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [string]$StepId
+    )
+    switch ($StepId) {
+        'Sfc1' { return 'Hinweis: DISM RestoreHealth ist wie bisher im Hauptbild als Unteroption sichtbar. SFC (zweiter Durchlauf) ist hier eigenständig schaltbar und läuft nur nach gemeldeter Reparatur.' }
+        'Bloatware' { return 'Hinweis: Jedes der 17 Programme kann einzeln von der Entfernung ausgenommen werden. Nicht installierte Einträge werden übersprungen; „Bloatware-Autostarts deaktivieren“ bleibt unabhängig davon schaltbar.' }
+        'Java' { return 'Hinweis: „Java zum Updaten forciert beenden“ beendet laufende JRE-8-Prozesse vor dem Update; nur bei aktivem Hauptpunkt wirksam.' }
+        'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
+        'Games' { return 'Hinweis: Die sechs Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht.' }
+        'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
+        'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt.' }
+        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
+        'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
+        'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
+        'Store' { return 'Hinweis: Store-fremde Apps werden zusätzlich über winget aktualisiert; nur bei aktivem Hauptpunkt schaltbar.' }
+        'WinUpdate' { return 'Hinweis: Der Update-Cache ist isoliert schaltbar, auch bei ausgeschaltetem Windows Update. Wird der Hauptpunkt Windows Update abgewählt, wird die Option automatisch mit abgewählt.' }
+        default { return '' }
+    }
+}
+
+function Get-TuiSfcSecondPassStoredValue {
+    <#
+    .SYNOPSIS
+        Liefert den effektiven SFC-2-Wert fuer die Konfiguration (ohne Rechtepruefung).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+    $mode = [string]$State.sfcSecondPass
+    if ($mode -eq 'on') { return $true }
+    if ($mode -eq 'off') { return $false }
+    $sfcIndex = Find-TuiStepIndex -State $State -Id 'Sfc1'
+    return ([bool]$State.dismRestoreHealth -and $sfcIndex -ge 0 -and [bool]$State.steps[$sfcIndex].enabled)
+}
+
+function Get-TuiDevCacheStoredValue {
+    <#
+    .SYNOPSIS
+        Liefert den effektiven Entwickler-Caches-Wert fuer die Konfiguration.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+    $mode = [string]$State.devCache
+    if ($mode -eq 'on') { return $true }
+    if ($mode -eq 'off') { return $false }
+    $diskIndex = Find-TuiStepIndex -State $State -Id 'DiskCleanup'
+    return ($diskIndex -ge 0 -and [bool]$State.steps[$diskIndex].enabled)
+}
+
+function Get-TuiDetailOptionDescriptor {
+    <#
+    .SYNOPSIS
+        Liefert eine Option der Detaileinstellungen inklusive Status und Kontext.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StepId,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId })
+    if ($Index -lt 0 -or $Index -ge $definitions.Count) { return $null }
+    $definition = $definitions[$Index]
+
+    $derived = $false
+    if ($definition.ContainsKey('Derived')) { $derived = [bool]$definition.Derived }
+    $gated = $false
+    if ($definition.ContainsKey('Gated')) { $gated = [bool]$definition.Gated }
+    $requiresElevation = $false
+    if ($definition.ContainsKey('RequiresElevation')) { $requiresElevation = [bool]$definition.RequiresElevation }
+    $requiresAvailable = $false
+    if ($definition.ContainsKey('RequiresAvailable')) { $requiresAvailable = [bool]$definition.RequiresAvailable }
+
+    $stepIndex = Find-TuiStepIndex -State $State -Id $StepId
+    $step = $null
+    $stepAvailable = $false
+    $stepEnabled = $false
+    $stepNumber = 0
+    $stepName = ''
+    $stepGroup = ''
+    if ($stepIndex -ge 0) {
+        $step = $State.steps[$stepIndex]
+        $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
+        $stepEnabled = [bool]$step.enabled
+        $stepNumber = $stepIndex + 1
+        $stepName = [string]$step.name
+        $stepGroup = [string]$step.group
+    }
+
+    $optionAvailable = -not ($requiresElevation -and -not [bool]$State.elevationAvailable)
+    $usable = $optionAvailable
+    if ($requiresAvailable) { $usable = $usable -and $stepAvailable }
+    if ($gated) { $usable = $usable -and $stepEnabled -and $stepAvailable }
+
+    $enabled = $false
+    $mode = ''
+    if ($derived) {
+        $mode = [string]$State[$definition.Flag]
+        if ($mode -notin @('auto', 'on', 'off')) { $mode = 'auto' }
+        if ($mode -eq 'on') { $enabled = $true }
+        elseif ($mode -eq 'off') { $enabled = $false }
+        elseif ($definition.Flag -eq 'sfcSecondPass') {
+            $enabled = Get-TuiSfcSecondPassStoredValue -State $State
+        }
+        elseif ($definition.Flag -eq 'devCache') {
+            $enabled = Get-TuiDevCacheStoredValue -State $State
+            if ($mode -eq 'auto' -and -not $stepAvailable) { $enabled = $false }
+        }
+    }
+    elseif ($definition.ContainsKey('Default') -and $null -ne $State[$definition.Flag]) {
+        $enabled = [bool]$State[$definition.Flag]
+    }
+    $effective = $enabled -and $usable
+
+    $unavailableReason = ''
+    if (-not $usable) {
+        if ($requiresElevation -and -not [bool]$State.elevationAvailable) {
+            $unavailableReason = 'Admin-Rechte (UAC) fehlen'
+        }
+        elseif ($State.blockedSteps -and $State.blockedSteps.ContainsKey($StepId)) {
+            $unavailableReason = 'Windows-Servicing aktiv'
+        }
+        elseif ($gated -and -not $stepEnabled) {
+            $unavailableReason = 'Hauptpunkt ist aus'
+        }
+        elseif (-not $stepAvailable) {
+            $unavailableReason = 'Hauptpunkt nicht verfuegbar'
+        }
+        else {
+            $unavailableReason = 'nicht verfuegbar'
+        }
+    }
+
+    $typeLabel = 'normal'
+    if ($derived) {
+        if ($mode -eq 'auto') { $typeLabel = 'abgeleitet (auto)' }
+        elseif ($mode -eq 'on') { $typeLabel = 'manuell (ein)' }
+        else { $typeLabel = 'manuell (aus)' }
+    }
+    $dependencyText = if ($gated) {
+        'ja · nur bei aktivem Hauptpunkt'
+    }
+    elseif ($requiresElevation) {
+        'nein · benötigt Admin-Rechte'
+    }
+    else {
+        'nein · unabhängig schaltbar'
+    }
+    $statusText = if ($effective) { 'an · schaltbar' } elseif ($usable) { 'aus · schaltbar' } else { "aus · gesperrt ($unavailableReason)" }
+
+    return [pscustomobject]@{
+        StepId = $StepId
+        StepNumber = $stepNumber
+        StepName = $stepName
+        StepGroup = $stepGroup
+        StepEnabled = $stepEnabled
+        StepAvailable = $stepAvailable
+        Flag = [string]$definition.Flag
+        Label = [string]$definition.Label
+        Hint = if ($definition.ContainsKey('Hint')) { [string]$definition.Hint } else { '' }
+        Description = if ($definition.ContainsKey('Description')) { [string]$definition.Description } else { '' }
+        AutoHint = if ($definition.ContainsKey('AutoHint')) { [string]$definition.AutoHint } else { '' }
+        ConfigKey = if ($definition.ContainsKey('ConfigKey')) { [string]$definition.ConfigKey } else { [string]$definition.Flag }
+        Derived = $derived
+        Mode = $mode
+        TypeLabel = $typeLabel
+        Gated = $gated
+        RequiresElevation = $requiresElevation
+        RequiresAvailable = $requiresAvailable
+        Enabled = $enabled
+        Usable = $usable
+        Effective = $effective
+        UnavailableReason = $unavailableReason
+        DependencyText = $dependencyText
+        StatusText = $statusText
+        TimeoutText = if ($step -and [int]$step.timeout -ne 0) { "$([int]$step.timeout)m" } else { 'kein' }
+    }
+}
+
+function Get-TuiDetailOptionList {
+    <#
+    .SYNOPSIS
+        Liefert alle Optionen der Detaileinstellungen eines Hauptpunkts.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StepId
+    )
+
+    $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId })
+    $result = @()
+    for ($i = 0; $i -lt $definitions.Count; $i++) {
+        $result += Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $i
+    }
+    return $result
+}
+
+function Set-TuiDetailOptionToggle {
+    <#
+    .SYNOPSIS
+        Schaltet die aktuell markierte Option der Detaileinstellungen um.
+
+    .DESCRIPTION
+        Liefert 'weiter' oder 'detail-suggestion', wenn ein System-Scan das
+        Definitionen-Update als Vorschlag mit aktiviert hat.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StepId,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $Index
+    if ($null -eq $descriptor -or -not $descriptor.Usable) { return 'weiter' }
+
+    if ($descriptor.Derived) {
+        $newMode = if ($descriptor.Effective) { 'off' } else { 'on' }
+        $State[$descriptor.Flag] = $newMode
+        Update-TuiDependency -State $State
+        return 'weiter'
+    }
+
+    if ($descriptor.Flag -eq 'spybotScan') {
+        $next = -not [bool]$State.spybotScan
+        Set-TuiSpybotScan -State $State -Enabled $next
+        if ($next -and -not [bool]$State.spybotUpdate) {
+            $State.spybotUpdate = $true
+            Update-TuiDependency -State $State
+            return 'detail-suggestion'
+        }
+        Update-TuiDependency -State $State
+        return 'weiter'
+    }
+
+    $newValue = -not [bool]$State[$descriptor.Flag]
+    $State[$descriptor.Flag] = $newValue
+    if ($descriptor.Flag -eq 'dismRestoreHealth' -and $newValue) {
+        $sfcIndex = Find-TuiStepIndex -State $State -Id 'Sfc1'
+        if ($sfcIndex -ge 0) { $State.steps[$sfcIndex].enabled = $true }
+    }
+    Update-TuiDependency -State $State
+    return 'weiter'
 }
 
 function New-TuiState {
@@ -178,15 +691,18 @@ function New-TuiState {
         [string]$StartBlockedReason = ''
     )
 
-    return @{
+    $state = @{
         steps = @(Get-TuiStepDefinition)
         javaStop = $false
         bloatAutostart = $true
         storeExt = $false
         winUpdateCache = $false
         spybotScan = $false
+        spybotUpdate = $true
         condaAllEnvironments = $true
         cleanupOldLogs = $false
+        sfcSecondPass = 'auto'
+        devCache = 'auto'
         elevationAvailable = $ElevationAvailable
         mikTexRequiresElevation = $MikTexRequiresElevation
         wslAvailable = $WslAvailable
@@ -201,7 +717,21 @@ function New-TuiState {
         cursor = 0
         pane = 0
         prevCursor = 0
+        page = 'main'
+        detailStep = ''
+        detailCursor = 0
     }
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        if (-not $state.ContainsKey($definition.Flag)) {
+            if ($definition.ContainsKey('Default')) {
+                $state[$definition.Flag] = $definition.Default
+            }
+            else {
+                $state[$definition.Flag] = $false
+            }
+        }
+    }
+    return $state
 }
 
 function Find-TuiStepIndex {
@@ -472,6 +1002,22 @@ function Update-TuiDependency {
             $State[$definition.Flag] = $false
         }
     }
+
+    # Detaileinstellungen: gekoppelte Unteroptionen folgen ihrem Hauptpunkt.
+    # Punkt 18 (winUpdateCache) ist bewusst entkoppelt und bleibt auch bei
+    # abgewaehltem Windows Update isoliert waehlbar; das Abwaehlen des
+    # Hauptpunkts setzt ihn direkt beim Umschalten zurueck.
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        if (-not $definition.ContainsKey('Gated') -or -not [bool]$definition.Gated) { continue }
+        $index = Find-TuiStepIndex -State $State -Id $definition.StepId
+        if ($index -lt 0) { continue }
+        if (-not $State.steps[$index].enabled) {
+            if ($definition.Flag -eq 'spybotScan' -and [bool]$State.spybotScan) {
+                Set-TuiSpybotScan -State $State -Enabled $false
+            }
+            $State[$definition.Flag] = $false
+        }
+    }
 }
 
 function ConvertTo-TuiConfigObject {
@@ -495,9 +1041,10 @@ function ConvertTo-TuiConfigObject {
             # DISM und der zweite SFC-Durchlauf haben keine eigene TUI-Zeile
             # mehr. Sie bleiben als eigene Ausfuehrungsschritte in der
             # Konfiguration, damit das Skript und aeltere Fassungen sie lesen
-            # koennen. SFC 2 ist nur moeglich, wenn SFC und DISM aktiv sind.
+            # koennen. SFC 2 folgt standardmaessig automatisch DISM+SFC und
+            # kann in den Detaileinstellungen uebersteuert werden.
             $dismEnabled = [bool]$State.dismRestoreHealth
-            $sfc2Enabled = $dismEnabled -and [bool]$step.enabled
+            $sfc2Enabled = Get-TuiSfcSecondPassStoredValue -State $State
             $steps += [ordered]@{
                 id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'
                 enabled = $dismEnabled; timeout = [int]$State.dismTimeout
@@ -510,16 +1057,17 @@ function ConvertTo-TuiConfigObject {
         if ($step.id -eq 'DiskCleanup') {
             # Entwickler-Caches sind eine Unteroption der Datentraeger-
             # bereinigung ohne eigenen TUI-Eintrag. Sie bleiben als eigener
-            # Ausfuehrungsschritt in der Konfiguration und laufen genau dann,
-            # wenn die Datentraegerbereinigung aktiv ist.
+            # Ausfuehrungsschritt in der Konfiguration und laufen
+            # standardmaessig automatisch mit, in den Detaileinstellungen
+            # aber einzeln uebersteuerbar.
             $steps += [ordered]@{
                 id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'
-                enabled = [bool]$step.enabled; timeout = 2
+                enabled = (Get-TuiDevCacheStoredValue -State $State); timeout = 2
             }
         }
     }
 
-    return [ordered]@{
+    $config = [ordered]@{
         steps = $steps
         javaStopProcesses = $State.javaStop
         bloatwareAutostartDisable = $State.bloatAutostart
@@ -529,6 +1077,17 @@ function ConvertTo-TuiConfigObject {
         condaAllEnvironments = $State.condaAllEnvironments
         cleanupOldLogs = $State.cleanupOldLogs
     }
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        $key = [string]$definition.ConfigKey
+        if ($key.Contains('[')) { continue }
+        if ($definition.ContainsKey('Derived') -and [bool]$definition.Derived) {
+            $config[$key] = [string]$State[$definition.Flag]
+        }
+        else {
+            $config[$key] = [bool]$State[$definition.Flag]
+        }
+    }
+    return $config
 }
 
 function Export-TuiConfig {
@@ -615,13 +1174,23 @@ function Import-TuiConfig {
         # die Leerung laeuft jetzt automatisch mit der Datentraegerbereinigung.
     }
 
-    if ($null -ne $config.javaStopProcesses) { $State.javaStop = [bool]$config.javaStopProcesses }
-    if ($null -ne $config.bloatwareAutostartDisable) { $State.bloatAutostart = [bool]$config.bloatwareAutostartDisable }
-    if ($null -ne $config.storeExternalUpdates) { $State.storeExt = [bool]$config.storeExternalUpdates }
-    if ($null -ne $config.windowsUpdateCacheClear) { $State.winUpdateCache = [bool]$config.windowsUpdateCacheClear }
-    if ($null -ne $config.spybotScan) { $State.spybotScan = [bool]$config.spybotScan }
-    if ($null -ne $config.condaAllEnvironments) { $State.condaAllEnvironments = [bool]$config.condaAllEnvironments }
-    if ($null -ne $config.cleanupOldLogs) { $State.cleanupOldLogs = [bool]$config.cleanupOldLogs }
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        $configKey = [string]$definition.ConfigKey
+        if ($configKey.Contains('[')) { continue }
+        $property = $config.PSObject.Properties[$configKey]
+        if ($null -eq $property -or $null -eq $property.Value) { continue }
+        if ($definition.ContainsKey('Derived') -and [bool]$definition.Derived) {
+            $mode = [string]$property.Value
+            if ($mode -in @('auto', 'on', 'off')) {
+                $State[$definition.Flag] = $mode
+            }
+        }
+        else {
+            $State[$definition.Flag] = [bool]$property.Value
+        }
+    }
+    # Fehlt devCache in einer aelteren Konfiguration, bleibt der Modus 'auto'
+    # (Kopplung an die Datentraegerbereinigung) erhalten.
 }
 
 function Reset-TuiState {
@@ -649,9 +1218,18 @@ function Reset-TuiState {
     $blockedSteps = $State.blockedSteps
     $startBlocked = [bool]$State.startBlocked
     $startBlockedReason = [string]$State.startBlockedReason
+    $currentPage = [string]$State.page
+    $currentDetailStep = [string]$State.detailStep
     $fresh = New-TuiState
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
+    }
+    # F5 setzt die Auswahl zurueck; auf einer Detailseite bleibt der Punkt
+    # geoeffnet, damit die Standardwerte dort sichtbar werden.
+    if ($currentPage -eq 'detail' -and (Test-TuiDetailStep -StepId $currentDetailStep)) {
+        $State.page = 'detail'
+        $State.detailStep = $currentDetailStep
+        $State.detailCursor = 0
     }
     # Die Verfuegbarkeit der Erhoehung und der WSL-Status sind
     # Eigenschaften des Laufs, keine Auswahl: F5 darf sie nicht zuruecksetzen.
@@ -685,6 +1263,9 @@ function Invoke-TuiKey {
           'weiter'    - Neuzeichnen
           'unbehandelt' - Taste ohne Wirkung (Anzeige bleibt unveraendert)
           'json'      - JSON-Vorschau anfordern
+          'detail-block' - Ende auf der Detaileinstellungen-Seite: Detailblock anzeigen
+          'detail-missing' - Bild↓ auf einem Punkt ohne Detaileinstellungen
+          'detail-suggestion' - System-Scan hat Definitionen-Update als Vorschlag aktiviert
           'speichern' - F2: speichern, weiter anzeigen
           'start'     - Enter: speichern und Wartung starten
           'start-blocked' - Enter bei aktivem parallelem Lauf: nur Warnung
@@ -703,6 +1284,7 @@ function Invoke-TuiKey {
     )
 
     $optionRows = @(Get-TuiOptionRow -State $State)
+    $isDetailPage = ([string]$State.page -eq 'detail')
 
     # Strg+C kommt bei TreatControlCAsInput als Tasteneingabe an und soll
     # wie Escape abbrechen.
@@ -715,6 +1297,13 @@ function Invoke-TuiKey {
             return 'json'
         }
         'UpArrow' {
+            if ($isDetailPage) {
+                $detailDefinitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $State.detailStep })
+                if ($detailDefinitions.Count -gt 0) {
+                    if ($State.detailCursor -gt 0) { $State.detailCursor-- } else { $State.detailCursor = $detailDefinitions.Count - 1 }
+                }
+                return 'weiter'
+            }
             if ($State.pane -eq 0) {
                 if ($State.cursor -gt 0) { $State.cursor-- } else { $State.cursor = $State.steps.Count - 1 }
             }
@@ -726,6 +1315,13 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'DownArrow' {
+            if ($isDetailPage) {
+                $detailDefinitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $State.detailStep })
+                if ($detailDefinitions.Count -gt 0) {
+                    if ($State.detailCursor -lt ($detailDefinitions.Count - 1)) { $State.detailCursor++ } else { $State.detailCursor = 0 }
+                }
+                return 'weiter'
+            }
             if ($State.pane -eq 0) {
                 if ($State.cursor -lt ($State.steps.Count - 1)) { $State.cursor++ } else { $State.cursor = 0 }
             }
@@ -737,6 +1333,7 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'Tab' {
+            if ($isDetailPage) { return 'unbehandelt' }
             if ($State.pane -eq 0) {
                 $State.prevCursor = $State.cursor
                 $State.pane = 1
@@ -749,6 +1346,9 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'Spacebar' {
+            if ($isDetailPage) {
+                return (Set-TuiDetailOptionToggle -State $State -StepId $State.detailStep -Index $State.detailCursor)
+            }
             if ($State.pane -eq 0) {
                 # Ohne UAC nicht verfuegbare Schritte bleiben aus; die
                 # gespeicherte Auswahl wird nicht veraendert.
@@ -771,6 +1371,7 @@ function Invoke-TuiKey {
                     }
                 }
 
+                $wasEnabled = [bool]$State.steps[$State.cursor].enabled
                 $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
                 if ($State.cursor -eq $sfc1 -and $State.steps[$sfc1].enabled) {
                     # SFC ScanNow abwaehlen: DISM bleibt unabhaengig waehlbar.
@@ -778,6 +1379,12 @@ function Invoke-TuiKey {
                 }
                 else {
                     $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
+                }
+                # Punkt 18: Update-Cache bleibt isoliert waehlbar, wird aber
+                # beim Abwaehlen des Hauptpunkts Windows Update mit abgewaehlt.
+                if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled -and
+                    [string]$State.steps[$State.cursor].id -eq 'WinUpdate') {
+                    $State.winUpdateCache = $false
                 }
                 Update-TuiDependency -State $State
             }
@@ -803,6 +1410,7 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'LeftArrow' {
+            if ($isDetailPage) { return 'unbehandelt' }
             if ($State.pane -eq 1) {
                 $State.pane = 0
                 $State.cursor = $State.prevCursor
@@ -813,8 +1421,40 @@ function Invoke-TuiKey {
             return 'weiter'
         }
         'RightArrow' {
+            if ($isDetailPage) { return 'unbehandelt' }
             if ($State.pane -eq 0 -and -not $State.watchdogDisabled) { $State.steps[$State.cursor].timeout++ }
             return 'weiter'
+        }
+        'PageDown' {
+            if ($isDetailPage) {
+                $nextStepId = Get-TuiNextDetailStepId -StepId $State.detailStep
+                if (-not [string]::IsNullOrWhiteSpace($nextStepId)) {
+                    $State.detailStep = $nextStepId
+                    $State.detailCursor = 0
+                }
+                return 'weiter'
+            }
+            $currentStep = $State.steps[$State.cursor]
+            if (Test-TuiDetailStep -StepId $currentStep.id) {
+                $State.page = 'detail'
+                $State.detailStep = [string]$currentStep.id
+                $State.detailCursor = 0
+                return 'weiter'
+            }
+            return 'detail-missing'
+        }
+        'PageUp' {
+            if ($isDetailPage) {
+                $State.page = 'main'
+                $State.detailStep = ''
+                $State.detailCursor = 0
+                return 'weiter'
+            }
+            return 'unbehandelt'
+        }
+        'End' {
+            if ($isDetailPage) { return 'detail-block' }
+            return 'unbehandelt'
         }
         'Enter' {
             if ([bool]$State.startBlocked) { return 'start-blocked' }

@@ -3,6 +3,10 @@
     TUI-Mockup J - verfeinerte Variante I (Countdown, Hold-JSON, Enter=Start).
 .DESCRIPTION
     - Normalansicht: Auswahlmenue. Auswahl ↑/↓ oder Tab + Leer, ←/→ Timeout +/-, J=JSON-Vorschau.
+      Bild↓ oeffnet die Detaileinstellungen des markierten Punkts (Details-Spalte);
+      dort waehlen ↑/↓ eine Option, Leer schaltet, Bild↓ springt zum naechsten
+      feinkonfigurierbaren Punkt, Bild↑ kehrt zurueck, Ende (halten) zeigt den
+      Detailblock rechts.
       Mit -DisableWatchdog sind die Timeout-Werte ausgegraut und fest.
     - Enter: Konfiguration speichern + Wartung starten.
     - Esc: abbrechen (kein Speichern, kein Start).
@@ -108,6 +112,7 @@ $countdownEnd = (Get-Date).AddSeconds(10)
 $jsonLastKey = [DateTime]::MinValue
 $jsonScrollStart = (Get-Date)
 $jsonHolding = $false
+$detailLastKey = [DateTime]::MinValue
 $showCancelled = $false
 $showSaved = $false
 # Kurze Statuszeile im TUI (z. B. WSL-Passwortpruefung).
@@ -167,6 +172,7 @@ while (-not $started -and -not $script:cancelled) {
         $jsonProgress = [Math]::Min(1.0, ($now - $jsonScrollStart).TotalSeconds / 5.0)
     }
     $countdownSeconds = if ($countdownActive) { $remaining } else { -1 }
+    $showDetailBlock = ([string]$state.page -eq 'detail') -and (($now - $detailLastKey).TotalSeconds -lt 0.8)
 
     $rows = ConvertTo-TuiScreen -State $state `
         -Width $size.Width -Height $size.Height `
@@ -175,7 +181,8 @@ while (-not $started -and -not $script:cancelled) {
         -ShowSaved:$showSaved -ShowCancelled:$showCancelled `
         -StatusMessage $statusMessage -StatusColor $statusColor `
         -NoticeLines $noticeLines `
-        -JsonLines $jsonLines -JsonProgress $jsonProgress
+        -JsonLines $jsonLines -JsonProgress $jsonProgress `
+        -ShowDetailBlock:$showDetailBlock
 
     Write-TuiScreen -Rows $rows
 
@@ -223,6 +230,18 @@ while (-not $started -and -not $script:cancelled) {
 
     switch ($action) {
         'json' { $jsonLastKey = Get-Date; $showCancelled = $false }
+        'detail-block' { $detailLastKey = Get-Date; $showCancelled = $false }
+        'detail-missing' {
+            $missingStep = $state.steps[$state.cursor]
+            $statusMessage = "Keine Detaileinstellungen: #$($state.cursor + 1) $($missingStep.name) hat keine Unterpunkte."
+            $statusColor = 'Yellow'
+            $showCancelled = $false
+        }
+        'detail-suggestion' {
+            $statusMessage = 'Vorschlag: Definitionen-Update mit aktiviert.'
+            $statusColor = 'Green'
+            $showCancelled = $false
+        }
         'start-blocked' {
             $blockedText = [string]$state.startBlockedReason
             if ([string]::IsNullOrWhiteSpace($blockedText)) {

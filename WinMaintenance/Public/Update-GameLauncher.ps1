@@ -79,7 +79,19 @@
 
         [switch]$SuppressElevationPrompt,
 
-        [switch]$RestrictedMode
+        [switch]$RestrictedMode,
+
+        [switch]$SkipSteam,
+
+        [switch]$SkipUbisoft,
+
+        [switch]$SkipEpic,
+
+        [switch]$SkipKnossos,
+
+        [switch]$SkipMetaHorizon,
+
+        [switch]$SkipRaiPal
     )
 
     $stepName = 'Spiele aktualisieren'
@@ -110,7 +122,7 @@
         if ($null -ne $raiPalInstallation) {
             $raiPalUnderProgramFiles = Test-IsUnderProgramFilesRoot -Path $raiPalInstallation.InstallPath
         }
-        if ($raiPalUnderProgramFiles) {
+        if ($raiPalUnderProgramFiles -and -not $SkipRaiPal) {
             Write-MaintenanceLogSection -Name 'Rai Pal (Update vorab)' -LogPath $LogPath | Out-Null
             $raiPalRunning = @(Get-Process -Name 'Rai-Pal', 'RaiPal' -ErrorAction SilentlyContinue)
             if ($raiPalRunning.Count -gt 0) {
@@ -159,6 +171,12 @@
             TimeoutMinutes = $effectiveTimeout
             LogPath = $LogPath
         }
+        if ($SkipSteam) { $childParameters.SkipSteam = $true }
+        if ($SkipUbisoft) { $childParameters.SkipUbisoft = $true }
+        if ($SkipEpic) { $childParameters.SkipEpic = $true }
+        if ($SkipKnossos) { $childParameters.SkipKnossos = $true }
+        if ($SkipMetaHorizon) { $childParameters.SkipMetaHorizon = $true }
+        if ($SkipRaiPal) { $childParameters.SkipRaiPal = $true }
 
         $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-GameLauncher' -Parameters $childParameters -LogPath $LogPath
         [IO.File]::WriteAllText($childScript, $childText, (New-Object Text.UTF8Encoding $true))
@@ -197,31 +215,19 @@
             return
         }
 
-        try {
-            Update-SteamClient -TimeoutMinutes $plan.Steam -LogPath $LogPath
-            'Steam: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if (-not $SkipSteam) {
+            try {
+                Update-SteamClient -TimeoutMinutes $plan.Steam -LogPath $LogPath
+                'Steam: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Steam'
+                "Steam fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
         }
-        catch {
-            $failures += 'Steam'
-            "Steam fehlgeschlagen: $($_.Exception.Message)" |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-
-        if (Test-MaintenanceAbortRequested) {
-            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
-            return
-        }
-
-        try {
-            Invoke-UbisoftConnectUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
-            'Ubisoft Connect: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-        catch {
-            $failures += 'Ubisoft Connect'
-            "Ubisoft Connect fehlgeschlagen: $($_.Exception.Message)" |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        else {
+            'Steam: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
         if (Test-MaintenanceAbortRequested) {
@@ -231,31 +237,19 @@
             return
         }
 
-        try {
-            Invoke-EpicGamesLauncherUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
-            'Epic Games Launcher: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if (-not $SkipUbisoft) {
+            try {
+                Invoke-UbisoftConnectUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+                'Ubisoft Connect: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Ubisoft Connect'
+                "Ubisoft Connect fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
         }
-        catch {
-            $failures += 'Epic Games Launcher'
-            "Epic Games Launcher fehlgeschlagen: $($_.Exception.Message)" |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-
-        if (Test-MaintenanceAbortRequested) {
-            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
-            return
-        }
-
-        try {
-            Invoke-KnossosUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
-            'Knossos.NET: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        }
-        catch {
-            $failures += 'Knossos.NET'
-            "Knossos.NET fehlgeschlagen: $($_.Exception.Message)" |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        else {
+            'Ubisoft Connect: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
         if (Test-MaintenanceAbortRequested) {
@@ -265,14 +259,19 @@
             return
         }
 
-        try {
-            Invoke-MetaHorizonUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
-            'Meta Horizon Link: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if (-not $SkipEpic) {
+            try {
+                Invoke-EpicGamesLauncherUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+                'Epic Games Launcher: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Epic Games Launcher'
+                "Epic Games Launcher fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
         }
-        catch {
-            $failures += 'Meta Horizon Link'
-            "Meta Horizon Link fehlgeschlagen: $($_.Exception.Message)" |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        else {
+            'Epic Games Launcher: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
         if (Test-MaintenanceAbortRequested) {
@@ -282,14 +281,63 @@
             return
         }
 
-        try {
-            Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:($SuppressElevationPrompt -or $RestrictedMode) -RestrictedMode:$RestrictedMode -LogPath $LogPath
-            'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        if (-not $SkipKnossos) {
+            try {
+                Invoke-KnossosUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+                'Knossos.NET: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Knossos.NET'
+                "Knossos.NET fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
         }
-        catch {
-            $failures += 'Rai Pal'
-            "Rai Pal fehlgeschlagen: $($_.Exception.Message)" |
+        else {
+            'Knossos.NET: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
+        if (-not $SkipMetaHorizon) {
+            try {
+                Invoke-MetaHorizonUpdate -TimeoutMinutes $plan.Auxiliary -LogPath $LogPath
+                'Meta Horizon Link: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Meta Horizon Link'
+                "Meta Horizon Link fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+        else {
+            'Meta Horizon Link: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
+        if (-not $SkipRaiPal) {
+            try {
+                Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:($SuppressElevationPrompt -or $RestrictedMode) -RestrictedMode:$RestrictedMode -LogPath $LogPath
+                'Rai Pal: abgearbeitet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'Rai Pal'
+                "Rai Pal fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+        else {
+            'Rai Pal: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
         "Spiele: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal abgearbeitet; $($failures.Count) fehlgeschlagen." |

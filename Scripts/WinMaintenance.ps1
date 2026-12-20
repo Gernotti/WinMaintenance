@@ -48,12 +48,15 @@
     (WinMaintenance.json). Fehlt die Datei, gelten die Standardwerte.
 
 .PARAMETER AllSteps
-    Startet ohne TUI alle Schritte. Ohne IncludeAllOptions bleiben alle
-    Unteroptionen aus.
+    Startet ohne TUI alle Schritte. Ohne IncludeAllOptions bleiben die
+    optionalen Zusatz-Unteroptionen (z. B. Spybot-System-Scan,
+    Bloatware-Autostarts, Update-Cache) aus; die Detaileinstellungen
+    behalten ihre Standardwerte.
 
 .PARAMETER IncludeAllOptions
-    Schaltet bei AllSteps alle Unteroptionen ein (inklusive
-    Spybot-System-Scan und Bloatware-Autostarts; ohne UAC bleiben sie aus).
+    Schaltet bei AllSteps die optionalen Zusatz-Unteroptionen ein
+    (inklusive Spybot-System-Scan und Bloatware-Autostarts; ohne UAC
+    bleiben sie aus).
 
 .PARAMETER SkipElevation
     Erzwingt den eingeschraenkten Benutzermodus ohne UAC-Abfrage. Erhoehte
@@ -974,8 +977,99 @@ $script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
+$script:spybotUpdate = $true
 $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
+$script:sfcSecondPass = 'auto'
+$script:devCache = 'auto'
+$script:miktexPackageDatabase = $true
+$script:miktexPackages = $true
+$script:miktexFndb = $true
+$script:lyxUpdate = $true
+$script:gameSteam = $true
+$script:gameUbisoft = $true
+$script:gameEpic = $true
+$script:gameKnossos = $true
+$script:gameMetaHorizon = $true
+$script:gameRaiPal = $true
+$script:cliOpencode = $true
+$script:cliOpencodePlugins = $true
+$script:cliOpenspec = $true
+$script:cliLlmfit = $true
+$script:cliPi = $true
+$script:cliPiExtensions = $true
+$script:cliPester = $true
+$script:cliJDownloader = $true
+$script:cliBleachBit = $true
+$script:cliOcct = $true
+$script:defenderSignatures = $true
+$script:defenderQuickScan = $true
+$script:bloatwareOptionMap = [ordered]@{
+    bloatwareNvidiaApp = 'NVIDIA App'
+    bloatwareNvidiaHdAudio = 'NVIDIA HD-Audiotreiber'
+    bloatwareGameBar = 'Game Bar'
+    bloatwareXbox = 'Xbox'
+    bloatwareXboxService = 'Xbox-Service'
+    bloatwareEdgeGameBar = 'Microsoft Edge fuer Game Bar'
+    bloatwareJavaAutoUpdater = 'Java Auto Updater (jusched)'
+    bloatwareM365Companions = 'Microsoft 365 Companions'
+    bloatwareCortana = 'Cortana'
+    bloatwareTeamsClassic = 'Teams (classic)'
+    bloatwareTeamsMachineWide = 'Teams Machine-Wide Installer'
+    bloatwareWsa = 'Windows Subsystem for Android'
+    bloatwareAmazonAppstore = 'Amazon Appstore'
+    bloatwareSkype = 'Skype'
+    bloatwareXboxConsoleCompanion = 'Xbox Console Companion'
+    bloatwareWordPad = 'WordPad'
+    bloatwarePowerShell2 = 'Windows PowerShell 2.0'
+}
+foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
+    Set-Variable -Scope Script -Name $bloatFlag -Value $true
+}
+$script:booleanOptionMap = [ordered]@{
+    javaStopProcesses = 'javaStopProcesses'
+    bloatwareAutostartDisable = 'bloatAutostartDisable'
+    storeExternalUpdates = 'storeExternalUpdates'
+    windowsUpdateCacheClear = 'windowsUpdateCacheClear'
+    spybotScan = 'spybotScan'
+    spybotUpdate = 'spybotUpdate'
+    condaAllEnvironments = 'condaAllEnvironments'
+    cleanupOldLogs = 'cleanupOldLogs'
+    miktexPackageDatabase = 'miktexPackageDatabase'
+    miktexPackages = 'miktexPackages'
+    miktexFndb = 'miktexFndb'
+    lyxUpdate = 'lyxUpdate'
+    gameSteam = 'gameSteam'
+    gameUbisoft = 'gameUbisoft'
+    gameEpic = 'gameEpic'
+    gameKnossos = 'gameKnossos'
+    gameMetaHorizon = 'gameMetaHorizon'
+    gameRaiPal = 'gameRaiPal'
+    cliOpencode = 'cliOpencode'
+    cliOpencodePlugins = 'cliOpencodePlugins'
+    cliOpenspec = 'cliOpenspec'
+    cliLlmfit = 'cliLlmfit'
+    cliPi = 'cliPi'
+    cliPiExtensions = 'cliPiExtensions'
+    cliPester = 'cliPester'
+    cliJDownloader = 'cliJDownloader'
+    cliBleachBit = 'cliBleachBit'
+    cliOcct = 'cliOcct'
+    defenderSignatures = 'defenderSignatures'
+    defenderQuickScan = 'defenderQuickScan'
+}
+foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
+    $script:booleanOptionMap[$bloatFlag] = $bloatFlag
+}
+# Optionen, die -AllSteps ohne -IncludeAllOptions ausschaltet (bisherige
+# Zusatz-Unteroptionen). Die Detaileinstellungen behalten ihre Standardwerte,
+# damit -AllSteps weiterhin alle Wartungsschritte vollstaendig ausfuehrt.
+$script:allStepsOptionVariables = @(
+    'javaStopProcesses', 'bloatAutostartDisable', 'storeExternalUpdates',
+    'windowsUpdateCacheClear', 'spybotScan', 'condaAllEnvironments', 'cleanupOldLogs'
+)
+$script:bloatwareExcludedNames = ''
+$script:winUpdateRunUpdates = $false
 $script:powerAction = 'None'
 $script:abortState = New-TuiAbortState
 $script:skipState = New-TuiSkipState
@@ -1083,13 +1177,18 @@ if (Test-Path -LiteralPath $configPath) {
                 }
             }
         }
-        if ($null -ne $cfg.javaStopProcesses) { $script:javaStopProcesses = [bool]$cfg.javaStopProcesses }
-        if ($null -ne $cfg.bloatwareAutostartDisable) { $script:bloatAutostartDisable = [bool]$cfg.bloatwareAutostartDisable }
-        if ($null -ne $cfg.storeExternalUpdates) { $script:storeExternalUpdates = [bool]$cfg.storeExternalUpdates }
-        if ($null -ne $cfg.windowsUpdateCacheClear) { $script:windowsUpdateCacheClear = [bool]$cfg.windowsUpdateCacheClear }
-        if ($null -ne $cfg.spybotScan) { $script:spybotScan = [bool]$cfg.spybotScan }
-        if ($null -ne $cfg.condaAllEnvironments) { $script:condaAllEnvironments = [bool]$cfg.condaAllEnvironments }
-        if ($null -ne $cfg.cleanupOldLogs) { $script:cleanupOldLogs = [bool]$cfg.cleanupOldLogs }
+        foreach ($optionEntry in $script:booleanOptionMap.GetEnumerator()) {
+            $optionProperty = $cfg.PSObject.Properties[[string]$optionEntry.Key]
+            if ($null -ne $optionProperty -and $null -ne $optionProperty.Value) {
+                Set-Variable -Scope Script -Name ([string]$optionEntry.Value) -Value ([bool]$optionProperty.Value)
+            }
+        }
+        if ($null -ne $cfg.sfcSecondPass -and [string]$cfg.sfcSecondPass -in @('auto', 'on', 'off')) {
+            $script:sfcSecondPass = [string]$cfg.sfcSecondPass
+        }
+        if ($null -ne $cfg.devCache -and [string]$cfg.devCache -in @('auto', 'on', 'off')) {
+            $script:devCache = [string]$cfg.devCache
+        }
     }
     catch {
         Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
@@ -1108,21 +1207,26 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
         $script:stepEnabled['ComponentCleanup'] = $false
     }
     $enableAllOptions = $IncludeAllOptions.IsPresent
-    $script:javaStopProcesses = $enableAllOptions
-    $script:bloatAutostartDisable = $enableAllOptions
-    $script:storeExternalUpdates = $enableAllOptions
-    $script:windowsUpdateCacheClear = $enableAllOptions
-    $script:spybotScan = $enableAllOptions
-    $script:condaAllEnvironments = $enableAllOptions
-    $script:cleanupOldLogs = $enableAllOptions
+    foreach ($optionVariable in $script:allStepsOptionVariables) {
+        Set-Variable -Scope Script -Name ([string]$optionVariable) -Value $enableAllOptions
+    }
 }
 
 # DISM kann allein oder zusammen mit SFC laufen. Die TUI schaltet SFC beim
 # Aktivieren von DISM automatisch mit ein; ein spaeteres manuelles Abwaehlen
-# von SFC bleibt moeglich. Der zweite SFC-Durchlauf setzt beide voraus; ob er
-# tatsaechlich laeuft, entscheidet spaeter das Reparaturergebnis. Sein
-# Timeout folgt immer dem ersten SFC-Lauf.
-$script:stepEnabled['Sfc2'] = [bool]($script:stepEnabled['Sfc1'] -and $script:stepEnabled['Dism'])
+# von SFC bleibt moeglich. Der zweite SFC-Durchlauf folgt standardmaessig
+# automatisch DISM+SFC ('auto') und kann in den Detaileinstellungen manuell
+# ein- oder ausgeschaltet werden. Ob er tatsaechlich laeuft, entscheidet
+# spaeter das Reparaturergebnis. Sein Timeout folgt immer dem ersten Lauf.
+if ($script:sfcSecondPass -eq 'on') {
+    $script:stepEnabled['Sfc2'] = $true
+}
+elseif ($script:sfcSecondPass -eq 'off') {
+    $script:stepEnabled['Sfc2'] = $false
+}
+else {
+    $script:stepEnabled['Sfc2'] = [bool]($script:stepEnabled['Sfc1'] -and $script:stepEnabled['Dism'])
+}
 $script:stepTimeout['Sfc2'] = $script:stepTimeout['Sfc1']
 
 # Aktives Windows-Servicing: SFC und DISM wuerden auf die CBS-Sperre warten
@@ -1153,15 +1257,35 @@ if ($restrictedMode) {
     $script:spybotScan = $false
     # Autostart-Eintraege liegen auch unter HKLM; die Unteroption bleibt aus.
     $script:bloatAutostartDisable = $false
+    # Der Windows-Update-Cache erfordert Administratorrechte.
+    $script:windowsUpdateCacheClear = $false
 }
 
 # Entwickler-Caches leeren ist eine Unteroption der Datentraegerbereinigung
-# ohne eigenen TUI-Eintrag: sie laeuft genau dann, wenn die
-# Datentraegerbereinigung fuer diesen Lauf aktiv ist (auch nach UAC-Sperre).
-$script:stepEnabled['DevCache'] = [bool]$script:stepEnabled['DiskCleanup']
-if ($script:uacRestrictedSteps.ContainsKey('DiskCleanup')) {
+# ohne eigenen TUI-Eintrag: im Modus 'auto' laeuft sie genau dann, wenn die
+# Datentraegerbereinigung aktiv ist; in den Detaileinstellungen kann sie
+# einzeln ein- oder ausgeschaltet werden.
+if ($script:devCache -eq 'on') {
+    $script:stepEnabled['DevCache'] = $true
+}
+elseif ($script:devCache -eq 'off') {
+    $script:stepEnabled['DevCache'] = $false
+}
+else {
+    $script:stepEnabled['DevCache'] = [bool]$script:stepEnabled['DiskCleanup']
+}
+if ($script:uacRestrictedSteps.ContainsKey('DiskCleanup') -and $script:devCache -ne 'on') {
     $script:uacRestrictedSteps['DevCache'] = $true
 }
+
+# Einzelne Bloatware-Programme aus den Detaileinstellungen: abgewaehlte
+# Eintraege werden an Remove-Bloatware als ExcludeName-Liste uebergeben.
+$excludedBloatware = @()
+foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
+    $bloatValue = (Get-Variable -Name $bloatFlag -Scope Script).Value
+    if (-not [bool]$bloatValue) { $excludedBloatware += [string]$script:bloatwareOptionMap[$bloatFlag] }
+}
+$script:bloatwareExcludedNames = $excludedBloatware -join ';'
 
 # WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Hat
 # das TUI ein sudo-Passwort erfolgreich geprueft und gespeichert, gilt der
@@ -3021,19 +3145,26 @@ if ($script:stepEnabled['Bloatware']) {
     # Unterpunkte fuer den Fortschrittsbalken: die konfigurierten
     # Bloatware-Eintraege in der Reihenfolge, in der Remove-Bloatware sie
     # abarbeitet. So erscheint schon beim ersten Lauf 'Unterpunkt i/17'.
+    $bloatwareExcluded = @($script:bloatwareExcludedNames -split ';' | Where-Object { $_ })
     $bloatwareSubSteps = @(
         & $maintenanceModule {
-            param($IncludeAutostart)
+            param($IncludeAutostart, $ExcludedNames)
             $allDefinitions = @(Get-BloatwareDefinition)
-            $selectedDefinitions = @($allDefinitions | Where-Object { $IncludeAutostart -or $_.Type -ne 'Autostart' })
+            $selectedDefinitions = @($allDefinitions | Where-Object {
+                    ($ExcludedNames -notcontains $_.Name) -and ($IncludeAutostart -or $_.Type -ne 'Autostart')
+                })
             @($selectedDefinitions | ForEach-Object { [string]$_.Name })
-        } $script:bloatAutostartDisable
+        } $script:bloatAutostartDisable $bloatwareExcluded
     )
-
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
-        Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable)
+    if ($bloatwareSubSteps.Count -eq 0) {
+        Write-MaintenanceStepSkip -DisplayName 'Bloatware deinstallieren' -Reason 'Alle Bloatware-Eintraege in den Detaileinstellungen abgewaehlt.'
     }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    else {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
+            Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable) -ExcludeName @($script:bloatwareExcludedNames -split ';' | Where-Object { $_ })
+        }
+        if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    }
 } else {
     Write-MaintenanceStepSkip -DisplayName 'Bloatware deinstallieren'
 }
@@ -3078,10 +3209,20 @@ if ($script:stepEnabled['ComponentCleanup']) {
 #    Watchdog 5 Minuten, damit haengende Update-Prozesse abgebrochen werden.
 # ============================================================
 if ($script:stepEnabled['MikTex']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames @('Paketdatenbank', 'Paket-Update', 'FNDB', 'LyX') -Action {
-        Update-MikTexPackage -RestrictedMode:$script:restrictedMode
+    $mikTexSubSteps = @()
+    if ($script:miktexPackageDatabase) { $mikTexSubSteps += 'Paketdatenbank' }
+    if ($script:miktexPackages) { $mikTexSubSteps += 'Paket-Update' }
+    if ($script:miktexFndb) { $mikTexSubSteps += 'FNDB' }
+    if ($script:lyxUpdate) { $mikTexSubSteps += 'LyX' }
+    if ($mikTexSubSteps.Count -eq 0) {
+        Write-MaintenanceStepSkip -DisplayName 'MiKTeX/LaTeX Update' -Reason 'Alle MiKTeX-/LyX-Unterpunkte in den Detaileinstellungen abgewaehlt.'
     }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    else {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'MiKTeX/LaTeX Update' -StepExitCode 7 -WatchdogMinutes $script:stepTimeout['MikTex'] -SubStepNames $mikTexSubSteps -Action {
+            Update-MikTexPackage -RestrictedMode:$script:restrictedMode -SkipPackageDatabase:(-not $script:miktexPackageDatabase) -SkipPackages:(-not $script:miktexPackages) -SkipFndb:(-not $script:miktexFndb) -SkipLyX:(-not $script:lyxUpdate)
+        }
+        if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    }
 } else {
     Write-MaintenanceStepSkip -DisplayName 'MiKTeX/LaTeX Update'
 }
@@ -3119,22 +3260,37 @@ if ($script:stepEnabled['ArtCraft']) {
 #     Meta Horizon Link und Rai Pal in dieser Reihenfolge (Exit-Code 10)
 # ============================================================
 $gamesBaseTimeout = [Math]::Max(0, [int]$script:stepTimeout['Games'])
-$gamesBudget = & $maintenanceModule {
-    param($BaseTimeoutMinutes)
-    Get-GameLauncherAdaptiveTimeout -TimeoutMinutes $BaseTimeoutMinutes
-} $gamesBaseTimeout
-$script:gamesTimeoutMinutes = [int]$gamesBudget.EffectiveTimeoutMinutes
-if ($script:stepEnabled['Games'] -and $gamesBudget.ExtraMinutes -gt 0) {
-    $remainingGbText = ([double]$gamesBudget.RemainingGigabytes).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
-    $gamesBudgetMessage = "Spiele: Steam-Restdownload $remainingGbText GB; Steam-Budget $($gamesBudget.BaseSteamMinutes) -> $($gamesBudget.SteamMinutes) min, Schrittbudget $($gamesBudget.BaseTimeoutMinutes) -> $($gamesBudget.EffectiveTimeoutMinutes) min."
-    Write-Host $gamesBudgetMessage -ForegroundColor Gray
-    $gamesBudgetMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+$script:gamesTimeoutMinutes = $gamesBaseTimeout
+if ($script:stepEnabled['Games'] -and $script:gameSteam) {
+    $gamesBudget = & $maintenanceModule {
+        param($BaseTimeoutMinutes)
+        Get-GameLauncherAdaptiveTimeout -TimeoutMinutes $BaseTimeoutMinutes
+    } $gamesBaseTimeout
+    $script:gamesTimeoutMinutes = [int]$gamesBudget.EffectiveTimeoutMinutes
+    if ($gamesBudget.ExtraMinutes -gt 0) {
+        $remainingGbText = ([double]$gamesBudget.RemainingGigabytes).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+        $gamesBudgetMessage = "Spiele: Steam-Restdownload $remainingGbText GB; Steam-Budget $($gamesBudget.BaseSteamMinutes) -> $($gamesBudget.SteamMinutes) min, Schrittbudget $($gamesBudget.BaseTimeoutMinutes) -> $($gamesBudget.EffectiveTimeoutMinutes) min."
+        Write-Host $gamesBudgetMessage -ForegroundColor Gray
+        $gamesBudgetMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
+    }
 }
 if ($script:stepEnabled['Games']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -Action {
-        Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode
+    $gameSubSteps = @()
+    if ($script:gameSteam) { $gameSubSteps += 'Steam' }
+    if ($script:gameUbisoft) { $gameSubSteps += 'Ubisoft Connect' }
+    if ($script:gameEpic) { $gameSubSteps += 'Epic Games Launcher' }
+    if ($script:gameKnossos) { $gameSubSteps += 'Knossos.NET' }
+    if ($script:gameMetaHorizon) { $gameSubSteps += 'Meta Horizon Link' }
+    if ($script:gameRaiPal) { $gameSubSteps += 'Rai Pal' }
+    if ($gameSubSteps.Count -eq 0) {
+        Write-MaintenanceStepSkip -DisplayName 'Spiele aktualisieren' -Reason 'Alle Spiele-Anbieter in den Detaileinstellungen abgewaehlt.'
     }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    else {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'Spiele aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:gamesTimeoutMinutes -SubStepNames $gameSubSteps -Action {
+            Update-GameLauncher -TimeoutMinutes $script:gamesTimeoutMinutes -RestrictedMode:$script:restrictedMode -SkipSteam:(-not $script:gameSteam) -SkipUbisoft:(-not $script:gameUbisoft) -SkipEpic:(-not $script:gameEpic) -SkipKnossos:(-not $script:gameKnossos) -SkipMetaHorizon:(-not $script:gameMetaHorizon) -SkipRaiPal:(-not $script:gameRaiPal)
+        }
+        if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    }
 } else {
     Write-Host "Spiele aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
 }
@@ -3189,15 +3345,38 @@ if ($script:stepEnabled['CliTools']) {
     # Die Reihenfolge entspricht dem Lauf; JDownloader, BleachBit und OCCT
     # laufen innerhalb von Update-CliTool, damit der Schritt erst danach
     # abgeschlossen wird. OCCT wird im erhoehten Kontext ersetzt.
-    $cliToolSubSteps = @(
-        & $maintenanceModule {
-            @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name })
-        }
-    ) + @('Pester', 'JDownloader', 'BleachBit winapp2.ini', 'OCCT')
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
-        Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode
+    $cliDefinitionFlagMap = [ordered]@{
+        opencode = 'cliOpencode'
+        'opencode-plugins' = 'cliOpencodePlugins'
+        openspec = 'cliOpenspec'
+        llmfit = 'cliLlmfit'
+        pi = 'cliPi'
+        'pi-extensions' = 'cliPiExtensions'
     }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    $cliToolSubSteps = @()
+    $definedCliNames = @(& $maintenanceModule { @(Get-CliToolDefinition | ForEach-Object { [string]$_.Name }) })
+    foreach ($definedCliName in $definedCliNames) {
+        if ($cliDefinitionFlagMap.Contains($definedCliName)) {
+            $cliFlagName = $cliDefinitionFlagMap[$definedCliName]
+            if ([bool](Get-Variable -Name $cliFlagName -Scope Script).Value) { $cliToolSubSteps += $definedCliName }
+        }
+        else {
+            $cliToolSubSteps += $definedCliName
+        }
+    }
+    if ($script:cliPester) { $cliToolSubSteps += 'Pester' }
+    if ($script:cliJDownloader) { $cliToolSubSteps += 'JDownloader' }
+    if ($script:cliBleachBit) { $cliToolSubSteps += 'BleachBit winapp2.ini' }
+    if ($script:cliOcct) { $cliToolSubSteps += 'OCCT' }
+    if ($cliToolSubSteps.Count -eq 0) {
+        Write-MaintenanceStepSkip -DisplayName 'CLI-Tools aktualisieren' -Reason 'Alle CLI-Werkzeuge in den Detaileinstellungen abgewaehlt.'
+    }
+    else {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
+            Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode -SkipOpencode:(-not $script:cliOpencode) -SkipOpencodePlugins:(-not $script:cliOpencodePlugins) -SkipOpenspec:(-not $script:cliOpenspec) -SkipLlmfit:(-not $script:cliLlmfit) -SkipPi:(-not $script:cliPi) -SkipPiExtensions:(-not $script:cliPiExtensions) -SkipPester:(-not $script:cliPester) -SkipJDownloader:(-not $script:cliJDownloader) -SkipBleachBit:(-not $script:cliBleachBit) -SkipOcct:(-not $script:cliOcct)
+        }
+        if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    }
 } else {
     Write-Host "CLI-Tools aktualisieren uebersprungen (TUI)." -ForegroundColor Gray
 }
@@ -3283,10 +3462,18 @@ if ($script:stepEnabled['Defrag']) {
 # 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames @('Defender Update: Signaturupdate', 'Defender Update: Schnellscan') -Action {
-        Invoke-DefenderMaintenance
+    $defenderSubSteps = @()
+    if ($script:defenderSignatures) { $defenderSubSteps += 'Defender Update: Signaturupdate' }
+    if ($script:defenderQuickScan) { $defenderSubSteps += 'Defender Update: Schnellscan' }
+    if ($defenderSubSteps.Count -eq 0) {
+        Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan' -Reason 'Definitions-Update und Schnellscan in den Detaileinstellungen abgewaehlt.'
     }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    else {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames $defenderSubSteps -Action {
+            Invoke-DefenderMaintenance -SkipSignatureUpdate:(-not $script:defenderSignatures) -SkipQuickScan:(-not $script:defenderQuickScan)
+        }
+        if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    }
 } else {
     Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan'
 }
@@ -3297,31 +3484,33 @@ if ($script:stepEnabled['Defender']) {
 #    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
 #    der Watchdog deckt auch lange Scans ab.
 # ============================================================
-if ($script:stepEnabled['Spybot']) {
-    $spybotSubSteps = if ($script:spybotScan) {
-        @('Spybot: Signaturupdate', 'Spybot: Scan')
-    }
-    else {
-        @('Spybot: Signaturupdate')
-    }
+if ($script:stepEnabled['Spybot'] -and ($script:spybotUpdate -or $script:spybotScan)) {
+    $spybotSubSteps = @()
+    if ($script:spybotUpdate) { $spybotSubSteps += 'Spybot: Signaturupdate' }
+    if ($script:spybotScan) { $spybotSubSteps += 'Spybot: Scan' }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
-        if ($script:spybotScan) { Update-Spybot -Scan } else { Update-Spybot }
+        if ($script:spybotScan -and $script:spybotUpdate) { Update-Spybot -Scan }
+        elseif ($script:spybotScan) { Update-Spybot -Scan -SkipSignatureUpdate }
+        else { Update-Spybot }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
+    if ($script:stepEnabled['Spybot']) {
+        Write-MaintenanceStepSkip -DisplayName 'Spybot-Update' -Reason 'Definitionen-Update und System-Scan in den Detaileinstellungen abgewaehlt.'
+    }
+    else {
+        Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
+    }
 }
 
 # ============================================================
 # 20. Windows Update - OS-Updates installieren (Exit-Code 20)
 # ============================================================
-if ($script:stepEnabled['WinUpdate']) {
-    $winUpdateSubSteps = if ($script:windowsUpdateCacheClear) {
-        @('Update-Cache', 'Windows-Updates')
-    }
-    else {
-        @('Windows-Updates')
-    }
+$script:winUpdateRunUpdates = [bool]$script:stepEnabled['WinUpdate']
+if ($script:stepEnabled['WinUpdate'] -or $script:windowsUpdateCacheClear) {
+    $winUpdateSubSteps = @()
+    if ($script:windowsUpdateCacheClear) { $winUpdateSubSteps += 'Update-Cache' }
+    if ($script:stepEnabled['WinUpdate']) { $winUpdateSubSteps += 'Windows-Updates' }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
@@ -3329,8 +3518,10 @@ if ($script:stepEnabled['WinUpdate']) {
             if ($script:windowsUpdateCacheClear) {
                 Clear-WindowsUpdateCache
             }
-            $windowsUpdatePart = 'Windows-Updates'
-            Install-PendingWindowsUpdate
+            if ($script:winUpdateRunUpdates) {
+                $windowsUpdatePart = 'Windows-Updates'
+                Install-PendingWindowsUpdate
+            }
         }
         catch {
             $code = if ($windowsUpdatePart -eq 'Update-Cache') { 1 } else { 2 }

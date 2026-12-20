@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 19. Dezember 2026 · Aktuelle Version: 0.57.1
+Stand: 20. Dezember 2026 · Aktuelle Version: 0.58.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.57.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.58.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.58.0 - 2026-12-20
+
+- TUI-Detaileinstellungen (Design D): Das Hauptbild erhält eine Spalte `Details` mit `›` für 12 feinkonfigurierbare Punkte (#1, #3, #4, #5, #7, #9, #10, #11, #15, #16, #17, #18); #2, #6, #8, #12, #13 und #14 haben weder Link noch Detailseite. Der Linkmarker ist nur in der ausgewählten Zeile unterstrichen. `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes (sonst Statusmeldung), `Bild↑` kehrt zurück; `Bild↓` springt dort zum nächsten feinkonfigurierbaren Punkt. `Ende` (gedrückt halten) blendet rechts einen Detailblock eine Zeile unter der Überschrift `Hinweis / Kontext` ein; die Hinweise unter der Liste nutzen die volle Bildschirmbreite.
+- Aufgefächerte Einstellungen (50 Optionen): #3 listet 17 Bloatware-Programme einzeln plus Autostarts; #5 MiKTeX-Paketdatenbank, Pakete, FNDB und LyX-Update; #7 Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal; #10 opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester, JDownloader 2, BleachBit (winapp2.ini) und OCCT; #15 Definitions-Update und Defender-Schnellscan getrennt; #16 Definitionen-/Programmupdate und System-Scan entkoppelt – der System-Scan aktiviert das Update als Vorschlag, danach bleibt es frei abwählbar. SFC 2 und Entwickler-Caches sind als `sfcSecondPass`/`devCache` mit `auto`/`on`/`off` gespeichert. Punkt 18 (Update-Cache) ist isoliert schaltbar, wird beim Abwählen von Windows Update aber mit abgewählt.
+- Schrittfunktionen und Konfiguration: `Remove-Bloatware -ExcludeName`, `Update-MikTexPackage` (`-SkipPackageDatabase/-SkipPackages/-SkipFndb/-SkipLyX`), `Update-GameLauncher` (Skip-Schalter je Anbieter), `Update-CliTool` (Skip-Schalter je Werkzeug/Pester/Zusatzwerkzeug) und `Invoke-DefenderMaintenance` (`-SkipSignatureUpdate/-SkipQuickScan`); das Wartungsskript liest die neuen JSON-Felder und führt z. B. den Update-Cache auch isoliert bei abgewähltem Windows Update aus. Neue Pester-Tests für Detaileinstellungen, Navigation, Detailblock, Konfig-Roundtrip und alle Skip-Schalter; `-AllSteps` behält die Standardwerte der Detaileinstellungen, nur die bisherigen optionalen Zusatz-Unteroptionen bleiben ohne `-IncludeAllOptions` aus (mit Integrationstest abgesichert).
 
 ## 0.57.1 - 2026-12-19
 

@@ -102,7 +102,27 @@
 
         [switch]$SkipStepLifecycle,
 
-        [string]$CountsPath
+        [string]$CountsPath,
+
+        [switch]$SkipOpencode,
+
+        [switch]$SkipOpencodePlugins,
+
+        [switch]$SkipOpenspec,
+
+        [switch]$SkipLlmfit,
+
+        [switch]$SkipPi,
+
+        [switch]$SkipPiExtensions,
+
+        [switch]$SkipPester,
+
+        [switch]$SkipJDownloader,
+
+        [switch]$SkipBleachBit,
+
+        [switch]$SkipOcct
     )
 
     $definitions = @(Get-CliToolDefinition)
@@ -115,6 +135,17 @@
         }
 
         $definitions = @($definitions | Where-Object { $Name -contains $_.Name })
+    }
+
+    $skippedDefinitionNames = @()
+    if ($SkipOpencode) { $skippedDefinitionNames += 'opencode' }
+    if ($SkipOpencodePlugins) { $skippedDefinitionNames += 'opencode-plugins' }
+    if ($SkipOpenspec) { $skippedDefinitionNames += 'openspec' }
+    if ($SkipLlmfit) { $skippedDefinitionNames += 'llmfit' }
+    if ($SkipPi) { $skippedDefinitionNames += 'pi' }
+    if ($SkipPiExtensions) { $skippedDefinitionNames += 'pi-extensions' }
+    if ($skippedDefinitionNames.Count -gt 0) {
+        $definitions = @($definitions | Where-Object { $skippedDefinitionNames -notcontains $_.Name })
     }
 
     if (-not $PSCmdlet.ShouldProcess('CLI-Tools', 'definierte Aktualisierungen ausfuehren')) {
@@ -152,6 +183,16 @@
         if ($RestrictedMode) {
             $childParameters.RestrictedMode = $true
         }
+        if ($SkipOpencode) { $childParameters.SkipOpencode = $true }
+        if ($SkipOpencodePlugins) { $childParameters.SkipOpencodePlugins = $true }
+        if ($SkipOpenspec) { $childParameters.SkipOpenspec = $true }
+        if ($SkipLlmfit) { $childParameters.SkipLlmfit = $true }
+        if ($SkipPi) { $childParameters.SkipPi = $true }
+        if ($SkipPiExtensions) { $childParameters.SkipPiExtensions = $true }
+        if ($SkipPester) { $childParameters.SkipPester = $true }
+        if ($SkipJDownloader) { $childParameters.SkipJDownloader = $true }
+        if ($SkipBleachBit) { $childParameters.SkipBleachBit = $true }
+        if ($SkipOcct) { $childParameters.SkipOcct = $true }
         if ($ownsStepLifecycle) {
             $childParameters.SkipStepLifecycle = $true
             $countsPath = Join-Path $tempDirectory 'cli-tool-counts.json'
@@ -207,24 +248,26 @@
 
                 $occtResult = $null
                 $occtError = $null
-                try {
-                    $occtResult = Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
-                }
-                catch {
-                    $failedTools += 'OCCT'
-                    $occtError = $_
-                }
-                if ($null -ne $occtResult) {
-                    switch ([string]$occtResult.Status) {
-                        'aktualisiert' { $updatedCount++ }
-                        'bereits aktuell' { $currentCount++ }
-                        default { $skippedCount++ }
+                if (-not $SkipOcct) {
+                    try {
+                        $occtResult = Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
                     }
+                    catch {
+                        $failedTools += 'OCCT'
+                        $occtError = $_
+                    }
+                    if ($null -ne $occtResult) {
+                        switch ([string]$occtResult.Status) {
+                            'aktualisiert' { $updatedCount++ }
+                            'bereits aktuell' { $currentCount++ }
+                            default { $skippedCount++ }
+                        }
+                    }
+                    else {
+                        $skippedCount++
+                    }
+                    $totalCount++
                 }
-                else {
-                    $skippedCount++
-                }
-                $totalCount++
 
                 "CLI-Tools: $updatedCount aktualisiert, $currentCount bereits aktuell, $skippedCount uebersprungen, $($failedTools.Count) fehlgeschlagen." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
@@ -422,7 +465,7 @@
             return
         }
 
-        if (-not $Name) {
+        if (-not $Name -and -not $SkipPester) {
             $pesterProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
             Write-MaintenanceLogSection -Name 'Pester' -LogPath $LogPath | Out-Null
             $pesterResults = @(Update-PesterModule) + @(Invoke-PesterModuleUpdateInOtherEngine)
@@ -466,9 +509,9 @@
         # zaehlt wie die regulaeren CLI-Werkzeuge in der Gesamtsumme mit.
         $occtError = $null
         if ($IncludeCompanionTools) {
-            Update-JDownloader -LogPath $LogPath
-            Update-BleachBitWinapp2 -LogPath $LogPath
-            if (-not $SkipStepLifecycle) {
+            if (-not $SkipJDownloader) { Update-JDownloader -LogPath $LogPath }
+            if (-not $SkipBleachBit) { Update-BleachBitWinapp2 -LogPath $LogPath }
+            if (-not $SkipStepLifecycle -and -not $SkipOcct) {
                 $occtResult = $null
                 try {
                     $occtResult = Update-Occt -RestrictedMode:$RestrictedMode -LogPath $LogPath
@@ -507,7 +550,7 @@
 
         $countedToolCount = $definitions.Count
         if ($IncludeCompanionTools) {
-            $countedToolCount++
+            if (-not $SkipOcct) { $countedToolCount++ }
         }
         $stepStatus = 'erledigt'
         $stepReason = $null

@@ -131,6 +131,60 @@ erhalten und gilt beim nächsten Lauf wieder. Unteroptionen sind nur bedienbar,
 wenn Hauptpunkt und Rechtebedarf es zulassen; die Option Alte
 WinMaintenance-Logs löschen ist davon entkoppelt.
 
+### Detaileinstellungen (zweite TUI-Seite)
+
+Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 12 feinkonfigurierbare
+Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #3
+Bloatware deinstallieren, #4 Java-Updates, #5 MiKTeX/LaTeX Update, #7 Spiele
+aktualisieren, #9 Conda Update (Python), #10 CLI-Tools aktualisieren, #11
+Datentraegerbereinigung, #15 Defender Update + Schnellscan, #16 Spybot-Update,
+#17 Microsoft Store Updates, #18 Windows Update). Die Punkte #2, #6, #8, #12,
+#13 und #14 haben keine Unterpunkte und damit weder `›` noch eine Detailseite.
+Der Marker ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
+
+- `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes; bei
+  Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
+  Hauptbild zurück. Auf der Detailseite springt `Bild↓` zum nächsten
+  feinkonfigurierbaren Punkt (zyklisch), `↑`/`↓` wählen eine Option und die
+  Leertaste schaltet sie. `Tab` wechselt weiterhin im Hauptbild in die rechte
+  Unteroptionen-Spalte.
+- `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
+  Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
+  Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
+  Schlüssel, Status, Abhängigkeit, Typ, ggf. Regel und Wirkung. Die Hinweise
+  unter der Liste nutzen die volle Bildschirmbreite.
+- Aufgefächerte Optionen (Standardwerte in Klammern): #3 17 Bloatware-Programme
+  einzeln (an) plus Bloatware-Autostarts (an); #5 MiKTeX-Paketdatenbank,
+  MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #7 Steam, Ubisoft Connect,
+  Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
+  opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
+  JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #15
+  Definitions-Update und Defender-Schnellscan (je an); #16 Definitionen- und
+  Programmupdate (an) sowie vollständiger System-Scan (aus). Wird der
+  System-Scan eingeschaltet, aktiviert er das Definitionen-Update als Vorschlag
+  mit; beide bleiben danach unabhängig schaltbar. #18 Update-Cache (aus) ist
+  auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird Windows Update
+  abgewählt, wird der Update-Cache automatisch mit abgewählt und bei
+  abgewähltem Hauptpunkt auch isoliert ausgeführt.
+- Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
+  `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
+  Reparatur) und `devCache` (Standard `auto`: folgt der
+  Datentraegerbereinigung; manuell ein-/ausschaltbar). Weitere neue
+  JSON-Felder: `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
+  `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`, `gameEpic`,
+  `gameKnossos`, `gameMetaHorizon`, `gameRaiPal`, `cliOpencode`,
+  `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
+  `cliPiExtensions`, `cliPester`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
+  `defenderSignatures`, `defenderQuickScan` sowie die 17 booleschen
+  `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Fehlende Felder behalten ihre
+  Standardwerte; alte Konfigurationen bleiben gültig. `-AllSteps` lässt die
+  Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
+  Zusatz-Unteroptionen aus (`javaStopProcesses`, `bloatwareAutostartDisable`,
+  `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
+  `condaAllEnvironments`, `cleanupOldLogs`); `-IncludeAllOptions` schaltet
+  diese ein. Die abgeleiteten Modi `sfcSecondPass` und `devCache` bleiben auf
+  `auto`.
+
 **Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
 ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
 `%USERPROFILE%\WinMaintenance_active.json` (Startzeit, Prozess-ID und Modus)
@@ -160,8 +214,8 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | Option | Wirkung |
 |---|---|
 | `-UseSavedConfig` | Startet ohne TUI mit der gespeicherten `Scripts\WinMaintenance.json` (fehlt sie, gelten die Standardwerte). |
-| `-AllSteps` | Startet ohne TUI alle Schritte; alle Unteroptionen aus. Die irreversible DISM WinSxS-Bereinigung bleibt aus und wird nur mit `-IncludeAllOptions` aktiviert. |
-| `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` alle Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
+| `-AllSteps` | Startet ohne TUI alle Schritte; die Detaileinstellungen bleiben auf ihren Standardwerten, optionale Zusatz-Unteroptionen sind aus. Die irreversible DISM WinSxS-Bereinigung bleibt aus und wird nur mit `-IncludeAllOptions` aktiviert. |
+| `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` die optionalen Zusatz-Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
 | `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
@@ -414,8 +468,7 @@ Schritte, die Administratorrechte benötigen (SFC/DISM, Chocolatey, Bloatware,
 DISM WinSxS-Bereinigung, MiKTeX-Shared-Setup, Java, ArtCraft, VirtualBox,
 Datenträgerbereinigung, Defragmentierung, Windows Update). `-SkipElevation`
 erzwingt diesen Modus ohne UAC-Abfrage; der TUI-Ablauf bleibt dabei unverändert.
-Defender-Update und Spybot-Update laufen ohne Erhöhung; beim Spybot bleibt nur
-der System-Scan (Unteroption) aus. Die TUI zeigt den Hinweis „Ohne UAC
+Defender-Update und Spybot-Update laufen ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Detailoption) aus. Die TUI zeigt den Hinweis „Ohne UAC
 (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
 betroffenen Zeilen ausgegraut und abgewählt dar; sie lassen sich nicht
 einschalten, und auch erhöhte Unteroptionen sind gesperrt. Die gespeicherte
@@ -568,19 +621,19 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht) |
-| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen) |
+| `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht); `-ExcludeName` nimmt einzelne Programme aus |
+| `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen); Skip-Schalter `-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX` |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/Zusatzwerkzeug |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
-| `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan                            |
-| `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht) |
+| `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan` |
+| `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert |
+| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert; Skip-Schalter je Anbieter |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, aktiviert pausierte/zurueckgestellte Manifeste, `steam://validate/<AppID>`, danach `-shutdown`) |
 | `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 13 (CLI-Tools) |
 | `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 13 (CLI-Tools) |
@@ -708,13 +761,13 @@ als fehlgeschlagen.
 Cache-Bereinigungen aus (derzeit `python -m pip cache purge` mit den
 Kandidaten `python`, `python3` und `py` sowie `dotnet nuget locals all
 --clear`). Der Schritt hat keinen eigenen TUI-Eintrag und ist als Unteroption
-der Datenträgerbereinigung implementiert: Sobald die Datenträgerbereinigung
-aktiviert ist, läuft `Clear-DevCache` automatisch mit (als eigener
-Ausführungsschritt 15 in der Konfiguration); ohne UAC-Freigabe ist die
-Datenträgerbereinigung gesperrt, sodass er dann ebenfalls ausbleibt. Die
-Bereinigung selbst läuft im Benutzerkontext. Eine weitere Cache-Bereinigung
-ergänzt man durch einen zusätzlichen Eintrag in dieser Liste; `Clear-DevCache`
-selbst muss nicht geändert werden.
+der Datenträgerbereinigung implementiert: Im Modus `auto` (Standard) läuft
+`Clear-DevCache` automatisch mit, sobald die Datenträgerbereinigung aktiviert
+ist (als eigener Ausführungsschritt 15 in der Konfiguration). In den
+Detaileinstellungen von #11 lässt sich `devCache` auf `on` oder `off`
+übersteuern. Die Bereinigung selbst läuft im Benutzerkontext. Eine weitere
+Cache-Bereinigung ergänzt man durch einen zusätzlichen Eintrag in dieser
+Liste; `Clear-DevCache` selbst muss nicht geändert werden.
 Optionale Felder:
 
 - `CommandCandidates`: weitere Befehlsnamen, die der Reihe nach probiert werden.
@@ -745,7 +798,10 @@ Windows PowerShell 5.1 ein `pip cache purge` mit leerem Cache als
 `NativeCommandError` abbrechen, obwohl pip mit Exit-Code 0 endet.
 
 `Update-MikTexPackage` aktualisiert die gefundene MiKTeX-Installation in drei
-Schritten: Paketdatenbank, Pakete und FNDB. `Test-MikTexSharedSetup` wertet
+Schritten: Paketdatenbank, Pakete und FNDB. In den Detaileinstellungen von #5
+lassen sich diese drei Schritte und das LyX-Update einzeln abwählen
+(`-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX`); sind alle
+vier abgewählt, überspringt das Skript den Schritt. `Test-MikTexSharedSetup` wertet
 `initexmf --report` aus (Zeile `SharedSetup: yes|no`) und entscheidet, ob die
 Befehle mit `--admin` laufen. Bei einer Benutzerinstallation unter
 `%LOCALAPPDATA%` entfällt `--admin`, weil MiKTeX es dort mit „option --admin
@@ -825,7 +881,12 @@ Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `pi update --extensions`). Mit `-IncludeCompanionTools` folgen JDownloader,
 BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten Vollauf
 werden die Benutzerwerkzeuge im de-elevierten Kindprozess ausgeführt, während
-OCCT erhöht im Elternprozess läuft. Der Kindprozess übergibt seine Zähler an
+OCCT erhöht im Elternprozess läuft. In den Detaileinstellungen von #10 lassen
+sich die zehn Werkzeuge (opencode, opencode-Plugins, OpenSpec, llmfit, pi,
+pi-Erweiterungen, Pester, JDownloader 2, BleachBit (winapp2.ini), OCCT)
+einzeln abwählen (`-SkipOpencode` usw., `-SkipPester`, `-SkipJDownloader`,
+`-SkipBleachBit`, `-SkipOcct`); sind alle abgewählt, wird der Schritt
+übersprungen. Der Kindprozess übergibt seine Zähler an
 den Elternprozess; OCCT zählt mit seinem Ergebnis (aktualisiert, bereits aktuell
 oder übersprungen) in derselben Gesamtsumme mit. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
@@ -922,6 +983,11 @@ in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
 4. **Knossos.NET** - Launcher, installierte Kampagnen und die FSO-Engine.
 5. **Meta Horizon Link** - Client, Kernpaket und installierte Spielebibliothek.
 6. **Rai Pal** - Programmaktualisierung und anschließender Spielescan.
+
+In den Detaileinstellungen von #7 lassen sich die sechs Anbieter einzeln
+abwählen (`-SkipSteam`, `-SkipUbisoft`, `-SkipEpic`, `-SkipKnossos`,
+`-SkipMetaHorizon`, `-SkipRaiPal`); sind alle abgewählt, wird der Schritt
+übersprungen. Der erhöhte Kindprozess erhält dieselben Abwahlschalter.
 
 Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft, Epic und
 Meta Horizon Link aktualisierten Stände sieht. Der Standard-Watchdog beträgt
@@ -1211,7 +1277,9 @@ Die TUI-Unteroption „Bloatware-Autostarts deaktivieren“ (Standard: **an**)
 steuert, ob Autostart-Einträge (Typ `Autostart`, z. B. Java Auto Updater)
 angefasst werden. Ausgeschaltet entfernt der Schritt nur noch Programme und
 Dienste; im Log steht dann `Autostart-Eintraege werden nicht deaktiviert
-(Unteroption aus).` Ist der Schritt „Bloatware deinstallieren“ abgewählt, die
+(Unteroption aus).` In den Detaileinstellungen von #3 lassen sich zusätzlich
+die 17 Programme einzeln abwählen (Standard: alle an); die abgewählten Namen
+gehen als `-ExcludeName` an `Remove-Bloatware`. Ist der Schritt „Bloatware deinstallieren“ abgewählt, die
 Unteroption aber aktiv, deaktiviert `Disable-BloatwareAutostart` die
 Autostart-Einträge unabhängig davon (eigener Abschnitt `Bloatware-Autostarts`
 im Log). Das erfordert weiterhin Administratorrechte.
@@ -1335,10 +1403,12 @@ Log.
 
 ### Alte WinMaintenance-Logs löschen (Unteroption)
 
-das TUI bietet unter „Datenträgerbereinigung“ die Unteroption **Alte
+Das TUI bietet unter "Datenträgerbereinigung" die Unteroption **Alte
 WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
-aktivieren. Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
+aktivieren. In den Detaileinstellungen von #11 steht zusätzlich
+**Entwickler-Caches leeren** als `auto`/`on`/`off` (Standard `auto`: folgt der
+Datenträgerbereinigung). Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
 auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
 im Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` sowie
 die Aufzeichnungen von `Start-RecordedRun.ps1` (`WinMaintenance-ConPTY_*.log`,
@@ -1358,10 +1428,13 @@ erhöhten Shell erbt das Kind den erhöhten Token direkt.
 
 ### Windows-Update-Cache leeren (Unteroption)
 
-das TUI bietet unter dem Schritt „Windows Update“ die Unteroption
-„Update-Cache vorher sicher leeren“ an (Standard: **aus**). Ist sie aktiviert,
-führt die Vollwartung vor `Install-PendingWindowsUpdate` die Funktion
-`Clear-WindowsUpdateCache` aus.
+das TUI bietet unter dem Schritt "Windows Update" die Unteroption
+"Update-Cache vorher sicher leeren" an (Standard: **aus**). In den
+Detaileinstellungen von #18 ist sie auch bei abgewähltem Hauptpunkt Windows
+Update wählbar (benötigt Administratorrechte); wird der Hauptpunkt abgewählt,
+wird die Option automatisch mit abgewählt. Ist sie aktiviert, führt die
+Vollwartung die Funktion `Clear-WindowsUpdateCache` aus – vor
+`Install-PendingWindowsUpdate`, bei abgewähltem Hauptpunkt auch isoliert.
 
 Diese stoppt den Dienst `wuauserv` (Windows Update) sowie best-effort `bits`
 und `dosvc` (Delivery Optimization), löscht den Inhalt von
@@ -1647,9 +1720,12 @@ Die Hauptaufgabe ist das Signatur- und Programmupdate über
 Deinstallationseinträge (`Spybot - Search & Destroy`) bzw. die
 Standardverzeichnisse erkannt.
 
-Der System-Scan ist eine **Unteroption** („Vollständigen System-Scan
-durchführen“, Standard aus), weil er je nach System sehr lange dauert. Ohne
-Unteroption lautet die Abschlusszeile:
+Der System-Scan ist in den Detaileinstellungen von #16 eine eigene Option
+(„Vollständigen System-Scan durchführen“, Standard aus) und vom
+Definitionen-/Programmupdate entkoppelt (Standard an). Wird der System-Scan
+eingeschaltet, aktiviert die TUI das Update als Vorschlag mit; danach lassen
+sich beide unabhängig schalten. Sind beide abgewählt, wird der Schritt mit
+Begründung übersprungen. Ohne System-Scan lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
