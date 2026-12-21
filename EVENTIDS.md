@@ -34,7 +34,7 @@ EventID = 10000 + (Schritt-ID * 100) + Versatz
 | 6 | `Error` | Error | Detailfehler im Schritt (z. B. Werkzeug-Exit-Code) |
 
 Beispiele: Schritt 1 belegt `10100`–`10106`, Schritt 13 `11300`–`11306`,
-Schritt 21 `12100`–`12106`. Die Berechnung übernimmt
+Schritt 22 `12200`–`12206`. Die Berechnung übernimmt
 `Get-MaintenanceStepEventId`; im Code werden keine Schritt-EventIDs mehr
 hartkodiert.
 
@@ -73,11 +73,11 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 ## 2. Reguläre Exit-Codes
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf: Schritt 1 = 1,
-Schritt 21 = 21. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
+Schritt 22 = 22. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezogen.
 
-Die Zusammenfassung ist Position **22**. Der Code **22** bedeutet: Der Lauf
+Die Zusammenfassung ist Position **23**. Der Code **23** bedeutet: Der Lauf
 endete vor der Zusammenfassung (harter, unkontrollierter Abbruch, z. B.
 Konsolenfenster geschlossen oder Prozess beendet). Ein kontrollierter Abbruch
 (Code 97) schreibt die Zusammenfassung dagegen noch und hinterlässt eine
@@ -113,12 +113,13 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 14 | 14 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 11400–11406 |
 | 15 | 15 | Entwickler-Caches leeren | `Clear-DevCache` | 11500–11506 |
 | 16 | 16 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11600–11606 |
-| 17 | 17 | Defragmentierung | `Optimize-Drive` | 11700–11706 |
-| 18 | 18 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11800–11806 |
-| 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
-| 20 | 20 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 12000–12006 |
-| 21 | 21 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 12100–12106 |
-| 22 | 22 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
+| 17 | 17 | Remote Linux Systeme aktualisieren | `Update-RemoteLinuxSystem` | 11700–11706 |
+| 18 | 18 | Defragmentierung | `Optimize-Drive` | 11800–11806 |
+| 19 | 19 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11900–11906 |
+| 20 | 20 | Spybot-Update | `Update-Spybot` | 12000–12006 |
+| 21 | 21 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 12100–12106 |
+| 22 | 22 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 12200–12206 |
+| 23 | 23 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
 
 ### Exit-Code 1618 (Windows Installer)
 
@@ -165,11 +166,11 @@ weiterhin der Schrittposition.
 | 13 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader, BleachBit und OCCT als eigene Teile |
 | 14 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition` |
 | 15 Entwickler-Caches | Einträge aus `Get-DevCacheDefinition` |
-| 17 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
-| 18 Defender | Signaturupdate, Schnellscan |
-| 19 Spybot | Signaturupdate, Scan |
-| 20 Windows Update | Update-Cache, Windows-Updates |
-| 21 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
+| 18 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
+| 19 Defender | Signaturupdate, Schnellscan |
+| 20 Spybot | Signaturupdate, Scan |
+| 21 Windows Update | Update-Cache, Windows-Updates |
+| 22 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
 
 Ein Papierkorb-Fehler belegt keinen Teil-Code; bleibt der Papierkorb auch
 nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 14).
@@ -200,11 +201,12 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
-| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Laufwerk, Watchdog, `defrag` |
-| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan |
-| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Spybot fehlt, Signaturupdate, Scan, Funde |
-| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
-| 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |
+| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler, Neustart erforderlich |
+| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Laufwerk, Watchdog, `defrag` |
+| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan |
+| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Spybot fehlt, Signaturupdate, Scan, Funde |
+| 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
+| 22 | 12200 | 12201 | 12202 | 12203 | 12204 | 12205 | 12206 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |
 
 ### Hinweise zur Auswertung
 

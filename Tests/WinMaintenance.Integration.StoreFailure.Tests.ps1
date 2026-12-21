@@ -1,5 +1,5 @@
 ﻿# Szenario des Integrationstests fuer Scripts\WinMaintenance.ps1 (Pester 6).
-# Ein Store-CLI-Fehler wird zu Schritt- und Gesamt-Exit-Code 21.
+# Ein Store-CLI-Fehler wird zu Schritt- und Gesamt-Exit-Code 22.
 # Gemeinsamer Wrapper: WinMaintenance.Integration.Helper.ps1. Eigene Datei
 # je Szenario, damit Tools\Invoke-TestsParallel.ps1 die Faelle parallel ausfuehren kann.
 
@@ -9,7 +9,7 @@ BeforeAll {
 
 Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
-    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 21' {
+    It 'uebernimmt einen Store-CLI-Fehler als Schritt- und Gesamt-Exit-Code 22' {
         $runDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $runDir | Out-Null
         try {
@@ -20,13 +20,13 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
 
             Export-MaintenanceTestWrapper -WrapperPath $wrapperPath -SandboxPath $sandboxPath -EventLogFile $eventLogFile
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -FailStore *> $stdoutFile
-            $LASTEXITCODE | Should -Be 21
+            $LASTEXITCODE | Should -Be 22
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
-            @($rows | Where-Object { ($_ -split '\|')[0] -eq '12106' }).Count | Should -Be 1
+            @($rows | Where-Object { ($_ -split '\|')[0] -eq '12206' }).Count | Should -Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
-            $summaryMsg | Should -Match '^Vollwartung mit Fehlercode 21 abgeschlossen'
+            $summaryMsg | Should -Match '^Vollwartung mit Fehlercode 22 abgeschlossen'
 
             $logFile = Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' | Select-Object -First 1
             $logText = Get-Content -LiteralPath $logFile.FullName -Raw

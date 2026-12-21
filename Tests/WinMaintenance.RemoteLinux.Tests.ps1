@@ -1,0 +1,378 @@
+﻿# Pester-Tests fuer die Remote-Linux-Aktualisierung (Schritt 17).
+# Kein echtes SSH noetig: SSH-Aufrufe, Verbindung und Passwortpruefung werden
+# gemockt. DPAPI-Tests nutzen ein temporaeres Verzeichnis.
+
+BeforeDiscovery {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $moduleRoot = Join-Path $repoRoot 'WinMaintenance'
+    $manifest = Join-Path $moduleRoot 'WinMaintenance.psd1'
+    Import-Module $manifest -Force
+}
+
+BeforeAll {
+    function global:New-RemoteTestSecureString {
+        param([string]$Text)
+
+        $secureString = New-Object Security.SecureString
+        foreach ($character in $Text.ToCharArray()) {
+            $secureString.AppendChar($character)
+        }
+        $secureString.MakeReadOnly()
+        return $secureString
+    }
+}
+
+Describe 'Remote-Linux-Geraetedefinitionen' {
+    InModuleScope WinMaintenance {
+        It 'kennt die beiden Geraete mit den SSH-Aliasen pi3 und docker' {
+            $definitions = @(Get-RemoteLinuxDeviceDefinition)
+            $definitions.Count | Should -Be 2
+            ($definitions | ForEach-Object { $_.Id }) -join ',' | Should -Be 'RPi3,RPi5'
+            ($definitions | ForEach-Object { $_.SshAlias }) -join ',' | Should -Be 'pi3,docker'
+        }
+
+        It 'nennt die getrennten DPAPI-Dateien fuer beide Geraete' {
+            $definitions = @(Get-RemoteLinuxDeviceDefinition)
+            ($definitions | ForEach-Object { $_.CredentialFileName }) -join ',' | Should -Be 'remote-linux-rpi3-sudo.credential,remote-linux-rpi5-sudo.credential'
+        }
+    }
+}
+
+Describe 'Invoke-RemoteLinuxSshScript' {
+    InModuleScope WinMaintenance {
+        It 'uebergibt Passwort und LF-normalisiertes Skript nur ueber die Standardeingabe' {
+            $script:invocation = $null
+            Mock Invoke-RemoteLinuxSshProcess {
+                param($SshAlias, $RemoteCommand, $StandardInput, $TimeoutSeconds)
+                $script:invocation = [pscustomobject]@{
+                    SshAlias = $SshAlias
+                    RemoteCommand = $RemoteCommand
+                    StandardInput = $StandardInput
+                    TimeoutSeconds = $TimeoutSeconds
+                }
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = 'ok'; ErrorOutput = ''; TimedOut = $false; ElapsedSeconds = 0.1 }
+            }
+
+            $result = Invoke-RemoteLinuxSshScript -SshAlias 'pi3' -ScriptText "#!/usr/bin/env bash`r`necho ok`r`n" -StandardInput 'nur-test' -TimeoutSeconds 30
+
+            $result.ExitCode | Should -Be 0
+            $script:invocation.SshAlias | Should -Be 'pi3'
+            $script:invocation.RemoteCommand | Should -Match 'sudo -k -S'
+            $script:invocation.RemoteCommand | Should -Match 'bash -s'
+            $script:invocation.RemoteCommand | Should -Not -Match 'nur-test'
+            $script:invocation.RemoteCommand | Should -Not -Match 'echo ok'
+            $script:invocation.StandardInput | Should -Be "nur-test`n#!/usr/bin/env bash`necho ok`n"
+        }
+
+        It 'erlaubt leeres Passwort fuer NOPASSWD' {
+            $script:invocation = $null
+            Mock Invoke-RemoteLinuxSshProcess {
+                param($SshAlias, $RemoteCommand, $StandardInput, $TimeoutSeconds)
+                $null = $SshAlias, $TimeoutSeconds
+                $script:invocation = [pscustomobject]@{ RemoteCommand = $RemoteCommand; StandardInput = $StandardInput }
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = ''; ErrorOutput = ''; TimedOut = $false; ElapsedSeconds = 0.1 }
+            }
+
+            Invoke-RemoteLinuxSshScript -SshAlias 'pi3' -ScriptText 'exit 0' -StandardInput '' -TimeoutSeconds 10 | Out-Null
+
+            $script:invocation.RemoteCommand | Should -Be 'exec sudo -n bash -s'
+            $script:invocation.StandardInput | Should -Be "exit 0`n"
+        }
+    }
+}
+
+Describe 'Confirm-RemoteLinuxSudoCredential' {
+    InModuleScope WinMaintenance {
+        It 'erkennt NOPASSWD ohne Passwortdatei' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+            Mock Test-RemoteLinuxSudoAccess {
+                param($SshAlias, [AllowNull()][Security.SecureString]$Password)
+                $null = $SshAlias
+                return ($null -eq $Password)
+            }
+
+            $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi3' -NoPasswordPrompt
+
+            $result.Success | Should -Be $true
+            $result.Source | Should -Be 'Passwordless'
+            $result.SshAlias | Should -Be 'pi3'
+        }
+
+        It 'nutzt ein gespeichertes DPAPI-Passwort ohne Nachfrage' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            try {
+                $null = Set-WslSudoPassword -Password (New-RemoteTestSecureString 'test-passwort') -Path (Join-Path $directory 'remote-linux-rpi5-sudo.credential') -Confirm:$false
+                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+                Mock Test-RemoteLinuxSudoAccess {
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
+                    $null = $SshAlias
+                    return ($null -ne $Password)
+                }
+                Mock Read-Host { throw 'darf nicht gefragt werden' }
+
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -CredentialDirectory $directory -NoPasswordPrompt
+
+                $result.Success | Should -Be $true
+                $result.Source | Should -Be 'Stored'
+                Should -Invoke Read-Host -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fragt mit -NoPasswordPrompt nicht nach einem fehlenden Passwort' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+            Mock Test-RemoteLinuxSudoAccess { $false }
+            Mock Get-WslSudoPassword { $null }
+            Mock Read-Host { throw 'darf nicht gefragt werden' }
+
+            $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -NoPasswordPrompt
+
+            $result.Success | Should -Be $false
+            $result.Source | Should -Be 'NoPasswordPrompt'
+            Should -Invoke Read-Host -Times 0 -Exactly -Scope It
+        }
+
+        It 'meldet ein nicht erreichbares Geraet ohne Passwortabfrage' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $false; Message = 'SSH nicht moeglich' } }
+            Mock Read-Host { throw 'darf nicht gefragt werden' }
+
+            $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5'
+
+            $result.Success | Should -Be $false
+            $result.Source | Should -Be 'Unreachable'
+        }
+
+        It 'speichert ein einmalig abgefragtes Passwort DPAPI-verschluesselt' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            try {
+                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+                Mock Test-RemoteLinuxSudoAccess {
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
+                    $null = $SshAlias
+                    return ($null -ne $Password)
+                }
+                Mock Get-WslSudoPassword { $null }
+                Mock Read-Host { New-RemoteTestSecureString 'neues-passwort' }
+
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -CredentialDirectory $directory
+
+                $result.Success | Should -Be $true
+                $result.Source | Should -Be 'Prompted'
+                (Test-Path -LiteralPath (Join-Path $directory 'remote-linux-rpi5-sudo.credential')) | Should -Be $true
+                (Get-Content -LiteralPath (Join-Path $directory 'remote-linux-rpi5-sudo.credential') -Raw) | Should -Not -Match 'neues-passwort'
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Update-RemoteLinuxSystem' {
+    InModuleScope WinMaintenance {
+        BeforeEach {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+        }
+
+        It 'aktualisiert ein Geraet, protokolliert die Ausgabe und enthaelt die Header-Pflege' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            $script:capturedScript = ''
+            Mock Invoke-RemoteLinuxSshScript {
+                param($SshAlias, $ScriptText, $StandardInput, $TimeoutSeconds)
+                $null = $SshAlias, $StandardInput, $TimeoutSeconds
+                $script:capturedScript = $ScriptText
+                [pscustomobject]@{
+                    Started = $true
+                    ExitCode = 0
+                    Output = "BOOT_ID=abc123`nHEADERS_ALREADY_INSTALLED=yes`nHeader fuer 6.12.119+rpt-rpi-v8 bereits installiert; Installation der Header uebersprungen.`nREBOOT_REQUIRED=no`n"
+                    ErrorOutput = ''
+                    TimedOut = $false
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile
+
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'HEADERS_ALREADY_INSTALLED=yes'
+                $content | Should -Match 'Raspberry Pi 3B'
+                $content | Should -Not -Match 'test-passwort'
+                $script:capturedScript | Should -Match 'HEADERS_ALREADY_INSTALLED=yes'
+                $script:capturedScript | Should -Match 'linux-headers-\$\{KVER\}'
+                $script:capturedScript | Should -Match 'META_PKG="linux-headers-\$\{KVER#\*\+rpt-\}"'
+                $script:capturedScript | Should -Match 'apt-get install -y "\$\{INSTALL_PACKAGES\[@\]\}"'
+                $script:capturedScript | Should -Match 'apt-get purge -y "\$\{OLD_HEADER_PACKAGES\[@\]\}"'
+                $script:capturedScript | Should -Match 'apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade'
+                $script:capturedScript | Should -Match 'REBOOT_REQUIRED=\$\{REBOOT_REQUIRED\}'
+
+                # Reihenfolge: Header-Installation/Pruefung vor dem Purge, Purge vor full-upgrade.
+                $script:capturedScript.IndexOf('apt-get purge -y') | Should -BeGreaterThan $script:capturedScript.IndexOf('Header-Build-Verweis /lib/modules/${KVER}/build/Makefile fehlt.')
+                $script:capturedScript.IndexOf('apt-get purge -y') | Should -BeLessThan $script:capturedScript.IndexOf('apt-get -y -o Dpkg::Options::=--force-confdef')
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11701 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'ueberspringt ein nicht erreichbares Geraet mit Warnung' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $false; Source = 'Unreachable'; DeviceId = 'RPi5'; Device = 'Raspberry Pi 5 (docker)'; SshAlias = 'docker'; Message = 'SSH nicht moeglich' }
+            }
+            Mock Invoke-RemoteLinuxSshScript { throw 'darf nicht laufen' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi5' -NoPasswordPrompt -LogPath $logFile
+
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'uebersprungen'
+                $content | Should -Match 'nicht erreichbar'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11705 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11702 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'behandelt eine belegte Paketverwaltung als Warnung und ueberspringt das Geraet' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 94; Output = 'APT_LOCKED=yes'; ErrorOutput = ''; TimedOut = $false }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Paketverwaltung \(apt/dpkg\) ist belegt'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11705 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet einen apt-Fehler als Schrittfehler mit EventID 11706' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 100; Output = ''; ErrorOutput = 'E: Paketfehler'; TimedOut = $false }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                $thrown = $null
+                try { Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile } catch { $thrown = $_.Exception.Message }
+                $thrown | Should -Match 'fehlgeschlagen'
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'E: Paketfehler'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11706 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet Neustartbedarf ohne Option als Hinweis und startet nicht neu' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "BOOT_ID=abc123`nREBOOT_REQUIRED=yes`n"; ErrorOutput = ''; TimedOut = $false }
+            }
+            Mock Invoke-RemoteLinuxReboot { throw 'darf nicht laufen' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Neustart erforderlich'
+                Should -Invoke Invoke-RemoteLinuxReboot -Times 0 -Exactly -Scope It
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11704 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'loest mit -RebootIfRequired einen Neustart aus und prueft die Boot-ID' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "BOOT_ID=abc123`nREBOOT_REQUIRED=yes`n"; ErrorOutput = ''; TimedOut = $false }
+            }
+            Mock Invoke-RemoteLinuxReboot {
+                param($SshAlias, $StandardInput, $PreviousBootId, $TimeoutSeconds)
+                $null = $SshAlias, $StandardInput, $PreviousBootId, $TimeoutSeconds
+                [pscustomobject]@{ Triggered = $true; Rebooted = $true; NewBootId = 'def456'; Message = 'Neustart bestaetigt (Boot-ID def456).' }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -RebootIfRequired -NoPasswordPrompt -LogPath $logFile
+
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Neustart bestaetigt'
+                Should -Invoke Invoke-RemoteLinuxReboot -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $SshAlias -eq 'pi3' -and $PreviousBootId -eq 'abc123'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
+    It 'fuehrt Remote Linux direkt nach WSL als Schritt 17 aus und verschiebt die Folgeschritte' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+
+        $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux Systeme aktualisieren' -StepExitCode 17") | Should -Be $true
+        $text.IndexOf("# 17. Remote Linux Systeme aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 16. Ubuntu-Update (WSL)')
+        $text.IndexOf("# 17. Remote Linux Systeme aktualisieren") | Should -BeLessThan $text.IndexOf('# 18. Defragmentierung')
+        $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
+        $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true
+    }
+
+    It 'enthaelt die Konfigurationsschluessel remoteLinuxRPi3, remoteLinuxRPi5 und remoteLinuxReboot' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $stateText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.State.ps1') -Raw
+        $stateText | Should -Match "ConfigKey = 'remoteLinuxRPi3'"
+        $stateText | Should -Match "ConfigKey = 'remoteLinuxRPi5'"
+        $stateText | Should -Match "ConfigKey = 'remoteLinuxReboot'"
+    }
+}

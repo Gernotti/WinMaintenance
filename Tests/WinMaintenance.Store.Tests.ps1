@@ -100,7 +100,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should -Match '0 Aktualisierungen durchgefuehrt'
             $log | Should -Match 'Store-Aktualisierung erledigt'
             $log | Should -Not -Match 'Store-Aktualisierung uebersprungen'
-            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
         }
 
         It 'erkennt eine ANSI-formatierte Meldung ohne verfügbare Updates' {
@@ -126,7 +126,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
         }
 
-        It 'warnt mit EventID 12105 und startet nichts, wenn store.exe fehlt' {
+        It 'warnt mit EventID 12205 und startet nichts, wenn store.exe fehlt' {
             Initialize-StoreTest
             $script:StoreTestCommandAvailable = $false
 
@@ -135,7 +135,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
             Should -Invoke Get-AppxPackage -Times 0 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'store.exe.*nicht verfuegbar'
@@ -183,9 +183,9 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log | Should -Match 'Store-Nachkontrolle Exit-Code: 0'
             $log | Should -Match 'Store-Aktualisierung erledigt'
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12101 -and $Message -like '*Store-Aktualisierung abgeschlossen*'
+                $EventId -eq 12201 -and $Message -like '*Store-Aktualisierung abgeschlossen*'
             }
-            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 -or $EventId -eq 12105 }
+            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 -or $EventId -eq 12205 }
         }
 
         It 'berechnet für zwei verfügbare Updates ein Installationszeitlimit von 480 Sekunden' {
@@ -206,7 +206,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             ($script:StoreTestInvocations.Timeout -join '|') | Should -Be '60|660|30'
         }
 
-        It 'bricht bei unbekannter Update-Anzahl ohne Installation mit Fehler 12106 ab' {
+        It 'bricht bei unbekannter Update-Anzahl ohne Installation mit Fehler 12206 ab' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].Output = 'Updates available: Test.App'
 
@@ -218,11 +218,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Suche als Fehler 12106 ohne Installation' {
+        It 'behandelt einen Nichtnull-Exit-Code der Suche als Fehler 12206 ohne Installation' {
             Initialize-StoreTest
             $script:StoreTestResponses[0].ExitCode = 7
 
@@ -234,12 +234,12 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 7*'
+                $EventId -eq 12206 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 7*'
             }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Match 'Store-Aktualisierung gescheitert'
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Installation als Fehler 12106 ohne Nachkontrolle' {
+        It 'behandelt einen Nichtnull-Exit-Code der Installation als Fehler 12206 ohne Nachkontrolle' {
             Initialize-StoreTest
             $script:StoreTestResponses[1].ExitCode = 8
 
@@ -252,11 +252,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Invoke-StoreCliCommand -Times 2 -Exactly -Scope It
             Should -Invoke Get-AppxPackage -Times 1 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 8*'
+                $EventId -eq 12206 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 8*'
             }
         }
 
-        It 'behandelt einen Nichtnull-Exit-Code der Nachkontrolle als Fehler 12106' {
+        It 'behandelt einen Nichtnull-Exit-Code der Nachkontrolle als Fehler 12206' {
             Initialize-StoreTest
             $script:StoreTestResponses[2].ExitCode = 9
 
@@ -268,7 +268,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 9*'
+                $EventId -eq 12206 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Exit-Code 9*'
             }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
@@ -285,7 +285,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'Store-Nachkontrolle wurde beim Store-Neustart beendet'
             $log | Should -Match 'No updates found'
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12101 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12201 }
         }
 
         It 'wertet eine unbekannte Nachkontrolle trotz Versionsanstieg nicht als vollständigen Erfolg' {
@@ -298,8 +298,8 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should -Not -BeNullOrEmpty
 
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
-            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12101 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
+            Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 12201 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
@@ -333,7 +333,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             Should -Invoke Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'Store: 0 Appx-Paketfamilien mit nachgewiesenem Versionsanstieg'
@@ -353,7 +353,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
         }
 
         It 'meldet eine nur aus Leerraum bestehende Suchantwort als Fehler' {
@@ -367,7 +367,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
         }
 
         It 'bestätigt bei fehlender Nachkontrollantwort keinen Erfolg' {
@@ -380,7 +380,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should -Not -BeNullOrEmpty
 
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
@@ -394,11 +394,11 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $thrown | Should -Not -BeNullOrEmpty
 
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
-        It 'bricht bei fehlgeschlagener erster Appx-Abfrage vor jedem CLI-Aufruf mit Fehler 12106 ab' {
+        It 'bricht bei fehlgeschlagener erster Appx-Abfrage vor jedem CLI-Aufruf mit Fehler 12206 ab' {
             Initialize-StoreTest
             $script:StoreTestAppxFailureAt = 1
 
@@ -409,7 +409,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
         }
 
         It 'meldet eine fehlgeschlagene zweite Appx-Abfrage nicht als erfolgreichen Versionsnachweis' {
@@ -423,7 +423,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             Should -Invoke Invoke-StoreCliCommand -Times 3 -Exactly -Scope It
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 
@@ -463,7 +463,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             Should -Invoke Invoke-StoreCliCommand -Times 1 -Exactly -Scope It
             Should -Invoke Invoke-StoreCliCommand -Times 0 -Exactly -Scope It -ParameterFilter { $Apply }
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'installierbar \(Store-managed\): 0'
@@ -506,7 +506,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
 
             $script:StoreTestCliCalls | Should -Be 3
             Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                $EventId -eq 12205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
             }
             $log = Get-Content -LiteralPath $script:StoreTestLog -Raw
             $log | Should -Match 'Store-Aktualisierung erledigt'
@@ -530,7 +530,7 @@ Describe 'Update-StoreApplication (Store-CLI und Versionsnachweis)' {
             $thrown | Should -Not -BeNullOrEmpty
 
             $script:StoreTestCliCalls | Should -Be 3
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12106 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 12206 }
             (Get-Content -LiteralPath $script:StoreTestLog -Raw) | Should -Not -Match 'Store-Aktualisierung erledigt'
         }
 

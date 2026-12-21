@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 20. Dezember 2026 · Aktuelle Version: 0.58.1
+Stand: 21. Dezember 2026 · Aktuelle Version: 0.59.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.58.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.59.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,13 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.59.0 - 2026-12-21
+
+- Remote Linux Systeme aktualisieren: Neuer Wartungsschritt 17 unmittelbar nach Ubuntu-Update (WSL) und in der TUI an derselben Position. Die öffentliche Funktion `Update-RemoteLinuxSystem` aktualisiert die Geräte über die SSH-Aliase `pi3` (Raspberry Pi 3B, `ras01-pi3b.local`) und `docker` (Raspberry Pi 5, `ras02-pi5.local`) per `apt-get update`, Header-Pflege, `apt-get full-upgrade` (noninteractive, bestehende Konfigurationen bleiben), `apt-get autoremove` und `apt-get autoclean`. Ein nicht erreichbares Gerät oder eine belegte Paketverwaltung wird mit Warnung übersprungen; die übrigen Geräte laufen weiter; Fehler führen zu Exit-Code 17.
+- Header-Pflege analog `update_linux_headers.sh`: `linux-headers-$(uname -r)` und passendes Metapaket (Raspberry Pi OS: `linux-headers-rpi-v8`, `linux-headers-rpi-2712` bzw. aus `+rpt-<flavour>` abgeleitet; generisches Debian: `linux-headers-<Architektur>`). Sind die Header des laufenden Kernels bereits installiert und ist `/lib/modules/<Kernel>/build/Makefile` vorhanden, werden sie nicht erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Nach erfolgreicher Prüfung werden installierte `linux-headers-*`/`linux-kbuild-*`-Pakete mit älterer Paketversion als der laufende Kernel entfernt; Metapakete bleiben unangetastet, danach erneute Prüfung des build-Symlinks.
+- Zugang und Geheimnisse: `Confirm-RemoteLinuxSudoCredential` prüft SSH-Verbindung und NOPASSWD oder ein DPAPI-verschlüsseltes sudo-Passwort in `.secrets/remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`. Passwort und Skript gehen ausschließlich über die Standardeingabe an `ssh.exe` und werden nie protokolliert. Detailoptionen `remoteLinuxRPi3`, `remoteLinuxRPi5` (an) und `remoteLinuxReboot` (aus; Neustart bei neuerem Kernel oder `/var/run/reboot-required`, Bestätigung über Boot-ID); neuer Schalter `-SkipRemoteLinuxUpdate`.
+- Reihenfolge und Nummern: Da der Schritt im Ablauf exakt an seiner TUI-Position nach WSL eingefügt ist, rücken Defragmentierung (18), Defender (19), Spybot (20), Windows Update (21) und Microsoft Store (22) samt Exit-Codes und EventID-Blöcken nach; die Zusammenfassung ist Position 23. `EVENTIDS.md`, README, Manifest (0.59.0) und Tests entsprechend aktualisiert.
 
 ## 0.58.1 - 2026-12-20
 

@@ -119,6 +119,7 @@ function Get-TuiStepDefinition {
         @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Bereinigung'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
+        @{ id = 'RemoteLinux'; name = 'Remote Linux Systeme aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 20 },
         @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
@@ -341,6 +342,24 @@ function Get-TuiDetailOptionDefinition {
         ConfigKey = 'windowsUpdateCacheClear'; Hint = 'isoliert schaltbar · Hauptpunkt aus wählt ab'
         Description = 'Leert den Windows-Update-Cache vor der Update-Suche; isoliert schaltbar. Wird Windows Update abgewählt, wird die Option mit abgewählt.'
     }
+    $options += @{
+        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRPi3'; Label = 'Raspberry Pi 3B (pi3)'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'remoteLinuxRPi3'; Hint = 'SSH pi3 · apt + Header-Pflege'
+        Description = 'Aktualisiert das Gerät über den SSH-Alias pi3 per apt und pflegt die Linux-Header für den laufenden Kernel.'
+    }
+    $options += @{
+        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRPi5'; Label = 'Raspberry Pi 5 (docker)'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'remoteLinuxRPi5'; Hint = 'SSH docker · apt + Header-Pflege'
+        Description = 'Aktualisiert das Gerät über den SSH-Alias docker per apt und pflegt die Linux-Header für den laufenden Kernel.'
+    }
+    $options += @{
+        StepId = 'RemoteLinux'; Flag = 'remoteLinuxReboot'; Label = 'Neustart bei Bedarf ausführen'; Default = $false
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'remoteLinuxReboot'; Hint = 'nur bei neuerem Kernel oder reboot-required'
+        Description = 'Startet ein Gerät nach erfolgreicher Aktualisierung neu, wenn ein neuerer Kernel oder /var/run/reboot-required einen Neustart verlangt; wartet auf die Rückkehr.'
+    }
     return $options
 }
 
@@ -410,6 +429,7 @@ function Get-TuiDetailStepNote {
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
+        'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert; ein Neustart erfolgt nur mit aktivierter Option.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
         'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
         'Store' { return 'Hinweis: Store-fremde Apps werden zusätzlich über winget aktualisiert; nur bei aktivem Hauptpunkt schaltbar.' }

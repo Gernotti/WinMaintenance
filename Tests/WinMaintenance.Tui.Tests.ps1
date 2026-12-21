@@ -47,13 +47,13 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'ordnet die Schritte in der finalen TUI-Reihenfolge an' {
         $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
-        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,Defrag,Defender,Spybot,Store,WinUpdate'
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,Defrag,Defender,Spybot,Store,WinUpdate'
     }
 
-    It 'enthaelt 18 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 19 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should -Be 18
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 18
+        $steps.Count | Should -Be 19
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 19
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -86,10 +86,11 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 10
         [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 11
         [Array]::IndexOf($ids, 'Wsl') | Should -Be 12
-        [Array]::IndexOf($ids, 'Defrag') | Should -Be 13
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 15
-        [Array]::IndexOf($ids, 'Store') | Should -Be 16
-        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 17
+        [Array]::IndexOf($ids, 'RemoteLinux') | Should -Be 13
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 14
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 16
+        [Array]::IndexOf($ids, 'Store') | Should -Be 17
+        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 18
     }
 
     It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
@@ -103,7 +104,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,2,3,8,10,15,16,17'
+        ($rows -join ',') | Should -Be '0,2,3,8,10,16,17,18'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -242,18 +243,18 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
         $state.cursor = 14
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 15
+        $state.cursor | Should -Be 16
         $state.prevCursor | Should -Be 14
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 17
+        $state.cursor = 18
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should -Be 17
+        $state.cursor | Should -Be 18
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -704,7 +705,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $state = New-TuiState
             Import-TuiConfig -State $state -Path $path
 
-            $state.steps.Count | Should -Be 18
+            $state.steps.Count | Should -Be 19
             # ComponentCleanup ist standardmaessig aus.
             @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 1
             $state.steps[(Find-TuiStepIndex -State $state -Id 'ComponentCleanup')].enabled | Should -BeFalse
@@ -721,7 +722,7 @@ Describe 'TUI: Konfigurationsdatei' {
 
             $state = New-TuiState
             { Import-TuiConfig -State $state -Path $path } | Should -Not -Throw
-            $state.steps.Count | Should -Be 18
+            $state.steps.Count | Should -Be 19
             $state.steps[0].enabled | Should -Be $true
         }
         finally {
@@ -732,7 +733,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
         { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should -Not -Throw
-        $state.steps.Count | Should -Be 18
+        $state.steps.Count | Should -Be 19
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {
@@ -741,7 +742,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should -Be 21
+        $objekt.steps.Count | Should -Be 22
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Dism'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Sfc2'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'DevCache'
@@ -824,14 +825,15 @@ Describe 'TUI: Konfigurationsdatei' {
 
 Describe 'TUI: Detaileinstellungen und Detailblock' {
 
-    It 'liefert 12 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
-        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,Defender,Spybot,Store,WinUpdate'
+    It 'liefert 13 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
+        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,RemoteLinux,Defender,Spybot,Store,WinUpdate'
         Test-TuiDetailStep -StepId 'Sfc1' | Should -Be $true
         Test-TuiDetailStep -StepId 'Spybot' | Should -Be $true
+        Test-TuiDetailStep -StepId 'RemoteLinux' | Should -Be $true
         foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 50
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 53
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
@@ -843,6 +845,8 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         ($cli.Label -join '|') | Should -Match 'opencode'
         ($cli.Label -join '|') | Should -Match 'OpenSpec'
         ($cli.Label -join '|') | Should -Match 'OCCT'
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 3
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen')
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Defender').Label | Should -Be @('Definitions-Update', 'Defender-Schnellscan')
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Spybot').Label | Should -Be @('Definitionen- und Programmupdate', 'Vollstaendigen System-Scan durchfuehren')
     }

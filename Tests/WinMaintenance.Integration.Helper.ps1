@@ -146,6 +146,8 @@ else {
     $env:WINMAINTENANCE_TEST_SERVICING_IDLE = '1'
 }
 $env:WINMAINTENANCE_TEST_NO_WSL = '1'
+# Remote-Linux-Schritt im Sandkasten nicht per SSH/Passwortabfrage ausfuehren.
+$env:WINMAINTENANCE_TEST_NO_REMOTE = '1'
 # Abbruchstufe nur in diesem Kindprozess setzen, damit parallele Tests sie
 # nicht erben.
 if (-not [string]::IsNullOrWhiteSpace($AbortStage)) {

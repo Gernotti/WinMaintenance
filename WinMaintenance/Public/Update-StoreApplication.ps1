@@ -83,20 +83,20 @@
 
     try {
         $currentPart = 'Store-Suche'
-        $stopwatch = Start-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung'
+        $stopwatch = Start-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung'
         Write-MaintenanceLogSection -Name 'Store-Aktualisierung' -LogPath $LogPath | Out-Null
 
         if (-not $PSCmdlet.ShouldProcess('Microsoft Store', 'Alle vom Store angebotenen App-Updates pruefen und installieren')) {
-            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
             return
         }
 
         $storeCommand = Get-Command -Name 'store.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $storeCommand) {
             $reason = 'Store-CLI (store.exe) nicht verfuegbar. Store-App manuell aktualisieren/pruefen; winget deckt nicht alle Store-Apps ab.'
-            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Warning) -Type Warning
             Write-Warning $reason
-            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
         }
 
@@ -146,7 +146,7 @@
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'erledigt'
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
         if ([string]::IsNullOrWhiteSpace($scan.Output)) {
@@ -162,11 +162,11 @@
         if ($pendingUpdates.InstallableCount -lt 1) {
             # "External application updates": installiert die Store-CLI erkennbar nicht.
             $reason = ('Store-CLI meldet {0} Updates, aber keinen installierbaren Store-Anteil. Externe Anwendungen muessen manuell aktualisiert werden.' -f $pendingUpdates.TotalCount)
-            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Warning) -Type Warning
             Write-Warning $reason
             & $storeProgressFinish 'uebersprungen' -Reason $reason
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
+            Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath -Status 'uebersprungen' -Reason $reason
             return
         }
 
@@ -353,7 +353,7 @@
                 if ($verifyOffers.Count -ge 1 -and $genuineOfferCount -eq 0) {
                     $staleReason = ('Store-Nachkontrolle listet {0} veraltete(s) Angebot(e): angebotene Version ist gleich oder aelter als die installierte (Stale-Cache der Store-CLI). Kein Fehler.' -f $staleOfferCount)
                     $staleReason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Write-MaintenanceEvent -Message $staleReason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $staleReason -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Warning) -Type Warning
                     Write-Warning $staleReason
                 } else {
                     throw 'Store-Nachkontrolle meldet weiterhin installierbare Store-Updates. Vollstaendiger Abschluss nicht bestaetigt; Store manuell pruefen.'
@@ -375,28 +375,28 @@
             if ($verifyExternalRemaining -ge 1) {
                 $reason = "$reason Externe Anwendungen muessen manuell aktualisiert werden."
             }
-            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Warning) -Type Warning
             Write-Warning $reason
             # Die Store-Befehle sind gelaufen; nur der Appx-Versionsanstieg
             # fehlt. Das ist kein uebersprungener, sondern ein abgeschlossener
-            # Schritt mit Warnung (EventID 12005).
+            # Schritt mit Warnung (EventID 12205).
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             & $storeProgressFinish 'erledigt'
             $storeProgressWatch = $null
-            Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
             return
         }
 
         if ($verifyExternalRemaining -ge 1) {
             $reason = ('Store-Updates installiert; {0} externe Anwendung(en) verbleiben (installiert die Store-CLI nicht). Externe Anwendungen manuell aktualisieren.' -f $verifyExternalRemaining)
             $reason | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $reason -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Warning) -Type Warning
             Write-Warning $reason
         }
 
         & $storeProgressFinish 'erledigt'
         $storeProgressWatch = $null
-        Complete-MaintenanceStep -StepId 21 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 22 -Name 'Store-Aktualisierung' -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         $failureMessage = $_.Exception.Message
@@ -408,7 +408,7 @@
         & $storeProgressFinish 'gescheitert' -Reason $failureMessage
         $storeProgressWatch = $null
         Write-MaintenanceStepOutcome -Name 'Store-Aktualisierung' -Status 'gescheitert' -Reason $failureMessage -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Microsoft Store Update Fehler: $failureMessage" -EventID (Get-MaintenanceStepEventId -StepId 22 -Kind Error) -Type Error
         if ($null -ne $failure) {
             throw $failure
         }

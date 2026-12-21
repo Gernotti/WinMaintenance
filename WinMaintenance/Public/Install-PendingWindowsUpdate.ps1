@@ -39,14 +39,14 @@
         $message = "PSWindowsUpdate fehlt (nicht gefunden: $($missingCommands -join ', ')). Schritt uebersprungen. Installation nach Rueckfrage: Install-Module PSWindowsUpdate -Scope CurrentUser"
         Write-MaintenanceLogSection -Name 'Windows Update' | Out-Null
         Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'uebersprungen' -Reason $message
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
 
     $updatesProgressWatch = $null
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 20 -Name 'Windows Update'
+        $stopwatch = Start-MaintenanceStep -StepId 21 -Name 'Windows Update'
 
         $proceed = $PSCmdlet.ShouldProcess('Windows', 'verfuegbare Updates installieren')
         if ($proceed) {
@@ -128,7 +128,7 @@
                         if ($recheckWorked -and $remaining.Count -eq 0) {
                             $message = "PSWindowsUpdate meldete nach der Installation einen Fehler ($($installError.Exception.Message)); es sind keine Updates mehr offen. Schritt gilt als erledigt."
                             $message | Write-MaintenanceLogOutput
-                            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
+                            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
                             Write-Warning $message
                         }
                         else {
@@ -144,11 +144,11 @@
 
         if ($proceed) {
             Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'erledigt' -ElapsedSeconds $updatesProgressWatch.Elapsed.TotalSeconds | Out-Null
-            Complete-MaintenanceStep -StepId 20 -Name 'Windows Update' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 21 -Name 'Windows Update' -Stopwatch $stopwatch
         }
         else {
             Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' | Out-Null
-            Complete-MaintenanceStep -StepId 20 -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 21 -Name 'Windows Update' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
@@ -156,7 +156,7 @@
             Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $updatesProgressWatch.Elapsed.TotalSeconds | Out-Null
         }
         Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Windows Update Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Error) -Type Error
         throw
     }
 }

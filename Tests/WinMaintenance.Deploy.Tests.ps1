@@ -21,7 +21,7 @@ Describe 'Deploy-Bundle' {
         $ast.ParamBlock | Should -Not -BeNullOrEmpty
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
+                'SkipWslUpdate', 'SkipRemoteLinuxUpdate', 'NoPasswordPrompt', 'ConfigAction', 'Help')) {
             $names | Should -Contain $expected
         }
     }

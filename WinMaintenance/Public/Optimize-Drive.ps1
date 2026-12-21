@@ -79,7 +79,7 @@
     $retryableExitCodes = @('89000000', '89000010')
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 17 -Name 'Defragmentierung'
+        $stopwatch = Start-MaintenanceStep -StepId 18 -Name 'Defragmentierung'
         Write-MaintenanceLogSection -Name 'Defragmentierung' | Out-Null
 
         $proceed = $PSCmdlet.ShouldProcess('Feste Laufwerke', 'defrag (HDD) / Retrim (SSD)')
@@ -173,7 +173,7 @@
                 $progressStatus = 'erledigt'
                 $progressReason = ''
                 Write-MaintenanceLogSection -Name $progressName | Out-Null
-                $volumeStopwatch = Start-MaintenanceStep -StepId 17 -Name $sectionName
+                $volumeStopwatch = Start-MaintenanceStep -StepId 18 -Name $sectionName
                 Write-MaintenanceLogSection -Name $sectionName
 
                 # Watchdog greift je Laufwerk: HDD mit HddTimeoutMinutes,
@@ -186,7 +186,7 @@
                     $abortedDrives += "$($drive.DriveLetter):"
                     $progressStatus = 'abgebrochen'
                     $progressReason = "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
-                    Complete-MaintenanceStep -StepId 17 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                    Complete-MaintenanceStep -StepId 18 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
 
                     # Ein hart beendeter defrag-Prozess reisst die Verbindung zum
                     # Laufwerkoptimierungsdienst mit; das naechste Laufwerk
@@ -227,7 +227,7 @@
                         $abortedDrives += "$($drive.DriveLetter):"
                         $progressStatus = 'abgebrochen'
                         $progressReason = "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
-                        Complete-MaintenanceStep -StepId 17 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
+                        Complete-MaintenanceStep -StepId 18 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'abgebrochen' -Reason "Watchdog: Zeitlimit von $timeoutMinutes Minuten ueberschritten."
                         "Nach dem Abbruch von $($drive.DriveLetter): wird $retryWaitSeconds Sekunden gewartet, bevor das naechste Laufwerk folgt." |
                             Write-MaintenanceLogOutput | Out-Null
                         for ($waited = 0; $waited -lt $retryWaitSeconds; $waited++) {
@@ -240,10 +240,10 @@
                         $volumeReason = "$sectionName`: defrag meldet Exit-Code 0x$exitCodeText; Laufwerk nicht bearbeitet."
                         $progressStatus = 'uebersprungen'
                         $progressReason = $volumeReason
-                        Complete-MaintenanceStep -StepId 17 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'uebersprungen' -Reason $volumeReason
+                        Complete-MaintenanceStep -StepId 18 -Name $sectionName -Stopwatch $volumeStopwatch -Status 'uebersprungen' -Reason $volumeReason
                     }
                     else {
-                        Complete-MaintenanceStep -StepId 17 -Name $sectionName -Stopwatch $volumeStopwatch
+                        Complete-MaintenanceStep -StepId 18 -Name $sectionName -Stopwatch $volumeStopwatch
                     }
                 }
 
@@ -262,19 +262,19 @@
         if ($proceed) {
             if ($driveAborted) {
                 $reason = "Mindestens ein Laufwerk wurde durch den Watchdog abgebrochen ($($abortedDrives -join ', '))."
-                Complete-MaintenanceStep -StepId 17 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
+                Complete-MaintenanceStep -StepId 18 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason $reason
                 $partNames = @($drives | ForEach-Object { "$($_.DriveLetter):" })
                 throw (New-MaintenanceFailureException -Message $reason -Part $partNames -FailedPart $abortedDrives)
             }
             if ($skippedDrives.Count -gt 0) {
                 $skippedReason = "Defragmentierung: $($skippedDrives -join ', ') nicht bearbeitet (defrag-Fehler); die uebrigen Laufwerke sind erledigt."
                 $skippedReason | Write-MaintenanceLogOutput | Out-Null
-                Write-MaintenanceEvent -Message $skippedReason -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message $skippedReason -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Warning) -Type Warning
             }
-            Complete-MaintenanceStep -StepId 17 -Name 'Defragmentierung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 18 -Name 'Defragmentierung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 17 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 18 -Name 'Defragmentierung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
@@ -282,7 +282,7 @@
         # 'abgebrochen' protokolliert; dann keine zweite 'gescheitert'-Zeile.
         if (-not $driveAborted) {
             Write-MaintenanceStepOutcome -Name 'Defragmentierung' -Status 'gescheitert' -Reason $_.Exception.Message
-            Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 17 -Kind Error) -Type Error
+            Write-MaintenanceEvent -Message "Defragmentierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Error) -Type Error
         }
         throw
     }

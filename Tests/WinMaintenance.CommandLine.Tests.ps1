@@ -77,10 +77,28 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
 
         $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
         foreach ($expected in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
+                'SkipWslUpdate', 'SkipRemoteLinuxUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
             $names | Should -Contain $expected
         }
         $errors.Count | Should -Be 0
+    }
+
+    It 'prueft SkipRemoteLinuxUpdate ohne Passwortpruefung' {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors)
+
+        $skipRemoteBranch = $ast.FindAll({
+                param($Node)
+                $Node -is [System.Management.Automation.Language.IfStatementAst] -and
+                $Node.Clauses.Count -gt 0 -and
+                $Node.Clauses[0].Item1.Extent.Text -match '\$remoteLinuxSkipRequested'
+            }, $true) | Select-Object -First 1
+
+        $skipRemoteBranch | Should -Not -BeNullOrEmpty
+        $skipRemoteBranch.Clauses[0].Item2.Extent.Text | Should -Not -Match 'Confirm-RemoteLinuxSudoCredential'
+        $text = [IO.File]::ReadAllText($scriptPath)
+        $text | Should -Match ([regex]::Escape('Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId -NoPasswordPrompt:([bool]$NoPasswordPrompt)'))
     }
 
     It 'prueft SkipWslUpdate ohne Passwortpruefung' {
@@ -142,7 +160,7 @@ Describe 'Kommandozeilenoptionen: Hilfe' {
         $result.ExitCode | Should -Be 0
         $text | Should -Match ([regex]::Escape('Vollautomatisches Windows-Wartungsframework.'))
         foreach ($name in @('UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-                'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
+                'SkipWslUpdate', 'SkipRemoteLinuxUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction', 'Help')) {
             $text | Should -Match ([regex]::Escape("-$name"))
         }
     }

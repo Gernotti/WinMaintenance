@@ -21,6 +21,7 @@
       Windows-Update-Cache, Absturzabbilder)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Ubuntu-Update (WSL, apt-get ueber sudo)
+    - Remote Linux Systeme aktualisieren (SSH, apt mit Linux-Header-Pflege)
     - Defragmentierung (nur HDDs)
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
@@ -69,9 +70,15 @@
     WSL-sudo-Passwort geprueft und keines abgefragt. Frei mit allen anderen
     Parametern kombinierbar.
 
+.PARAMETER SkipRemoteLinuxUpdate
+    Deaktiviert die Aktualisierung der Remote-Linux-Geraete dauerhaft fuer
+    diesen Lauf. Es wird keine SSH-Verbindung geprueft und kein sudo-Passwort
+    abgefragt. Frei mit allen anderen Parametern kombinierbar.
+
 .PARAMETER NoPasswordPrompt
-    Fragt nie nach dem WSL-sudo-Passwort. Fehlt es oder ist es ungueltig, wird
-    das Ubuntu-Update ohne weitere Nachfrage deaktiviert; automatisierte
+    Fragt nie nach dem WSL-sudo-Passwort oder den Remote-Linux-sudo-Passwoertern.
+    Fehlt ein gueltiger Zugang oder ist er ungueltig, wird der jeweilige Schritt
+    bzw. das Geraet ohne weitere Nachfrage uebersprungen; automatisierte
     Ablaeufe werden nicht durch eine Eingabe unterbrochen. Mit allen anderen
     Parametern kombinierbar.
 
@@ -131,7 +138,7 @@
     es im eingeschraenkten Benutzermodus weiter; Schritte mit erhoehten
     Rechten bleiben dann aus.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 21; 22 = Zusammenfassung nicht erreicht, harter
+    Schritts (aktuell 1 bis 22; 23 = Zusammenfassung nicht erreicht, harter
     Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen
     (reserviert; die Wartung laeuft stattdessen eingeschraenkt),
@@ -162,6 +169,11 @@ param(
     [Parameter(ParameterSetName = 'SavedConfig')]
     [Parameter(ParameterSetName = 'AllSteps')]
     [switch]$SkipWslUpdate,
+
+    [Parameter(ParameterSetName = 'Interactive')]
+    [Parameter(ParameterSetName = 'SavedConfig')]
+    [Parameter(ParameterSetName = 'AllSteps')]
+    [switch]$SkipRemoteLinuxUpdate,
 
     [Parameter(ParameterSetName = 'Interactive')]
     [Parameter(ParameterSetName = 'SavedConfig')]
@@ -431,7 +443,7 @@ if ($env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -eq '1') {
 # Parameter fuer einen UAC-Neustart unveraendert weitergeben.
 $forwardedParameterNames = @(
     'UseSavedConfig', 'AllSteps', 'IncludeAllOptions', 'SkipElevation',
-    'SkipWslUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction'
+    'SkipWslUpdate', 'SkipRemoteLinuxUpdate', 'NoPasswordPrompt', 'DisableWatchdog', 'ConfigAction'
 )
 $relaunchArgumentList = @()
 foreach ($parameterName in $forwardedParameterNames) {
@@ -680,8 +692,8 @@ if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -e
             $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), unvollstaendig und stark beschaedigt (vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.Incomplete) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 22 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
-            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 22 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 23 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 23 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.ExitCode -eq 0) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
@@ -952,6 +964,57 @@ if (-not [string]::IsNullOrWhiteSpace($wslBlockedReason) -and -not $wslUnavailab
 $preflightMessages.Add($wslPreflightText) | Out-Null
 
 # ------------------------------------------------------------
+# Remote-Linux-Geraete frueh pruefen (SSH-Key und sudo-Zugang).
+# Erreichbare Geraete werden ohne Passwort (NOPASSWD), mit gespeichertem
+# DPAPI-Passwort oder einmalig interaktiv geprueft. Nicht erreichbare
+# Geraete erzeugen keine Abfrage und werden im Schritt uebersprungen.
+# ------------------------------------------------------------
+$remoteLinuxSkipRequested = [bool]$SkipRemoteLinuxUpdate
+$remoteLinuxUnavailable = $false
+$remoteLinuxBlockedReason = ''
+$remoteLinuxPreflightParts = @()
+if ($remoteLinuxSkipRequested) {
+    $remoteLinuxBlockedReason = 'Remote-Linux-Aktualisierung per -SkipRemoteLinuxUpdate deaktiviert.'
+} elseif ($env:WINMAINTENANCE_TEST_NO_REMOTE -eq '1') {
+    $remoteLinuxUnavailable = $true
+    $remoteLinuxBlockedReason = 'Remote-Linux-Pruefung im Testkontext deaktiviert.'
+} else {
+    $sshClientCommand = Get-Command -Name 'ssh.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $sshClientCommand) {
+        $remoteLinuxUnavailable = $true
+        $remoteLinuxBlockedReason = 'SSH-Client ssh.exe wurde nicht gefunden.'
+    } else {
+        foreach ($remoteDeviceId in @('RPi3', 'RPi5')) {
+            try {
+                $remoteCredential = Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId -NoPasswordPrompt:([bool]$NoPasswordPrompt)
+                $remoteLinuxPreflightParts += "$($remoteCredential.Device): $($remoteCredential.Message)"
+                if ($remoteCredential.Success) {
+                    Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Green
+                } else {
+                    Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Yellow
+                }
+            } catch {
+                $remoteLinuxPreflightParts += "$remoteDeviceId`: Pruefung fehlgeschlagen ($($_.Exception.Message))"
+                Write-Host "Remote-Linux-Geraet $remoteDeviceId konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+            }
+        }
+    }
+}
+if ($remoteLinuxPreflightParts.Count -gt 0) {
+    $remoteLinuxPreflightText = 'Remote-Linux-Pruefung: ' + ($remoteLinuxPreflightParts -join ' | ')
+} elseif ($remoteLinuxSkipRequested) {
+    $remoteLinuxPreflightText = 'Remote-Linux-Pruefung: per -SkipRemoteLinuxUpdate uebersprungen.'
+} elseif ($remoteLinuxUnavailable) {
+    $remoteLinuxPreflightText = "Remote-Linux-Pruefung: nicht verfuegbar ($remoteLinuxBlockedReason)."
+} else {
+    $remoteLinuxPreflightText = 'Remote-Linux-Pruefung: nicht moeglich.'
+}
+if (-not [string]::IsNullOrWhiteSpace($remoteLinuxBlockedReason) -and -not $remoteLinuxSkipRequested) {
+    $remoteLinuxPreflightText += " Schritt deaktiviert: $remoteLinuxBlockedReason"
+}
+$preflightMessages.Add($remoteLinuxPreflightText) | Out-Null
+
+# ------------------------------------------------------------
 # TUI zur Schrittauswahl (optional, nur interaktiv)
 # ------------------------------------------------------------
 
@@ -961,7 +1024,7 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'Choco' = $true; 'Bloatware' = $true;
     'ComponentCleanup' = $false;
     'MikTex' = $true; 'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
-    'Wsl' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
+    'Wsl' = $true; 'RemoteLinux' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
 $script:stepTimeout = @{
@@ -969,7 +1032,7 @@ $script:stepTimeout = @{
     'Defrag' = 15; 'Choco' = 11; 'Bloatware' = 0;
     'ComponentCleanup' = 41;
     'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
-    'Wsl' = 5; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
+    'Wsl' = 5; 'RemoteLinux' = 20; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 29
 }
 $script:javaStopProcesses = $false
@@ -1004,6 +1067,9 @@ $script:cliBleachBit = $true
 $script:cliOcct = $true
 $script:defenderSignatures = $true
 $script:defenderQuickScan = $true
+$script:remoteLinuxRPi3 = $true
+$script:remoteLinuxRPi5 = $true
+$script:remoteLinuxReboot = $false
 $script:bloatwareOptionMap = [ordered]@{
     bloatwareNvidiaApp = 'NVIDIA App'
     bloatwareNvidiaHdAudio = 'NVIDIA HD-Audiotreiber'
@@ -1057,6 +1123,9 @@ $script:booleanOptionMap = [ordered]@{
     cliOcct = 'cliOcct'
     defenderSignatures = 'defenderSignatures'
     defenderQuickScan = 'defenderQuickScan'
+    remoteLinuxRPi3 = 'remoteLinuxRPi3'
+    remoteLinuxRPi5 = 'remoteLinuxRPi5'
+    remoteLinuxReboot = 'remoteLinuxReboot'
 }
 foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
     $script:booleanOptionMap[$bloatFlag] = $bloatFlag
@@ -1308,6 +1377,19 @@ if ($wslBlockedReason -or $wslUnavailable) {
 elseif ($wslPasswordRequired) {
     $script:stepEnabled['Wsl'] = $false
     Write-Host 'Ubuntu-Update wird uebersprungen: kein gueltiges WSL-sudo-Passwort vorhanden.' -ForegroundColor Yellow
+}
+
+# Remote Linux: per -SkipRemoteLinuxUpdate oder ohne SSH-Client in jedem Fall
+# aus. Fehlende Geraete oder Passwoerter werden im Schritt selbst mit Warnung
+# uebersprungen, damit erreichbare Geraete weiter aktualisiert werden.
+if ($remoteLinuxSkipRequested -or $remoteLinuxUnavailable -or -not [string]::IsNullOrWhiteSpace($remoteLinuxBlockedReason)) {
+    $script:stepEnabled['RemoteLinux'] = $false
+    if ($remoteLinuxSkipRequested) {
+        Write-Host 'Remote-Linux-Aktualisierung ist per -SkipRemoteLinuxUpdate deaktiviert.' -ForegroundColor Yellow
+    }
+    elseif ($remoteLinuxUnavailable) {
+        Write-Host "Remote-Linux-Aktualisierung wird uebersprungen: $remoteLinuxBlockedReason" -ForegroundColor Yellow
+    }
 }
 
 # ------------------------------------------------------------
@@ -1562,6 +1644,7 @@ $stepExpectedMinutes = @{
     'Conda Update (Python)' = 0.51
     'Entwickler-Caches leeren' = 0.04
     'Ubuntu-Update (WSL)' = 0.18
+    'Remote Linux Systeme aktualisieren' = 4.0
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
@@ -1589,6 +1672,7 @@ $stepDisplayNames = @{
     'Conda' = 'Conda Update (Python)'
     'DevCache' = 'Entwickler-Caches leeren'
     'Wsl' = 'Ubuntu-Update (WSL)'
+    'RemoteLinux' = 'Remote Linux Systeme aktualisieren'
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
@@ -1607,8 +1691,8 @@ $script:stepNumberByStepId = @{
     'Sfc1' = 1; 'Dism' = 2; 'Sfc2' = 3; 'Choco' = 4; 'Bloatware' = 5
     'ComponentCleanup' = 6; 'MikTex' = 7; 'Java' = 8; 'ArtCraft' = 9; 'Games' = 10
     'VirtualBox' = 11; 'Conda' = 12; 'CliTools' = 13; 'DiskCleanup' = 14
-    'DevCache' = 15; 'Wsl' = 16; 'Defrag' = 17; 'Defender' = 18; 'Spybot' = 19
-    'WinUpdate' = 20; 'Store' = 21
+    'DevCache' = 15; 'Wsl' = 16; 'RemoteLinux' = 17; 'Defrag' = 18; 'Defender' = 19
+    'Spybot' = 20; 'WinUpdate' = 21; 'Store' = 22
 }
 
 function Write-MaintenanceStepSkip {
@@ -3436,7 +3520,34 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 17. Defragmentierung - nur HDDs, SSDs werden uebersprungen
+# 17. Remote Linux Systeme aktualisieren - SSH, apt + Header-Pflege (Exit-Code 17)
+# ============================================================
+$remoteLinuxEnabledDevices = @()
+if ($script:remoteLinuxRPi3) { $remoteLinuxEnabledDevices += 'RPi3' }
+if ($script:remoteLinuxRPi5) { $remoteLinuxEnabledDevices += 'RPi5' }
+if ($script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt 0) {
+    $remoteLinuxSubSteps = @()
+    if ($script:remoteLinuxRPi3) { $remoteLinuxSubSteps += 'pi3' }
+    if ($script:remoteLinuxRPi5) { $remoteLinuxSubSteps += 'docker' }
+    $script:remoteLinuxTimeoutMinutes = [int]$script:stepTimeout['RemoteLinux']
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Remote Linux Systeme aktualisieren' -StepExitCode 17 -WatchdogMinutes $script:remoteLinuxTimeoutMinutes -SubStepNames $remoteLinuxSubSteps -Action {
+        $remoteDeviceIds = @()
+        if ($script:remoteLinuxRPi3) { $remoteDeviceIds += 'RPi3' }
+        if ($script:remoteLinuxRPi5) { $remoteDeviceIds += 'RPi5' }
+        Update-RemoteLinuxSystem -DeviceId $remoteDeviceIds -TimeoutMinutes $script:remoteLinuxTimeoutMinutes -RebootIfRequired:$script:remoteLinuxReboot -NoPasswordPrompt
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+} else {
+    if ($script:stepEnabled['RemoteLinux']) {
+        Write-MaintenanceStepSkip -DisplayName 'Remote Linux Systeme aktualisieren' -Reason 'Beide Geraete in den Detaileinstellungen abgewaehlt.'
+    }
+    else {
+        Write-MaintenanceStepSkip -DisplayName 'Remote Linux Systeme aktualisieren'
+    }
+}
+
+# ============================================================
+# 18. Defragmentierung - nur HDDs, SSDs werden uebersprungen
 #    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
 #    der Schritt-Watchdog bleibt daher deaktiviert.
 # ============================================================
@@ -3450,7 +3561,7 @@ if ($script:stepEnabled['Defrag']) {
             @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem } | ForEach-Object { "Laufwerk $($_.DriveLetter):" })
         }
     )
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
         Optimize-Drive
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3459,7 +3570,7 @@ if ($script:stepEnabled['Defrag']) {
 }
 
 # ============================================================
-# 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
+# 19. Defender - Signaturen + Schnellscan (Exit-Code 19)
 # ============================================================
 if ($script:stepEnabled['Defender']) {
     $defenderSubSteps = @()
@@ -3469,7 +3580,7 @@ if ($script:stepEnabled['Defender']) {
         Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan' -Reason 'Definitions-Update und Schnellscan in den Detaileinstellungen abgewaehlt.'
     }
     else {
-        $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames $defenderSubSteps -Action {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames $defenderSubSteps -Action {
             Invoke-DefenderMaintenance -SkipSignatureUpdate:(-not $script:defenderSignatures) -SkipQuickScan:(-not $script:defenderQuickScan)
         }
         if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3479,7 +3590,7 @@ if ($script:stepEnabled['Defender']) {
 }
 
 # ============================================================
-# 19. Spybot - Signaturen und Programm aktualisieren (Exit-Code 19).
+# 20. Spybot - Signaturen und Programm aktualisieren (Exit-Code 20).
 #    Der System-Scan mit Bereinigung ist die TUI-Unteroption
 #    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
 #    der Watchdog deckt auch lange Scans ab.
@@ -3488,7 +3599,7 @@ if ($script:stepEnabled['Spybot'] -and ($script:spybotUpdate -or $script:spybotS
     $spybotSubSteps = @()
     if ($script:spybotUpdate) { $spybotSubSteps += 'Spybot: Signaturupdate' }
     if ($script:spybotScan) { $spybotSubSteps += 'Spybot: Scan' }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
         if ($script:spybotScan -and $script:spybotUpdate) { Update-Spybot -Scan }
         elseif ($script:spybotScan) { Update-Spybot -Scan -SkipSignatureUpdate }
         else { Update-Spybot }
@@ -3504,14 +3615,14 @@ if ($script:stepEnabled['Spybot'] -and ($script:spybotUpdate -or $script:spybotS
 }
 
 # ============================================================
-# 20. Windows Update - OS-Updates installieren (Exit-Code 20)
+# 21. Windows Update - OS-Updates installieren (Exit-Code 21)
 # ============================================================
 $script:winUpdateRunUpdates = [bool]$script:stepEnabled['WinUpdate']
 if ($script:stepEnabled['WinUpdate'] -or $script:windowsUpdateCacheClear) {
     $winUpdateSubSteps = @()
     if ($script:windowsUpdateCacheClear) { $winUpdateSubSteps += 'Update-Cache' }
     if ($script:stepEnabled['WinUpdate']) { $winUpdateSubSteps += 'Windows-Updates' }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 20 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 21 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
         try {
@@ -3536,10 +3647,10 @@ if ($script:stepEnabled['WinUpdate'] -or $script:windowsUpdateCacheClear) {
 }
 
 # ============================================================
-# 21. Microsoft Store Updates (Benutzerkontext, Exit-Code 21)
-# 22. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 22. Microsoft Store Updates (Benutzerkontext, Exit-Code 22)
+# 23. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 21 (Store-Updates) und wird
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 22 (Store-Updates) und wird
 # erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
 # in der Gesamtzeit enthalten ist.
 $elapsedTicks = [long]0
@@ -3610,7 +3721,7 @@ if ($storeEnabled -and (Test-TuiSkipRequested -State $script:skipState)) {
     $storeEnabled = $false
     Write-Host 'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
     Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
+    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
     Clear-MaintenanceSkipState
 }
 
@@ -3627,7 +3738,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 21
+    `$storeExit = 22
     `$storeErrorText = if (`$null -ne `$_.Exception -and -not [string]::IsNullOrWhiteSpace(`$_.Exception.Message)) { `$_.Exception.Message } else { `$_.ToString() }
     `$storeErrorLine = (`$storeErrorText + [Environment]::NewLine + `$_.ScriptStackTrace).TrimEnd()
     [IO.File]::AppendAllText('$escapedDailyLog', (`$storeErrorLine + [Environment]::NewLine), (New-Object Text.UTF8Encoding `$true))
@@ -3655,7 +3766,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 21: Microsoft Store Updates im Benutzerkontext.
+# Schritt 22: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -3721,7 +3832,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 21
+$storeExitCode = 22
 $summarySeconds = $null
 $storeOutcomeWritten = $false
 try {
@@ -3738,7 +3849,7 @@ try {
         $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
         $storeExitCode = 0
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         Clear-MaintenanceSkipState
     }
@@ -3753,7 +3864,7 @@ try {
             if (Test-Path -LiteralPath $userChildLog) {
                 $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
             }
-            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 21 `
+            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 22 `
                 -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
                 -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
         }
@@ -3762,15 +3873,15 @@ try {
             $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
         }
         elseif ($childExit -ne 0) {
-            $ExitCode = 21
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
+            $ExitCode = 22
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 22
         }
 
         # Der Store-Schritt schreibt seinen Fehler ueber exitcode.txt in den
         # Elternprozess. Der Exit-Code allein nennt den Schritt nicht; die
         # Zusammenfassung muss ihn deshalb ausdruecklich aufnehmen.
         if ($storeExitCode -ne 0 -and -not $storeUserSkip -and -not (Test-TuiAbortStopAfterStep -State $script:abortState)) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 22
         }
 
         # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -3892,7 +4003,7 @@ catch {
         $storeSkipReason = Get-TuiSkipMessage -Stage $skipStage
         $storeExitCode = 0
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 21 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         Clear-MaintenanceSkipState
     }
@@ -3915,13 +4026,13 @@ catch {
         if (Test-Path -LiteralPath $userChildLog) {
             $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
         }
-        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 21 `
+        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 22 `
             -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
             -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
-        $ExitCode = if ($isAbort) { 97 } else { 20 }
+        $ExitCode = if ($isAbort) { 97 } else { 22 }
         if (-not $isAbort) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 21
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 22
         }
     }
 }
@@ -3956,7 +4067,7 @@ if ($storeEnabled) {
     }
 }
 
-# Schritt 22: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 23: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

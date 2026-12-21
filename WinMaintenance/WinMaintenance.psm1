@@ -112,6 +112,13 @@ else {
 $script:WslSudoCredentialFile = Join-Path -Path $secretDirectory -ChildPath 'wsl-sudo.credential'
 $script:WslSudoPasswordCache = $null
 
+# Remote-Linux-Geraete (SSH): sudo-Passwoerter DPAPI-verschluesselt im
+# selben .secrets-Verzeichnis. NOPASSWD-Geraete werden ohne Passwortdatei
+# im Speicher vermerkt.
+$script:RemoteLinuxCredentialDirectory = $secretDirectory
+$script:RemoteLinuxSudoPasswordCache = @{}
+$script:RemoteLinuxPasswordlessDevices = @{}
+
 # Test-Schalter: erzwingt den aktuellen Kontext (nur fuer Integrationstests).
 $script:MaintenanceForceCurrentContext = ($env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current')
 

@@ -57,6 +57,7 @@
         'Conda' = $false
         'DevCache' = $false
         'Wsl' = $false
+        'RemoteLinux' = $false
         'WinUpdate' = $true
         'Defender' = $false
         'Spybot' = $false

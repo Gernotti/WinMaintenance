@@ -63,6 +63,12 @@ voraus.
 - Optional: WSL mit einer apt-basierten Distribution (z. B. Ubuntu) für den
   Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
   wird der Schritt übersprungen.
+- Optional: Windows-OpenSSH-Client (`ssh.exe`) und in `~/.ssh/config`
+  eingerichtete SSH-Aliase `pi3` (Raspberry Pi 3B) und `docker` (Raspberry Pi 5)
+  mit funktionierendem Key-Login für `Remote Linux Systeme aktualisieren`. Die
+  Geräte laufen mit Raspberry Pi OS und apt; sudo funktioniert per NOPASSWD oder
+  mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte werden mit Warnung
+  übersprungen.
 
 ### Engine
 
@@ -120,9 +126,10 @@ Upgrade, Bloatware deinstallieren, Java-Updates, MiKTeX/LaTeX Update,
 ArtCraft-Apps aktualisieren, Spiele aktualisieren, VirtualBox-Update, Conda
 Update (Python), CLI-Tools aktualisieren, Datenträgerbereinigung (Unteroption:
 Alte WinMaintenance-Logs löschen), DISM WinSxS-Bereinigung, Ubuntu-Update (WSL),
-Defragmentierung, Defender Update + Schnellscan, Spybot-Update, Microsoft Store
-Updates, Windows Update. Entwickler-Caches leeren hat keinen eigenen
-TUI-Eintrag und läuft automatisch mit der Datenträgerbereinigung.
+Remote Linux Systeme aktualisieren, Defragmentierung, Defender Update +
+Schnellscan, Spybot-Update, Microsoft Store Updates, Windows Update.
+Entwickler-Caches leeren hat keinen eigenen TUI-Eintrag und läuft automatisch
+mit der Datenträgerbereinigung.
 Nicht verfügbare Auswahlpunkte (z. B. SFC/DISM/WinSxS bei aktivem
 Windows-Servicing, erhöhte Schritte ohne UAC-Freigabe, WSL ohne
 apt-Distribution oder gültiges Passwort) werden ausgegraut, als abgewählt
@@ -133,14 +140,15 @@ WinMaintenance-Logs löschen ist davon entkoppelt.
 
 ### Detaileinstellungen (zweite TUI-Seite)
 
-Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 12 feinkonfigurierbare
+Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 13 feinkonfigurierbare
 Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #3
 Bloatware deinstallieren, #4 Java-Updates, #5 MiKTeX/LaTeX Update, #7 Spiele
 aktualisieren, #9 Conda Update (Python), #10 CLI-Tools aktualisieren, #11
-Datentraegerbereinigung, #15 Defender Update + Schnellscan, #16 Spybot-Update,
-#17 Microsoft Store Updates, #18 Windows Update). Die Punkte #2, #6, #8, #12,
-#13 und #14 haben keine Unterpunkte und damit weder `›` noch eine Detailseite.
-Der Marker ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
+Datentraegerbereinigung, #14 Remote Linux Systeme aktualisieren, #16 Defender
+Update + Schnellscan, #17 Spybot-Update, #18 Microsoft Store Updates, #19
+Windows Update). Die Punkte #2, #6, #8, #12, #13 und #15 haben keine
+Unterpunkte und damit weder `›` noch eine Detailseite. Der Marker ist nur in
+der aktuell ausgewählten Zeile unterstrichen (ANSI).
 
 - `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes; bei
   Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
@@ -158,14 +166,15 @@ Der Marker ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #7 Steam, Ubisoft Connect,
   Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
-  JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #15
-  Definitions-Update und Defender-Schnellscan (je an); #16 Definitionen- und
-  Programmupdate (an) sowie vollständiger System-Scan (aus). Wird der
-  System-Scan eingeschaltet, aktiviert er das Definitionen-Update als Vorschlag
-  mit; beide bleiben danach unabhängig schaltbar. #18 Update-Cache (aus) ist
-  auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird Windows Update
-  abgewählt, wird der Update-Cache automatisch mit abgewählt und bei
-  abgewähltem Hauptpunkt auch isoliert ausgeführt.
+  JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14 Raspberry Pi 3B
+  (pi3, an), Raspberry Pi 5 (docker, an) und „Neustart bei Bedarf ausführen“
+  (aus); #16 Definitions-Update und Defender-Schnellscan (je an); #17
+  Definitionen- und Programmupdate (an) sowie vollständiger System-Scan (aus).
+  Wird der System-Scan eingeschaltet, aktiviert er das Definitionen-Update als
+  Vorschlag mit; beide bleiben danach unabhängig schaltbar. #19 Update-Cache
+  (aus) ist auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird
+  Windows Update abgewählt, wird der Update-Cache automatisch mit abgewählt und
+  bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
 - Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
@@ -175,7 +184,8 @@ Der Marker ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `gameKnossos`, `gameMetaHorizon`, `gameRaiPal`, `cliOpencode`,
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
   `cliPiExtensions`, `cliPester`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
-  `defenderSignatures`, `defenderQuickScan` sowie die 17 booleschen
+  `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
+  `remoteLinuxRPi5`, `remoteLinuxReboot` sowie die 17 booleschen
   `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Fehlende Felder behalten ihre
   Standardwerte; alte Konfigurationen bleiben gültig. `-AllSteps` lässt die
   Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
@@ -218,7 +228,8 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` die optionalen Zusatz-Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
-| `-NoPasswordPrompt` | Prüft nur ein vorhandenes WSL-Passwort. Fehlt es oder ist es falsch, wird das Ubuntu-Update ohne jede Abfrage deaktiviert. Frei kombinierbar. |
+| `-SkipRemoteLinuxUpdate` | Sperrt die Aktualisierung der Remote-Linux-Geräte; es wird weder eine SSH-Verbindung geprüft noch ein sudo-Passwort abgefragt. Frei mit allen anderen Optionen kombinierbar. |
+| `-NoPasswordPrompt` | Prüft nur vorhandene WSL- und Remote-Linux-Passwörter. Fehlt ein gültiger Zugang oder ist er falsch, werden das Ubuntu-Update bzw. das betroffene Remote-Gerät ohne jede Abfrage übersprungen. Frei kombinierbar. |
 | `-DisableWatchdog` | Deaktiviert den Watchdog für diesen Lauf. Kein Schritt wird wegen einer Zeitüberschreitung abgebrochen; im TUI sind die Timeout-Werte ausgegraut und nicht änderbar. Während des Laufs schaltet die Taste `t` denselben Modus ein und wieder aus. |
 | `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
 | `-TestServicing` | Prüft nur die Windows-Servicing-Erkennung: keine TUI, kein Tageslog, kein EventLog, keine Dateiänderung, keine UAC-Abfrage. Exit 0 = frei, 91 = Sperre aktiv, 90 = Prüfung nicht möglich. Mit `-Json` als JSON, mit `-ActivityWindowMinutes` (Standard 15) für das Zeitfenster. |
@@ -249,6 +260,16 @@ Passwort die Abfrage aus, und nur bei Erfolg bleibt er aktiv. `-SkipWslUpdate`
 überspringt die Prüfung vollständig. `-NoPasswordPrompt` prüft nur ein
 vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede Eingabe –
 gedacht für automatisierte Abläufe.
+
+**Remote-Linux-Zugang:** Vor dem TUI prüft `Confirm-RemoteLinuxSudoCredential`
+je Gerät die SSH-Verbindung und ob sudo ohne Passwort (NOPASSWD) funktioniert.
+Andernfalls wird ein DPAPI-verschlüsseltes Passwort unter
+`.secrets/remote-linux-rpi3-sudo.credential` bzw.
+`remote-linux-rpi5-sudo.credential` geprüft oder einmalig interaktiv abgefragt.
+Ein nicht erreichbares Gerät erzeugt keine Abfrage; das betroffene Gerät wird
+im Schritt mit Warnung übersprungen. `-NoPasswordPrompt` unterbindet jede
+Abfrage; `-SkipRemoteLinuxUpdate` überspringt die Vorprüfung und den Schritt
+vollständig.
 
 Alle Ausgaben werden in die Logdatei
 `%USERPROFILE%\WinMaintenance_YYYY-MM-DD_HH-mm.log` geschrieben. Der Name
@@ -304,7 +325,7 @@ Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
 Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
 unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
-Error-Code 22 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+Error-Code 23 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
 und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
@@ -498,7 +519,7 @@ nicht verfügbar.
 ### Exit-Codes und EventIDs
 
 Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–22; Position
-22 ist die Zusammenfassung). **22** bedeutet: Der Lauf endete vor der
+23 ist die Zusammenfassung). **23** bedeutet: Der Lauf endete vor der
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
@@ -520,8 +541,8 @@ gescheitert, Info, Warnung, Fehler).
 | Bereich | Bedeutung |
 |---:|---|
 | 0 | Erfolg |
-| 1–21 | Position des Schritts im Ablauf |
-| 22 | Zusammenfassung nicht erreicht (harter Abbruch) |
+| 1–22 | Position des Schritts im Ablauf |
+| 23 | Zusammenfassung nicht erreicht (harter Abbruch) |
 | 95 | Paralleler Lauf aktiv; neuer Wartungslauf abgelehnt (interaktiv nur Konfigurationsmodus) |
 | 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler, 95 = aktiver Parallellauf |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
@@ -630,6 +651,8 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
+| `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
+| `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte (pi3, docker) per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan` |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
@@ -640,7 +663,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 13 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 21: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 22: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 `Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
@@ -691,7 +714,7 @@ Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 20) und überspringt den Schritt; der restliche Wartungslauf bleibt
+(Warnung des Schritts 22) und überspringt den Schritt; der restliche Wartungslauf bleibt
 unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
 `AGENTS.md`, Regel 11). Meldet PSWindowsUpdate nach einer erfolgreichen
 Installation einen Fehler (bekannt: `NullReferenceException` in 2.2.1.5),
@@ -1440,7 +1463,7 @@ erhöhten Shell erbt das Kind den erhöhten Token direkt.
 
 das TUI bietet unter dem Schritt "Windows Update" die Unteroption
 "Update-Cache vorher sicher leeren" an (Standard: **aus**). In den
-Detaileinstellungen von #18 ist sie auch bei abgewähltem Hauptpunkt Windows
+Detaileinstellungen von #19 ist sie auch bei abgewähltem Hauptpunkt Windows
 Update wählbar (benötigt Administratorrechte); wird der Hauptpunkt abgewählt,
 wird die Option automatisch mit abgewählt. Ist sie aktiviert, führt die
 Vollwartung die Funktion `Clear-WindowsUpdateCache` aus – vor
@@ -1533,7 +1556,7 @@ winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
 ist kein vollständiger Ersatz für die Update-Suche der Store-App.
 Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
-Warnung des Schritts 21 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+Warnung des Schritts 22 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
 Der Schritt läuft nur, wenn er im TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
@@ -1580,11 +1603,11 @@ Benutzerkontext-Kindprozess einschließlich Zusammenfassung 13 Minuten. Die
 Budgetgrenzen gelten weiterhin endlich.
 
 Ist kein Update installierbar (nur „External application updates“),
-wird nichts installiert, die Liste mit Warnung des Schritts 21 gemeldet und der
+wird nichts installiert, die Liste mit Warnung des Schritts 22 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
 
 Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
-schließt der Schritt als `erledigt` mit Warnung 11905 ab; die Warnung nennt die
+schließt der Schritt als `erledigt` mit Warnung 12205 ab; die Warnung nennt die
 manuell zu prüfenden Apps. Ohne verfügbare Updates endet der Schritt wie
 Windows Update als `erledigt` (Grundzeile mit explizit null Aktualisierungen).
 `uebersprungen` bleibt den Fällen vorbehalten, in denen nichts installiert
@@ -1610,11 +1633,11 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    aus, wertet den Abschnitt „External application updates“ aus und speichert
    nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
 2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
-   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 21 übersprungen.
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 22 übersprungen.
 3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
    Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
    Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
-   und werden mit Warnung des Schritts 21 gemeldet.
+   und werden mit Warnung des Schritts 22 gemeldet.
 4. Der Installationsort wird aus der Uninstall-Registrierung gelesen. Das
    Update läuft nur, wenn er genau einmal vorkommt und unterhalb von
    `Program Files` bzw. `Program Files (x86)` liegt. Andere Orte (etwa
@@ -1625,23 +1648,23 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    Paket“ und wird ohne Warnung behandelt.
 6. Nach dem Update werden Version und Installationsort erneut geprüft. Eine
    Änderung des Installationsorts oder eine ausbleibende Versionsänderung wird
-   mit Warnung des Schritts 21 gemeldet.
+   mit Warnung des Schritts 22 gemeldet.
 
 Die Zusammenfassung wird erst nach diesem Schritt geschrieben, damit die
 Ausgaben der Store-fremden Anwendungen davor im Log stehen. Fehler in diesem
 Ablauf verändern den Exit-Code des Store-Schritts nicht; sie werden als
-Warnung des Schritts 21 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
+Warnung des Schritts 22 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
 zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `erledigt` mit Grundzeile und explizit null
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
-Fehlerereignis des Schritts 21; der Schritt- und Gesamtcode ist **21**.
+Fehlerereignis des Schritts 22; der Schritt- und Gesamtcode ist **22**.
 Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
 gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
 Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
-als Fehler, sondern wird mit Warnung des Schritts 21 protokolliert. Da die Store-CLI
+als Fehler, sondern wird mit Warnung des Schritts 22 protokolliert. Da die Store-CLI
 nur den lokalisierten Anzeigenamen nennt (`AVC Encoder-Videoerweiterung`) und
 `Get-AppxPackage` den Paketnamen (`Microsoft.AVCEncoderVideoExtension`), ordnet
 `Test-StoreUpdateOfferStale` zusätzlich über zusammenhängende Wortfolgen ab zwei
@@ -1650,11 +1673,11 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 21.
+1.1.57.0, also Warnung statt Exit-Code 22.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
-das wird mit Warnung des Schritts 21 gemeldet und als `erledigt` abgeschlossen.
+das wird mit Warnung des Schritts 22 gemeldet und als `erledigt` abgeschlossen.
 Diese Anwendungen müssen manuell aktualisiert werden.
 
 **Einschränkung der Store-CLI:** Vor der Suche wird der geplante Task
@@ -1670,7 +1693,7 @@ werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
-nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 21 übersprungen,
+nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 22 übersprungen,
 statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
 Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
@@ -1730,7 +1753,7 @@ Die Hauptaufgabe ist das Signatur- und Programmupdate über
 Deinstallationseinträge (`Spybot - Search & Destroy`) bzw. die
 Standardverzeichnisse erkannt.
 
-Der System-Scan ist in den Detaileinstellungen von #16 eine eigene Option
+Der System-Scan ist in den Detaileinstellungen von #17 eine eigene Option
 („Vollständigen System-Scan durchführen“, Standard aus) und vom
 Definitionen-/Programmupdate entkoppelt (Standard an). Wird der System-Scan
 eingeschaltet, aktiviert die TUI das Update als Vorschlag mit; danach lassen
@@ -1777,7 +1800,7 @@ Auf der Referenzversion 2.9.85.200 stürzt `SDScan.exe` **nach** dem Bereinigen 
 „Runtime error 203“). Die Bereinigung ist zu diesem Zeitpunkt bereits
 geschrieben, der Exit-Code lautet trotzdem 0. Das ist ein Fehler von Spybot; der
 Schritt wertet ihn nicht als Fehlschlag, solange die neue Bereinigungsdatei
-vorliegt (Warnung des Schritts 19 nur bei abweichendem Exit-Code).
+vorliegt (Warnung des Schritts 20 nur bei abweichendem Exit-Code).
 
 `SDScanCmd.exe` und die Auftragsdatei `cleaningInstructions.xml` werden deshalb
 nicht mehr verwendet; `Get-SpybotInstallation` verlangt nur noch
@@ -1791,7 +1814,7 @@ Die Bereinigung wird **nicht** am Exit-Code festgemacht: `SDScan.exe` meldet
 auch dann 0, wenn nichts gelöst wurde. Beleg ist allein eine neue
 Bereinigungsdatei aus diesem Lauf. Fehlt sie bei vorhandenen Funden, schreibt
 der Schritt „Bereinigung ohne Wirkung“ ins Log und eine Warnung (Warnung des
-Schritts 19);
+Schritts 20);
 in der Abschlusszeile steht dann `Bereinigung ohne Wirkung` statt
 `Bereinigung ausgeführt`. Ohne Funde lautet der Zusatz `keine Funde zu lösen`.
 
@@ -1828,10 +1851,10 @@ als „nicht bereinigt“ und die Abschlusszeile meldet „Bereinigung ohne Wirk
 
 Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
 den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
-als fehlgeschlagen aus (Warnung des Schritts 19). Ein Scan-Exit-Code außerhalb von
+als fehlgeschlagen aus (Warnung des Schritts 20). Ein Scan-Exit-Code außerhalb von
 0/2/4/6 (Spybot-Codes für Funde) oder ein Watchdog-Abbruch lässt den Schritt
-scheitern (Fehler des Schritts 19). Fehlt Spybot,
-wird der Schritt mit der Warnung des Schritts 19 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
+scheitern (Fehler des Schritts 20). Fehlt Spybot,
+wird der Schritt mit der Warnung des Schritts 20 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
 Update; `-ScanTimeoutMinutes` (Standard 30) begrenzt den Scan samt
 Bereinigung.
 
@@ -1884,6 +1907,67 @@ apt“, erfolgt keine Passwortprüfung und keine Abfrage; der Schritt ist
 gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist
 nicht verfügbar.“
 
+### Remote Linux Systeme aktualisieren
+
+Der Schritt 17 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
+`Ubuntu-Update (WSL)`) aktualisiert die Geräte aus
+`Get-RemoteLinuxDeviceDefinition` über die SSH-Aliase `pi3` (Raspberry Pi 3B,
+`ras01-pi3b.local`) und `docker` (Raspberry Pi 5, `ras02-pi5.local`). Die
+SSH-Verbindung nutzt `ssh.exe` ausschließlich per Key (`BatchMode=yes`,
+`ConnectTimeout=8`, `StrictHostKeyChecking=accept-new`). Nicht erreichbare
+Geräte und eine belegte Paketverwaltung werden mit Warnung übersprungen; die
+übrigen Geräte laufen weiter. Fehler bei Installation, Header-Prüfung oder
+`apt-get` führen zum Scheitern des Schritts (Exit-Code 17).
+
+Je Gerät läuft folgendes Remote-Bash-Skript als root. Mit gespeichertem
+sudo-Passwort wird `sudo -k -S -p "" bash -s` verwendet; sudo liest die
+Passwortzeile aus der Standardeingabe und bash führt den Rest als Skript aus.
+Bei NOPASSWD wird `sudo -n bash -s` genutzt. Passwort und Skript werden nie in
+die Kommandozeile geschrieben:
+
+```bash
+apt-get update
+# Linux-Header fuer den laufenden Kernel und Metapaket fuer kuenftige Kernel
+apt-get install -y "linux-headers-${KVER}" "$META_PKG"   # nur falls noetig
+# Verifikation von Paketstatus und /lib/modules/${KVER}/build/Makefile
+apt-get purge -y <alte linux-headers-*/linux-kbuild-*>
+apt-get -y full-upgrade
+apt-get -y autoremove
+apt-get -y autoclean
+```
+
+- **Header-Pflege:** Sind `linux-headers-$(uname -r)` bereits installiert und
+  `/lib/modules/$(uname -r)/build/Makefile` vorhanden, werden die Header nicht
+  erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Das Metapaket
+  wird auf Raspberry Pi OS aus der Kernel-Kennung abgeleitet
+  (`...+rpt-rpi-v8` → `linux-headers-rpi-v8`, `...+rpt-rpi-2712` →
+  `linux-headers-rpi-2712`, `...+rpt-rpi-v7` → `linux-headers-rpi-v7`), auf
+  generischem Debian als `linux-headers-<dpkg-Architektur>`. Erst nach
+  erfolgreicher Prüfung werden installierte Header-/Kbuild-Pakete mit einer
+  älteren Paketversion als der laufende Kernel entfernt; Metapakete bleiben
+  unberührt. Anschließend prüft das Skript erneut den build-Symlink.
+- **Zeitlimit:** Der Schritt hat standardmäßig 20 Minuten Watchdog (im TUI
+  änderbar); zusätzlich begrenzt ein internes SSH-Zeitlimit jeden Geräte-Lauf.
+- **Neustart:** Ein neuerer Kernel (`linux-image-*` mit höherer Paketversion)
+  oder `/var/run/reboot-required` setzt `REBOOT_REQUIRED=yes`. Die
+  Detailoption `remoteLinuxReboot` („Neustart bei Bedarf ausführen“, Standard
+  aus) löst dann `systemctl reboot` verzögert aus und wartet bis zu 180 s über
+  die Boot-ID auf die Rückkehr. Ohne die Option wird der Bedarf nur protokolliert
+  (EventID 11704).
+- **sudo-Zugang:** NOPASSWD wird automatisch erkannt (der Raspberry Pi 3B nutzt
+  dies im Referenznetz). Andernfalls liegt das Passwort DPAPI-verschlüsselt als
+  `remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`
+  in `.secrets/` neben `WinMaintenance.json` (Repo unter `Scripts\.secrets`,
+  Bundle unter `Deploy\.secrets`); die ACL ist auf den aktuellen Benutzer
+  beschränkt. Es wird nie protokolliert und erscheint nicht in der
+  Kommandozeile. Der Neustartpfad wurde auf dem Raspberry Pi 3B mit
+  `systemctl reboot` und Boot-ID-Bestätigung real geprüft.
+- **Log:** Je Gerät stehen Systemkontext (Hostname, OS, Kernel, Architektur,
+  Uptime, Temperatur, Speicher), Header-Status, apt-Ausgabe, verbleibende
+  Header-/Kbuild-Pakete, Status nach der Aktualisierung, Boot-ID und
+  Neustartbedarf im Tageslog. Geräte-Unterpunkte (`pi3`, `docker`) erscheinen im
+  zweiten Fortschrittsbalken.
+
 ### Rechtekontexte
 
 - `Update-ChocolateyPackage`: Läuft der Aufrufer nicht erhöht, wird `choco` über
@@ -1898,7 +1982,7 @@ nicht verfügbar.“
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 21 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 22 und den Abschluss in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

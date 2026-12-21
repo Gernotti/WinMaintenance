@@ -3,7 +3,7 @@
 #
 # Ausfuehren:  Invoke-Pester -Path .\Tests
 #
-# Fehlt PSWindowsUpdate, muss der Schritt mit EventID 12005 (Warning)
+# Fehlt PSWindowsUpdate, muss der Schritt mit EventID 12105 (Warning)
 # uebersprungen werden, ohne den Lauf abzubrechen. Ist das Modul vorhanden,
 # werden die verfuegbaren Updates installiert und in die Tageslogdatei
 # protokolliert.
@@ -36,7 +36,7 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
 
     InModuleScope WinMaintenance {
 
-        It 'ueberspringt den Schritt mit Warning 12005, wenn PSWindowsUpdate fehlt' {
+        It 'ueberspringt den Schritt mit Warning 12105, wenn PSWindowsUpdate fehlt' {
             Mock Write-EventLog { }
             Mock Get-Command { $null } -ParameterFilter {
                 $Name -eq 'Get-WindowsUpdate' -or $Name -eq 'Install-WindowsUpdate'
@@ -53,13 +53,13 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 $log | Should -Match 'Grund: PSWindowsUpdate fehlt'
                 $log | Should -Match '=== Windows Update uebersprungen \|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12005 -and
+                    $EventId -eq 12105 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
                     $Message -like '*PSWindowsUpdate fehlt*'
                 }
-                # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 12000).
+                # Ohne Modul darf der Schritt gar nicht erst starten (kein EventID 12100).
                 Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
-                    $EventId -eq 12000
+                    $EventId -eq 12100
                 }
             }
             finally {
@@ -87,10 +87,10 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 Should -Invoke Install-WindowsUpdate -Times 1 -Exactly
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Mock: Install-WindowsUpdate'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12000
+                    $EventId -eq 12100
                 }
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12001
+                    $EventId -eq 12101
                 }
             }
             finally {
@@ -165,10 +165,10 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 $log | Should -Match 'Installed KB123'
                 $log | Should -Match 'PSWindowsUpdate meldete nach der Installation einen Fehler'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 12105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12001
+                    $EventId -eq 12101
                 }
             }
             finally {
@@ -192,10 +192,10 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
 
                 $thrown | Should -Match 'Object reference'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 12006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 12106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
                 Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
-                    $EventId -eq 12001
+                    $EventId -eq 12101
                 }
             }
             finally {
