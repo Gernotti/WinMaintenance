@@ -113,7 +113,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 14 | 14 | Datenträgerbereinigung | `Clear-TempDirectory`, `Invoke-DiskCleanup` | 11400–11406 |
 | 15 | 15 | Entwickler-Caches leeren | `Clear-DevCache` | 11500–11506 |
 | 16 | 16 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11600–11606 |
-| 17 | 17 | Remote Linux Systeme aktualisieren | `Update-RemoteLinuxSystem` | 11700–11706 |
+| 17 | 17 | Remote Linux aktualisieren | `Update-RemoteLinuxSystem` | 11700–11706 |
 | 18 | 18 | Defragmentierung | `Optimize-Drive` | 11800–11806 |
 | 19 | 19 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11900–11906 |
 | 20 | 20 | Spybot-Update | `Update-Spybot` | 12000–12006 |

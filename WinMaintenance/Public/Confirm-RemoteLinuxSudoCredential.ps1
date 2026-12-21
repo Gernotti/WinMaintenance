@@ -65,7 +65,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "sudo ohne Passwort moeglich ($($device.DisplayName))."
+            Message = 'sudo ohne Passwort moeglich.'
         }
     }
     if ($script:RemoteLinuxSudoPasswordCache.ContainsKey($device.Id)) {
@@ -75,7 +75,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "sudo-Zugang ist bereits geprueft ($($device.DisplayName))."
+            Message = 'sudo-Zugang ist bereits geprueft.'
         }
     }
 
@@ -99,7 +99,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "sudo ohne Passwort moeglich ($($device.DisplayName))."
+            Message = 'sudo ohne Passwort moeglich.'
         }
     }
 
@@ -116,7 +116,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "sudo-Passwort aus Datei geprueft ($($device.DisplayName))."
+            Message = 'sudo-Passwort aus Datei geprueft.'
         }
     }
 
@@ -127,7 +127,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "Kein gueltiges gespeichertes sudo-Passwort vorhanden ($($device.DisplayName))."
+            Message = 'Kein gueltiges gespeichertes sudo-Passwort vorhanden.'
         }
     }
 
@@ -146,7 +146,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "sudo-Passwort fuer $($device.DisplayName) wurde nicht eingegeben."
+            Message = 'sudo-Passwort wurde nicht eingegeben.'
         }
     }
 
@@ -158,7 +158,7 @@
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = "Das eingegebene sudo-Passwort fuer $($device.DisplayName) ist ungueltig."
+            Message = 'Das eingegebene sudo-Passwort ist ungueltig.'
         }
     }
 
@@ -170,6 +170,6 @@
         DeviceId = $device.Id
         Device = $device.DisplayName
         SshAlias = $device.SshAlias
-        Message = "sudo-Passwort geprueft und gespeichert ($($device.DisplayName))."
+        Message = 'sudo-Passwort geprueft und gespeichert.'
     }
 }

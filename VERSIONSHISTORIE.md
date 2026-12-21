@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 21. Dezember 2026 · Aktuelle Version: 0.59.0
+Stand: 21. Dezember 2026 · Aktuelle Version: 0.59.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.59.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.59.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.59.1 - 2026-12-21
+
+- TUI-Bezeichnung: Der Schritt 17 heißt in TUI, Konsole, Log und Dokumentation jetzt kurz `Remote Linux aktualisieren` (vorher `Remote Linux Systeme aktualisieren`). Position, Exit-Code und EventIDs bleiben unverändert.
+- Remote-Linux-Log bereinigt: Gerätenamen werden in sudo-Meldungen und der Vorabprüfung nicht mehr doppelt genannt; der nicht ausgewertete Marker `HEADERS_ALREADY_INSTALLED` entfällt, Boot-ID und Neustartbedarf stehen als `Boot-ID: …` und `Neustart erforderlich: ja/nein` im Log, die Abschlusszeile lautet `Remote Linux: …`. Anlass war die Auswertung des Reallaufs 0.59.0 vom 21.12.2026.
+- Konfigurations-JSON ohne Rückwärtskompatibilität: TUI und Wartungsskript prüfen beim Laden das vollständige aktuelle Schema (alle 22 Schritte und alle 52 Detailoptionen). Ungültige, unvollständige oder veraltete JSON-Dateien werden verworfen; die TUI zeigt einen kurzen Hinweis in der Hinweiszeile, das Skript schreibt den Hinweis in Konsole und Vorabprotokoll und verwendet die Standardwerte. Entfernt wurden die Legacy-Umdeutung der Schritt-Id `Steam`, das Ignorieren des alten DevCache-Schalters, das Ergänzen fehlender Schlüssel und doppelte Basisblöcke im Export. Tests decken ungültige, unvollständige und alte Konfigurationen ab.
 
 ## 0.59.0 - 2026-12-21
 

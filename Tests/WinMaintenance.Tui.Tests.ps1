@@ -659,17 +659,20 @@ Describe 'TUI: Konfigurationsdatei' {
         }
     }
 
-    It 'behaelt Standardwerte fuer fehlende Schluessel' {
+    It 'verwirft unvollstaendige JSON und bleibt bei Standardwerten' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             '{"steps":[{"id":"Spybot","name":"Spybot-Update","group":"Sicherheit","enabled":false,"timeout":12}]}' |
                 Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
-            Import-TuiConfig -State $state -Path $path
+            $result = Import-TuiConfig -State $state -Path $path
 
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should -Be $false
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 12
+            $result.Loaded | Should -Be $false
+            $result.Invalid | Should -Be $true
+            $result.Message | Should -Match 'ungueltig'
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should -Be $true
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
             $state.steps[0].enabled | Should -Be $true
             $state.bloatAutostart | Should -Be $true
             $state.condaAllEnvironments | Should -Be $true
@@ -679,32 +682,34 @@ Describe 'TUI: Konfigurationsdatei' {
         }
     }
 
-    It 'uebernimmt die alte Schritt-Id Steam auf Games' {
+    It 'verwirft eine alte Konfiguration mit der Schritt-Id Steam' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             '{"steps":[{"id":"Steam","name":"Spiele aktualisieren","group":"Updates","enabled":false,"timeout":17}]}' |
                 Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
-            Import-TuiConfig -State $state -Path $path
+            $result = Import-TuiConfig -State $state -Path $path
 
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].enabled | Should -Be $false
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 17
+            $result.Invalid | Should -Be $true
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].enabled | Should -Be $true
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 29
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
         }
     }
 
-    It 'ignoriert unbekannte Schritt-Ids' {
+    It 'verwirft Konfigurationen mit unbekannten Schritt-Ids' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             '{"steps":[{"id":"GibtEsNicht","name":"X","group":"Y","enabled":false,"timeout":99}]}' |
                 Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
-            Import-TuiConfig -State $state -Path $path
+            $result = Import-TuiConfig -State $state -Path $path
 
+            $result.Invalid | Should -Be $true
             $state.steps.Count | Should -Be 19
             # ComponentCleanup ist standardmaessig aus.
             @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 1
@@ -715,13 +720,35 @@ Describe 'TUI: Konfigurationsdatei' {
         }
     }
 
-    It 'startet bei defekter Datei mit Standardwerten' {
+    It 'verwirft eine aktuelle JSON mit fehlendem Detail-Schluessel' {
+        $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
+        try {
+            $state = New-TuiState
+            $config = ConvertTo-TuiConfigObject -State $state
+            $config.Remove('remoteLinuxReboot') | Out-Null
+            $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8
+
+            $gelesen = New-TuiState
+            $result = Import-TuiConfig -State $gelesen -Path $path
+
+            $result.Invalid | Should -Be $true
+            $result.Message | Should -Match 'ungueltig'
+        }
+        finally {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'startet bei defekter Datei mit Standardwerten und meldet die Ungueltigkeit' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             '{ das ist kein json' | Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
-            { Import-TuiConfig -State $state -Path $path } | Should -Not -Throw
+            $result = Import-TuiConfig -State $state -Path $path
+            $result.Loaded | Should -Be $false
+            $result.Invalid | Should -Be $true
+            $result.Message | Should -Be 'Konfiguration ungueltig - Standardwerte werden verwendet.'
             $state.steps.Count | Should -Be 19
             $state.steps[0].enabled | Should -Be $true
         }
@@ -732,8 +759,17 @@ Describe 'TUI: Konfigurationsdatei' {
 
     It 'fehlt die Datei, bleibt der Zustand unveraendert' {
         $state = New-TuiState
-        { Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json') } | Should -Not -Throw
+        $result = Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json')
+        $result.Loaded | Should -Be $false
+        $result.Invalid | Should -Be $false
         $state.steps.Count | Should -Be 19
+    }
+
+    It 'zeigt die Meldung einer ungueltigen Konfiguration im TUI-Hinweis an' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $tuiText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+        $tuiText.Contains('$configImport = Import-TuiConfig -State $state -Path $ConfigPath') | Should -Be $true
+        $tuiText.Contains('$noticeLines += [string]$configImport.Message') | Should -Be $true
     }
 
     It 'erzeugt ein Konfigurationsobjekt mit allen Unteroptionen' {

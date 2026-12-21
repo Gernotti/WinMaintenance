@@ -92,7 +92,10 @@ if ($manifestPath) {
 }
 
 $state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage
-Import-TuiConfig -State $state -Path $ConfigPath
+$configImport = Import-TuiConfig -State $state -Path $ConfigPath
+if ($null -ne $configImport -and $configImport.Invalid) {
+    $noticeLines += [string]$configImport.Message
+}
 # Nach dem Laden der Konfiguration Abhaengigkeiten anwenden
 Update-TuiDependency -State $state
 

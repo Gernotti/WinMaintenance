@@ -201,7 +201,7 @@ Describe 'Update-RemoteLinuxSystem' {
                 [pscustomobject]@{
                     Started = $true
                     ExitCode = 0
-                    Output = "BOOT_ID=abc123`nHEADERS_ALREADY_INSTALLED=yes`nHeader fuer 6.12.119+rpt-rpi-v8 bereits installiert; Installation der Header uebersprungen.`nREBOOT_REQUIRED=no`n"
+                    Output = "Boot-ID: abc123`nHeader fuer 6.12.119+rpt-rpi-v8 bereits installiert; Installation der Header uebersprungen.`nNeustart erforderlich: nein`n"
                     ErrorOutput = ''
                     TimedOut = $false
                 }
@@ -212,16 +212,17 @@ Describe 'Update-RemoteLinuxSystem' {
                 Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile
 
                 $content = Get-Content -LiteralPath $logFile -Raw
-                $content | Should -Match 'HEADERS_ALREADY_INSTALLED=yes'
-                $content | Should -Match 'Raspberry Pi 3B'
+                $content | Should -Match 'Header fuer 6.12.119\+rpt-rpi-v8 bereits installiert'
+                $content | Should -Match 'Remote Linux: 1 aktualisiert, 0 uebersprungen'
                 $content | Should -Not -Match 'test-passwort'
-                $script:capturedScript | Should -Match 'HEADERS_ALREADY_INSTALLED=yes'
+                $script:capturedScript | Should -Match 'echo "Header fuer \$\{KVER\} bereits installiert'
+                $script:capturedScript | Should -Not -Match 'HEADERS_ALREADY_INSTALLED'
                 $script:capturedScript | Should -Match 'linux-headers-\$\{KVER\}'
                 $script:capturedScript | Should -Match 'META_PKG="linux-headers-\$\{KVER#\*\+rpt-\}"'
                 $script:capturedScript | Should -Match 'apt-get install -y "\$\{INSTALL_PACKAGES\[@\]\}"'
                 $script:capturedScript | Should -Match 'apt-get purge -y "\$\{OLD_HEADER_PACKAGES\[@\]\}"'
                 $script:capturedScript | Should -Match 'apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade'
-                $script:capturedScript | Should -Match 'REBOOT_REQUIRED=\$\{REBOOT_REQUIRED\}'
+                $script:capturedScript | Should -Match 'echo "Neustart erforderlich: ja"'
 
                 # Reihenfolge: Header-Installation/Pruefung vor dem Purge, Purge vor full-upgrade.
                 $script:capturedScript.IndexOf('apt-get purge -y') | Should -BeGreaterThan $script:capturedScript.IndexOf('Header-Build-Verweis /lib/modules/${KVER}/build/Makefile fehlt.')
@@ -307,7 +308,7 @@ Describe 'Update-RemoteLinuxSystem' {
             }
             Mock Get-RemoteLinuxSudoCredentialText { '' }
             Mock Invoke-RemoteLinuxSshScript {
-                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "BOOT_ID=abc123`nREBOOT_REQUIRED=yes`n"; ErrorOutput = ''; TimedOut = $false }
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "Boot-ID: abc123`nNeustart erforderlich: ja`n"; ErrorOutput = ''; TimedOut = $false }
             }
             Mock Invoke-RemoteLinuxReboot { throw 'darf nicht laufen' }
 
@@ -331,7 +332,7 @@ Describe 'Update-RemoteLinuxSystem' {
             }
             Mock Get-RemoteLinuxSudoCredentialText { '' }
             Mock Invoke-RemoteLinuxSshScript {
-                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "BOOT_ID=abc123`nREBOOT_REQUIRED=yes`n"; ErrorOutput = ''; TimedOut = $false }
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "Boot-ID: abc123`nNeustart erforderlich: ja`n"; ErrorOutput = ''; TimedOut = $false }
             }
             Mock Invoke-RemoteLinuxReboot {
                 param($SshAlias, $StandardInput, $PreviousBootId, $TimeoutSeconds)
@@ -361,9 +362,9 @@ Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
         $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
 
-        $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux Systeme aktualisieren' -StepExitCode 17") | Should -Be $true
-        $text.IndexOf("# 17. Remote Linux Systeme aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 16. Ubuntu-Update (WSL)')
-        $text.IndexOf("# 17. Remote Linux Systeme aktualisieren") | Should -BeLessThan $text.IndexOf('# 18. Defragmentierung')
+        $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 17") | Should -Be $true
+        $text.IndexOf("# 17. Remote Linux aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 16. Ubuntu-Update (WSL)')
+        $text.IndexOf("# 17. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 18. Defragmentierung')
         $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
         $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true
     }

@@ -21,7 +21,7 @@
       Windows-Update-Cache, Absturzabbilder)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
     - Ubuntu-Update (WSL, apt-get ueber sudo)
-    - Remote Linux Systeme aktualisieren (SSH, apt mit Linux-Header-Pflege)
+    - Remote Linux aktualisieren (SSH, apt mit Linux-Header-Pflege)
     - Defragmentierung (nur HDDs)
     - Defender-Signaturupdate + Schnellscan
     - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
@@ -1231,36 +1231,93 @@ if ($script:watchdogDisabled) {
 # gestuften Abbruch ausloest statt den Prozess unkontrolliert zu beenden.
 try { [Console]::TreatControlCAsInput = $true } catch { Write-Verbose "Strg+C-Verhalten nicht umstellbar: $($_.Exception.Message)" }
 
+function Test-MaintenanceConfigObject {
+    <#
+    .SYNOPSIS
+        Prueft die geladene WinMaintenance.json auf das aktuelle Schema.
+    .DESCRIPTION
+        Akzeptiert nur die vollstaendige aktuelle Struktur mit allen Schritten
+        und Detailoptionen. Alte, unvollstaendige oder unbekannte Schemata
+        gelten als ungueltig und werden verworfen.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowNull()]
+        $Config
+    )
+
+    if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
+
+    $expectedKeys = @('steps', 'sfcSecondPass', 'devCache') + @($script:booleanOptionMap.Keys)
+    $actualPropertyNames = @($Config.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($actualPropertyNames.Count -ne $expectedKeys.Count) { return $false }
+    foreach ($key in $expectedKeys) {
+        if ($actualPropertyNames -notcontains $key) { return $false }
+    }
+
+    if ($null -eq $Config.steps -or $Config.steps -isnot [System.Array]) { return $false }
+    $entries = @($Config.steps)
+    $expectedStepIds = @($script:stepEnabled.Keys)
+    if ($entries.Count -ne $expectedStepIds.Count) { return $false }
+    $seenIds = @{}
+    foreach ($entry in $entries) {
+        if ($null -eq $entry -or $entry -isnot [pscustomobject]) { return $false }
+        $entryPropertyNames = @($entry.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($entryPropertyNames.Count -ne 5) { return $false }
+        foreach ($propertyName in @('id', 'name', 'group', 'enabled', 'timeout')) {
+            if ($entryPropertyNames -notcontains $propertyName) { return $false }
+        }
+        $stepId = [string]$entry.id
+        if ([string]::IsNullOrWhiteSpace($stepId)) { return $false }
+        if ($expectedStepIds -notcontains $stepId) { return $false }
+        if ($seenIds.ContainsKey($stepId)) { return $false }
+        if ($entry.name -isnot [string] -or $entry.group -isnot [string]) { return $false }
+        if ($entry.enabled -isnot [bool]) { return $false }
+        if (-not ($entry.timeout -is [int] -or $entry.timeout -is [long])) { return $false }
+        if ([int64]$entry.timeout -lt 0 -or [int64]$entry.timeout -gt 1440) { return $false }
+        $seenIds[$stepId] = $true
+    }
+
+    foreach ($optionEntry in $script:booleanOptionMap.GetEnumerator()) {
+        $value = $Config.PSObject.Properties[[string]$optionEntry.Key].Value
+        if ($value -isnot [bool]) { return $false }
+    }
+    foreach ($modeKey in @('sfcSecondPass', 'devCache')) {
+        $modeValue = [string]$Config.PSObject.Properties[$modeKey].Value
+        if ($modeValue -notin @('auto', 'on', 'off')) { return $false }
+    }
+    return $true
+}
+
 # Konfiguration laden (falls vorhanden)
 if (Test-Path -LiteralPath $configPath) {
+    $cfg = $null
     try {
-        $cfg = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($cfg.steps) {
-            foreach ($s in $cfg.steps) {
-                # Aeltere Konfigurationen fuehrten den Schritt unter 'Steam'.
-                $stepId = [string]$s.id
-                if ($stepId -eq 'Steam') { $stepId = 'Games' }
-                if ($script:stepEnabled.ContainsKey($stepId)) {
-                    $script:stepEnabled[$stepId] = [bool]$s.enabled
-                    $script:stepTimeout[$stepId] = [int]$s.timeout
-                }
-            }
+        $configRawText = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 -ErrorAction Stop
+        $cfg = $configRawText | ConvertFrom-Json -ErrorAction Stop
+    }
+    catch {
+        $cfg = $null
+    }
+    if ($null -eq $cfg -or -not (Test-MaintenanceConfigObject -Config $cfg)) {
+        $configInvalidMessage = 'WinMaintenance.json ungueltig - Standardwerte werden verwendet.'
+        Write-Host $configInvalidMessage -ForegroundColor Yellow
+        $preflightMessages.Add($configInvalidMessage) | Out-Null
+        $cfg = $null
+    }
+    if ($null -ne $cfg) {
+        foreach ($s in $cfg.steps) {
+            $stepId = [string]$s.id
+            $script:stepEnabled[$stepId] = [bool]$s.enabled
+            $script:stepTimeout[$stepId] = [int]$s.timeout
         }
         foreach ($optionEntry in $script:booleanOptionMap.GetEnumerator()) {
             $optionProperty = $cfg.PSObject.Properties[[string]$optionEntry.Key]
-            if ($null -ne $optionProperty -and $null -ne $optionProperty.Value) {
-                Set-Variable -Scope Script -Name ([string]$optionEntry.Value) -Value ([bool]$optionProperty.Value)
-            }
+            Set-Variable -Scope Script -Name ([string]$optionEntry.Value) -Value ([bool]$optionProperty.Value)
         }
-        if ($null -ne $cfg.sfcSecondPass -and [string]$cfg.sfcSecondPass -in @('auto', 'on', 'off')) {
-            $script:sfcSecondPass = [string]$cfg.sfcSecondPass
-        }
-        if ($null -ne $cfg.devCache -and [string]$cfg.devCache -in @('auto', 'on', 'off')) {
-            $script:devCache = [string]$cfg.devCache
-        }
-    }
-    catch {
-        Write-Host "TUI-Konfiguration konnte nicht geladen werden: $($_.Exception.Message)" -ForegroundColor Yellow
+        $script:sfcSecondPass = [string]$cfg.sfcSecondPass
+        $script:devCache = [string]$cfg.devCache
     }
 }
 
@@ -1644,7 +1701,7 @@ $stepExpectedMinutes = @{
     'Conda Update (Python)' = 0.51
     'Entwickler-Caches leeren' = 0.04
     'Ubuntu-Update (WSL)' = 0.18
-    'Remote Linux Systeme aktualisieren' = 4.0
+    'Remote Linux aktualisieren' = 4.0
     'Windows Update' = 1.45
     'Defender Update + Schnellscan' = 2.25
     'Spybot-Update' = 1.0
@@ -1672,7 +1729,7 @@ $stepDisplayNames = @{
     'Conda' = 'Conda Update (Python)'
     'DevCache' = 'Entwickler-Caches leeren'
     'Wsl' = 'Ubuntu-Update (WSL)'
-    'RemoteLinux' = 'Remote Linux Systeme aktualisieren'
+    'RemoteLinux' = 'Remote Linux aktualisieren'
     'WinUpdate' = 'Windows Update'
     'Defender' = 'Defender Update + Schnellscan'
     'Spybot' = 'Spybot-Update'
@@ -3520,7 +3577,7 @@ if ($script:stepEnabled['Wsl']) {
 }
 
 # ============================================================
-# 17. Remote Linux Systeme aktualisieren - SSH, apt + Header-Pflege (Exit-Code 17)
+# 17. Remote Linux aktualisieren - SSH, apt + Header-Pflege (Exit-Code 17)
 # ============================================================
 $remoteLinuxEnabledDevices = @()
 if ($script:remoteLinuxRPi3) { $remoteLinuxEnabledDevices += 'RPi3' }
@@ -3530,7 +3587,7 @@ if ($script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt
     if ($script:remoteLinuxRPi3) { $remoteLinuxSubSteps += 'pi3' }
     if ($script:remoteLinuxRPi5) { $remoteLinuxSubSteps += 'docker' }
     $script:remoteLinuxTimeoutMinutes = [int]$script:stepTimeout['RemoteLinux']
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Remote Linux Systeme aktualisieren' -StepExitCode 17 -WatchdogMinutes $script:remoteLinuxTimeoutMinutes -SubStepNames $remoteLinuxSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 17 -WatchdogMinutes $script:remoteLinuxTimeoutMinutes -SubStepNames $remoteLinuxSubSteps -Action {
         $remoteDeviceIds = @()
         if ($script:remoteLinuxRPi3) { $remoteDeviceIds += 'RPi3' }
         if ($script:remoteLinuxRPi5) { $remoteDeviceIds += 'RPi5' }
@@ -3539,10 +3596,10 @@ if ($script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
     if ($script:stepEnabled['RemoteLinux']) {
-        Write-MaintenanceStepSkip -DisplayName 'Remote Linux Systeme aktualisieren' -Reason 'Beide Geraete in den Detaileinstellungen abgewaehlt.'
+        Write-MaintenanceStepSkip -DisplayName 'Remote Linux aktualisieren' -Reason 'Beide Geraete in den Detaileinstellungen abgewaehlt.'
     }
     else {
-        Write-MaintenanceStepSkip -DisplayName 'Remote Linux Systeme aktualisieren'
+        Write-MaintenanceStepSkip -DisplayName 'Remote Linux aktualisieren'
     }
 }
 

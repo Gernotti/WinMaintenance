@@ -75,7 +75,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         (Get-RowText $stepRows[10]).Contains('11 |  [x]  | Datentraegerbereinigung') | Should -Be $true
         (Get-RowText $stepRows[11]).Contains('12 |  [ ]  | DISM WinSxS-Bereinigung') | Should -Be $true
         (Get-RowText $stepRows[12]).Contains('13 |  [x]  | Ubuntu-Update (WSL)') | Should -Be $true
-        (Get-RowText $stepRows[13]).Contains('14 |  [x]  | Remote Linux Systeme aktualisieren') | Should -Be $true
+        (Get-RowText $stepRows[13]).Contains('14 |  [x]  | Remote Linux aktualisieren') | Should -Be $true
         (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Spybot-Update') | Should -Be $true
         (Get-RowText $stepRows[16]).Contains('5m') | Should -Be $true
         (Get-RowText $stepRows[17]).Contains('18 |  [x]  | Microsoft Store Updates') | Should -Be $true

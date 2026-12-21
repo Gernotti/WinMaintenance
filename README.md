@@ -65,7 +65,7 @@ voraus.
   wird der Schritt übersprungen.
 - Optional: Windows-OpenSSH-Client (`ssh.exe`) und in `~/.ssh/config`
   eingerichtete SSH-Aliase `pi3` (Raspberry Pi 3B) und `docker` (Raspberry Pi 5)
-  mit funktionierendem Key-Login für `Remote Linux Systeme aktualisieren`. Die
+  mit funktionierendem Key-Login für `Remote Linux aktualisieren`. Die
   Geräte laufen mit Raspberry Pi OS und apt; sudo funktioniert per NOPASSWD oder
   mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte werden mit Warnung
   übersprungen.
@@ -126,7 +126,7 @@ Upgrade, Bloatware deinstallieren, Java-Updates, MiKTeX/LaTeX Update,
 ArtCraft-Apps aktualisieren, Spiele aktualisieren, VirtualBox-Update, Conda
 Update (Python), CLI-Tools aktualisieren, Datenträgerbereinigung (Unteroption:
 Alte WinMaintenance-Logs löschen), DISM WinSxS-Bereinigung, Ubuntu-Update (WSL),
-Remote Linux Systeme aktualisieren, Defragmentierung, Defender Update +
+Remote Linux aktualisieren, Defragmentierung, Defender Update +
 Schnellscan, Spybot-Update, Microsoft Store Updates, Windows Update.
 Entwickler-Caches leeren hat keinen eigenen TUI-Eintrag und läuft automatisch
 mit der Datenträgerbereinigung.
@@ -144,7 +144,7 @@ Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 13 feinkonfigurierbare
 Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #3
 Bloatware deinstallieren, #4 Java-Updates, #5 MiKTeX/LaTeX Update, #7 Spiele
 aktualisieren, #9 Conda Update (Python), #10 CLI-Tools aktualisieren, #11
-Datentraegerbereinigung, #14 Remote Linux Systeme aktualisieren, #16 Defender
+Datentraegerbereinigung, #14 Remote Linux aktualisieren, #16 Defender
 Update + Schnellscan, #17 Spybot-Update, #18 Microsoft Store Updates, #19
 Windows Update). Die Punkte #2, #6, #8, #12, #13 und #15 haben keine
 Unterpunkte und damit weder `›` noch eine Detailseite. Der Marker ist nur in
@@ -186,8 +186,10 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `cliPiExtensions`, `cliPester`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
   `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
   `remoteLinuxRPi5`, `remoteLinuxReboot` sowie die 17 booleschen
-  `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Fehlende Felder behalten ihre
-  Standardwerte; alte Konfigurationen bleiben gültig. `-AllSteps` lässt die
+  `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Die JSON wird ausschließlich im
+  aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
+  werden verworfen, und die TUI bzw. das Skript fällt mit einem kurzen Hinweis
+  auf die Standardwerte zurück. `-AllSteps` lässt die
   Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
   Zusatz-Unteroptionen aus (`javaStopProcesses`, `bloatwareAutostartDisable`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
@@ -1907,7 +1909,7 @@ apt“, erfolgt keine Passwortprüfung und keine Abfrage; der Schritt ist
 gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist
 nicht verfügbar.“
 
-### Remote Linux Systeme aktualisieren
+### Remote Linux aktualisieren
 
 Der Schritt 17 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
 `Ubuntu-Update (WSL)`) aktualisiert die Geräte aus
@@ -1949,7 +1951,7 @@ apt-get -y autoclean
 - **Zeitlimit:** Der Schritt hat standardmäßig 20 Minuten Watchdog (im TUI
   änderbar); zusätzlich begrenzt ein internes SSH-Zeitlimit jeden Geräte-Lauf.
 - **Neustart:** Ein neuerer Kernel (`linux-image-*` mit höherer Paketversion)
-  oder `/var/run/reboot-required` setzt `REBOOT_REQUIRED=yes`. Die
+  oder `/var/run/reboot-required` setzt `Neustart erforderlich: ja`. Die
   Detailoption `remoteLinuxReboot` („Neustart bei Bedarf ausführen“, Standard
   aus) löst dann `systemctl reboot` verzögert aus und wartet bis zu 180 s über
   die Boot-ID auf die Rückkehr. Ohne die Option wird der Bedarf nur protokolliert

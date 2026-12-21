@@ -122,6 +122,15 @@ Describe 'Kommandozeilenoptionen: Deklaration' {
         $text | Should -Match ([regex]::Escape('Confirm-WslSudoCredential -NoPasswordPrompt:$NoPasswordPrompt'))
     }
 
+    It 'verwirft ungueltige Konfigurations-JSON mit kurzem Hinweis auf Standardwerte' {
+        $text = [IO.File]::ReadAllText($scriptPath)
+        $text.Contains('function Test-MaintenanceConfigObject') | Should -Be $true
+        $text.Contains("'WinMaintenance.json ungueltig - Standardwerte werden verwendet.'") | Should -Be $true
+        $text.Contains("if (`$null -eq `$cfg -or -not (Test-MaintenanceConfigObject -Config `$cfg))") | Should -Be $true
+        $text | Should -Not -Match "Aeltere Konfigurationen fuehrten den Schritt unter 'Steam'"
+        $text | Should -Not -Match "if \(\`$stepId -eq 'Steam'\)"
+    }
+
     It 'gibt die Parameter beim UAC- und Engine-Neustart weiter' {
         $text = [IO.File]::ReadAllText($scriptPath)
         $relaunchLines = @($text -split "`r?`n" | Where-Object { $_ -match '-ArgumentList \$elevatedArguments' })

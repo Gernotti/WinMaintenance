@@ -69,7 +69,7 @@
     )
 
     $stepId = 17
-    $stepName = 'Remote Linux Systeme aktualisieren'
+    $stepName = 'Remote Linux aktualisieren'
 
     $remoteScript = @'
 #!/usr/bin/env bash
@@ -84,7 +84,7 @@ fi
 KVER="$(uname -r)"
 ARCH="$(dpkg --print-architecture)"
 BOOT_ID="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
-echo "BOOT_ID=${BOOT_ID}"
+echo "Boot-ID: ${BOOT_ID}"
 echo "=== Systemkontext ==="
 echo "Hostname: $(hostname 2>/dev/null || true)"
 if [ -r /etc/os-release ]; then
@@ -127,10 +127,7 @@ if dpkg-query -W -f='${Status}\n' "${META_PKG}" 2>/dev/null | grep -qx 'install 
 fi
 
 if [ "${HEADER_CURRENT_OK}" = "yes" ]; then
-  echo "HEADERS_ALREADY_INSTALLED=yes"
   echo "Header fuer ${KVER} bereits installiert; Installation der Header uebersprungen."
-else
-  echo "HEADERS_ALREADY_INSTALLED=no"
 fi
 
 INSTALL_PACKAGES=()
@@ -227,7 +224,11 @@ if [ -n "${CURRENT_IMAGE_VERSION}" ]; then
     fi
   done < <(dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' 'linux-image-*' 2>/dev/null | awk -F '\t' '$3 == "install ok installed" { print $1 "\t" $2 }')
 fi
-echo "REBOOT_REQUIRED=${REBOOT_REQUIRED}"
+if [ "${REBOOT_REQUIRED}" = "yes" ]; then
+  echo "Neustart erforderlich: ja"
+else
+  echo "Neustart erforderlich: nein"
+fi
 exit 0
 '@
 
@@ -358,8 +359,8 @@ exit 0
             }
 
             $outputText = [string]$sshResult.Output
-            $rebootRequired = ($outputText -match '(?m)^REBOOT_REQUIRED=yes\s*$')
-            $bootIdMatch = [regex]::Match($outputText, '(?m)^BOOT_ID=(\S+)\s*$')
+            $rebootRequired = ($outputText -match '(?m)^Neustart erforderlich:\s*ja\s*$')
+            $bootIdMatch = [regex]::Match($outputText, '(?m)^Boot-ID:\s*(\S+)\s*$')
             $bootId = if ($bootIdMatch.Success) { $bootIdMatch.Groups[1].Value } else { '' }
 
             if ($rebootRequired) {
@@ -407,7 +408,7 @@ exit 0
             return
         }
 
-        "Remote Linux Systeme: $updatedCount aktualisiert, $skippedCount uebersprungen." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        "Remote Linux: $updatedCount aktualisiert, $skippedCount uebersprungen." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Complete-MaintenanceStep -StepId $stepId -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {

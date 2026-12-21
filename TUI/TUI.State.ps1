@@ -119,7 +119,7 @@ function Get-TuiStepDefinition {
         @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Bereinigung'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
-        @{ id = 'RemoteLinux'; name = 'Remote Linux Systeme aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 20 },
+        @{ id = 'RemoteLinux'; name = 'Remote Linux aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 20 },
         @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
@@ -1058,11 +1058,10 @@ function ConvertTo-TuiConfigObject {
     foreach ($step in $State.steps) {
         $steps += [ordered]@{ id = $step.id; name = $step.name; group = $step.group; enabled = $step.enabled; timeout = $step.timeout }
         if ($step.id -eq 'Sfc1') {
-            # DISM und der zweite SFC-Durchlauf haben keine eigene TUI-Zeile
-            # mehr. Sie bleiben als eigene Ausfuehrungsschritte in der
-            # Konfiguration, damit das Skript und aeltere Fassungen sie lesen
-            # koennen. SFC 2 folgt standardmaessig automatisch DISM+SFC und
-            # kann in den Detaileinstellungen uebersteuert werden.
+            # DISM und der zweite SFC-Durchlauf haben keine eigene TUI-Zeile.
+            # Sie bleiben als eigene Ausfuehrungsschritte in der Konfiguration;
+            # SFC 2 folgt standardmaessig automatisch DISM+SFC und kann in den
+            # Detaileinstellungen uebersteuert werden.
             $dismEnabled = [bool]$State.dismRestoreHealth
             $sfc2Enabled = Get-TuiSfcSecondPassStoredValue -State $State
             $steps += [ordered]@{
@@ -1089,13 +1088,6 @@ function ConvertTo-TuiConfigObject {
 
     $config = [ordered]@{
         steps = $steps
-        javaStopProcesses = $State.javaStop
-        bloatwareAutostartDisable = $State.bloatAutostart
-        storeExternalUpdates = $State.storeExt
-        windowsUpdateCacheClear = $State.winUpdateCache
-        spybotScan = $State.spybotScan
-        condaAllEnvironments = $State.condaAllEnvironments
-        cleanupOldLogs = $State.cleanupOldLogs
     }
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $key = [string]$definition.ConfigKey
@@ -1138,21 +1130,100 @@ function Export-TuiConfig {
     Set-Content -LiteralPath $Path -Value $json -Encoding UTF8
 }
 
+function Test-TuiConfigObject {
+    <#
+    .SYNOPSIS
+        Prueft ein Konfigurationsobjekt auf das aktuelle JSON-Schema.
+
+    .DESCRIPTION
+        Akzeptiert nur die vollstaendige aktuelle Struktur: alle Schritte mit
+        id, name, group, enabled und timeout sowie alle Detailoptionen in der
+        erwarteten Schreibweise. Alte oder unvollstaendige Schemata gelten als
+        ungueltig und werden nicht uebernommen.
+
+    .EXAMPLE
+        Test-TuiConfigObject -Config $config
+
+    .OUTPUTS
+        System.Boolean.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowNull()]
+        $Config
+    )
+
+    if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
+
+    $expectedKeys = @('steps')
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        $key = [string]$definition.ConfigKey
+        if ($key.Contains('[')) { continue }
+        if ($expectedKeys -notcontains $key) { $expectedKeys += $key }
+    }
+    $actualPropertyNames = @($Config.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($actualPropertyNames.Count -ne $expectedKeys.Count) { return $false }
+    foreach ($key in $expectedKeys) {
+        if ($actualPropertyNames -notcontains $key) { return $false }
+    }
+
+    if ($null -eq $Config.steps -or $Config.steps -isnot [System.Array]) { return $false }
+    $entries = @($Config.steps)
+    $expectedStepIds = @(Get-TuiStepDefinition | ForEach-Object { [string]$_.id }) + @('Dism', 'Sfc2', 'DevCache')
+    if ($entries.Count -ne $expectedStepIds.Count) { return $false }
+    $seenIds = @{}
+    foreach ($entry in $entries) {
+        if ($null -eq $entry -or $entry -isnot [pscustomobject]) { return $false }
+        $entryPropertyNames = @($entry.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($entryPropertyNames.Count -ne 5) { return $false }
+        foreach ($propertyName in @('id', 'name', 'group', 'enabled', 'timeout')) {
+            if ($entryPropertyNames -notcontains $propertyName) { return $false }
+        }
+        $stepId = [string]$entry.id
+        if ([string]::IsNullOrWhiteSpace($stepId)) { return $false }
+        if ($expectedStepIds -notcontains $stepId) { return $false }
+        if ($seenIds.ContainsKey($stepId)) { return $false }
+        if ($entry.name -isnot [string] -or $entry.group -isnot [string]) { return $false }
+        if ($entry.enabled -isnot [bool]) { return $false }
+        if (-not ($entry.timeout -is [int] -or $entry.timeout -is [long])) { return $false }
+        if ([int64]$entry.timeout -lt 0 -or [int64]$entry.timeout -gt 1440) { return $false }
+        $seenIds[$stepId] = $true
+    }
+
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        $key = [string]$definition.ConfigKey
+        if ($key.Contains('[')) { continue }
+        $value = $Config.PSObject.Properties[$key].Value
+        if ($definition.ContainsKey('Derived') -and [bool]$definition.Derived) {
+            if ($value -isnot [string] -or $value -notin @('auto', 'on', 'off')) { return $false }
+        }
+        else {
+            if ($value -isnot [bool]) { return $false }
+        }
+    }
+    return $true
+}
+
 function Import-TuiConfig {
     <#
     .SYNOPSIS
         Uebernimmt eine vorhandene JSON-Konfiguration in den TUI-Zustand.
 
     .DESCRIPTION
-        Schritte werden ueber ihre Id zugeordnet; unbekannte Ids bleiben
-        unberuecksichtigt, fehlende Eintraege behalten ihren Standardwert.
-        Eine unlesbare Datei wird stillschweigend ignoriert (die TUI startet
-        dann mit Standardwerten).
+        Prueft die Datei auf das aktuelle JSON-Schema. Ungueltige, unlesbare
+        oder veraltete Dateien werden verworfen; der Zustand bleibt dann auf
+        seinen Standardwerten, und die Rueckgabe meldet Invalid = $true mit
+        einer kurzen Meldung fuer die TUI. Eine fehlende Datei ist kein Fehler.
 
     .EXAMPLE
         Import-TuiConfig -State $state -Path '.\WinMaintenance.json'
+
+    .OUTPUTS
+        PSCustomObject mit Loaded, Invalid und Message.
     #>
     [CmdletBinding()]
+    [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory = $true)]
         $State,
@@ -1161,56 +1232,49 @@ function Import-TuiConfig {
         [string]$Path
     )
 
-    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return [pscustomobject]@{ Loaded = $false; Invalid = $false; Message = '' }
+    }
 
+    $config = $null
     try {
-        $config = (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) | ConvertFrom-Json
+        $config = (Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop) | ConvertFrom-Json -ErrorAction Stop
     }
     catch {
-        return
+        $config = $null
     }
-    if ($null -eq $config) { return }
+    if ($null -eq $config -or -not (Test-TuiConfigObject -Config $config)) {
+        return [pscustomobject]@{
+            Loaded = $false
+            Invalid = $true
+            Message = 'Konfiguration ungueltig - Standardwerte werden verwendet.'
+        }
+    }
 
-    if ($null -ne $config.steps) {
-        $byId = @{}
-        foreach ($entry in $config.steps) { $byId[$entry.id] = $entry }
-        # Aeltere Konfigurationen fuehrten den Schritt unter der Id 'Steam'.
-        if (-not $byId.ContainsKey('Games') -and $byId.ContainsKey('Steam')) {
-            $byId['Games'] = $byId['Steam']
-        }
-        foreach ($step in $State.steps) {
-            if ($byId.ContainsKey($step.id)) {
-                $step.enabled = [bool]$byId[$step.id].enabled
-                $step.timeout = [int]$byId[$step.id].timeout
-            }
-        }
-        # DISM und SFC 2 sind keine eigenen TUI-Zeilen mehr, bleiben aber in
-        # der Konfiguration. DISM steuert die Unteroption von SFC ScanNow.
-        if ($byId.ContainsKey('Dism')) {
-            $State.dismRestoreHealth = [bool]$byId['Dism'].enabled
-            if ($null -ne $byId['Dism'].timeout) { $State.dismTimeout = [int]$byId['Dism'].timeout }
-        }
-        # Der frueher eigene Schalter fuer Entwickler-Caches wird ignoriert:
-        # die Leerung laeuft jetzt automatisch mit der Datentraegerbereinigung.
+    $byId = @{}
+    foreach ($entry in $config.steps) { $byId[[string]$entry.id] = $entry }
+    foreach ($step in $State.steps) {
+        $entry = $byId[$step.id]
+        $step.enabled = [bool]$entry.enabled
+        $step.timeout = [int]$entry.timeout
     }
+    $dismEntry = $byId['Dism']
+    $State.dismRestoreHealth = [bool]$dismEntry.enabled
+    $State.dismTimeout = [int]$dismEntry.timeout
 
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $configKey = [string]$definition.ConfigKey
         if ($configKey.Contains('[')) { continue }
-        $property = $config.PSObject.Properties[$configKey]
-        if ($null -eq $property -or $null -eq $property.Value) { continue }
+        $value = $config.PSObject.Properties[$configKey].Value
         if ($definition.ContainsKey('Derived') -and [bool]$definition.Derived) {
-            $mode = [string]$property.Value
-            if ($mode -in @('auto', 'on', 'off')) {
-                $State[$definition.Flag] = $mode
-            }
+            $State[$definition.Flag] = [string]$value
         }
         else {
-            $State[$definition.Flag] = [bool]$property.Value
+            $State[$definition.Flag] = [bool]$value
         }
     }
-    # Fehlt devCache in einer aelteren Konfiguration, bleibt der Modus 'auto'
-    # (Kopplung an die Datentraegerbereinigung) erhalten.
+
+    return [pscustomobject]@{ Loaded = $true; Invalid = $false; Message = '' }
 }
 
 function Reset-TuiState {
