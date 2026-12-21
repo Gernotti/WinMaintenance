@@ -114,6 +114,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         ([regex]::Matches($text, [regex]::Escape('Update-Cache vorher sicher leeren'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Alle Environments vollstaendig aktualisieren'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Alte WinMaintenance-Logs löschen'))).Count | Should -Be 1
+        ([regex]::Matches($text, [regex]::Escape('Neustart Remote-Geräte'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Entwickler-Caches leeren'))).Count | Should -Be 0
     }
 

@@ -201,7 +201,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | VolumeCache/cleanmgr, Papierkorb (nach 2 Versuchen), Temp-Verzeichnis |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | pip/NuGet fehlt, .NET-SDK fehlt, Cache-Verzeichnis, Cache-Bereinigung |
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
-| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler, Neustart erforderlich |
+| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler, Neustart angefordert oder erforderlich (Option deaktiviert) |
 | 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Laufwerk, Watchdog, `defrag` |
 | 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan |
 | 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Spybot fehlt, Signaturupdate, Scan, Funde |

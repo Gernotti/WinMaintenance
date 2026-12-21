@@ -17,7 +17,9 @@
         wird mit Warnung uebersprungen; Fehler bei der Aktualisierung
         fuehren zum Scheitern des Schritts, die uebrigen Geraete werden
         weiter bearbeitet. Mit -RebootIfRequired wird bei Neustartbedarf
-        ein Neustart ausgeloest und ueber die Boot-ID bestaetigt.
+        ein Neustart ausgeloest und ueber die Boot-ID bestaetigt; mit
+        -ForceReboot wird jedes erfolgreich aktualisierte Geraet unabhaengig
+        vom Neustartbedarf neu gestartet (hoechstens ein Neustart je Geraet).
 
         Das sudo-Passwort wird nur ueber die Standardeingabe uebergeben und
         nie protokolliert; auf Geraeten mit NOPASSWD ist kein Passwort
@@ -32,6 +34,12 @@
     .PARAMETER RebootIfRequired
         Loest bei erkanntem Neustartbedarf einen Neustart aus und wartet auf
         die Rueckkehr des Geraets. Ohne Angabe wird der Bedarf nur gemeldet.
+
+    .PARAMETER ForceReboot
+        Startet jedes erfolgreich aktualisierte Geraet neu, unabhaengig davon,
+        ob ein neuerer Kernel oder /var/run/reboot-required einen Neustart
+        verlangt, und wartet auf die Rueckkehr. Zusammen mit
+        -RebootIfRequired erfolgt trotzdem nur ein Neustart je Geraet.
 
     .PARAMETER NoPasswordPrompt
         Fragt kein sudo-Passwort ab; ohne gueltigen Zugang wird das Geraet
@@ -49,6 +57,9 @@
 
     .EXAMPLE
         Update-RemoteLinuxSystem -DeviceId RPi3 -RebootIfRequired -NoPasswordPrompt
+
+    .EXAMPLE
+        Update-RemoteLinuxSystem -DeviceId RPi3,RPi5 -ForceReboot -NoPasswordPrompt
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
         Justification = 'CredentialDirectory ist der Pfad zum Verzeichnis der DPAPI-verschluesselten Passwortdateien, kein Klartextpasswort.')]
@@ -60,6 +71,8 @@
         [int]$TimeoutMinutes = 20,
 
         [switch]$RebootIfRequired,
+
+        [switch]$ForceReboot,
 
         [switch]$NoPasswordPrompt,
 
@@ -363,8 +376,18 @@ exit 0
             $bootIdMatch = [regex]::Match($outputText, '(?m)^Boot-ID:\s*(\S+)\s*$')
             $bootId = if ($bootIdMatch.Success) { $bootIdMatch.Groups[1].Value } else { '' }
 
-            if ($rebootRequired) {
-                if ($RebootIfRequired) {
+            $forceReboot = [bool]$ForceReboot
+            if ($forceReboot -or $rebootRequired) {
+                $triggerReboot = $forceReboot -or ([bool]$RebootIfRequired -and $rebootRequired)
+                if ($triggerReboot) {
+                    if ($forceReboot) {
+                        $rebootRequestMessage = 'Neustart angefordert (Option "Neustart Remote-Geraete"), unabhaengig vom Bedarf.'
+                    }
+                    else {
+                        $rebootRequestMessage = 'Neustart angefordert (Option "Neustart bei Bedarf ausfuehren").'
+                    }
+                    $rebootRequestMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceEvent -Message "Remote Linux $($device.DisplayName): $rebootRequestMessage" -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Info) -Type Information
                     $rebootPassword = Get-RemoteLinuxSudoCredentialText -DeviceId $device.Id
                     if ($null -eq $rebootPassword) {
                         $rebootWarning = 'Neustart nicht ausgeloest: sudo-Zugang nicht im Speicher verfuegbar.'
@@ -386,7 +409,7 @@ exit 0
                     }
                 }
                 else {
-                    $rebootMessage = 'Neustart erforderlich (Kernel/Firmware); Option "Neustart bei Bedarf ausfuehren" ist deaktiviert.'
+                    $rebootMessage = 'Neustart erforderlich (Kernel/Firmware); weder "Neustart bei Bedarf ausfuehren" noch "Neustart Remote-Geraete" ist aktiviert.'
                     $rebootMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                     Write-MaintenanceEvent -Message "Remote Linux $($device.DisplayName): $rebootMessage" -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Info) -Type Information
                 }

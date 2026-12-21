@@ -104,7 +104,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,2,3,8,10,16,17,18'
+        ($rows -join ',') | Should -Be '0,2,3,8,10,13,16,17,18'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -191,6 +191,30 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
         $descriptor.Flag | Should -Be 'storeExt'
         $descriptor.Label | Should -Match 'Store-fremde Apps'
+    }
+
+    It 'beschreibt die Remote-Linux-Zeile als Unteroption fuer den Neustart' {
+        $state = New-TuiState
+        $index = Find-TuiStepIndex -State $state -Id 'RemoteLinux'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
+        $descriptor.Id | Should -Be 'RemoteLinux'
+        $descriptor.Flag | Should -Be 'remoteLinuxRebootForce'
+        $descriptor.Label | Should -Be 'Neustart Remote-Geräte'
+        $descriptor.Enabled | Should -Be $false
+        $descriptor.Gated | Should -Be $true
+        $descriptor.Usable | Should -Be $true
+
+        $state.pane = 1
+        $state.cursor = $index
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.remoteLinuxRebootForce | Should -Be $true
+
+        # Hauptpunkt abwaehlen setzt die gekoppelte Unteroption zurueck.
+        $state.pane = 0
+        $state.cursor = $index
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.steps[$index].enabled | Should -Be $false
+        $state.remoteLinuxRebootForce | Should -Be $false
     }
 
     It 'beschreibt die Conda-Zeile als Unteroption fuer die Environments' {
@@ -869,7 +893,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 53
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 54
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
@@ -881,8 +905,8 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         ($cli.Label -join '|') | Should -Match 'opencode'
         ($cli.Label -join '|') | Should -Match 'OpenSpec'
         ($cli.Label -join '|') | Should -Match 'OCCT'
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 3
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen')
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 4
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen', 'Neustart Remote-Geräte')
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Defender').Label | Should -Be @('Definitions-Update', 'Defender-Schnellscan')
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Spybot').Label | Should -Be @('Definitionen- und Programmupdate', 'Vollstaendigen System-Scan durchfuehren')
     }
@@ -998,6 +1022,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $state.spybotUpdate = $false
         $state.bloatwareNvidiaApp = $false
         $state.bloatwarePowerShell2 = $false
+        $state.remoteLinuxRebootForce = $true
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
@@ -1007,6 +1032,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $raw | Should -Match '"devCache":\s*"off"'
             $raw | Should -Match '"lyxUpdate":\s*false'
             $raw | Should -Match '"bloatwareNvidiaApp":\s*false'
+            $raw | Should -Match '"remoteLinuxRebootForce":\s*true'
 
             $gelesen = New-TuiState
             Import-TuiConfig -State $gelesen -Path $path
@@ -1020,6 +1046,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $gelesen.spybotUpdate | Should -Be $false
             $gelesen.bloatwareNvidiaApp | Should -Be $false
             $gelesen.bloatwarePowerShell2 | Should -Be $false
+            $gelesen.remoteLinuxRebootForce | Should -Be $true
             # Nicht gesetzte Werte bleiben auf dem Standard.
             $gelesen.gameEpic | Should -Be $true
             $gelesen.miktexPackages | Should -Be $true

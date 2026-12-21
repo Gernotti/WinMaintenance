@@ -152,7 +152,8 @@ function Get-TuiOptionDefinition {
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $false; RequiresElevation = $true },
         @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true; RequiresElevation = $true },
-        @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false }
+        @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false },
+        @{ StepId = 'RemoteLinux'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Gated = $true; RequiresElevation = $false }
     )
 }
 
@@ -360,6 +361,12 @@ function Get-TuiDetailOptionDefinition {
         ConfigKey = 'remoteLinuxReboot'; Hint = 'nur bei neuerem Kernel oder reboot-required'
         Description = 'Startet ein Gerät nach erfolgreicher Aktualisierung neu, wenn ein neuerer Kernel oder /var/run/reboot-required einen Neustart verlangt; wartet auf die Rückkehr.'
     }
+    $options += @{
+        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Default = $false
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'remoteLinuxRebootForce'; Hint = 'startet alle ausgewählten Geräte immer neu'
+        Description = 'Startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung neu – unabhängig davon, ob ein neuerer Kernel oder /var/run/reboot-required einen Neustart verlangt; wartet auf die Rückkehr.'
+    }
     return $options
 }
 
@@ -429,7 +436,7 @@ function Get-TuiDetailStepNote {
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
-        'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert; ein Neustart erfolgt nur mit aktivierter Option.' }
+        'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
         'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
         'Store' { return 'Hinweis: Store-fremde Apps werden zusätzlich über winget aktualisiert; nur bei aktivem Hauptpunkt schaltbar.' }

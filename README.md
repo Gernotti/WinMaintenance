@@ -126,7 +126,8 @@ Upgrade, Bloatware deinstallieren, Java-Updates, MiKTeX/LaTeX Update,
 ArtCraft-Apps aktualisieren, Spiele aktualisieren, VirtualBox-Update, Conda
 Update (Python), CLI-Tools aktualisieren, Datenträgerbereinigung (Unteroption:
 Alte WinMaintenance-Logs löschen), DISM WinSxS-Bereinigung, Ubuntu-Update (WSL),
-Remote Linux aktualisieren, Defragmentierung, Defender Update +
+Remote Linux aktualisieren (Unteroption: Neustart Remote-Geräte),
+Defragmentierung, Defender Update +
 Schnellscan, Spybot-Update, Microsoft Store Updates, Windows Update.
 Entwickler-Caches leeren hat keinen eigenen TUI-Eintrag und läuft automatisch
 mit der Datenträgerbereinigung.
@@ -167,8 +168,10 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
   JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14 Raspberry Pi 3B
-  (pi3, an), Raspberry Pi 5 (docker, an) und „Neustart bei Bedarf ausführen“
-  (aus); #16 Definitions-Update und Defender-Schnellscan (je an); #17
+  (pi3, an), Raspberry Pi 5 (docker, an), „Neustart bei Bedarf ausführen“
+  (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
+  Unteroption auf dem Hauptbild in der rechten Spalte); #16 Definitions-Update
+  und Defender-Schnellscan (je an); #17
   Definitionen- und Programmupdate (an) sowie vollständiger System-Scan (aus).
   Wird der System-Scan eingeschaltet, aktiviert er das Definitionen-Update als
   Vorschlag mit; beide bleiben danach unabhängig schaltbar. #19 Update-Cache
@@ -185,7 +188,7 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
   `cliPiExtensions`, `cliPester`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
   `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
-  `remoteLinuxRPi5`, `remoteLinuxReboot` sowie die 17 booleschen
+  `remoteLinuxRPi5`, `remoteLinuxReboot`, `remoteLinuxRebootForce` sowie die 17 booleschen
   `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Die JSON wird ausschließlich im
   aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
   werden verworfen, und die TUI bzw. das Skript fällt mit einem kurzen Hinweis
@@ -654,7 +657,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
-| `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte (pi3, docker) per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart |
+| `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte (pi3, docker) per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan` |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
@@ -1954,8 +1957,13 @@ apt-get -y autoclean
   oder `/var/run/reboot-required` setzt `Neustart erforderlich: ja`. Die
   Detailoption `remoteLinuxReboot` („Neustart bei Bedarf ausführen“, Standard
   aus) löst dann `systemctl reboot` verzögert aus und wartet bis zu 180 s über
-  die Boot-ID auf die Rückkehr. Ohne die Option wird der Bedarf nur protokolliert
-  (EventID 11704).
+  die Boot-ID auf die Rückkehr. Die zusätzliche Unteroption
+  `remoteLinuxRebootForce` („Neustart Remote-Geräte“, Standard aus, auf dem
+  Hauptbild und in den Detaileinstellungen schaltbar) startet jedes in den
+  Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung
+  unabhängig vom Neustartbedarf neu (`-ForceReboot`). Sind beide Optionen aktiv,
+  erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
+  ein Bedarf nur protokolliert (EventID 11704).
 - **sudo-Zugang:** NOPASSWD wird automatisch erkannt (der Raspberry Pi 3B nutzt
   dies im Referenznetz). Andernfalls liegt das Passwort DPAPI-verschlüsselt als
   `remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`

@@ -353,6 +353,63 @@ Describe 'Update-RemoteLinuxSystem' {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'startet mit -ForceReboot ein Geraet auch ohne Neustartbedarf neu' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "Boot-ID: abc123`nNeustart erforderlich: nein`n"; ErrorOutput = ''; TimedOut = $false }
+            }
+            Mock Invoke-RemoteLinuxReboot {
+                param($SshAlias, $StandardInput, $PreviousBootId, $TimeoutSeconds)
+                $null = $SshAlias, $StandardInput, $PreviousBootId, $TimeoutSeconds
+                [pscustomobject]@{ Triggered = $true; Rebooted = $true; NewBootId = 'def456'; Message = 'Neustart bestaetigt (Boot-ID def456).' }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -ForceReboot -NoPasswordPrompt -LogPath $logFile
+
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Neustart angefordert \(Option "Neustart Remote-Geraete"\), unabhaengig vom Bedarf'
+                $content | Should -Match 'Neustart bestaetigt'
+                Should -Invoke Invoke-RemoteLinuxReboot -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $SshAlias -eq 'pi3' -and $PreviousBootId -eq 'abc123'
+                }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11704 }
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'startet mit -ForceReboot und -RebootIfRequired trotzdem nur einmal neu' {
+            Mock Write-EventLog { }
+            Mock Confirm-RemoteLinuxSudoCredential {
+                [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
+            }
+            Mock Get-RemoteLinuxSudoCredentialText { '' }
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "Boot-ID: abc123`nNeustart erforderlich: ja`n"; ErrorOutput = ''; TimedOut = $false }
+            }
+            Mock Invoke-RemoteLinuxReboot {
+                [pscustomobject]@{ Triggered = $true; Rebooted = $true; NewBootId = 'def456'; Message = 'Neustart bestaetigt (Boot-ID def456).' }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-RemoteLinuxSystem -DeviceId 'RPi3' -RebootIfRequired -ForceReboot -NoPasswordPrompt -LogPath $logFile
+
+                Should -Invoke Invoke-RemoteLinuxReboot -Times 1 -Exactly -Scope It
+                (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'unabhaengig vom Bedarf'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 
@@ -366,14 +423,17 @@ Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
         $text.IndexOf("# 17. Remote Linux aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 16. Ubuntu-Update (WSL)')
         $text.IndexOf("# 17. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 18. Defragmentierung')
         $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
+        $text.Contains('-ForceReboot:$script:remoteLinuxRebootForce') | Should -Be $true
         $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true
     }
 
-    It 'enthaelt die Konfigurationsschluessel remoteLinuxRPi3, remoteLinuxRPi5 und remoteLinuxReboot' {
+    It 'enthaelt die Konfigurationsschluessel remoteLinuxRPi3, remoteLinuxRPi5, remoteLinuxReboot und remoteLinuxRebootForce' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $stateText = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.State.ps1') -Raw
         $stateText | Should -Match "ConfigKey = 'remoteLinuxRPi3'"
         $stateText | Should -Match "ConfigKey = 'remoteLinuxRPi5'"
         $stateText | Should -Match "ConfigKey = 'remoteLinuxReboot'"
+        $stateText | Should -Match "ConfigKey = 'remoteLinuxRebootForce'"
+        $stateText | Should -Match "Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'"
     }
 }

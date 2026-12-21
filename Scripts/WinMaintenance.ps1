@@ -1070,6 +1070,7 @@ $script:defenderQuickScan = $true
 $script:remoteLinuxRPi3 = $true
 $script:remoteLinuxRPi5 = $true
 $script:remoteLinuxReboot = $false
+$script:remoteLinuxRebootForce = $false
 $script:bloatwareOptionMap = [ordered]@{
     bloatwareNvidiaApp = 'NVIDIA App'
     bloatwareNvidiaHdAudio = 'NVIDIA HD-Audiotreiber'
@@ -1126,6 +1127,7 @@ $script:booleanOptionMap = [ordered]@{
     remoteLinuxRPi3 = 'remoteLinuxRPi3'
     remoteLinuxRPi5 = 'remoteLinuxRPi5'
     remoteLinuxReboot = 'remoteLinuxReboot'
+    remoteLinuxRebootForce = 'remoteLinuxRebootForce'
 }
 foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
     $script:booleanOptionMap[$bloatFlag] = $bloatFlag
@@ -3591,7 +3593,7 @@ if ($script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt
         $remoteDeviceIds = @()
         if ($script:remoteLinuxRPi3) { $remoteDeviceIds += 'RPi3' }
         if ($script:remoteLinuxRPi5) { $remoteDeviceIds += 'RPi5' }
-        Update-RemoteLinuxSystem -DeviceId $remoteDeviceIds -TimeoutMinutes $script:remoteLinuxTimeoutMinutes -RebootIfRequired:$script:remoteLinuxReboot -NoPasswordPrompt
+        Update-RemoteLinuxSystem -DeviceId $remoteDeviceIds -TimeoutMinutes $script:remoteLinuxTimeoutMinutes -RebootIfRequired:$script:remoteLinuxReboot -ForceReboot:$script:remoteLinuxRebootForce -NoPasswordPrompt
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

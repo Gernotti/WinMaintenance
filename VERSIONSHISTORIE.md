@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 21. Dezember 2026 · Aktuelle Version: 0.59.1
+Stand: 21. Dezember 2026 · Aktuelle Version: 0.60.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.59.1 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.60.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,10 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.60.0 - 2026-12-21
+
+- Neue Unteroption **„Neustart Remote-Geräte“** (`remoteLinuxRebootForce`, Standard aus) beim Punkt `Remote Linux aktualisieren`: in den Detaileinstellungen und zugleich als frei auswählbare Unteroption auf dem Hauptbild (rechte Spalte) schaltbar. `Update-RemoteLinuxSystem` erhält `-ForceReboot` und startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung unabhängig vom Neustartbedarf neu; sind beide Neustartoptionen aktiv, erfolgt nur ein Neustart je Gerät. Gekoppelt an den aktiven Hauptpunkt; Deaktivieren setzt die Option zurück. Konfigurationsschema jetzt 22 Schritte und 54 Detailoptionen (53 JSON-Felder); Tests für Hauptbild, Detailseite, Konfig-Roundtrip und erzwungenen Neustart ergänzt. Realtest auf `pi3`: Update mit `Neustart erforderlich: nein`, danach erzwungener Neustart und bestätigte neue Boot-ID.
 
 ## 0.59.1 - 2026-12-21
 
