@@ -159,8 +159,12 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
   Schlüssel, Status, Abhängigkeit, Typ, ggf. Regel und Wirkung. Die Hinweise
   unter der Liste nutzen die volle Bildschirmbreite.
-- Aufgefächerte Optionen (Standardwerte in Klammern): #3 17 Bloatware-Programme
-  einzeln (an) plus Bloatware-Autostarts (an); #5 MiKTeX-Paketdatenbank,
+- Aufgefächerte Optionen (Standardwerte in Klammern): #3 16 Bloatware-Programme
+  einzeln (an) sowie die zwei Autostart-Unterpunkte Java Auto Updater (jusched)
+  und JackettService (je an; Hinweis `Autostart · Autostart aus`); die
+  summierende Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild
+  zeigt bei Teilbelegung `[·]` und schaltet mit der Leertaste zuerst alle aus
+  (`[·]` → `[ ]` → `[x]` → `[ ]`); #5 MiKTeX-Paketdatenbank,
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #7 Steam, Ubisoft Connect,
   Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
@@ -185,13 +189,13 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
   `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
   `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
-  `remoteLinuxRPi5`, `remoteLinuxReboot`, `remoteLinuxRebootForce` sowie die 17 booleschen
-  `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Die JSON wird ausschließlich im
+  `remoteLinuxRPi5`, `remoteLinuxReboot`, `remoteLinuxRebootForce` sowie die 18 booleschen
+  `bloatwareNvidiaApp` … `bloatwarePowerShell2`, `bloatwareJavaAutoUpdater` und `bloatwareJackettService`. Die JSON wird ausschließlich im
   aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
   werden verworfen, und die TUI bzw. das Skript fällt mit einem kurzen Hinweis
   auf die Standardwerte zurück. `-AllSteps` lässt die
   Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
-  Zusatz-Unteroptionen aus (`javaStopProcesses`, `bloatwareAutostartDisable`,
+  Zusatz-Unteroptionen aus (`javaStopProcesses`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
   `condaAllEnvironments`, `cleanupOldLogs`); `-IncludeAllOptions` schaltet
   diese ein. Die abgeleiteten Modi `sfcSecondPass` und `devCache` bleiben auf
@@ -1258,7 +1262,7 @@ Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
 unabsichtlich mitinstalliert werden. Die Liste steht in
 `Private/Get-BloatwareDefinition.ps1` (derzeit NVIDIA App, NVIDIA
 HD-Audiotreiber, Game Bar, Xbox, Xbox-Service, Microsoft Edge für Game Bar,
-Java Auto Updater `jusched` sowie die abgekündigten Microsoft-Komponenten
+Java Auto Updater `jusched`, JackettService sowie die abgekündigten Microsoft-Komponenten
 Microsoft 365 Companions, Cortana, Teams (classic), Teams Machine-Wide
 Installer, Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console
 Companion, WordPad und Windows PowerShell 2.0) und lässt sich durch einen
@@ -1301,7 +1305,9 @@ Der Eintrag `Java Auto Updater (jusched)` deaktiviert den Autostart von
 `jusched.exe` und setzt zusätzlich `EnableJavaUpdate=0` unter den
 Java-Update-Policy-Schlüsseln (32/64 Bit), damit der Auto-Updater nicht
 erneut aktiviert wird. Laufende Prozesse werden nicht beendet; die
-Deaktivierung wirkt ab der nächsten Anmeldung.
+Deaktivierung wirkt ab der nächsten Anmeldung. Der Eintrag `JackettService`
+deaktiviert den Autostart-Eintrag von `JackettService.exe`
+(`C:\ProgramData\Jackett\JackettService.exe`).
 
 Vor jeder Deinstallation wird geprüft, ob der Eintrag überhaupt installiert
 ist. Ein nicht installierter Eintrag wird übersprungen; das ist **kein
@@ -1311,7 +1317,7 @@ Eintrags fehl, werden die übrigen weiterhin versucht; der Schritt schlägt am
 Ende fehl. Der Abschluss steht als Bewertungszeile im Log, z. B.:
 
 ```text
-Bloatware: 1 von 17 unerwuenschten Programmen installiert, 1 deinstalliert.
+Bloatware: 1 von 18 unerwuenschten Programmen installiert, 1 deinstalliert.
 ```
 
 Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die
@@ -1323,16 +1329,21 @@ mit erhöhten Rechten und mit
 deaktiviertem Watchdog, damit laufende Deinstallationen nicht gewaltsam
 abgebrochen werden.
 
-Die TUI-Unteroption „Bloatware-Autostarts deaktivieren“ (Standard: **an**)
-steuert, ob Autostart-Einträge (Typ `Autostart`, z. B. Java Auto Updater)
-angefasst werden. Ausgeschaltet entfernt der Schritt nur noch Programme und
-Dienste; im Log steht dann `Autostart-Eintraege werden nicht deaktiviert
-(Unteroption aus).` In den Detaileinstellungen von #3 lassen sich zusätzlich
-die 17 Programme einzeln abwählen (Standard: alle an); die abgewählten Namen
-gehen als `-ExcludeName` an `Remove-Bloatware`. Ist der Schritt „Bloatware deinstallieren“ abgewählt, die
-Unteroption aber aktiv, deaktiviert `Disable-BloatwareAutostart` die
-Autostart-Einträge unabhängig davon (eigener Abschnitt `Bloatware-Autostarts`
-im Log). Das erfordert weiterhin Administratorrechte.
+Die TUI-Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild fasst
+die beiden Autostart-Unterpunkte in den Detaileinstellungen von #3 zusammen
+(Java Auto Updater und JackettService, Standard je **an**). Sind beide aktiv,
+zeigt sie `[x]`, bei nur einem aktiven `[·]` (hell und bedienbar) und bei
+beiden aus `[ ]`. Die Leertaste auf der summierenden Option schaltet zuerst
+alle Autostart-Unterpunkte aus und danach zwischen allen aus und allen an
+(`[·]` → `[ ]` → `[x]` → `[ ]`); die beiden Detailoptionen lassen sich
+einzeln schalten. In den Detaileinstellungen stehen zusätzlich die 16
+Bloatware-Programme (Standard: alle an) sowie die zwei Autostart-Unterpunkte
+zur Auswahl; abgewählte Namen gehen als `-ExcludeName` an `Remove-Bloatware`
+und `Disable-BloatwareAutostart`. Ist der Schritt „Bloatware deinstallieren“
+abgewählt, aber mindestens ein Autostart-Unterpunkt aktiv, deaktiviert
+`Disable-BloatwareAutostart` die ausgewählten Autostart-Einträge unabhängig
+davon (eigener Abschnitt `Bloatware-Autostarts` im Log). Das erfordert
+weiterhin Administratorrechte.
 
 ### VolumeCaches-Allowlist (cleanmgr)
 

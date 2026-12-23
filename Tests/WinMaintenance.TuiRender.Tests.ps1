@@ -132,6 +132,27 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $spybot | Should -Be 16
     }
 
+    It 'zeigt die summierende Autostart-Option bei Teilbelegung als [·] und hell' {
+        $state = New-TuiState
+        $state.bloatwareJavaAutoUpdater = $true
+        $state.bloatwareJackettService = $false
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+        $bloatRow = @($stepRows | Where-Object { (Get-RowText $_).Contains('Bloatware deinstallieren') })[0]
+
+        (Get-RowText $bloatRow).Contains('[·] Bloatware-Autostarts deaktivieren') | Should -Be $true
+        $markSegment = @($bloatRow.segments | Where-Object { $_.text.Contains('[·]') })[0]
+        $markSegment.fg | Should -Be 'White'
+
+        $state.bloatwareJavaAutoUpdater = $false
+        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
+        $bloatRow = @($stepRows | Where-Object { (Get-RowText $_).Contains('Bloatware deinstallieren') })[0]
+        (Get-RowText $bloatRow).Contains('[ ] Bloatware-Autostarts deaktivieren') | Should -Be $true
+        $markSegment = @($bloatRow.segments | Where-Object { $_.text.Contains('Bloatware-Autostarts deaktivieren') })[0]
+        $markSegment.fg | Should -Be 'DarkGray'
+    }
+
     It 'hebt die Cursorzeile in der linken Spalte hervor' {
         $state = New-TuiState
         $state.cursor = 5

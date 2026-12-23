@@ -1036,7 +1036,6 @@ $script:stepTimeout = @{
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 29
 }
 $script:javaStopProcesses = $false
-$script:bloatAutostartDisable = $true
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
 $script:spybotScan = $false
@@ -1080,6 +1079,7 @@ $script:bloatwareOptionMap = [ordered]@{
     bloatwareXboxService = 'Xbox-Service'
     bloatwareEdgeGameBar = 'Microsoft Edge fuer Game Bar'
     bloatwareJavaAutoUpdater = 'Java Auto Updater (jusched)'
+    bloatwareJackettService = 'JackettService'
     bloatwareM365Companions = 'Microsoft 365 Companions'
     bloatwareCortana = 'Cortana'
     bloatwareTeamsClassic = 'Teams (classic)'
@@ -1096,7 +1096,6 @@ foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
 }
 $script:booleanOptionMap = [ordered]@{
     javaStopProcesses = 'javaStopProcesses'
-    bloatwareAutostartDisable = 'bloatAutostartDisable'
     storeExternalUpdates = 'storeExternalUpdates'
     windowsUpdateCacheClear = 'windowsUpdateCacheClear'
     spybotScan = 'spybotScan'
@@ -1138,7 +1137,7 @@ foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
 # Zusatz-Unteroptionen). Die Detaileinstellungen behalten ihre Standardwerte,
 # damit -AllSteps weiterhin alle Wartungsschritte vollstaendig ausfuehrt.
 $script:allStepsOptionVariables = @(
-    'javaStopProcesses', 'bloatAutostartDisable', 'storeExternalUpdates',
+    'javaStopProcesses', 'storeExternalUpdates',
     'windowsUpdateCacheClear', 'spybotScan', 'condaAllEnvironments', 'cleanupOldLogs'
 )
 $script:bloatwareExcludedNames = ''
@@ -1385,8 +1384,10 @@ if ($restrictedMode) {
     # Unteroptionen mit erhoehten Rechten: der Spybot-System-Scan reinigt
     # Registry und Dateien systemweit und bleibt ohne UAC aus.
     $script:spybotScan = $false
-    # Autostart-Eintraege liegen auch unter HKLM; die Unteroption bleibt aus.
-    $script:bloatAutostartDisable = $false
+    # Autostart-Eintraege liegen auch unter HKLM; die Autostart-Unterpunkte
+    # bleiben ohne UAC aus.
+    $script:bloatwareJavaAutoUpdater = $false
+    $script:bloatwareJackettService = $false
     # Der Windows-Update-Cache erfordert Administratorrechte.
     $script:windowsUpdateCacheClear = $false
 }
@@ -1416,6 +1417,13 @@ foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
     if (-not [bool]$bloatValue) { $excludedBloatware += [string]$script:bloatwareOptionMap[$bloatFlag] }
 }
 $script:bloatwareExcludedNames = $excludedBloatware -join ';'
+$bloatAutostartSelected = $false
+foreach ($autostartFlag in @('bloatwareJavaAutoUpdater', 'bloatwareJackettService')) {
+    if ([bool](Get-Variable -Name $autostartFlag -Scope Script).Value) {
+        $bloatAutostartSelected = $true
+    }
+}
+$script:bloatAutostartSelected = $bloatAutostartSelected
 
 # WSL: per -SkipWslUpdate oder ohne apt-Distribution in jedem Fall aus. Hat
 # das TUI ein sudo-Passwort erfolgreich geprueft und gespeichert, gilt der
@@ -3283,30 +3291,29 @@ if ($script:stepEnabled['Choco']) {
 #    unerwuenschte Programme direkt wieder verschwinden. Der Watchdog ist
 #    standardmaessig deaktiviert (Timeout 0): Deinstallationen duerfen nicht
 #    gewaltsam abgebrochen werden. Wird im TUI ein Timeout gesetzt,
-#    greift er wie bei jedem anderen Schritt. Die TUI-Unteroption
-#    'Bloatware-Autostarts deaktivieren' steuert -SkipAutostart.
+#    greift er wie bei jedem anderen Schritt. Die abgewaehlten Eintraege
+#    (Bloatware-Programme und Autostart-Unterpunkte) gehen als -ExcludeName
+#    an Remove-Bloatware.
 # ============================================================
 if ($script:stepEnabled['Bloatware']) {
     # Unterpunkte fuer den Fortschrittsbalken: die konfigurierten
     # Bloatware-Eintraege in der Reihenfolge, in der Remove-Bloatware sie
-    # abarbeitet. So erscheint schon beim ersten Lauf 'Unterpunkt i/17'.
+    # abarbeitet. So erscheint schon beim ersten Lauf 'Unterpunkt i/n'.
     $bloatwareExcluded = @($script:bloatwareExcludedNames -split ';' | Where-Object { $_ })
     $bloatwareSubSteps = @(
         & $maintenanceModule {
-            param($IncludeAutostart, $ExcludedNames)
+            param($ExcludedNames)
             $allDefinitions = @(Get-BloatwareDefinition)
-            $selectedDefinitions = @($allDefinitions | Where-Object {
-                    ($ExcludedNames -notcontains $_.Name) -and ($IncludeAutostart -or $_.Type -ne 'Autostart')
-                })
+            $selectedDefinitions = @($allDefinitions | Where-Object { $ExcludedNames -notcontains $_.Name })
             @($selectedDefinitions | ForEach-Object { [string]$_.Name })
-        } $script:bloatAutostartDisable $bloatwareExcluded
+        } $bloatwareExcluded
     )
     if ($bloatwareSubSteps.Count -eq 0) {
         Write-MaintenanceStepSkip -DisplayName 'Bloatware deinstallieren' -Reason 'Alle Bloatware-Eintraege in den Detaileinstellungen abgewaehlt.'
     }
     else {
         $stepExit = Invoke-MaintenanceStep -DisplayName 'Bloatware deinstallieren' -StepExitCode 5 -WatchdogMinutes $script:stepTimeout['Bloatware'] -SubStepNames $bloatwareSubSteps -Action {
-            Remove-Bloatware -SkipAutostart:(-not $script:bloatAutostartDisable) -ExcludeName @($script:bloatwareExcludedNames -split ';' | Where-Object { $_ })
+            Remove-Bloatware -ExcludeName @($script:bloatwareExcludedNames -split ';' | Where-Object { $_ })
         }
         if ($stepExit -ne 0) { $ExitCode = $stepExit }
     }
@@ -3314,15 +3321,16 @@ if ($script:stepEnabled['Bloatware']) {
     Write-MaintenanceStepSkip -DisplayName 'Bloatware deinstallieren'
 }
 
-# Unteroption entkoppelt: Autostarts auch deaktivieren, wenn der
-# Deinstallationsschritt abgewaehlt ist (erfordert Administratorrechte).
-if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartDisable -and -not $restrictedMode) {
+# Autostart-Unterpunkte sind entkoppelt: ausgewaehlte Autostarts auch
+# deaktivieren, wenn der Deinstallationsschritt abgewaehlt ist (erfordert
+# Administratorrechte).
+if (-not $script:stepEnabled['Bloatware'] -and $script:bloatAutostartSelected -and -not $restrictedMode) {
     Write-Host "`n>>> Starte: Bloatware-Autostarts deaktivieren" -ForegroundColor Yellow
     try {
         & $maintenanceModule {
-            param($LogPath)
-            Disable-BloatwareAutostart -LogPath $LogPath
-        } $session.LogPath
+            param($LogPath, $ExcludedNames)
+            Disable-BloatwareAutostart -LogPath $LogPath -ExcludeName $ExcludedNames
+        } $session.LogPath (($script:bloatwareExcludedNames -split ';') | Where-Object { $_ })
         Write-Host 'Bloatware-Autostarts deaktiviert.' -ForegroundColor Green
     }
     catch {

@@ -396,7 +396,7 @@ function ConvertFrom-AnsiEscape {
     return ($Text -replace "$([char]27)\[[0-?]*[ -/]*[@-~]", '')
 }
 
-function Get-TextSlice {
+function Get-TextPart {
     param(
         [AllowEmptyString()][string]$Line,
         [int]$Start,
@@ -940,7 +940,7 @@ function ConvertFrom-WingetTable {
         elseif ($sourcePos -gt $idPos) {
             $idEnd = $sourcePos
         }
-        $id = Get-TextSlice -Line $line -Start $idPos -End $idEnd
+        $id = Get-TextPart -Line $line -Start $idPos -End $idEnd
         if ([string]::IsNullOrWhiteSpace($id) -or $id -match '\s' -or $id -match '^-+$') {
             continue
         }
@@ -955,7 +955,7 @@ function ConvertFrom-WingetTable {
             elseif ($sourcePos -gt $versionPos) {
                 $versionEnd = $sourcePos
             }
-            $version = Get-TextSlice -Line $line -Start $versionPos -End $versionEnd
+            $version = Get-TextPart -Line $line -Start $versionPos -End $versionEnd
         }
         $available = ''
         if ($availablePos -ge 0) {
@@ -963,11 +963,11 @@ function ConvertFrom-WingetTable {
             if ($sourcePos -gt $availablePos) {
                 $availableEnd = $sourcePos
             }
-            $available = Get-TextSlice -Line $line -Start $availablePos -End $availableEnd
+            $available = Get-TextPart -Line $line -Start $availablePos -End $availableEnd
         }
         $source = ''
         if ($sourcePos -ge 0) {
-            $source = Get-TextSlice -Line $line -Start $sourcePos -End -1
+            $source = Get-TextPart -Line $line -Start $sourcePos -End -1
         }
         $rows.Add([pscustomobject]@{
                 Name = ($name -replace [string][char]0x2026, '').Trim()
@@ -1020,13 +1020,13 @@ function ConvertFrom-WingetPinList {
             continue
         }
         $idEnd = if ($nextPos -gt $idPos) { $nextPos } else { $line.Length }
-        $id = Get-TextSlice -Line $line -Start $idPos -End $idEnd
+        $id = Get-TextPart -Line $line -Start $idPos -End $idEnd
         if ([string]::IsNullOrWhiteSpace($id) -or $id -match '\s') {
             continue
         }
         $pinText = 'Pin aktiv'
         if ($pinMatch.Success -and $pinMatch.Index -gt $idPos) {
-            $pinValue = Get-TextSlice -Line $line -Start $pinMatch.Index -End -1
+            $pinValue = Get-TextPart -Line $line -Start $pinMatch.Index -End -1
             if (-not [string]::IsNullOrWhiteSpace($pinValue)) {
                 $pinText = $pinValue
             }

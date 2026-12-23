@@ -7,7 +7,7 @@
         Prueft die in 'Get-BloatwareDefinition' hinterlegten Eintraege
         (standardmaessig NVIDIA App, NVIDIA HD-Audiotreiber, Game Bar, Xbox,
         Xbox-Service, Microsoft Edge fuer Game Bar, Java Auto Updater
-        (jusched) sowie die abgekuendigten Microsoft-Komponenten Microsoft 365
+        (jusched), JackettService sowie die abgekuendigten Microsoft-Komponenten Microsoft 365
         Companions, Cortana, Teams (classic), Teams Machine-Wide Installer,
         Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console
         Companion, WordPad und Windows PowerShell 2.0) und entfernt sie,
@@ -69,8 +69,9 @@
 
     .PARAMETER SkipAutostart
         Deaktiviert keine Autostart-Eintraege (Typ 'Autostart', z. B. Java
-        Auto Updater). Entspricht der TUI-Unteroption 'Bloatware-Autostarts
-        deaktivieren' im ausgeschalteten Zustand.
+        Auto Updater und JackettService). Einzelne Autostart-Eintraege lassen
+        sich ueber -ExcludeName abwaehlen; die TUI-Unterpunkte werden darueber
+        gesteuert.
 
     .EXAMPLE
         Remove-Bloatware

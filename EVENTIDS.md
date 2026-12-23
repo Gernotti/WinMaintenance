@@ -156,7 +156,7 @@ weiterhin der Schrittposition.
 
 | Schritt | Teile (Bit 1, 2, 4, …) |
 |---|---|
-| 5 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-SkipAutostart` gefiltert) |
+| 5 Bloatware | Einträge aus `Get-BloatwareDefinition` (nach `-Name`/`-ExcludeName`/`-SkipAutostart` gefiltert) |
 | 7 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB, LyX |
 | 8 Java | x64, x86 |
 | 9 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |

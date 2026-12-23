@@ -401,8 +401,71 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.steps[$bloat].enabled = $false
         $state.pane = 1
         $state.cursor = $bloat
+        $state.bloatwareJavaAutoUpdater | Should -Be $true
+        $state.bloatwareJackettService | Should -Be $true
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.bloatAutostart | Should -Be $false
+        $state.bloatwareJavaAutoUpdater | Should -Be $false
+        $state.bloatwareJackettService | Should -Be $false
+    }
+
+    It 'zeigt die summierende Autostart-Option bei Teilbelegung als teilweise aktiv' {
+        $state = New-TuiState
+        $state.bloatwareJavaAutoUpdater = $true
+        $state.bloatwareJackettService = $false
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
+
+        $descriptor.Enabled | Should -Be $true
+        $descriptor.Partial | Should -Be $true
+        $descriptor.Effective | Should -Be $true
+        $descriptor.Usable | Should -Be $true
+    }
+
+    It 'schaltet die summierende Autostart-Option ueber teilweise aus, dann an und aus' {
+        $state = New-TuiState
+        $state.bloatwareJavaAutoUpdater = $true
+        $state.bloatwareJackettService = $false
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.pane = 1
+        $state.cursor = $bloat
+
+        # [·] -> [ ]: bei Teilbelegung zuerst alle aus.
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatwareJavaAutoUpdater | Should -Be $false
+        $state.bloatwareJackettService | Should -Be $false
+        (Get-TuiOptionDescriptor -State $state -Index $bloat).Effective | Should -Be $false
+
+        # [ ] -> [x]: danach alle an.
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatwareJavaAutoUpdater | Should -Be $true
+        $state.bloatwareJackettService | Should -Be $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
+        $descriptor.Effective | Should -Be $true
+        $descriptor.Partial | Should -Be $false
+
+        # [x] -> [ ]: wieder alle aus.
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatwareJavaAutoUpdater | Should -Be $false
+        $state.bloatwareJackettService | Should -Be $false
+    }
+
+    It 'schaltet die Autostart-Unterpunkte in den Detaileinstellungen einzeln' {
+        $state = New-TuiState
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.page = 'detail'
+        $state.detailStep = 'Bloatware'
+        $state.detailCursor = 0
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatwareJavaAutoUpdater | Should -Be $false
+        $state.bloatwareJackettService | Should -Be $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
+        $descriptor.Partial | Should -Be $true
+
+        $state.detailCursor = 1
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.bloatwareJackettService | Should -Be $false
+        (Get-TuiOptionDescriptor -State $state -Index $bloat).Effective | Should -Be $false
     }
 
     It 'schaltet Unteroptionen ab, wenn der Hauptpunkt deaktiviert wird' {
@@ -628,7 +691,8 @@ Describe 'TUI: Tastenaktionen' {
         $state.steps[0].timeout = 99
         $state.spybotScan = $true
         $state.storeExt = $true
-        $state.bloatAutostart = $false
+        $state.bloatwareJavaAutoUpdater = $false
+        $state.bloatwareJackettService = $false
         $state.condaAllEnvironments = $false
         $state.cleanupOldLogs = $true
 
@@ -638,7 +702,8 @@ Describe 'TUI: Tastenaktionen' {
         $state.steps[0].timeout | Should -Be 6
         $state.spybotScan | Should -Be $false
         $state.storeExt | Should -Be $false
-        $state.bloatAutostart | Should -Be $true
+        $state.bloatwareJavaAutoUpdater | Should -Be $true
+        $state.bloatwareJackettService | Should -Be $true
         $state.condaAllEnvironments | Should -Be $true
         $state.cleanupOldLogs | Should -Be $false
     }
@@ -655,7 +720,8 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.javaStop = $true
         $state.winUpdateCache = $true
         $state.dismRestoreHealth = $true
-        $state.bloatAutostart = $false
+        $state.bloatwareJavaAutoUpdater = $false
+        $state.bloatwareJackettService = $false
         $state.condaAllEnvironments = $false
         $state.cleanupOldLogs = $true
 
@@ -672,7 +738,8 @@ Describe 'TUI: Konfigurationsdatei' {
             $gelesen.javaStop | Should -Be $true
             $gelesen.winUpdateCache | Should -Be $true
             $gelesen.dismRestoreHealth | Should -Be $true
-            $gelesen.bloatAutostart | Should -Be $false
+            $gelesen.bloatwareJavaAutoUpdater | Should -Be $false
+            $gelesen.bloatwareJackettService | Should -Be $false
             $gelesen.condaAllEnvironments | Should -Be $false
             $gelesen.cleanupOldLogs | Should -Be $true
             $gelesen.steps[3].enabled | Should -Be $false
@@ -698,7 +765,8 @@ Describe 'TUI: Konfigurationsdatei' {
             $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should -Be $true
             $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
             $state.steps[0].enabled | Should -Be $true
-            $state.bloatAutostart | Should -Be $true
+            $state.bloatwareJavaAutoUpdater | Should -Be $true
+            $state.bloatwareJackettService | Should -Be $true
             $state.condaAllEnvironments | Should -Be $true
         }
         finally {
@@ -809,7 +877,9 @@ Describe 'TUI: Konfigurationsdatei' {
         (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeFalse
         (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeTrue
         $objekt.spybotScan | Should -Be $true
-        $objekt.bloatwareAutostartDisable | Should -Be $true
+        $objekt.bloatwareJavaAutoUpdater | Should -Be $true
+        $objekt.bloatwareJackettService | Should -Be $true
+        @($objekt.PSObject.Properties.Name) | Should -Not -Contain 'bloatwareAutostartDisable'
         $objekt.storeExternalUpdates | Should -Be $false
         $objekt.windowsUpdateCacheClear | Should -Be $false
         $objekt.javaStopProcesses | Should -Be $false
@@ -897,7 +967,13 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Bloatware').Count | Should -Be 18
+        $bloat = @(Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Bloatware')
+        $bloat.Count | Should -Be 18
+        $bloat[0].Label | Should -Be 'Java Auto Updater (jusched)'
+        $bloat[1].Label | Should -Be 'JackettService'
+        $bloat[0].Hint | Should -Be 'Autostart · Autostart aus'
+        $bloat[1].Hint | Should -Be 'Autostart · Autostart aus'
+        @($bloat.Label) | Should -Not -Contain 'Bloatware-Autostarts deaktivieren'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'MikTex').Label | Should -Contain 'LyX-Update'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Count | Should -Be 6
         $cli = @(Get-TuiDetailOptionList -State (New-TuiState) -StepId 'CliTools')
@@ -1023,6 +1099,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $state.spybotUpdate = $false
         $state.bloatwareNvidiaApp = $false
         $state.bloatwarePowerShell2 = $false
+        $state.bloatwareJackettService = $false
         $state.remoteLinuxRebootForce = $true
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
@@ -1033,6 +1110,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $raw | Should -Match '"devCache":\s*"off"'
             $raw | Should -Match '"lyxUpdate":\s*false'
             $raw | Should -Match '"bloatwareNvidiaApp":\s*false'
+            $raw | Should -Match '"bloatwareJackettService":\s*false'
             $raw | Should -Match '"remoteLinuxRebootForce":\s*true'
 
             $gelesen = New-TuiState
@@ -1047,6 +1125,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $gelesen.spybotUpdate | Should -Be $false
             $gelesen.bloatwareNvidiaApp | Should -Be $false
             $gelesen.bloatwarePowerShell2 | Should -Be $false
+            $gelesen.bloatwareJackettService | Should -Be $false
             $gelesen.remoteLinuxRebootForce | Should -Be $true
             # Nicht gesetzte Werte bleiben auf dem Standard.
             $gelesen.gameEpic | Should -Be $true

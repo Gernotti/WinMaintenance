@@ -6,16 +6,20 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Verarbeitet ausschliesslich Eintraege
         vom Typ 'Autostart' aus Get-BloatwareDefinition (z. B. den Java Auto
-        Updater jusched); Programme, Dienste und Store-Pakete bleiben
-        unangetastet. Damit wirkt die TUI-Unteroption
-        'Bloatware-Autostarts deaktivieren' auch dann, wenn der Schritt
-        'Bloatware deinstallieren' abgewaehlt ist.
+        Updater jusched und JackettService); Programme, Dienste und Store-Pakete bleiben
+        unangetastet. Damit wirken die Autostart-Unterpunkte in den
+        Detaileinstellungen (einzeln ueber -ExcludeName) auch dann, wenn der
+        Schritt 'Bloatware deinstallieren' abgewaehlt ist.
 
         Erfordert erhoehte Rechte, sobald Eintraege unter HKLM liegen; im
         eingeschraenkten Benutzermodus ist die Unteroption deshalb gesperrt.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe die Logdatei.
+
+    .PARAMETER ExcludeName
+        Optional: diese Eintraege nicht bearbeiten. Entspricht den einzeln
+        abgewaehlten Autostart-Unterpunkten der Detaileinstellungen.
 
     .EXAMPLE
         Disable-BloatwareAutostart
@@ -28,10 +32,15 @@
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [string]$LogPath = $script:MaintenanceLogFile
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [string[]]$ExcludeName
     )
 
     $definitions = @(Get-BloatwareDefinition | Where-Object { $_.Type -eq 'Autostart' })
+    if ($ExcludeName) {
+        $definitions = @($definitions | Where-Object { $ExcludeName -notcontains $_.Name })
+    }
     $disabled = 0
     $failed = 0
 

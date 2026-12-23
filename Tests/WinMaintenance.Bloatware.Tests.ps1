@@ -497,6 +497,26 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $installations[0].KeyPath | Should -Match 'WOW6432Node'
         }
 
+        It 'erkennt den JackettService-Autostart anhand des Wertnamens und Befehls' {
+            Mock Get-ItemProperty {
+                param($Path)
+                if ($Path -match 'WOW6432Node.*\\Run$') {
+                    [pscustomobject]@{
+                        PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+                        JackettService = '"C:\ProgramData\Jackett\JackettService.exe"'
+                    }
+                }
+            }
+
+            $definition = @(Get-BloatwareDefinition | Where-Object { $_.Name -eq 'JackettService' })[0]
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should -Be 1
+            $installations[0].Type | Should -Be 'Autostart'
+            $installations[0].ValueName | Should -Be 'JackettService'
+            $installations[0].Command | Should -Match 'JackettService\.exe'
+        }
+
         It 'erkennt einen Autostart-Eintrag anhand des Befehls' {
             Mock Get-ItemProperty {
                 param($Path)
@@ -1080,6 +1100,31 @@ Describe 'Disable-BloatwareAutostart (Unteroption entkoppelt)' {
 
             $thrown | Should -Match 'Bloatware-Autostarts: 0 deaktiviert, 1 fehlgeschlagen'
         }
+
+        It 'bearbeitet mit -ExcludeName nur die ausgewaehlten Autostart-Eintraege' {
+            Mock Get-BloatwareDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'Autostart-Test'; Type = 'Autostart'; Match = @('^Test$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Autostart-Zweiter'; Type = 'Autostart'; Match = @('^Zweiter$'); Description = 'Test' },
+                    [pscustomobject]@{ Name = 'Registry-Test'; Type = 'Registry'; Match = @('^Andere$'); Description = 'Test' }
+                )
+            }
+            Mock Get-BloatwareInstallation {
+                param($Definition)
+                if ($Definition.Type -eq 'Autostart') {
+                    [pscustomobject]@{ DefinitionName = $Definition.Name; Type = 'Autostart'; DisplayName = 'Test'; ValueName = 'Test'; KeyPath = 'HKCU:\...' }
+                }
+            }
+            Mock Uninstall-BloatwareInstallation { [pscustomobject]@{ Action = 'deaktiviert'; Message = 'Test deaktiviert.' } }
+
+            $result = Disable-BloatwareAutostart -LogPath 'C:\fake\step.log' -ExcludeName @('Autostart-Test')
+
+            $result.Disabled | Should -Be 1
+            $result.Failed | Should -Be 0
+            Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Installation.DefinitionName -eq 'Autostart-Zweiter'
+            }
+        }
     }
 }
 
@@ -1259,6 +1304,11 @@ Describe 'Get-BloatwareDefinition (Liste)' {
             $byName['Xbox'].Match | Should -Not -Contain 'Microsoft.XboxApp'
             $byName['WordPad'].Type | Should -Be 'Capability'
             $byName['Windows PowerShell 2.0'].Type | Should -Be 'OptionalFeature'
+
+            $byName.ContainsKey('JackettService') | Should -Be $true
+            $byName['JackettService'].Type | Should -Be 'Autostart'
+            $byName['JackettService'].Match | Should -Contain 'JackettService\.exe'
+            $byName['Java Auto Updater (jusched)'].Type | Should -Be 'Autostart'
         }
     }
 }

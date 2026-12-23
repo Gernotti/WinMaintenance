@@ -167,6 +167,12 @@
             )
         },
         [pscustomobject]@{
+            Name = 'JackettService'
+            Type = 'Autostart'
+            Match = @('^JackettService$', 'JackettService\.exe')
+            Description = 'JackettService (C:\ProgramData\Jackett\JackettService.exe) - Autostart deaktivieren'
+        },
+        [pscustomobject]@{
             Name = 'Microsoft 365 Companions'
             Type = 'Appx'
             Match = @('Microsoft.M365Companions')

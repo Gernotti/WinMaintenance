@@ -560,7 +560,10 @@ function ConvertTo-TuiScreen {
             $descriptor = Get-TuiOptionDescriptor -State $State -Index $i
             if ($null -ne $descriptor) {
                 $optEffective = [bool]$descriptor.Effective
-                $om = if ($optEffective) { '[x]' } else { '[ ]' }
+                $om = if ($optEffective) {
+                    if ([bool]$descriptor.Partial) { '[·]' } else { '[x]' }
+                }
+                else { '[ ]' }
                 $rightText = "       $om $($descriptor.Label)"
                 $isOptRow = $true
                 $optOn = $optEffective

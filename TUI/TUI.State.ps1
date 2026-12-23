@@ -147,7 +147,7 @@ function Get-TuiOptionDefinition {
     return @(
         @{ StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Gated = $false; RequiresAvailable = $true; RequiresElevation = $true },
         @{ StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Gated = $false; RequiresElevation = $false },
-        @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false; RequiresElevation = $true },
+        @{ StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Gated = $false; RequiresElevation = $true; Children = @('bloatwareJavaAutoUpdater', 'bloatwareJackettService') },
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $false; RequiresElevation = $true },
@@ -191,11 +191,17 @@ function Get-TuiDetailOptionDefinition {
         AutoHint = 'folgt DISM + SFC; läuft nur nach gemeldeter Reparatur.'
         Description = 'Zweiter SFC-Durchlauf nach gemeldeter Reparatur; ohne Reparaturergebnis wirkungslos.'
     }
-    $options += @{
-        StepId = 'Bloatware'; Flag = 'bloatAutostart'; Label = 'Bloatware-Autostarts deaktivieren'; Default = $true
-        Gated = $false; RequiresElevation = $true
-        ConfigKey = 'bloatwareAutostartDisable'; Hint = 'unabhängig · benötigt Admin-Rechte'
-        Description = 'Deaktiviert Autostart-Einträge von Bloatware; benötigt Admin-Rechte und ist unabhängig schaltbar.'
+    $autostartItems = @(
+        @('bloatwareJavaAutoUpdater', 'Java Auto Updater (jusched)', 'Autostart', 'Deaktiviert den Autostart-Eintrag des Java Auto Updaters und setzt die Java-Update-Policy.'),
+        @('bloatwareJackettService', 'JackettService', 'Autostart', 'Deaktiviert den Autostart-Eintrag von JackettService (C:\ProgramData\Jackett\JackettService.exe).')
+    )
+    foreach ($item in $autostartItems) {
+        $options += @{
+            StepId = 'Bloatware'; Flag = $item[0]; Label = $item[1]; Default = $true
+            Gated = $false; RequiresElevation = $true
+            ConfigKey = $item[0]; Hint = ($item[2] + ' · Autostart aus')
+            Description = $item[3]
+        }
     }
     $bloatwareItems = @(
         @('bloatwareNvidiaApp', 'NVIDIA App', 'Registry', 'NVIDIA-App (Nachfolger von GeForce Experience).'),
@@ -204,7 +210,6 @@ function Get-TuiDetailOptionDefinition {
         @('bloatwareXbox', 'Xbox', 'Appx', 'Xbox-App und zugehörige Store-Pakete.'),
         @('bloatwareXboxService', 'Xbox-Service', 'Dienst', 'Xbox-Dienst; wird deaktiviert, nicht gelöscht.'),
         @('bloatwareEdgeGameBar', 'Microsoft Edge fuer Game Bar', 'Appx', 'Edge Game Assist in der Game Bar.'),
-        @('bloatwareJavaAutoUpdater', 'Java Auto Updater (jusched)', 'Autostart', 'Autostart-Eintrag entfernen und Java-Update-Policy setzen.'),
         @('bloatwareM365Companions', 'Microsoft 365 Companions', 'Appx', 'Begleit-Apps Calendar, People und Files; alle Benutzer.'),
         @('bloatwareCortana', 'Cortana', 'Appx', 'Cortana-App; seit August 2023 deaktiviert.'),
         @('bloatwareTeamsClassic', 'Teams (classic)', 'Appx', 'Microsoft Teams classic/free; das neue Teams (MSTeams) bleibt.'),
@@ -430,7 +435,7 @@ function Get-TuiDetailStepNote {
     )
     switch ($StepId) {
         'Sfc1' { return 'Hinweis: DISM RestoreHealth ist wie bisher im Hauptbild als Unteroption sichtbar. SFC (zweiter Durchlauf) ist hier eigenständig schaltbar und läuft nur nach gemeldeter Reparatur.' }
-        'Bloatware' { return 'Hinweis: Jedes der 17 Programme kann einzeln von der Entfernung ausgenommen werden. Nicht installierte Einträge werden übersprungen; „Bloatware-Autostarts deaktivieren“ bleibt unabhängig davon schaltbar.' }
+        'Bloatware' { return 'Hinweis: Jedes der 16 Programme kann einzeln von der Entfernung ausgenommen werden. Die zwei Autostart-Unterpunkte (Java Auto Updater, JackettService) deaktivieren ihre Autostart-Einträge; nicht installierte Einträge werden übersprungen. „Bloatware-Autostarts deaktivieren“ schaltet alle Autostart-Unterpunkte zusammen.' }
         'Java' { return 'Hinweis: „Java zum Updaten forciert beenden“ beendet laufende JRE-8-Prozesse vor dem Update; nur bei aktivem Hauptpunkt wirksam.' }
         'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
         'Games' { return 'Hinweis: Die sechs Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht.' }
@@ -722,7 +727,6 @@ function New-TuiState {
     $state = @{
         steps = @(Get-TuiStepDefinition)
         javaStop = $false
-        bloatAutostart = $true
         storeExt = $false
         winUpdateCache = $false
         spybotScan = $false
@@ -933,6 +937,45 @@ function Get-NearestOptionRow {
     return $OptionRows[-1]
 }
 
+function Get-TuiOptionAggregateState {
+    <#
+    .SYNOPSIS
+        Ermittelt den Sammelzustand einer Hauptbild-Unteroption aus ihren Kindern.
+
+    .DESCRIPTION
+        Optionen mit 'Children' fassen die in der Detailliste enthaltenen
+        Schalter zusammen. Der Zustand ist aktiv, sobald mindestens ein Kind
+        aktiv ist; 'Partial' ist wahr, wenn nur ein Teil der Kinder aktiv ist.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        $Definition
+    )
+
+    if (-not $Definition.ContainsKey('Children') -or @($Definition.Children).Count -eq 0) {
+        return [pscustomobject]@{
+            Enabled = [bool]$State[$Definition.Flag]
+            Partial = $false
+            Children = @()
+        }
+    }
+
+    $children = @($Definition.Children)
+    $active = 0
+    foreach ($childFlag in $children) {
+        if ([bool]$State[$childFlag]) { $active++ }
+    }
+    return [pscustomobject]@{
+        Enabled = ($active -gt 0)
+        Partial = ($active -gt 0 -and $active -lt $children.Count)
+        Children = $children
+    }
+}
+
 function Get-TuiOptionDescriptor {
     <#
     .SYNOPSIS
@@ -941,6 +984,7 @@ function Get-TuiOptionDescriptor {
     .DESCRIPTION
         Das Ergebnis enthaelt Id, Flag, Label, den aktuellen Wert und ob die
         Unteroption bedienbar ist (Hauptpunkt aktiv, Erhoehung vorhanden).
+        Bei Sammeloptionen mit Kindern kommt Partial hinzu.
 
     .EXAMPLE
         Get-TuiOptionDescriptor -State $state -Index 15
@@ -959,7 +1003,8 @@ function Get-TuiOptionDescriptor {
     $id = $State.steps[$Index].id
     foreach ($definition in (Get-TuiOptionDefinition)) {
         if ($definition.StepId -eq $id) {
-            $enabled = [bool]$State[$definition.Flag]
+            $aggregate = Get-TuiOptionAggregateState -State $State -Definition $definition
+            $enabled = [bool]$aggregate.Enabled
             $optionRequiresElevation = [bool]$definition.RequiresElevation
             $optionAvailable = -not ($optionRequiresElevation -and -not [bool]$State.elevationAvailable)
             $stepAvailable = Test-TuiStepAvailable -State $State -Index $Index
@@ -981,6 +1026,8 @@ function Get-TuiOptionDescriptor {
                 Flag = $definition.Flag
                 Label = $definition.Label
                 Enabled = $enabled
+                Partial = ([bool]$aggregate.Partial -and $effective)
+                Children = @($aggregate.Children)
                 Usable = $usable
                 Gated = [bool]$definition.Gated
                 RequiresElevation = $optionRequiresElevation
@@ -1484,7 +1531,16 @@ function Invoke-TuiKey {
                 # Unteroptionen nur umschalten, wenn die Option bedienbar ist.
                 $descriptor = Get-TuiOptionDescriptor -State $State -Index $State.cursor
                 if ($null -ne $descriptor -and $descriptor.Usable) {
-                    if ($descriptor.Flag -eq 'spybotScan') {
+                    $children = @($descriptor.Children)
+                    if ($children.Count -gt 0) {
+                        # Sammeloption: teilweise aktiv -> alle aus; danach
+                        # zwischen alle aus und alle an umschalten.
+                        $aggregateNext = -not [bool]$descriptor.Enabled
+                        foreach ($childFlag in $children) {
+                            $State[$childFlag] = $aggregateNext
+                        }
+                    }
+                    elseif ($descriptor.Flag -eq 'spybotScan') {
                         Set-TuiSpybotScan -State $State -Enabled (-not [bool]$State.spybotScan)
                     }
                     else {

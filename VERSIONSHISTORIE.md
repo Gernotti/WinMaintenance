@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 23. Dezember 2026 · Aktuelle Version: 0.61.0
+Stand: 23. Dezember 2026 · Aktuelle Version: 0.62.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.61.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.62.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.62.0 - 2026-12-23
+
+- Bloatware-Autostarts: `JackettService` (`C:\ProgramData\Jackett\JackettService.exe`) ist als `Autostart`-Eintrag in `Get-BloatwareDefinition` aufgenommen. `Disable-BloatwareAutostart` und `Remove-Bloatware` erhalten `-ExcludeName`, sodass nur die ausgewählten Autostart-Definitionen bearbeitet werden.
+- TUI-Detaileinstellungen: In #3 ersetzen die beiden Autostart-Unterpunkte Java Auto Updater (jusched) und JackettService die bisherige Einzeloption `bloatAutostart`; Hinweis `Autostart · Autostart aus`, Standard jeweils an. Die summierende Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild zeigt bei Teilbelegung `[·]` hell/aktiv und schaltet mit der Leertaste `[·]` → `[ ]` → `[x]` → `[ ]` (bei Teilbelegung zuerst alle aus).
+- Konfiguration und Skript: Schema mit 22 Schritten und 55 Detailoptionen (54 JSON-Felder); `bloatwareAutostartDisable` entfällt, `bloatwareJackettService` kommt hinzu, `bloatwareJavaAutoUpdater` ist nun Autostart-Unterpunkt. `-AllSteps` lässt die Autostart-Standardwerte unverändert; die optionalen Zusatz-Unteroptionen bleiben ohne `-IncludeAllOptions` aus. Tests für Erkennung, Summierung/Darstellung, Konfig-Roundtrip und Skriptverdrahtung; README, EVENTIDS und Deploy-Bundle aktualisiert.
 
 ## 0.61.0 - 2026-12-23
 

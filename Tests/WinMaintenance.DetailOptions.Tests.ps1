@@ -322,6 +322,9 @@ Describe 'Wartungsskript: Verdrahtung der Detaileinstellungen' {
 
         $scriptText.Contains('$script:booleanOptionMap = [ordered]@{') | Should -Be $true
         $scriptText.Contains('-ExcludeName @($script:bloatwareExcludedNames -split '';''') | Should -Be $true
+        $scriptText.Contains("bloatwareJackettService = 'JackettService'") | Should -Be $true
+        $scriptText.Contains('Disable-BloatwareAutostart -LogPath $LogPath -ExcludeName $ExcludedNames') | Should -Be $true
+        $scriptText.Contains('bloatwareAutostartDisable') | Should -Be $false
         $scriptText.Contains('-SkipPackageDatabase:(-not $script:miktexPackageDatabase)') | Should -Be $true
         $scriptText.Contains('-SkipSteam:(-not $script:gameSteam)') | Should -Be $true
         $scriptText.Contains('-SkipPester:(-not $script:cliPester)') | Should -Be $true

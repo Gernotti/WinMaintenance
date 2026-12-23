@@ -185,7 +185,6 @@ Describe 'TUI ohne UAC-Freigabe' {
     It 'sperrt die Bloatware-Autostart-Unteroption ohne UAC' {
         $state = New-TuiState -ElevationAvailable $false
         $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
-        $state.bloatAutostart = $true
 
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $bloat
         $descriptor.RequiresElevation | Should -Be $true
