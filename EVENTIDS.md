@@ -51,7 +51,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 1000 | Information | Standardwert ohne eigene Bedeutung | `Write-MaintenanceEvent` ohne `-EventID`; für neue Ereignisse nicht verwenden |
 | 1001 | Information | Vollwartung gestartet | `Start-WindowsMaintenance` |
 | 1999 | Information | Zusammenfassung und Gesamt-Exit-Code | `Stop-WindowsMaintenance` |
-| 2002 | Warning | Watchdog: Zeitlimit erreicht oder Nachfrist läuft; Schritt-Prozess wird nach der Karenz beendet (auch wenn er seinen Abschluss bereits gemeldet hatte) | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout` |
+| 2002 | Warning | Watchdog: Zeitlimit erreicht oder Nachfrist nach bereits gemeldetem Aktionsende abgelaufen; Schritt-Prozess bzw. Prozessbaum wird beendet. Endet der Prozess innerhalb der Nachfrist von selbst, bleibt dies ohne Warnung (nur Informationszeile im Tageslog) | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout` |
 | 2003 | Error | Watchdog beendet den Prozessbaum oder bricht ab | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout`, `Update-Spybot` |
 | 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
 | 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
@@ -194,7 +194,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | MiKTeX fehlt, Shared-/Benutzer-Setup (Benutzer ohne UAC), Admin-Befehl, Befehlsfehler, Netzwerk-Timeout (Warnung), LyX (laufend/offline/Setupfehler/Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen) |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | Kein Update, Baseline neu, Architektur fehlt, winget fehlt, laufendes Java |
 | 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
-| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link (inklusive Zeitlimit-Warnung), Rai Pal, zurückgestellte Updates, Rai-Pal-Programm-Update im eingeschränkten Modus wegen Administratorrechten ohne Download übersprungen (Warnung) |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | Keine Installation, winget, laufende VM, Extension Pack |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | Conda fehlt, Environment-Update |
 | 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | CLI-Werkzeug fehlt; JDownloader; BleachBit; OCCT (fehlend/laufend/Release- oder Downloadfehler/im eingeschraenkten Modus uebersprungen als Warnung, Pruefsummen-/Signaturfehler als Fehler); Pester-Aktualisierung auf die gepinnte Version nicht moeglich (Warnung), Pester-Fehler (Fehler), Entfernen hoeherer 6.x-Versionen; PSScriptAnalyzer-Aktualisierung fehlgeschlagen oder zurueckgerollt (Warnung), PSScriptAnalyzer-Fehler (Fehler) |

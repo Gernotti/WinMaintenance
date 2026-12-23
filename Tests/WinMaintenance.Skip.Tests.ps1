@@ -176,4 +176,37 @@ Describe 'Skript: Abbruch aus Kindprozess und Ausgabe-Drain' {
         $scriptText.Contains('$actionCompletedSilently') | Should -Be $true
         $scriptText.Contains('Aktion von') | Should -Be $true
     }
+
+    It 'meldet die abgeschlossene Aktion erst nach Ablauf der Nachfrist als Warnung' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $start = $scriptText.IndexOf('if (Test-Path -LiteralPath $actionDoneMarkerPath) {')
+        $end = $scriptText.IndexOf('# Fortschrittsbalken weiterbewegen', $start)
+        $start | Should -BeGreaterThan -1
+        $end | Should -BeGreaterThan $start
+        $block = $scriptText.Substring($start, $end - $start)
+
+        $firstBranchStart = $block.IndexOf('if ($null -eq $actionDoneSeenAt) {')
+        $graceBranchStart = $block.IndexOf('elseif (((Get-Date) - $actionDoneSeenAt).TotalSeconds -ge $gracePeriodSeconds) {')
+        $firstBranchStart | Should -BeGreaterThan -1
+        $graceBranchStart | Should -BeGreaterThan $firstBranchStart
+
+        $firstBranch = $block.Substring($firstBranchStart, $graceBranchStart - $firstBranchStart)
+        $graceBranch = $block.Substring($graceBranchStart)
+
+        # Endet der Prozess innerhalb der Nachfrist, wird nur das Tageslog
+        # informiert; keine EventLog-Warnung und kein Abbruch.
+        $firstBranch | Should -Match 'Write-MaintenanceStepLog'
+        $firstBranch | Should -Not -Match 'Write-MaintenanceStepEvent'
+        $firstBranch | Should -Not -Match 'EventID 2002'
+        $firstBranch | Should -Not -Match 'Write-Host'
+
+        # Erst wenn der Prozess nach der Nachfrist noch lebt, gibt es die
+        # Warnung EventID 2002 und der Prozessbaum wird beendet.
+        $graceBranch | Should -Match 'Write-MaintenanceStepEvent'
+        $graceBranch | Should -Match 'EventID 2002 -Type Warning'
+        $graceBranch | Should -Match 'Prozessbaum wird beendet'
+        $graceBranch | Should -Match '\$killed = \$true'
+    }
 }

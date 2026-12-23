@@ -170,7 +170,9 @@
             Name = 'JackettService'
             Type = 'Autostart'
             Match = @('^JackettService$', 'JackettService\.exe')
-            Description = 'JackettService (C:\ProgramData\Jackett\JackettService.exe) - Autostart deaktivieren'
+            ServiceName = 'Jackett'
+            ServiceImageMatch = 'JackettService\.exe'
+            Description = 'JackettService (Dienst Jackett, C:\ProgramData\Jackett\JackettService.exe) - Dienst stoppen und deaktivieren'
         },
         [pscustomobject]@{
             Name = 'Microsoft 365 Companions'

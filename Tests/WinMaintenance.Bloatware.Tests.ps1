@@ -230,6 +230,40 @@ Describe 'Remove-Bloatware (Bloatware entfernen)' {
             }
         }
 
+        It 'zaehlt einen ueber die Autostart-Definition erkannten Dienst als Dienst' {
+            Mock Write-EventLog { }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            $script:MaintenanceLogFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bloatware_' + [guid]::NewGuid().ToString('N') + '.log')
+            Mock Get-BloatwareDefinition {
+                @([pscustomobject]@{ Name = 'JackettService'; Type = 'Autostart'; Match = @('JackettService\.exe'); Description = 'Test' })
+            }
+            Mock Get-BloatwareInstallation {
+                [pscustomobject]@{
+                    DefinitionName = 'JackettService'
+                    Type = 'Service'
+                    DisplayName = 'Jackett'
+                    ServiceName = 'Jackett'
+                    Status = 'Running'
+                    StartMode = 'Manual'
+                }
+            }
+            Mock Uninstall-BloatwareInstallation {
+                [pscustomobject]@{ Action = 'deaktiviert'; Message = 'Jackett deaktiviert.' }
+            }
+
+            try {
+                Remove-Bloatware -SkipElevation
+
+                $log = Get-Content -LiteralPath $script:MaintenanceLogFile -Raw
+                $log | Should -Match 'Bloatware: 1 von 1 unerwuenschten Programmen installiert, 0 deinstalliert\. 1 Dienst wurde deaktiviert\.'
+                $log | Should -Not -Match 'Autostart-Eintrag wurde deaktiviert'
+            }
+            finally {
+                Remove-Item -LiteralPath $script:MaintenanceLogFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'laesst mit -SkipAutostart Autostart-Eintraege unangetastet' {
             Mock Write-EventLog { }
             Mock Test-IsElevated { $false }
@@ -498,6 +532,7 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
         }
 
         It 'erkennt den JackettService-Autostart anhand des Wertnamens und Befehls' {
+            Mock Get-CimInstance { $null }
             Mock Get-ItemProperty {
                 param($Path)
                 if ($Path -match 'WOW6432Node.*\\Run$') {
@@ -515,6 +550,70 @@ Describe 'Get-BloatwareInstallation (Erkennung)' {
             $installations[0].Type | Should -Be 'Autostart'
             $installations[0].ValueName | Should -Be 'JackettService'
             $installations[0].Command | Should -Match 'JackettService\.exe'
+        }
+
+        It 'erkennt JackettService als Windows-Dienst statt nur ueber Run-Werte' {
+            Mock Get-ItemProperty { $null }
+            Mock Get-CimInstance {
+                [pscustomobject]@{
+                    Name = 'Jackett'
+                    PathName = 'C:\ProgramData\Jackett\JackettService.exe'
+                    State = 'Running'
+                    StartMode = 'Manual'
+                }
+            }
+
+            $definition = @(Get-BloatwareDefinition | Where-Object { $_.Name -eq 'JackettService' })[0]
+
+            $installations = @(Get-BloatwareInstallation -Definition $definition)
+            $installations.Count | Should -Be 1
+            $installations[0].Type | Should -Be 'Service'
+            $installations[0].ServiceName | Should -Be 'Jackett'
+            $installations[0].DisplayName | Should -Be 'Jackett'
+            $installations[0].Status | Should -Be 'Running'
+            $installations[0].StartMode | Should -Be 'Manual'
+            $installations[0].Source | Should -Be 'AutostartService'
+        }
+
+        It 'ignoriert einen bereits gestoppten und deaktivierten Jackett-Dienst' {
+            Mock Get-ItemProperty { $null }
+            Mock Get-CimInstance {
+                [pscustomobject]@{
+                    Name = 'Jackett'
+                    PathName = 'C:\ProgramData\Jackett\JackettService.exe'
+                    State = 'Stopped'
+                    StartMode = 'Disabled'
+                }
+            }
+
+            $definition = @(Get-BloatwareDefinition | Where-Object { $_.Name -eq 'JackettService' })[0]
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
+        }
+
+        It 'ignoriert einen Dienst mit abweichendem ImagePath' {
+            Mock Get-ItemProperty { $null }
+            Mock Get-CimInstance {
+                [pscustomobject]@{
+                    Name = 'Jackett'
+                    PathName = 'C:\Program Files\Anderer\Anderer Dienst.exe'
+                    State = 'Running'
+                    StartMode = 'Auto'
+                }
+            }
+
+            $definition = @(Get-BloatwareDefinition | Where-Object { $_.Name -eq 'JackettService' })[0]
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
+        }
+
+        It 'ueberspringt die Dienstpruefung, wenn CIM nicht antwortet' {
+            Mock Get-ItemProperty { $null }
+            Mock Get-CimInstance { throw 'CIM nicht verfuegbar' }
+
+            $definition = @(Get-BloatwareDefinition | Where-Object { $_.Name -eq 'JackettService' })[0]
+
+            @(Get-BloatwareInstallation -Definition $definition).Count | Should -Be 0
         }
 
         It 'erkennt einen Autostart-Eintrag anhand des Befehls' {
@@ -992,6 +1091,24 @@ Describe 'Uninstall-BloatwareInstallation (Entfernung)' {
             Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'XboxService' -and $StartupType -eq 'Disabled' } -Scope It
         }
 
+        It 'stoppt einen bereits beendeten Dienst nicht erneut' {
+            Mock Stop-Service { }
+            Mock Set-Service { }
+
+            $installation = [pscustomobject]@{
+                Type = 'Service'
+                DisplayName = 'Jackett'
+                ServiceName = 'Jackett'
+                Status = 'Stopped'
+                StartMode = 'Manual'
+            }
+
+            $result = Uninstall-BloatwareInstallation -Installation $installation
+            $result.Action | Should -Be 'deaktiviert'
+            Should -Invoke Stop-Service -Times 0 -Exactly -Scope It
+            Should -Invoke Set-Service -Times 1 -Exactly -ParameterFilter { $Name -eq 'Jackett' -and $StartupType -eq 'Disabled' } -Scope It
+        }
+
         It 'entfernt einen Autostart-Eintrag und setzt EnableJavaUpdate=0' {
             Mock Get-ItemProperty {
                 [pscustomobject]@{ SunJavaUpdateSched = 'jusched.exe' }
@@ -1099,6 +1216,31 @@ Describe 'Disable-BloatwareAutostart (Unteroption entkoppelt)' {
             try { Disable-BloatwareAutostart -LogPath 'C:\fake\step.log' } catch { $thrown = $_.Exception.Message }
 
             $thrown | Should -Match 'Bloatware-Autostarts: 0 deaktiviert, 1 fehlgeschlagen'
+        }
+
+        It 'deaktiviert auch einen ueber die Autostart-Definition erkannten Dienst' {
+            Mock Get-BloatwareDefinition {
+                @([pscustomobject]@{ Name = 'JackettService'; Type = 'Autostart'; Match = @('JackettService\.exe'); Description = 'Test' })
+            }
+            Mock Get-BloatwareInstallation {
+                [pscustomobject]@{
+                    DefinitionName = 'JackettService'
+                    Type = 'Service'
+                    DisplayName = 'Jackett'
+                    ServiceName = 'Jackett'
+                    Status = 'Running'
+                    StartMode = 'Manual'
+                }
+            }
+            Mock Uninstall-BloatwareInstallation { [pscustomobject]@{ Action = 'deaktiviert'; Message = 'Jackett deaktiviert.' } }
+
+            $result = Disable-BloatwareAutostart -LogPath 'C:\fake\step.log'
+
+            $result.Disabled | Should -Be 1
+            $result.Failed | Should -Be 0
+            Should -Invoke Uninstall-BloatwareInstallation -Times 1 -Exactly -Scope It -ParameterFilter {
+                $Installation.Type -eq 'Service' -and $Installation.ServiceName -eq 'Jackett'
+            }
         }
 
         It 'bearbeitet mit -ExcludeName nur die ausgewaehlten Autostart-Eintraege' {
@@ -1308,6 +1450,8 @@ Describe 'Get-BloatwareDefinition (Liste)' {
             $byName.ContainsKey('JackettService') | Should -Be $true
             $byName['JackettService'].Type | Should -Be 'Autostart'
             $byName['JackettService'].Match | Should -Contain 'JackettService\.exe'
+            $byName['JackettService'].ServiceName | Should -Be 'Jackett'
+            $byName['JackettService'].ServiceImageMatch | Should -Be 'JackettService\.exe'
             $byName['Java Auto Updater (jusched)'].Type | Should -Be 'Autostart'
         }
     }

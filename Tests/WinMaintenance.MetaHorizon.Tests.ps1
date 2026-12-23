@@ -197,14 +197,62 @@ Describe 'Invoke-MetaHorizonUpdate' {
                     $FilePath -eq $client -and $WindowStyle -eq 'Hidden'
                 }
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $HideWindows -eq $true -and ($ProcessName -contains 'Client') -and ($LogPath -contains (Join-Path $logDir 'OVRLibraryService.log'))
+                    $HideWindows -eq $true -and ($ProcessName -contains 'Client') -and
+                    ($LogPath -contains (Join-Path $logDir 'OVRLibraryService.log')) -and
+                    $IoNoiseThresholdBytes -eq 65536
                 }
-                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It
+                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $ProcessName -contains 'Client' -and $ProcessName -contains 'OVRLibrarian' -and
+                    $ProcessName -contains 'OVRServer_x64'
+                }
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should -Match 'Kern aktualisiert'
                 $content | Should -Match 'oculus-dreamdeck \(1\.3 -> 1\.4\)'
                 $content | Should -Match '1 von 1 Anwendungen aktualisiert'
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'meldet das Zeitlimit als Warnung (EventID 11005) und raeumt den VR-Server auf' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_meta_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $client = Join-Path $root 'Client.exe'
+            Set-Content -LiteralPath $client -Value 'dummy' -Encoding Ascii
+            $logFile = Join-Path $root 'step.log'
+
+            Mock Get-MetaHorizonInstallation {
+                [pscustomobject]@{ InstallPath = $root; ClientPath = $client; Version = '1.115.0'; ClientVersion = '32.1.1'; LogPath = '' }
+            }
+            Mock Get-MetaHorizonRunningProcess { @() }
+            Mock Get-MetaHorizonCoreState { $null }
+            Mock Get-MetaHorizonLibraryApplication { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 186; TimedOut = $true; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 1 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            try {
+                Invoke-MetaHorizonUpdate -TimeoutMinutes 3 -LogPath $logFile
+
+                Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $TimeoutMinutes -eq 3 -and $IoNoiseThresholdBytes -eq 65536 -and $HideWindows -eq $true
+                }
+                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $ProcessName -contains 'OVRServer_x64' -and $ProcessName -contains 'Client'
+                }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventID -eq 11005 -and $Type -eq [System.Diagnostics.EventLogEntryType]::Warning -and $Message -match 'Zeitlimit nach 03:06 erreicht'
+                }
+                $content = Get-Content -LiteralPath $logFile -Raw
+                $content | Should -Match 'Zeitlimit nach 03:06 erreicht; Synchronisierung nicht abgeschlossen\.'
+                $content | Should -Match 'Kern unveraendert; Bibliothek: 0 von 0 Anwendungen aktualisiert\.'
+                $content | Should -Match 'Meta Horizon Link beendet\.'
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

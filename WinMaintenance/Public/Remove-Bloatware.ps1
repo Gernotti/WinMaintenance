@@ -249,6 +249,9 @@
             $installedCount++
             $definitionFailed = $false
             $definitionFailureReason = $null
+            $hadServiceAction = $false
+            $hadAutostartAction = $false
+            $hadRemovalAction = $false
 
             foreach ($installation in $installations) {
                 "--- $($definition.Name): $($installation.DisplayName) ($($installation.Type)) ---" |
@@ -258,6 +261,19 @@
                     $result = Uninstall-BloatwareInstallation -Installation $installation
                     "$($definition.Name): $($result.Message)" |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+
+                    # Zaehlung nach bearbeiteter Installationsart, nicht nach
+                    # Definitionstyp: JackettService ist als Autostart
+                    # definiert, wird aber als Windows-Dienst deaktiviert.
+                    if ($installation.Type -eq 'Service') {
+                        $hadServiceAction = $true
+                    }
+                    elseif ($installation.Type -eq 'Autostart') {
+                        $hadAutostartAction = $true
+                    }
+                    else {
+                        $hadRemovalAction = $true
+                    }
 
                     # Das Sammelinventar kennt die gerade entfernte
                     # Capability bzw. das Feature nicht mehr.
@@ -289,13 +305,13 @@
             else {
                 Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' `
                     -ElapsedSeconds $definitionStopwatch.Elapsed.TotalSeconds -LogPath $LogPath
-                if ($definition.Type -eq 'Service') {
+                if ($hadServiceAction) {
                     $disabledServiceCount++
                 }
-                elseif ($definition.Type -eq 'Autostart') {
+                if ($hadAutostartAction) {
                     $disabledAutostartCount++
                 }
-                else {
+                if ($hadRemovalAction) {
                     $uninstalledCount++
                 }
             }

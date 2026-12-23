@@ -425,7 +425,10 @@ Nach dem Ende des Schrittprozesses wird dessen Ausgabe höchstens 10 Sekunden
 eingesammelt; hält ein Enkelprozess die Pipe offen, erscheint eine Warnung
 (EventID 2016) und der Lauf fährt fort, statt zu blockieren. Meldet der
 Kindprozess das Ende seiner Aktion, aber der Prozess läuft weiter, wird er nach
-30 Sekunden Nachfrist beendet und der Schritt als erledigt gewertet. Die Taste
+30 Sekunden Nachfrist beendet und der Schritt als erledigt gewertet. Endet der
+Prozess innerhalb der Nachfrist von selbst, erscheint nur eine
+Informationszeile im Tageslog; erst nach Ablauf der Nachfrist wird der
+Prozessbaum beendet und EventID 2002 als Warnung protokolliert. Die Taste
 `s` während des Laufs schaltet den Shutdown nach
 Wartungsende ein; ein zweites `s` nimmt ihn zurück. Die Taste `r` schaltet
 stattdessen den Neustart nach Wartungsende ein; ein zweites `r` nimmt ihn
@@ -1209,8 +1212,11 @@ Anbieter übersprungen. Sonst startet `Support\oculus-client\Client.exe`
 versteckt; der Client prüft beim Start Kern- und Bibliotheksaktualisierungen
 und stößt bei Bedarf `OVRLibrarian` bzw. den Dienst `OVRLibraryService` an.
 `Wait-GameLauncherIdle -HideWindows` blendet Client- und
-Librarian-Fenster während der Wartezeit aus und beobachtet zusätzlich
-`%LOCALAPPDATA%\Oculus\OVRLibrarian.log` und `OVRLibraryService.log`.
+Librarian-Fenster während der Wartezeit aus, beobachtet zusätzlich
+`%LOCALAPPDATA%\Oculus\OVRLibrarian.log` und `OVRLibraryService.log` und
+ignoriert kleine E/A-Änderungen des weiterlaufenden Clients als
+Hintergrundrauschen (`-IoNoiseThresholdBytes 65536`). Ein Zeitlimit wird als
+Warnung (EventID 11005) protokolliert.
 Vorher und nachher liest der Anbieter das Kern-Manifest
 `Manifests\oculus-client.json` (Rückfall `Support\oculus-client\version`) und
 alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
@@ -1218,7 +1224,7 @@ alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
 `Kern aktualisiert: ... -> ...` bzw. `Bibliothek aktualisiert: <App> (alt -> neu)`;
 die Abschlusszeile nennt `Kern aktualisiert/unveraendert; Bibliothek: X von Y
 Anwendungen aktualisiert`. Beendet werden nur die von diesem Lauf gestarteten
-Prozesse `Client` und `OVRLibrarian`.
+Prozesse `Client`, `OVRLibrarian` und `OVRServer_x64`.
 
 **Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
 die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
@@ -1273,7 +1279,7 @@ weiteren Eintrag ergänzen. Unterstützt werden sechs Typen:
 | `Registry` | Uninstall-Schlüssel von HKLM (32/64 Bit) und HKCU, `DisplayName` per regulärem Ausdruck | `QuietUninstallString`/`UninstallString`; MSI als `msiexec /x <GUID> /qn /norestart`; NVIDIA-Komponenten (RunDll32 + `NVI2.DLL`) direkt mit `-silent -n`, Exit-Code 1 = Neustart erforderlich; sonst `cmd.exe /c` mit zusätzlicher Quote-Umschließung. Der Programmteil muss unter Program Files, Program Files (x86), System32 oder SysWOW64 liegen; Skript-Interpreter (cmd.exe, powershell.exe, wscript.exe, …) werden abgelehnt. |
 | `Appx` | `Get-AppxPackage` (Paketname), optional mit `AllUsers = $true` für alle Benutzer | `Remove-AppxPackage` (optional `-AllUsers`) plus best-effort Entfernung der Bereitstellung; ein optionaler `InventoryKey` räumt den XPD-Inventareintrag auf (z. B. bei Microsoft 365 Companions) |
 | `Service` | `Get-Service` (Dienstname) | Dienst stoppen, Starttyp `Disabled` (deaktiviert, nicht gelöscht) |
-| `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`) |
+| `Autostart` | Run-/RunOnce-Werte in HKLM (32/64 Bit) und HKCU, Wertname oder Befehl per regulärem Ausdruck; optional zusätzlich ein Windows-Dienst (`ServiceName`, `ServiceImageMatch`) | Wert entfernen; optional Policy-Werte setzen (z. B. `EnableJavaUpdate=0`); einen passenden Dienst stoppen und auf `Disabled` setzen |
 | `Capability` | CBS-Vorprüfung, dann `Get-WindowsCapability` (Capability-Name, Zustand `Installed`) | `Remove-WindowsCapability` (z. B. WordPad) |
 | `OptionalFeature` | `Win32_OptionalFeature` (CIM, Feature-Zustand `Enabled`); Rueckfall: CBS-Vorpruefung und `Get-WindowsOptionalFeature` | `Disable-WindowsOptionalFeature -NoRestart` (z. B. Windows PowerShell 2.0); ein erforderlicher Neustart steht im Log |
 
@@ -1306,8 +1312,10 @@ Der Eintrag `Java Auto Updater (jusched)` deaktiviert den Autostart von
 Java-Update-Policy-Schlüsseln (32/64 Bit), damit der Auto-Updater nicht
 erneut aktiviert wird. Laufende Prozesse werden nicht beendet; die
 Deaktivierung wirkt ab der nächsten Anmeldung. Der Eintrag `JackettService`
-deaktiviert den Autostart-Eintrag von `JackettService.exe`
-(`C:\ProgramData\Jackett\JackettService.exe`).
+erkennt zusätzlich zum Run-Eintrag den Windows-Dienst `Jackett`
+(`C:\ProgramData\Jackett\JackettService.exe`), stoppt ihn und setzt seinen
+Starttyp auf `Disabled`. Ein bereits gestoppter und deaktivierter Dienst wird
+ohne erneute Aktion übersprungen.
 
 Vor jeder Deinstallation wird geprüft, ob der Eintrag überhaupt installiert
 ist. Ein nicht installierter Eintrag wird übersprungen; das ist **kein
@@ -1341,9 +1349,9 @@ Bloatware-Programme (Standard: alle an) sowie die zwei Autostart-Unterpunkte
 zur Auswahl; abgewählte Namen gehen als `-ExcludeName` an `Remove-Bloatware`
 und `Disable-BloatwareAutostart`. Ist der Schritt „Bloatware deinstallieren“
 abgewählt, aber mindestens ein Autostart-Unterpunkt aktiv, deaktiviert
-`Disable-BloatwareAutostart` die ausgewählten Autostart-Einträge unabhängig
-davon (eigener Abschnitt `Bloatware-Autostarts` im Log). Das erfordert
-weiterhin Administratorrechte.
+`Disable-BloatwareAutostart` die ausgewählten Autostart-Einträge bzw. den
+Jackett-Dienst unabhängig davon (eigener Abschnitt `Bloatware-Autostarts` im
+Log). Das erfordert weiterhin Administratorrechte.
 
 ### VolumeCaches-Allowlist (cleanmgr)
 

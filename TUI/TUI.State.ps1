@@ -193,7 +193,7 @@ function Get-TuiDetailOptionDefinition {
     }
     $autostartItems = @(
         @('bloatwareJavaAutoUpdater', 'Java Auto Updater (jusched)', 'Autostart', 'Deaktiviert den Autostart-Eintrag des Java Auto Updaters und setzt die Java-Update-Policy.'),
-        @('bloatwareJackettService', 'JackettService', 'Autostart', 'Deaktiviert den Autostart-Eintrag von JackettService (C:\ProgramData\Jackett\JackettService.exe).')
+        @('bloatwareJackettService', 'JackettService', 'Autostart', 'Erkennt den Run-Eintrag sowie den Windows-Dienst Jackett (C:\ProgramData\Jackett\JackettService.exe); stoppt den Dienst und deaktiviert den Starttyp.')
     )
     foreach ($item in $autostartItems) {
         $options += @{
@@ -435,7 +435,7 @@ function Get-TuiDetailStepNote {
     )
     switch ($StepId) {
         'Sfc1' { return 'Hinweis: DISM RestoreHealth ist wie bisher im Hauptbild als Unteroption sichtbar. SFC (zweiter Durchlauf) ist hier eigenständig schaltbar und läuft nur nach gemeldeter Reparatur.' }
-        'Bloatware' { return 'Hinweis: Jedes der 16 Programme kann einzeln von der Entfernung ausgenommen werden. Die zwei Autostart-Unterpunkte (Java Auto Updater, JackettService) deaktivieren ihre Autostart-Einträge; nicht installierte Einträge werden übersprungen. „Bloatware-Autostarts deaktivieren“ schaltet alle Autostart-Unterpunkte zusammen.' }
+        'Bloatware' { return 'Hinweis: Jedes der 16 Programme kann einzeln von der Entfernung ausgenommen werden. Die zwei Autostart-Unterpunkte (Java Auto Updater, JackettService) deaktivieren ihre Autostart-Einträge bzw. den Jackett-Dienst; nicht installierte Einträge werden übersprungen. „Bloatware-Autostarts deaktivieren“ schaltet alle Autostart-Unterpunkte zusammen.' }
         'Java' { return 'Hinweis: „Java zum Updaten forciert beenden“ beendet laufende JRE-8-Prozesse vor dem Update; nur bei aktivem Hauptpunkt wirksam.' }
         'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
         'Games' { return 'Hinweis: Die sechs Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht.' }

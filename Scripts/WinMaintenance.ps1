@@ -2743,14 +2743,14 @@ catch {
                 if (Test-TuiSkipSoftStop -State $script:skipState) { $skipStage = 1; break }
 
                 # Die Aktion hat sich beendet, der Prozess laeuft aber weiter
-                # (z. B. ein Enkelprozess haelt ihn fest). Nach einer Nachfrist
-                # wird der Prozessbaum beendet; die Arbeit ist erledigt.
+                # (z. B. ein Enkelprozess haelt ihn fest). Innerhalb der
+                # Nachfrist darf er regulaer aufraeumen; erst wenn er danach
+                # noch laeuft, wird der Prozessbaum beendet und EventID 2002
+                # als Warnung protokolliert.
                 if (Test-Path -LiteralPath $actionDoneMarkerPath) {
                     if ($null -eq $actionDoneSeenAt) {
                         $actionDoneSeenAt = Get-Date
-                        $actionDoneNotice = "Aktion von '$DisplayName' ist abgeschlossen; der Schrittprozess raeumt noch auf. Nachfrist $gracePeriodSeconds Sekunden, danach wird der Prozessbaum beendet."
-                        Write-Host $actionDoneNotice -ForegroundColor Yellow
-                        Write-MaintenanceStepEvent -Message $actionDoneNotice -EventID 2002 -Type Warning
+                        $actionDoneNotice = "Aktion von '$DisplayName' ist abgeschlossen; der Schrittprozess raeumt noch auf. Nachfrist $gracePeriodSeconds Sekunden."
                         $actionDoneNotice | Write-MaintenanceStepLog -LogPath $session.LogPath
                     }
                     elseif (((Get-Date) - $actionDoneSeenAt).TotalSeconds -ge $gracePeriodSeconds) {

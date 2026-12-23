@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 23. Dezember 2026 · Aktuelle Version: 0.62.0
+Stand: 23. Dezember 2026 · Aktuelle Version: 0.62.1
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.62.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.62.1 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.62.1 - 2026-12-23
+
+- JackettService: Die Autostart-Definition erkennt zusaetzlich zum Run-Eintrag den Windows-Dienst `Jackett` (`C:\ProgramData\Jackett\JackettService.exe`). `Get-BloatwareDefinition` nennt dafuer `ServiceName` und `ServiceImageMatch`; `Get-BloatwareInstallation` liefert einen passenden, nicht bereits gestoppten und deaktivierten Dienst als Installation vom Typ `Service`. `Uninstall-BloatwareInstallation` stoppt ihn und setzt den Starttyp auf `Disabled`; ein bereits gestoppter Dienst wird nicht erneut gestoppt. `Remove-Bloatware` zaehlt deaktivierte Dienste nach der bearbeiteten Installationsart, auch wenn die Definition vom Typ `Autostart` ist; `Disable-BloatwareAutostart` bearbeitet den Dienst ebenfalls. Anlass war der Reallauf vom 23.12.2026, in dem JackettService trotz laufendem Dienst als nicht installiert uebersprungen wurde.
+- Meta Horizon Link: `Invoke-MetaHorizonUpdate` uebergibt `-IoNoiseThresholdBytes 65536` an `Wait-GameLauncherIdle`, meldet ein erreichtes Zeitlimit als Warnung (EventID 11005) und beendet nur die von diesem Lauf gestarteten Prozesse einschliesslich `OVRServer_x64`. Anlass war das wiederholte 3-Minuten-Zeitlimit ohne Synchronisierung im Reallauf.
+- Aktion-Abgeschlossen-Nachfrist: `Invoke-MaintenanceStep` protokolliert eine abgeschlossene Aktion, deren Schrittprozess noch aufraeumt, zunaechst nur im Tageslog. EventID 2002 (Warnung) und das Beenden des Prozessbaums erfolgen erst, wenn der Prozess nach Ablauf der 30-Sekunden-Nachfrist noch laeuft; normales Aufraeumen innerhalb der Nachfrist erzeugt keine EventLog-Warnung mehr. Tests fuer Dienst-Erkennung und -Deaktivierung, Meta-Horizon-Rauschen/Timeout/Aufraeumen und Nachfrist-Verhalten; README, EVENTIDS und Deploy-Bundle 0.62.1 aktualisiert.
 
 ## 0.62.0 - 2026-12-23
 

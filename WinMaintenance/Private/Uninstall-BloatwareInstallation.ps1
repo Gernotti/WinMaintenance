@@ -196,7 +196,13 @@
             }
         }
         'Service' {
-            Stop-Service -Name $Installation.ServiceName -Force -ErrorAction Stop
+            $serviceStatus = ''
+            if ($Installation.PSObject.Properties['Status']) {
+                $serviceStatus = [string]$Installation.Status
+            }
+            if ($serviceStatus -ne 'Stopped') {
+                Stop-Service -Name $Installation.ServiceName -Force -ErrorAction Stop
+            }
             Set-Service -Name $Installation.ServiceName -StartupType Disabled -ErrorAction Stop
 
             [pscustomobject]@{

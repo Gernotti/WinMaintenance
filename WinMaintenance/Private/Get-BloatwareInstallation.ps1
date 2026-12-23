@@ -34,6 +34,11 @@
                       Zusaetzlich werden Policy-Werte aus der Definition
                       geprueft; fehlt der Run-Wert, aber ein Policy-Wert
                       weicht ab, wird ein Policy-only-Eintrag geliefert.
+                      Optional nennt 'ServiceName' einen Windows-Dienst und
+                      'ServiceImageMatch' ein Muster fuer dessen ImagePath.
+                      Ein passender Dienst gilt als vorhanden, solange er
+                      nicht bereits gestoppt und deaktiviert ist, und wird
+                      als Installation vom Typ 'Service' geliefert.
 
     .PARAMETER Definition
         Ein Eintrag aus 'Get-BloatwareDefinition'.
@@ -244,6 +249,75 @@
                         Command = $command
                         Policy = $policy
                         PolicyOnly = $false
+                    }
+                }
+            }
+
+            # Optionaler Windows-Dienst (z. B. JackettService). Ein Autostart
+            # kann auch als Dienst mit eigenem ImagePath vorliegen; er wird
+            # dann wie ein Dienst gestoppt und deaktiviert. Ein bereits
+            # gestoppter und deaktivierter Dienst gilt als erledigt.
+            $serviceNames = @()
+            if ($Definition.PSObject.Properties['ServiceName']) {
+                $serviceNames = @($Definition.ServiceName |
+                        Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } |
+                        ForEach-Object { [string]$_ })
+            }
+            if ($serviceNames.Count -gt 0) {
+                $serviceImagePattern = ''
+                if ($Definition.PSObject.Properties['ServiceImageMatch']) {
+                    $serviceImagePattern = [string]$Definition.ServiceImageMatch
+                }
+                foreach ($serviceName in $serviceNames) {
+                    $escapedServiceName = $serviceName.Replace("'", "''")
+                    try {
+                        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name = '$escapedServiceName'" -ErrorAction Stop |
+                            Select-Object -First 1
+                    }
+                    catch {
+                        Write-Verbose "Dienst '$serviceName' nicht lesbar: $($_.Exception.Message)"
+                        continue
+                    }
+                    if ($null -eq $service) {
+                        continue
+                    }
+
+                    $servicePath = ''
+                    if ($service.PSObject.Properties['PathName']) {
+                        $servicePath = [string]$service.PathName
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($serviceImagePattern) -and
+                        $servicePath -notmatch $serviceImagePattern) {
+                        continue
+                    }
+
+                    $serviceState = ''
+                    if ($service.PSObject.Properties['State']) {
+                        $serviceState = [string]$service.State
+                    }
+                    $serviceStartMode = ''
+                    if ($service.PSObject.Properties['StartMode']) {
+                        $serviceStartMode = [string]$service.StartMode
+                    }
+                    if ($serviceState -eq 'Stopped' -and $serviceStartMode -eq 'Disabled') {
+                        continue
+                    }
+
+                    $serviceKey = "service|$serviceName"
+                    if ($seen.ContainsKey($serviceKey)) {
+                        continue
+                    }
+                    $seen[$serviceKey] = $true
+                    $matchCount++
+
+                    [pscustomobject]@{
+                        DefinitionName = $Definition.Name
+                        Type = 'Service'
+                        DisplayName = $serviceName
+                        ServiceName = $serviceName
+                        Status = $serviceState
+                        StartMode = $serviceStartMode
+                        Source = 'AutostartService'
                     }
                 }
             }

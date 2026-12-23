@@ -15,13 +15,18 @@
         'Software\Manifests\*.json' gelesen. Aenderungen an Version oder
         VersionCode werden mit alter und neuer Version protokolliert.
 
+        Die Wartezeit ignoriert kleine E/A-Aenderungen des Clients als
+        Hintergrundrauschen (-IoNoiseThresholdBytes 64 KiB), damit ein
+        weiterlaufender Client die ruhige Phase nicht verhindert. Ein
+        Zeitlimit wird als Warnung protokolliert.
+
         Laeuft bereits ein Prozess aus der Installation (Client,
         OVRLibrarian, OculusDash oder ein installiertes Spiel unter
         'Software\Software'), wird der Anbieter uebersprungen, damit keine
         Benutzersitzung beendet wird. Waehrend der Wartezeit blendet
         Wait-GameLauncherIdle die Fenster im Sekundentakt aus
         (-HideWindows). Beendet werden nur Prozesse, die dieser Lauf selbst
-        gestartet hat.
+        gestartet hat (Client, OVRLibrarian und OVRServer_x64).
 
     .PARAMETER TimeoutMinutes
         Hoechste Wartezeit in Minuten.
@@ -132,17 +137,19 @@
         if ($logPaths.Count -gt 0) {
             $wait = Wait-GameLauncherIdle -ProcessName @('Client', 'OVRLibrarian') `
                 -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 45 -IdleSeconds 20 `
-                -LogPath $logPaths -HideWindows
+                -IoNoiseThresholdBytes 65536 -LogPath $logPaths -HideWindows
         }
         else {
             $wait = Wait-GameLauncherIdle -ProcessName @('Client', 'OVRLibrarian') `
-                -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 45 -IdleSeconds 20 -HideWindows
+                -TimeoutMinutes $TimeoutMinutes -MinimumSeconds 45 -IdleSeconds 20 `
+                -IoNoiseThresholdBytes 65536 -HideWindows
         }
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
         if ($wait.TimedOut) {
-            "Meta Horizon Link: Zeitlimit nach $runtime erreicht; Synchronisierung nicht abgeschlossen." |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $timeoutMessage = "Meta Horizon Link: Zeitlimit nach $runtime erreicht; Synchronisierung nicht abgeschlossen."
+            $timeoutMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $timeoutMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         }
         elseif (-not $wait.SawProcess) {
             "Meta Horizon Link: Client nach dem Start nicht beobachtet (Laufzeit $runtime)." |
@@ -205,7 +212,7 @@
         throw
     }
     finally {
-        $stopped = Stop-StartedProcess -ProcessName @('Client', 'OVRLibrarian') -StartedAfter $started
+        $stopped = Stop-StartedProcess -ProcessName @('Client', 'OVRLibrarian', 'OVRServer_x64') -StartedAfter $started
         if (($stopped.Closed + $stopped.Forced) -gt 0) {
             'Meta Horizon Link beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
