@@ -211,7 +211,7 @@ Describe 'Update-CliTool (Detaileinstellungen)' {
 
     InModuleScope WinMaintenance {
 
-        It 'ueberspringt abgewaehlte CLI-Werkzeuge und Pester' {
+        It 'ueberspringt abgewaehlte CLI-Werkzeuge, Pester und PSScriptAnalyzer' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
@@ -223,16 +223,19 @@ Describe 'Update-CliTool (Detaileinstellungen)' {
             $script:MaintenanceForceCurrentContext = $false
             Mock Update-PesterModule { throw 'Pester darf nicht laufen' }
             Mock Invoke-PesterModuleUpdateInOtherEngine { throw 'Pester darf nicht laufen' }
+            Mock Update-PSScriptAnalyzerModule { throw 'PSScriptAnalyzer darf nicht laufen' }
+            Mock Invoke-PSScriptAnalyzerUpdateInOtherEngine { throw 'PSScriptAnalyzer darf nicht laufen' }
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clidetail_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:MaintenanceLogFile = $logFile
 
             try {
-                Update-CliTool -LogPath $logFile -SkipOpencode -SkipPester
+                Update-CliTool -LogPath $logFile -SkipOpencode -SkipPester -SkipPSScriptAnalyzer
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Mock-llama'
                 $log | Should -Not -Match 'Mock-opencode'
                 $log | Should -Not -Match '=== Pester \|'
+                $log | Should -Not -Match '=== PSScriptAnalyzer \|'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -246,6 +249,8 @@ Describe 'Update-CliTool (Detaileinstellungen)' {
             $script:MaintenanceForceCurrentContext = $false
             Mock Update-PesterModule { }
             Mock Invoke-PesterModuleUpdateInOtherEngine { }
+            Mock Update-PSScriptAnalyzerModule { }
+            Mock Invoke-PSScriptAnalyzerUpdateInOtherEngine { }
             Mock Update-JDownloader { throw 'JDownloader darf nicht laufen' }
             Mock Update-BleachBitWinapp2 { throw 'BleachBit darf nicht laufen' }
             Mock Update-Occt { throw 'OCCT darf nicht laufen' }
@@ -320,6 +325,7 @@ Describe 'Wartungsskript: Verdrahtung der Detaileinstellungen' {
         $scriptText.Contains('-SkipPackageDatabase:(-not $script:miktexPackageDatabase)') | Should -Be $true
         $scriptText.Contains('-SkipSteam:(-not $script:gameSteam)') | Should -Be $true
         $scriptText.Contains('-SkipPester:(-not $script:cliPester)') | Should -Be $true
+        $scriptText.Contains('-SkipPSScriptAnalyzer:(-not $script:cliPSScriptAnalyzer)') | Should -Be $true
         $scriptText.Contains('Invoke-DefenderMaintenance -SkipSignatureUpdate:(-not $script:defenderSignatures)') | Should -Be $true
         $scriptText.Contains('Update-Spybot -Scan -SkipSignatureUpdate') | Should -Be $true
         $scriptText.Contains('if ($script:winUpdateRunUpdates)') | Should -Be $true

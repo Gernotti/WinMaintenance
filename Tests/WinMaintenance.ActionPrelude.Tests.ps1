@@ -173,7 +173,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
             # Conda, Spybot, Spiele, MiKTeX sowie der eingeschraenkte Modus.
             foreach ($referenz in $referenzen) {
-                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatAutostartDisable|bloatwareExcludedNames|javaStopProcesses|windowsUpdateCacheClear|winUpdateRunUpdates|condaAllEnvironments|spybotScan|spybotUpdate|gamesTimeoutMinutes|remoteLinuxRPi3|remoteLinuxRPi5|remoteLinuxReboot|remoteLinuxRebootForce|remoteLinuxTimeoutMinutes|restrictedMode|cleanupOldLogs|sfcResultPath|dismResultPath|miktexPackageDatabase|miktexPackages|miktexFndb|lyxUpdate|gameSteam|gameUbisoft|gameEpic|gameKnossos|gameMetaHorizon|gameRaiPal|cliOpencode|cliOpencodePlugins|cliOpenspec|cliLlmfit|cliPi|cliPiExtensions|cliPester|cliJDownloader|cliBleachBit|cliOcct|defenderSignatures|defenderQuickScan)$'
+                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatAutostartDisable|bloatwareExcludedNames|javaStopProcesses|windowsUpdateCacheClear|winUpdateRunUpdates|condaAllEnvironments|spybotScan|spybotUpdate|gamesTimeoutMinutes|remoteLinuxRPi3|remoteLinuxRPi5|remoteLinuxReboot|remoteLinuxRebootForce|remoteLinuxTimeoutMinutes|restrictedMode|cleanupOldLogs|sfcResultPath|dismResultPath|miktexPackageDatabase|miktexPackages|miktexFndb|lyxUpdate|gameSteam|gameUbisoft|gameEpic|gameKnossos|gameMetaHorizon|gameRaiPal|cliOpencode|cliOpencodePlugins|cliOpenspec|cliLlmfit|cliPi|cliPiExtensions|cliPester|cliPSScriptAnalyzer|cliJDownloader|cliBleachBit|cliOcct|defenderSignatures|defenderQuickScan)$'
             }
         }
     }

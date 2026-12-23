@@ -1,4 +1,7 @@
-﻿@{
+﻿# Hinweis: Diese Einstellungen sind auf PSScriptAnalyzer 1.25 ausgelegt.
+# Bei einem Update ist ausdrücklich zu prüfen, ob eine Anpassung der
+# Einstellungen erforderlich ist (z. B. neue oder geänderte Regeln).
+@{
     Severity = @('Error', 'Warning')
     ExcludeRules = @(
         # Write-Host ist in interaktiven Wartungsskripten bewusst gewollt (farbige Statusausgabe).

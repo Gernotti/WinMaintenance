@@ -8,14 +8,11 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 
 Autor und Maintainer ist Dr. Michael G. Erfurth. Für Recherche,
 Codeentwurf, Tests und Dokumentation wird **OpenCode** eingesetzt, ein
-Open-Source-Coding-Agent von Anomaly (opencode.ai). OpenCode ist ein
-Hilfsmittel, kein Co-Autor: Urheber und Verantwortlicher bleibt der
-menschliche Autor. Commits tragen die Kennzeichnung `Assisted-by: OpenCode`;
-das konkrete Modell wird bewusst nicht genannt. Details und Begründung
-stehen in [AUTHORS.md](AUTHORS.md).
+Open-Source-Coding-Agent von Anomaly (opencode.ai). Weitere Details in
+[AUTHORS.md](AUTHORS.md).
 
-Für Tests und statische Analyse werden außerdem **Pester** (Apache 2.0) und
-**PSScriptAnalyzer** 1.25 (MIT, Microsoft) verwendet. Die verbindliche
+Für Tests und statische Analyse werden außerdem **Pester** und
+**PSScriptAnalyzer** verwendet. Die verbindliche
 Pester-Version steht im Modulmanifest unter
 `PrivateData.WinMaintenance.PesterVersion` (derzeit 6.3.0); CLI-Aktualisierung,
 Test-Runner, Performance-Messung und diese Dokumentation lesen denselben Wert.
@@ -167,7 +164,7 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #7 Steam, Ubisoft Connect,
   Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
-  JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14 Raspberry Pi 3B
+  PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14 Raspberry Pi 3B
   (pi3, an), Raspberry Pi 5 (docker, an), „Neustart bei Bedarf ausführen“
   (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
   Unteroption auf dem Hauptbild in der rechten Spalte); #16 Definitions-Update
@@ -186,7 +183,7 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`, `gameEpic`,
   `gameKnossos`, `gameMetaHorizon`, `gameRaiPal`, `cliOpencode`,
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
-  `cliPiExtensions`, `cliPester`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
+  `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
   `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
   `remoteLinuxRPi5`, `remoteLinuxReboot`, `remoteLinuxRebootForce` sowie die 17 booleschen
   `bloatwareNvidiaApp` … `bloatwarePowerShell2`. Die JSON wird ausschließlich im
@@ -651,7 +648,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen); Skip-Schalter `-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX` |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/Zusatzwerkzeug |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -910,11 +907,11 @@ Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten Vollauf
 werden die Benutzerwerkzeuge im de-elevierten Kindprozess ausgeführt, während
 OCCT erhöht im Elternprozess läuft. In den Detaileinstellungen von #10 lassen
-sich die zehn Werkzeuge (opencode, opencode-Plugins, OpenSpec, llmfit, pi,
-pi-Erweiterungen, Pester, JDownloader 2, BleachBit (winapp2.ini), OCCT)
-einzeln abwählen (`-SkipOpencode` usw., `-SkipPester`, `-SkipJDownloader`,
-`-SkipBleachBit`, `-SkipOcct`); sind alle abgewählt, wird der Schritt
-übersprungen. Der Kindprozess übergibt seine Zähler an
+sich die elf Werkzeuge (opencode, opencode-Plugins, OpenSpec, llmfit, pi,
+pi-Erweiterungen, Pester, PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini),
+OCCT) einzeln abwählen (`-SkipOpencode` usw., `-SkipPester`,
+`-SkipPSScriptAnalyzer`, `-SkipJDownloader`, `-SkipBleachBit`, `-SkipOcct`);
+sind alle abgewählt, wird der Schritt übersprungen. Der Kindprozess übergibt seine Zähler an
 den Elternprozess; OCCT zählt mit seinem Ergebnis (aktualisiert, bereits aktuell
 oder übersprungen) in derselben Gesamtsumme mit. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
@@ -924,6 +921,21 @@ Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
 Der Abschluss steht als Zeile
 `CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log;
 sie erscheint nach OCCT und umfasst auch dessen Ergebnis.
+
+Zusätzlich zu den Definitionseinträgen aktualisiert `Update-CliTool` ohne
+`-Name` je PowerShell-Engine (Windows PowerShell 5.1 und PowerShell 7) die dort
+bereits installierten Module **Pester** (innerhalb der Hauptversion 6 auf den
+Manifest-Pin) und **PSScriptAnalyzer** (auf die neuere stabile Fassung der
+PowerShell Gallery). PSScriptAnalyzer wird nur aktualisiert, wenn er in der
+jeweiligen Engine bereits installiert ist: Fehlt er, wird nichts installiert und
+das Log meldet `nicht installiert` mit Installationshinweis. Nur bei einer
+neueren Gallery-Fassung läuft `Install-Module -Name PSScriptAnalyzer
+-RequiredVersion <Version> -Scope CurrentUser -Force -AllowClobber`; die neue
+Version wird danach in einem eigenen Prozess geprüft und bei fehlgeschlagener
+Prüfung wieder entfernt. Das Log nennt je Engine z. B. `PSScriptAnalyzer
+(PowerShell 7): bereits aktuell (1.25.0)` oder `PSScriptAnalyzer (Windows
+PowerShell 5.1): 1.24.0 -> 1.25.0 aktualisiert`. Pester bleibt unabhängig
+davon auf den Manifest-Pin begrenzt.
 
 Ob ein Werkzeug wirklich etwas geändert hat, entscheidet seine Ausgabe: Meldet es
 selbst, dass nichts zu tun war (z. B. `opencode`: „already installed“, `llmfit`:

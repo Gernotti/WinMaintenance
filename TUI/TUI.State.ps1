@@ -283,6 +283,7 @@ function Get-TuiDetailOptionDefinition {
         @('cliPi', 'pi', 'pi update', 'Aktualisiert den pi-Agenten (pi update).', $false),
         @('cliPiExtensions', 'pi-Erweiterungen', 'pi update --extensions', 'Aktualisiert die pi-Erweiterungen (pi update --extensions).', $false),
         @('cliPester', 'Pester', 'PowerShell 5.1 + 7 · Projekt-Pin 6.3.0', 'Aktualisiert Pester in PowerShell 5.1 und 7 innerhalb der Hauptversion 6; Projekt-Pin 6.3.0.', $false),
+        @('cliPSScriptAnalyzer', 'PSScriptAnalyzer', 'PowerShell 5.1 + 7 · nur vorhandene Installationen', 'Aktualisiert PSScriptAnalyzer in PowerShell 5.1 und 7 über die PowerShell Gallery, sofern er dort bereits installiert ist.', $false),
         @('cliJDownloader', 'JDownloader 2', 'JDownloader 2 · headless -forceupdate', 'Aktualisiert JDownloader 2 headless im Benutzerkontext; Downloads sind für den Lauf deaktiviert.', $false),
         @('cliBleachBit', 'BleachBit (winapp2.ini)', 'bleachbit_console.exe --update-winapp2', 'Aktualisiert die BleachBit-winapp2.ini per bleachbit_console.exe --update-winapp2.', $false),
         @('cliOcct', 'OCCT (portable)', 'OCCT Personal · Manifest + Signatur', 'Prüft das neueste OCCT-Personal-Manifest, verifiziert SHA-256 und Signatur und ersetzt die portable OCCT.exe.', $true)
@@ -434,7 +435,7 @@ function Get-TuiDetailStepNote {
         'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
         'Games' { return 'Hinweis: Die sechs Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht.' }
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
-        'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt.' }
+        'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
         'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }

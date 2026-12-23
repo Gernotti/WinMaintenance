@@ -42,7 +42,11 @@ Entwicklung; das Modul setzt sie zur Laufzeit nicht voraus.
   Performance-Messung und CLI-Aktualisierung lesen ihn aus demselben Feld.
 - **PSScriptAnalyzer** prüft das Repository statisch, gesteuert über
   `Tools/Invoke-Lint.ps1` und `PSScriptAnalyzerSettings.psd1`. Beide Engines
-  (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden.
+  (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden. Schritt 13
+  aktualisiert es in jeder Engine, in der es bereits installiert ist, auf die
+  neueste stabile Fassung der PowerShell Gallery; fehlt es, wird nichts
+  installiert. Anpassungen der Einstellungen nach einem Update prüft der
+  Hinweis in `PSScriptAnalyzerSettings.psd1`.
 - Beide Lizenzen sind permissiv und enthalten kein Copyleft. Solange die
   Werkzeuge nur lokal zum Entwickeln und Testen dienen, entstehen daraus
   keine Pflichten für das Projekt. Würden sie später in einem

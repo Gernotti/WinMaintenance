@@ -75,6 +75,8 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             # setzen muss und parallel zu anderen Testdateien laufen kann.
             Mock Update-PesterModule { }
             Mock Invoke-PesterModuleUpdateInOtherEngine { }
+            Mock Update-PSScriptAnalyzerModule { }
+            Mock Invoke-PSScriptAnalyzerUpdateInOtherEngine { }
         }
 
         It 'aktualisiert alle definierten Werkzeuge und protokolliert das Ergebnis' {
@@ -274,6 +276,53 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log | Should -Match 'Pester \(PowerShell 7\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
                 $log | Should -Match 'Pester \(Windows PowerShell 5\.1\): bereits aktuell auf V6\.3\.0 \(Projekt-Pin\)'
                 $log | Should -Not -Match '@\{Major'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'nennt bei PSScriptAnalyzer Version und Status je Engine' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{ Name = 'llama'; Command = 'cmd.exe'; Arguments = @('/c', 'echo Mock-llama-update'); Description = 'Test' }
+                )
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-PSScriptAnalyzerModule {
+                [pscustomobject]@{
+                    Engine = 'PowerShell 7'
+                    Status = 'aktualisiert'
+                    Installed = [version]'1.25.0'
+                    Available = [version]'1.26.0'
+                    Reason = $null
+                }
+            }
+            Mock Invoke-PSScriptAnalyzerUpdateInOtherEngine {
+                [pscustomobject]@{
+                    Engine = 'Windows PowerShell 5.1'
+                    Status = 'nicht installiert'
+                    Installed = $null
+                    Available = $null
+                    Reason = 'PSScriptAnalyzer ist in dieser Engine nicht installiert; Update uebersprungen. Installation: Install-Module PSScriptAnalyzer -Scope CurrentUser'
+                }
+            }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -WarningAction SilentlyContinue
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'PSScriptAnalyzer \(PowerShell 7\): 1\.25\.0 -> 1\.26\.0 aktualisiert'
+                $log | Should -Match 'PSScriptAnalyzer \(Windows PowerShell 5\.1\): nicht installiert - .*Install-Module PSScriptAnalyzer -Scope CurrentUser'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -or
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

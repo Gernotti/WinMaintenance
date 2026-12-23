@@ -1062,6 +1062,7 @@ $script:cliLlmfit = $true
 $script:cliPi = $true
 $script:cliPiExtensions = $true
 $script:cliPester = $true
+$script:cliPSScriptAnalyzer = $true
 $script:cliJDownloader = $true
 $script:cliBleachBit = $true
 $script:cliOcct = $true
@@ -1119,6 +1120,7 @@ $script:booleanOptionMap = [ordered]@{
     cliPi = 'cliPi'
     cliPiExtensions = 'cliPiExtensions'
     cliPester = 'cliPester'
+    cliPSScriptAnalyzer = 'cliPSScriptAnalyzer'
     cliJDownloader = 'cliJDownloader'
     cliBleachBit = 'cliBleachBit'
     cliOcct = 'cliOcct'
@@ -3484,7 +3486,7 @@ if ($script:stepEnabled['Conda']) {
 #    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, nach Conda.
 # ============================================================
 if ($script:stepEnabled['CliTools']) {
-    # Statische Werkzeugliste plus Pester und die drei Zusatzwerkzeuge.
+    # Statische Werkzeugliste plus Pester, PSScriptAnalyzer und die drei Zusatzwerkzeuge.
     # Die Reihenfolge entspricht dem Lauf; JDownloader, BleachBit und OCCT
     # laufen innerhalb von Update-CliTool, damit der Schritt erst danach
     # abgeschlossen wird. OCCT wird im erhoehten Kontext ersetzt.
@@ -3508,6 +3510,7 @@ if ($script:stepEnabled['CliTools']) {
         }
     }
     if ($script:cliPester) { $cliToolSubSteps += 'Pester' }
+    if ($script:cliPSScriptAnalyzer) { $cliToolSubSteps += 'PSScriptAnalyzer' }
     if ($script:cliJDownloader) { $cliToolSubSteps += 'JDownloader' }
     if ($script:cliBleachBit) { $cliToolSubSteps += 'BleachBit winapp2.ini' }
     if ($script:cliOcct) { $cliToolSubSteps += 'OCCT' }
@@ -3516,7 +3519,7 @@ if ($script:stepEnabled['CliTools']) {
     }
     else {
         $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
-            Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode -SkipOpencode:(-not $script:cliOpencode) -SkipOpencodePlugins:(-not $script:cliOpencodePlugins) -SkipOpenspec:(-not $script:cliOpenspec) -SkipLlmfit:(-not $script:cliLlmfit) -SkipPi:(-not $script:cliPi) -SkipPiExtensions:(-not $script:cliPiExtensions) -SkipPester:(-not $script:cliPester) -SkipJDownloader:(-not $script:cliJDownloader) -SkipBleachBit:(-not $script:cliBleachBit) -SkipOcct:(-not $script:cliOcct)
+            Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode -SkipOpencode:(-not $script:cliOpencode) -SkipOpencodePlugins:(-not $script:cliOpencodePlugins) -SkipOpenspec:(-not $script:cliOpenspec) -SkipLlmfit:(-not $script:cliLlmfit) -SkipPi:(-not $script:cliPi) -SkipPiExtensions:(-not $script:cliPiExtensions) -SkipPester:(-not $script:cliPester) -SkipPSScriptAnalyzer:(-not $script:cliPSScriptAnalyzer) -SkipJDownloader:(-not $script:cliJDownloader) -SkipBleachBit:(-not $script:cliBleachBit) -SkipOcct:(-not $script:cliOcct)
         }
         if ($stepExit -ne 0) { $ExitCode = $stepExit }
     }

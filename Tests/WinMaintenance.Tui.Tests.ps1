@@ -893,7 +893,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 54
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 55
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
@@ -901,9 +901,10 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'MikTex').Label | Should -Contain 'LyX-Update'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Count | Should -Be 6
         $cli = @(Get-TuiDetailOptionList -State (New-TuiState) -StepId 'CliTools')
-        $cli.Count | Should -Be 10
+        $cli.Count | Should -Be 11
         ($cli.Label -join '|') | Should -Match 'opencode'
         ($cli.Label -join '|') | Should -Match 'OpenSpec'
+        ($cli.Label -join '|') | Should -Match 'PSScriptAnalyzer'
         ($cli.Label -join '|') | Should -Match 'OCCT'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 4
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen', 'Neustart Remote-Geräte')

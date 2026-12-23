@@ -5,6 +5,10 @@
 Startet einen Kindprozess in einer Pseudo-Konsole (ConPTY via pywinpty),
 leitet Ausgabe und Tastatur durch und schreibt zwei Protokolle:
 
+Zwingende Abhaengigkeit ist das Python-Paket pywinpty (ConPTY); fehlt es,
+bricht der Recorder mit Installationshinweis ab. Start-RecordedRun.ps1
+wechselt in dem Fall auf den Plain-Modus.
+
   WinMaintenance-ConPTY_<Zeitstempel>.log          Zeitstempel je Ausgabeblock
   WinMaintenance-ConPTY-RawANSI_<Zeitstempel>.log  exakter Ausgabestrom (ANSI)
 

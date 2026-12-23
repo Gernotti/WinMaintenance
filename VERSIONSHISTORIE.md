@@ -1,8 +1,8 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 21. Dezember 2026 · Aktuelle Version: 0.60.0
+Stand: 23. Dezember 2026 · Aktuelle Version: 0.61.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.60.0 in antichronologischer
+Diese Datei führt alle Versionen von 0.1.0 bis 0.61.0 in antichronologischer
 Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
 `ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
 Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
@@ -20,6 +20,12 @@ Hinweise:
 - Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
   Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
   zusammengefasst oder ausgelassen.
+
+## 0.61.0 - 2026-12-23
+
+- PSScriptAnalyzer in Schritt 13 (`Update-CliTool`): Wird zusätzlich zu Pester je Engine (Windows PowerShell 5.1 und PowerShell 7, sofern die Engine vorhanden ist) im Benutzerkontext über die PowerShell Gallery aktualisiert, aber nur, wenn PSScriptAnalyzer in der jeweiligen Engine bereits installiert ist. Fehlt er, wird nichts installiert und das Log meldet `nicht installiert` mit Installationshinweis. Nur bei einer neueren stabilen Gallery-Fassung läuft `Install-Module -Name PSScriptAnalyzer -RequiredVersion <Version> -Scope CurrentUser -Force -AllowClobber`; anschließend prüft `Test-PSScriptAnalyzerModuleLoad` die neue Version in einem eigenen Prozess, bei Fehlschlag wird sie wieder entfernt. Ergebniszeilen je Engine z. B. `PSScriptAnalyzer (PowerShell 7): bereits aktuell (1.25.0)` oder `PSScriptAnalyzer (Windows PowerShell 5.1): 1.24.0 -> 1.25.0 aktualisiert`.
+- Umsetzung: Neue private Helfer `Update-PSScriptAnalyzerModule`, `Test-PSScriptAnalyzerModuleLoad` und `Invoke-PSScriptAnalyzerUpdateInOtherEngine`; `Update-CliTool` erhält `-SkipPSScriptAnalyzer` und aktualisiert nur ohne `-Name`. Neue Detaileinstellung `cliPSScriptAnalyzer` (Label `PSScriptAnalyzer`, Standard an), im Wartungsskript verdrahtet und in den TUI-Hinweisen ergänzt. Konfigurationsschema jetzt 22 Schritte und 55 Detailoptionen (54 JSON-Felder).
+- Tests: neue PSScriptAnalyzer-Update-Tests (fehlt, aktuell, älter/neuer, Gallery-/Installationsfehler, Rollback, WhatIf, Integrationstest-Schalter); CLI-Tool-, Detailoptions-, TUI- und ActionPrelude-Tests sowie Integrationshelfer (`WINMAINTENANCE_TEST_NO_SCRIPTANALYZER_UPDATE=1`) angepasst. README, EVENTIDS, AGENTS, AUTHORS und Manifest-ReleaseNotes aktualisiert.
 
 ## 0.60.0 - 2026-12-21
 

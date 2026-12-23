@@ -155,6 +155,8 @@ if (-not [string]::IsNullOrWhiteSpace($AbortStage)) {
 }
 # Pester-Aktualisierung im Schritt 13 nicht gegen die PowerShell Gallery ausfuehren.
 $env:WINMAINTENANCE_TEST_NO_PESTER_UPDATE = '1'
+# PSScriptAnalyzer-Aktualisierung im Schritt 13 nicht gegen die PowerShell Gallery ausfuehren.
+$env:WINMAINTENANCE_TEST_NO_SCRIPTANALYZER_UPDATE = '1'
 # Store-Schritt laeuft in einem eigenen Kindprozess: dort weder den echten
 # Scan-Task starten noch 15 Sekunden auf die Cache-Aktualisierung warten.
 $env:WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT = '1'

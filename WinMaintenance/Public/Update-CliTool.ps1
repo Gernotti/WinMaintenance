@@ -41,6 +41,15 @@
         Das Log nennt dabei die gepinnte Version, z. B.
         'Pester (PowerShell 7): bereits aktuell auf V6.3.0 (Projekt-Pin)'.
 
+        Ebenfalls ohne -Name wird PSScriptAnalyzer je Engine (Windows
+        PowerShell 5.1 und PowerShell 7) aktualisiert, sofern er dort bereits
+        installiert ist. Fehlt er in einer Engine, wird nichts installiert und
+        der Status 'nicht installiert' mit Installationshinweis protokolliert.
+        Ist eine neuere stabile Fassung in der PowerShell Gallery vorhanden,
+        wird sie im Benutzerkontext installiert und in einem eigenen Prozess
+        geprueft; das Log nennt z. B.
+        'PSScriptAnalyzer (PowerShell 7): 1.25.0 -> 1.26.0 aktualisiert'.
+
         Mit -IncludeCompanionTools laufen zusaetzlich JDownloader, BleachBit
         (winapp2.ini) und OCCT als Unterpunkte desselben Schritts. JDownloader
         und BleachBit laufen im Benutzerkontext; OCCT wird unter Program Files
@@ -118,6 +127,8 @@
 
         [switch]$SkipPester,
 
+        [switch]$SkipPSScriptAnalyzer,
+
         [switch]$SkipJDownloader,
 
         [switch]$SkipBleachBit,
@@ -190,6 +201,7 @@
         if ($SkipPi) { $childParameters.SkipPi = $true }
         if ($SkipPiExtensions) { $childParameters.SkipPiExtensions = $true }
         if ($SkipPester) { $childParameters.SkipPester = $true }
+        if ($SkipPSScriptAnalyzer) { $childParameters.SkipPSScriptAnalyzer = $true }
         if ($SkipJDownloader) { $childParameters.SkipJDownloader = $true }
         if ($SkipBleachBit) { $childParameters.SkipBleachBit = $true }
         if ($SkipOcct) { $childParameters.SkipOcct = $true }
@@ -501,6 +513,42 @@
                 }
             }
             Write-MaintenanceStepOutcome -Name 'Pester' -Status 'erledigt' -ElapsedSeconds $pesterProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+
+        if (-not $Name -and -not $SkipPSScriptAnalyzer) {
+            $analyzerProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'PSScriptAnalyzer' -LogPath $LogPath | Out-Null
+            $analyzerResults = @(Update-PSScriptAnalyzerModule) + @(Invoke-PSScriptAnalyzerUpdateInOtherEngine)
+            foreach ($analyzerResult in $analyzerResults) {
+                if ($null -eq $analyzerResult) { continue }
+                $statusText = [string]$analyzerResult.Status
+                $installedText = ''
+                $availableText = ''
+                if ($analyzerResult.PSObject.Properties['Installed']) {
+                    $installedText = Format-MaintenanceVersionText -Value $analyzerResult.Installed
+                }
+                if ($analyzerResult.PSObject.Properties['Available']) {
+                    $availableText = Format-MaintenanceVersionText -Value $analyzerResult.Available
+                }
+                switch ($statusText) {
+                    'bereits aktuell' {
+                        if ($availableText) { $statusText = "bereits aktuell ($availableText)" }
+                    }
+                    'aktualisiert' {
+                        if ($installedText -and $availableText) {
+                            $statusText = "$installedText -> $availableText aktualisiert"
+                        }
+                    }
+                }
+                $detail = if ($analyzerResult.Reason) { " - $($analyzerResult.Reason)" } else { '' }
+                "PSScriptAnalyzer ($($analyzerResult.Engine)): $statusText$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                if ($analyzerResult.Status -in 'zurueckgerollt', 'fehlgeschlagen') {
+                    $message = "PSScriptAnalyzer-Aktualisierung ($($analyzerResult.Engine)): $($analyzerResult.Reason)"
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Warning) -Type Warning
+                    Write-Warning $message
+                }
+            }
+            Write-MaintenanceStepOutcome -Name 'PSScriptAnalyzer' -Status 'erledigt' -ElapsedSeconds $analyzerProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
 
         # JDownloader, BleachBit und OCCT gehoeren zum selben Schritt. Sie
