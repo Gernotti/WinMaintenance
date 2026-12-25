@@ -45,10 +45,9 @@ WinMaintenance.secrets.staging/
 # Die Hilfsskripte in Tools/ sind davon nicht betroffen.
 Reports/
 
-# --- OpenCode (local session state) ---
+# --- OpenCode (lokale Konfiguration und Session-Status) ---
 opencode.json
-.opencode/session/
-.opencode/cache/
+.opencode/
 Scripts/WinMaintenance.json
 Scripts/temp_WinMaintenance/
 

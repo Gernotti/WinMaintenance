@@ -220,6 +220,12 @@ if ($isAll) {
             -WorkingDirectory $repoRoot -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput $out7 -RedirectStandardError $err7
 
+        # Windows PowerShell 5.1 liefert ExitCode nur, wenn das Prozesshandle
+        # vor dem Prozessende angefasst wurde; sonst bleibt die Eigenschaft
+        # leer und der Lauf gilt faelschlich als fehlgeschlagen.
+        try { $null = $process51.Handle } catch { Write-Verbose "Prozesshandle $($process51.Id) nicht verfuegbar: $($_.Exception.Message)" }
+        try { $null = $process7.Handle } catch { Write-Verbose "Prozesshandle $($process7.Id) nicht verfuegbar: $($_.Exception.Message)" }
+
         $process51.WaitForExit()
         $process7.WaitForExit()
 

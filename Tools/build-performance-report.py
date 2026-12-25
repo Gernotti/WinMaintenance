@@ -16,6 +16,7 @@ Optionen: --md, --csv, --odt, --ods
 
 import argparse
 import csv
+import json
 import os
 import re
 import sys
@@ -45,6 +46,54 @@ HORI_LEFT = uno.Enum("com.sun.star.table.CellHoriJustify", "LEFT")
 HORI_CENTER = uno.Enum("com.sun.star.table.CellHoriJustify", "CENTER")
 HORI_RIGHT = uno.Enum("com.sun.star.table.CellHoriJustify", "RIGHT")
 VERT_CENTER = uno.Enum("com.sun.star.table.CellVertJustify", "CENTER")
+
+DEFAULT_META = {
+    "title": "Performance-Test: Linting und Fehlertests",
+    "odt_subject": "WinMaintenance, Messung",
+    "odt_subtitle": "Stand · PowerShell 5.1 und PowerShell 7",
+    "ods_title": "Performance-Messung",
+    "ods_subject": "WinMaintenance, Linting und Pester",
+    "ods_subtitle": "Messung · PowerShell 5.1 und PowerShell 7",
+    "date": "",
+    "version": "",
+    "git_commit": "",
+    "mode": "",
+    "report_md": "Performance.md",
+    "csv_name": "Performance-Messung.csv",
+    "commands": [],
+    "quality_gates": {},
+    "security_checks": [],
+}
+
+
+def load_meta(path):
+    meta = dict(DEFAULT_META)
+    if not path:
+        return meta
+    with open(path, "r", encoding="utf-8-sig") as handle:
+        data = json.load(handle)
+    report = data.get("Report") or {}
+    paths = data.get("Paths") or {}
+    meta.update({
+        "title": data.get("Title") or meta["title"],
+        "odt_subject": report.get("OdtSubject") or meta["odt_subject"],
+        "odt_subtitle": report.get("OdtSubtitle") or meta["odt_subtitle"],
+        "ods_title": report.get("OdsTitle") or meta["ods_title"],
+        "ods_subject": report.get("OdsSubject") or meta["ods_subject"],
+        "ods_subtitle": report.get("OdsSubtitle") or meta["ods_subtitle"],
+        "date": data.get("DateDisplay") or "",
+        "version": data.get("Version") or "",
+        "git_commit": data.get("GitCommit") or "",
+        "mode": data.get("Mode") or "",
+        "report_md": report.get("Markdown") or os.path.basename(str(data.get("Report", {}).get("MarkdownPath", "")) or ""),
+        "csv_name": os.path.basename(paths.get("Csv") or ""),
+        "commands": list(data.get("Commands") or []),
+        "quality_gates": data.get("QualityGates") or {},
+        "security_checks": list(data.get("SecurityChecks") or []),
+    })
+    if not meta["report_md"]:
+        meta["report_md"] = meta["ods_title"]
+    return meta
 
 
 def note(message):
@@ -305,12 +354,12 @@ def paint(cell, text, size=8.3, weight=100, color=0x000000, back=None, align=0):
     cursor.ParaTopMargin = 0
 
 
-def build_odt(ctx, md_path, odt_path):
+def build_odt(ctx, md_path, odt_path, meta):
     doc = ctx.ServiceManager.createInstanceWithContext(
         "com.sun.star.frame.Desktop", ctx).loadComponentFromURL(
             "private:factory/swriter", "_blank", 0, ())
-    doc.DocumentProperties.Title = "Performance-Test: Linting und Fehlertests"
-    doc.DocumentProperties.Subject = "WinMaintenance 0.35.0, Messung 17.11.2026"
+    doc.DocumentProperties.Title = meta["title"]
+    doc.DocumentProperties.Subject = meta["odt_subject"]
     doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     styles = doc.StyleFamilies.getByName("PageStyles")
@@ -325,9 +374,7 @@ def build_odt(ctx, md_path, odt_path):
     for kind, payload in parse_markdown(md_path):
         if kind == "h1":
             add_heading(doc, payload, 1)
-            add_paragraph(doc, "Stand 17.11.2026 \u00b7 WinMaintenance 0.35.0 \u00b7 "
-                               "512 Tests in 42 Dateien \u00b7 PowerShell 5.1 und 7.7",
-                          size=8.5, color=MUTED, after=260)
+            add_paragraph(doc, meta["odt_subtitle"], size=8.5, color=MUTED, after=260)
             first_heading = False
         elif kind == "h2":
             add_heading(doc, payload, 2)
@@ -420,15 +467,15 @@ def add_autofilter(doc, sheet, ref, name):
         note("AutoFilter nicht gesetzt (%s)" % exc)
 
 
-def build_ods(ctx, csv_path, ods_path):
+def build_ods(ctx, csv_path, ods_path, meta):
     with open(csv_path, "r", encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
 
     doc = ctx.ServiceManager.createInstanceWithContext(
         "com.sun.star.frame.Desktop", ctx).loadComponentFromURL(
             "private:factory/scalc", "_blank", 0, ())
-    doc.DocumentProperties.Title = "Performance-Messung 17.11.2026"
-    doc.DocumentProperties.Subject = "WinMaintenance 0.35.0, Linting und Pester"
+    doc.DocumentProperties.Title = meta["ods_title"]
+    doc.DocumentProperties.Subject = meta["ods_subject"]
     doc.DocumentProperties.Author = "Dr. Michael G. Erfurth"
 
     seconds = number_format(doc, "0,000")
@@ -483,9 +530,8 @@ def build_ods(ctx, csv_path, ods_path):
     # Zusammenfassung
     summary = doc.Sheets.insertNewByName("Zusammenfassung", doc.Sheets.Count)
     summary = doc.Sheets.getByName("Zusammenfassung")
-    sheet_title(summary, "Performance-Messung: Zusammenfassung",
-                "17.11.2026 \u00b7 WinMaintenance 0.35.0 \u00b7 512 Tests in 42 Dateien \u00b7 24 logische Prozessoren", 4)
-    head_row(summary, ["Phase", "PowerShell 5.1 (s)", "PowerShell 7.7 (s)", "Bemerkung"], 3)
+    sheet_title(summary, meta["ods_title"] + ": Zusammenfassung", meta["ods_subtitle"], 4)
+    head_row(summary, ["Phase", "PowerShell 5.1 (s)", "PowerShell 7 (s)", "Bemerkung"], 3)
 
     totals = {"PS51": {}, "PS7": {}}
     for record in rows:
@@ -499,18 +545,22 @@ def build_ods(ctx, csv_path, ods_path):
             value = 0.0
         totals[engine][phase] = totals[engine].get(phase, 0.0) + value
 
-    labels = [
+    phase_labels = [
+        ("engine-startup", "Engine-Start", "Mittel aus 3 Aufrufen"),
         ("import", "Modulimport", "einmal je Prozess"),
         ("manifest", "Manifestprüfung", "Test-ModuleManifest"),
         ("analyzer-total", "PSScriptAnalyzer kalt", "ohne Cache; beide Engines"),
-        ("analyzer-cached", "PSScriptAnalyzer mit Cache", "warmer Lauf; beide Engines"),
-        ("copy-module", "Modulordner kopieren", "je Integrationstest"),
-        ("pester-full", "Pester seriell", "65 Dateien, ein Lauf"),
-        ("pester-file", "Pester je Datei", "Summe aus 65 Prozessen"),
-        ("pester-test", "Testfälle", "Summe aus den 65 Einzelprozessen"),
+        ("analyzer-cached", "PSScriptAnalyzer mit Datei-Cache", "warmer Lauf; beide Engines"),
+        ("copy-module", "Modulordner kopieren", "Mittel aus 3 Läufen"),
+        ("pester-parallel", "Pester-Suite parallel", "Invoke-TestsParallel -Engine All"),
+        ("pester-full", "Pester seriell", "vollständiger Lauf je Engine"),
+        ("pester-file", "Pester je Datei", "Summe aus Einzelprozessen"),
+        ("pester-test", "Testfälle", "Summe aus Einzelprozessen"),
     ]
+    present_phases = set(totals["PS51"]) | set(totals["PS7"])
+    selected_labels = [item for item in phase_labels if item[0] in present_phases]
     zero = number_format(doc, "0,0")
-    for offset, (phase, label, remark) in enumerate(labels):
+    for offset, (phase, label, remark) in enumerate(selected_labels):
         row = 4 + offset
         values = [label, totals["PS51"].get(phase, 0.0), totals["PS7"].get(phase, 0.0), remark]
         for col, value in enumerate(values):
@@ -528,15 +578,23 @@ def build_ods(ctx, csv_path, ods_path):
                 cell.setString(str(value))
                 cell.HoriJustify = HORI_LEFT
 
-    head_row(summary, ["Wandzeit", "PowerShell 5.1 (s)", "PowerShell 7.7 (s)", "Faktor"], 12)
-    key_rows = [
-        ["Pester seriell", 156.8, 156.4, "\u2014"],
-        ["Pester parallel (8 Prozesse)", 41.4, 46.2, "3,8\u00d7 / 3,4\u00d7"],
-        ["Lint kalt", 27.7, 38.7, "erster Lauf"],
-        ["Lint warm", 1.2, 1.2, "gleiche Sitzung"],
+    gate_names = [
+        ("MeasureCompleted", "Messlauf abgeschlossen"),
+        ("LintCleanBothEngines", "PSScriptAnalyzer 0 Befunde in beiden Engines"),
+        ("PesterSuiteBothEngines", "Pester-Suite bestanden in beiden Engines"),
+        ("ManifestValid", "Manifest gültig"),
+        ("DeployDriftCheck", "Deploy-Drift-Check aktuell"),
+        ("DeployArtifacts", "Deploy-Artefakte vollständig"),
+        ("DeployZipClean", "Deploy-ZIP bereinigt und bytegleich"),
+        ("SecurityChecks", "Sicherheitschecks bestanden"),
     ]
-    for offset, values in enumerate(key_rows):
-        row = 13 + offset
+    gates = meta.get("quality_gates") or {}
+    gate_row = 5 + len(selected_labels)
+    head_row(summary, ["Qualitätsgate", "Status", "", ""], gate_row)
+    for offset, (key, label) in enumerate(gate_names):
+        row = gate_row + 1 + offset
+        passed = bool(gates.get(key, False))
+        values = [label, "bestanden" if passed else "fehlgeschlagen", "", ""]
         for col, value in enumerate(values):
             cell = summary.getCellByPosition(col, row)
             cell.CharFontName = "Liberation Sans"
@@ -544,16 +602,56 @@ def build_ods(ctx, csv_path, ods_path):
             cell.VertJustify = VERT_CENTER
             if offset % 2 == 1:
                 cell.CellBackColor = BAND
-            if col in (1, 2) and isinstance(value, (int, float)):
-                cell.setValue(float(value))
-                cell.NumberFormat = zero
-                cell.HoriJustify = HORI_RIGHT
-            else:
-                cell.setString("\u2014" if value is None else str(value))
-                cell.HoriJustify = HORI_LEFT if col in (0, 3) else HORI_RIGHT
+            cell.setString(str(value))
+            if col == 1:
+                cell.CharWeight = 150.0
+                cell.CharColor = 0x1F6F3F if passed else 0xB00020
+            cell.HoriJustify = HORI_LEFT
 
     for index, width in enumerate([5600, 3000, 3000, 5200]):
         summary.Columns.getByIndex(index).Width = width
+
+    # Deploy- und Sicherheitsprüfung
+    security_rows = [record for record in rows
+                     if record.get("Engine") in ("Security", "Deploy")
+                     or record.get("Area") in ("security", "deploy")]
+    security_sheet = doc.Sheets.insertNewByName("Sicherheit", doc.Sheets.Count)
+    security_sheet = doc.Sheets.getByName("Sicherheit")
+    sheet_title(security_sheet, "Deploy- und Sicherheitsprüfung", meta["ods_subtitle"], 5)
+    head_row(security_sheet, ["Bereich", "Kennung/Datei", "Prüfung", "Ergebnis", "Sekunden"], 3)
+    for row_index, record in enumerate(security_rows, start=4):
+        values = [record.get("Area", ""), record.get("File", ""), record.get("Test", ""),
+                  record.get("Result", ""), record.get("Seconds", "")]
+        for col_index, value in enumerate(values):
+            cell = security_sheet.getCellByPosition(col_index, row_index)
+            cell.CharFontName = "Liberation Sans"
+            cell.CharHeight = 8.5
+            cell.VertJustify = VERT_CENTER
+            if row_index % 2 == 1:
+                cell.CellBackColor = BAND
+            if col_index == 4:
+                try:
+                    cell.setValue(float(value))
+                    cell.NumberFormat = seconds
+                except ValueError:
+                    cell.setString(value)
+                cell.HoriJustify = HORI_RIGHT
+            else:
+                cell.setString(str(value))
+                cell.HoriJustify = HORI_CENTER if col_index in (0, 3) else HORI_LEFT
+            if col_index == 3:
+                cell.CharWeight = 150.0
+                if str(value) == "ok" or str(value) == "bestanden":
+                    cell.CharColor = 0x1F6F3F
+                elif str(value) in ("fehlgeschlagen", "befund"):
+                    cell.CharColor = 0xB00020
+    for index, width in enumerate([2000, 2400, 8500, 2300, 1600]):
+        security_sheet.Columns.getByIndex(index).Width = width
+    add_autofilter(doc, security_sheet, "A4:E%d" % (4 + len(security_rows)), "Sicherheit")
+    try:
+        doc.getCurrentController().freezeAtPosition(0, 4)
+    except Exception as exc:  # noqa: BLE001
+        note("Fixierung Sicherheit nicht gesetzt (%s)" % exc)
 
     hints = doc.Sheets.insertNewByName("Hinweise", doc.Sheets.Count)
     hints = doc.Sheets.getByName("Hinweise")
@@ -564,15 +662,26 @@ def build_ods(ctx, csv_path, ods_path):
     head.CharWeight = 150.0
     head.CharColor = NAVY
 
+    version_text = "\u2014"
+    if meta.get("version"):
+        version_text = "WinMaintenance %s" % meta["version"]
+        if meta.get("git_commit"):
+            version_text += ", Commit %s" % meta["git_commit"]
+    command_text = " | ".join(meta.get("commands") or []) or "\u2014"
     notes = [
-        ("Quelle", "Performance_2026-11-17.md und Performance-Messung-2026-11-17.csv"),
-        ("Methode", "Tools\\measure-performance.ps1; jede Testdatei in einem eigenen Prozess."),
-        ("Serie", "Invoke-Pester -Path .\\Tests, 36 Dateien in einem Lauf."),
-        ("Parallel", "Tools\\Invoke-TestsParallel.ps1 -Throttle 8, 36 Prozesse, 512 Tests."),
-        ("Lint", "PSScriptAnalyzer 1.25.0 in beiden Engines; kalt ohne Cache, mit Datei-Cache deutlich schneller."),
-        ("Streuung", "Gesamtzeiten schwanken um 10-15 %; der Integrationstest je Fall zwischen 8 und 17 s."),
+        ("Quelle", "%s und %s" % (meta.get("report_md") or "\u2014",
+                                  meta.get("csv_name") or os.path.basename(csv_path))),
+        ("Version", version_text),
+        ("Modus", meta.get("mode") or "\u2014"),
+        ("Methode", "Tools\\Invoke-TestBenchmark.ps1; Messwerte aus measure-performance, "
+                    "Invoke-TestsParallel und Build-Deploy -Check."),
+        ("Messung", "PowerShell 5.1 und PowerShell 7; Pester parallel mit 6 Runspaces je Engine; "
+                    "PSScriptAnalyzer kalt und mit Datei-Cache."),
+        ("Befehle", command_text),
+        ("Streuung", "Gesamtzeiten schwanken lastabhängig um 10\u201315 %; Vorher-nachher-Vergleiche "
+                     "sind komponenten- und dateiweise aussagekräftiger."),
         ("Dezimaltrennzeichen", "Die CSV nutzt den Punkt, damit sie kulturunabhängig bleibt."),
-        ("Bericht", "Performance_2026-11-17.md beziehungsweise .odt"),
+        ("Bericht", (meta.get("report_md") or "Performance") + " beziehungsweise .odt"),
     ]
     for index, (label, text) in enumerate(notes):
         cell = hints.getCellByPosition(0, 2 + index)
@@ -606,16 +715,18 @@ def main():
     parser.add_argument("--odt", default=os.path.join(BASE, "Performance_2026-11-17.odt"))
     parser.add_argument("--ods", default=os.path.join(
         BASE, "Performance-2026-11-17_Messung.ods"))
+    parser.add_argument("--summary", default="")
     args = parser.parse_args()
 
     for path in (args.md, args.csv):
         if not os.path.exists(path):
             sys.exit("Quelle nicht gefunden: %s" % path)
 
+    meta = load_meta(args.summary)
     ctx = ensure_listener()
     try:
-        build_odt(ctx, args.md, args.odt)
-        build_ods(ctx, args.csv, args.ods)
+        build_odt(ctx, args.md, args.odt, meta)
+        build_ods(ctx, args.csv, args.ods, meta)
     finally:
         try:
             ctx.ServiceManager.createInstanceWithContext(
