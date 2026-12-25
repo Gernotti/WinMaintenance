@@ -31,6 +31,6 @@ sie beim Start automatisch lädt – sie ersetzt sie nicht und wiederholt sie ni
 - **Dokumente für den Nutzer** (Berichte, Tabellen) entstehen als Markdown/CSV
   **und** als ODT/ODS über die UNO-API; siehe `Tools/build-report.py` und den
   Skill `libreoffice`.
-- **Nicht verwechseln:** `README.md` ist die Nutzerdokumentation, `IDEAS.md` das
-  Backlog und `Reports/` die Messberichte; beide sind lokal und nicht im
-  Repository – keine davon ist Anweisungsquelle.
+- **Nicht verwechseln:** `README.md` ist die Nutzerdokumentation, `Reports/IDEAS.md`
+  das Backlog und `Reports/` die Messberichte; der Ordner `Reports/` ist lokal und
+  nicht im Repository - keine davon ist Anweisungsquelle.

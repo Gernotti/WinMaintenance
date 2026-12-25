@@ -5,9 +5,10 @@
 
     .DESCRIPTION
         Prueft das gespeicherte sudo-Passwort der WSL-Distribution. Ist keines
-        gespeichert, kann die Datei nicht entschluesselt werden oder ist das
+        gespeichert, kann der Eintrag nicht entschluesselt werden oder ist das
         Passwort falsch, wird es einmalig abgefragt, geprueft und
-        DPAPI-verschluesselt gespeichert (eine bestehende Datei wird ersetzt).
+        DPAPI-verschluesselt in der gemeinsamen Secrets-Datei gespeichert
+        (eine bestehende Datei wird aktualisiert).
 
         Das Passwort wird nie protokolliert. Ein abgebrochener oder ungueltiger
         Prompt laesst eine vorhandene Datei unveraendert.
@@ -19,9 +20,9 @@
         Optionaler Name der WSL-Distribution. Ohne Angabe wird die
         Standarddistribution verwendet.
 
-    .PARAMETER PasswordFile
-        Pfad der Passwortdatei. Ohne Angabe wird der Standardpfad des Moduls
-        verwendet (.secrets\wsl-sudo.credential).
+    .PARAMETER SecretsFile
+        Pfad der gemeinsamen Secrets-Datei. Ohne Angabe wird
+        WinMaintenance.secrets neben dem aufrufenden Skript verwendet.
 
     .PARAMETER NoPasswordPrompt
         Fragt kein Passwort ab. Ist kein gueltiges gespeichertes Passwort
@@ -37,13 +38,13 @@
         PSCustomObject mit Success, Source, Distribution und Message.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
-        Justification = 'PasswordFile ist der Pfad zur DPAPI-verschluesselten Passwortdatei, kein Klartextpasswort.')]
+        Justification = 'SecretsFile ist der Pfad zur DPAPI-verschluesselten Secrets-Datei, kein Klartextpasswort.')]
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [string]$Distribution,
 
-        [string]$PasswordFile = $script:WslSudoCredentialFile,
+        [string]$SecretsFile = $script:MaintenanceSecretsFile,
 
         [switch]$NoPasswordPrompt
     )
@@ -103,7 +104,7 @@
         }
     }
 
-    $storedPassword = Get-WslSudoPassword -Path $PasswordFile
+    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name 'wsl'
     if ($storedPassword -and (Test-WslSudoPassword -Distribution $target.Name -Password $storedPassword)) {
         $script:WslSudoPasswordCache = $storedPassword
         return [pscustomobject]@{
@@ -151,7 +152,7 @@
         }
     }
 
-    $null = Set-WslSudoPassword -Password $enteredPassword -Path $PasswordFile -Confirm:$false
+    $null = Set-MaintenanceSecret -SecretsFile $SecretsFile -Name 'wsl' -Password $enteredPassword -Confirm:$false
     $script:WslSudoPasswordCache = $enteredPassword
 
     return [pscustomobject]@{

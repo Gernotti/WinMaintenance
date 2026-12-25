@@ -233,5 +233,5 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
    verwendeten EventIDs hier dokumentiert sind und die Schrittbereiche
    zusammenpassen.
 5. `README.md` und `WinMaintenance.psd1` (Version/ReleaseNotes) sowie die
-   lokale Backlog-Sammlung `IDEAS.md` aktualisieren; Tests unter PowerShell 5.1
+   lokale Backlog-Sammlung `Reports/IDEAS.md` aktualisieren; Tests unter PowerShell 5.1
    und 7 sowie PSScriptAnalyzer ausführen.

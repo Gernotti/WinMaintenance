@@ -31,9 +31,10 @@ Describe 'Remote-Linux-Geraetedefinitionen' {
             ($definitions | ForEach-Object { $_.SshAlias }) -join ',' | Should -Be 'pi3,docker'
         }
 
-        It 'nennt die getrennten DPAPI-Dateien fuer beide Geraete' {
+        It 'ordnet beiden Geraeten getrennte Schluessel in der Secrets-Datei zu' {
             $definitions = @(Get-RemoteLinuxDeviceDefinition)
-            ($definitions | ForEach-Object { $_.CredentialFileName }) -join ',' | Should -Be 'remote-linux-rpi3-sudo.credential,remote-linux-rpi5-sudo.credential'
+            ($definitions | ForEach-Object { $_.SecretName }) -join ',' | Should -Be 'remote-linux-rpi3,remote-linux-rpi5'
+            @($definitions | Where-Object { $_.SecretName -like '*credential*' }).Count | Should -Be 0
         }
     }
 }
@@ -104,8 +105,9 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
             try {
-                $null = Set-WslSudoPassword -Password (New-RemoteTestSecureString 'test-passwort') -Path (Join-Path $directory 'remote-linux-rpi5-sudo.credential') -Confirm:$false
+                $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'test-passwort') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
                 Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
                     param($SshAlias, [AllowNull()][Security.SecureString]$Password)
@@ -114,11 +116,31 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
                 }
                 Mock Read-Host { throw 'darf nicht gefragt werden' }
 
-                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -CredentialDirectory $directory -NoPasswordPrompt
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
 
                 $result.Success | Should -Be $true
                 $result.Source | Should -Be 'Stored'
                 Should -Invoke Read-Host -Times 0 -Exactly -Scope It
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'nutzt fuer ein Geraet nicht das Passwort eines anderen Geraets' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
+            try {
+                $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'nur-rpi3') -SecretsFile $secretsFile -Name 'remote-linux-rpi3' -Confirm:$false
+                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+                Mock Test-RemoteLinuxSudoAccess { $false }
+
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
+
+                $result.Success | Should -Be $false
+                $result.Source | Should -Be 'NoPasswordPrompt'
             }
             finally {
                 Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
@@ -130,7 +152,7 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $script:RemoteLinuxPasswordlessDevices = @{}
             Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
             Mock Test-RemoteLinuxSudoAccess { $false }
-            Mock Get-WslSudoPassword { $null }
+            Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
 
             $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -NoPasswordPrompt
@@ -156,6 +178,7 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
             try {
                 Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
@@ -163,15 +186,18 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
                     $null = $SshAlias
                     return ($null -ne $Password)
                 }
-                Mock Get-WslSudoPassword { $null }
+                Mock Get-MaintenanceSecret { $null }
                 Mock Read-Host { New-RemoteTestSecureString 'neues-passwort' }
 
-                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -CredentialDirectory $directory
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile
 
                 $result.Success | Should -Be $true
                 $result.Source | Should -Be 'Prompted'
-                (Test-Path -LiteralPath (Join-Path $directory 'remote-linux-rpi5-sudo.credential')) | Should -Be $true
-                (Get-Content -LiteralPath (Join-Path $directory 'remote-linux-rpi5-sudo.credential') -Raw) | Should -Not -Match 'neues-passwort'
+                (Test-Path -LiteralPath $secretsFile) | Should -Be $true
+                $content = Get-Content -LiteralPath $secretsFile -Raw
+                $content | Should -Not -Match 'neues-passwort'
+                $content | Should -Match '(?m)^remote-linux-rpi5=.+$'
+                $content | Should -Match '^# WinMaintenance\.secrets \| Erstellt: \d+\.\d+\.\d+, \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| Geaendert: \d+\.\d+\.\d+, \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'
             }
             finally {
                 Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue

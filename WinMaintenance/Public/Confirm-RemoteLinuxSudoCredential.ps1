@@ -6,7 +6,7 @@
     .DESCRIPTION
         Prueft zunaechst die SSH-Verbindung und ob sudo ohne Passwort
         (NOPASSWD) funktioniert. Andernfalls wird ein gespeichertes
-        sudo-Passwort (DPAPI-verschluesselt unter '.secrets') geprueft oder
+        sudo-Passwort (DPAPI-verschluesselt in WinMaintenance.secrets) geprueft oder
         bei Bedarf einmalig interaktiv abgefragt, validiert und gespeichert.
         Das Passwort wird nie protokolliert und nur ueber die Standardeingabe
         an sudo uebergeben.
@@ -17,9 +17,9 @@
     .PARAMETER DeviceId
         Id des Geraets: 'RPi3' (SSH-Alias pi3) oder 'RPi5' (SSH-Alias docker).
 
-    .PARAMETER CredentialDirectory
-        Verzeichnis der DPAPI-verschluesselten Passwortdateien. Ohne Angabe
-        das .secrets-Verzeichnis des Laufs.
+    .PARAMETER SecretsFile
+        Pfad der gemeinsamen Secrets-Datei. Ohne Angabe WinMaintenance.secrets
+        neben dem aufrufenden Skript.
 
     .PARAMETER NoPasswordPrompt
         Fragt kein Passwort ab; ohne gueltigen Zugang ist Success = $false.
@@ -34,14 +34,14 @@
         PSCustomObject mit Success, Source, DeviceId, Device, SshAlias, Message.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
-        Justification = 'CredentialDirectory ist der Pfad zum Verzeichnis der DPAPI-verschluesselten Passwortdateien, kein Klartextpasswort.')]
+        Justification = 'SecretsFile ist der Pfad zur DPAPI-verschluesselten Secrets-Datei, kein Klartextpasswort.')]
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory = $true)]
         [string]$DeviceId,
 
-        [string]$CredentialDirectory = $script:RemoteLinuxCredentialDirectory,
+        [string]$SecretsFile = $script:MaintenanceSecretsFile,
 
         [switch]$NoPasswordPrompt
     )
@@ -103,11 +103,10 @@
         }
     }
 
-    if ([string]::IsNullOrWhiteSpace($CredentialDirectory)) {
-        $CredentialDirectory = $script:RemoteLinuxCredentialDirectory
+    if ([string]::IsNullOrWhiteSpace($SecretsFile)) {
+        $SecretsFile = $script:MaintenanceSecretsFile
     }
-    $passwordPath = Join-Path $CredentialDirectory $device.CredentialFileName
-    $storedPassword = Get-WslSudoPassword -Path $passwordPath
+    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name $device.SecretName
     if ($null -ne $storedPassword -and (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Password $storedPassword)) {
         $script:RemoteLinuxSudoPasswordCache[$device.Id] = $storedPassword
         return [pscustomobject]@{
@@ -162,7 +161,7 @@
         }
     }
 
-    $null = Set-WslSudoPassword -Password $enteredPassword -Path $passwordPath -Confirm:$false
+    $null = Set-MaintenanceSecret -SecretsFile $SecretsFile -Name $device.SecretName -Password $enteredPassword -Confirm:$false
     $script:RemoteLinuxSudoPasswordCache[$device.Id] = $enteredPassword
     return [pscustomobject]@{
         Success = $true

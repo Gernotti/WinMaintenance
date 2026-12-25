@@ -2,7 +2,7 @@
 # Geschrieben fuer Pester 6 (Assertion-Syntax "Should -Be").
 #
 # Es wird kein echtes WSL benoetigt: Verteilung, apt-Pruefung und
-# Skriptausfuehrung werden gemockt. Die Passwortdatei nutzt echtes DPAPI im
+# Skriptausfuehrung werden gemockt. Die Secrets-Datei nutzt echtes DPAPI im
 # Testprozess.
 
 BeforeDiscovery {
@@ -73,21 +73,21 @@ Describe 'Format-WslBashArgument' {
     }
 }
 
-Describe 'WSL-Passwortdatei (DPAPI)' {
+Describe 'WSL-Passwort in WinMaintenance.secrets (DPAPI)' {
 
     InModuleScope WinMaintenance {
 
         It 'schreibt das Passwort verschluesselt, liest es zurueck und beschraenkt die Rechte' {
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
-            $path = Join-Path $directory 'wsl-sudo.credential'
+            $path = Join-Path $directory 'WinMaintenance.secrets'
 
             try {
-                Set-WslSudoPassword -Password (New-TestSecureString 'Test-Passwort-123') -Path $path -Confirm:$false | Out-Null
+                Set-MaintenanceSecret -Password (New-TestSecureString 'Test-Passwort-123') -SecretsFile $path -Name 'wsl' -Confirm:$false | Out-Null
 
                 (Test-Path -LiteralPath $path) | Should -Be $true
                 (Get-Content -LiteralPath $path -Raw) | Should -Not -Match 'Test-Passwort-123'
 
-                $readPassword = Get-WslSudoPassword -Path $path
+                $readPassword = Get-MaintenanceSecret -SecretsFile $path -Name 'wsl'
                 ($null -ne $readPassword) | Should -Be $true
                 (ConvertFrom-SecureStringToPlainText -SecureString $readPassword) | Should -Be 'Test-Passwort-123'
 
@@ -100,15 +100,15 @@ Describe 'WSL-Passwortdatei (DPAPI)' {
             }
         }
 
-        It 'ueberschreibt eine bestehende Passwortdatei' {
+        It 'ueberschreibt ein bestehendes Passwort' {
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
-            $path = Join-Path $directory 'wsl-sudo.credential'
+            $path = Join-Path $directory 'WinMaintenance.secrets'
 
             try {
-                Set-WslSudoPassword -Password (New-TestSecureString 'erstes-passwort') -Path $path -Confirm:$false | Out-Null
-                Set-WslSudoPassword -Password (New-TestSecureString 'zweites-passwort') -Path $path -Confirm:$false | Out-Null
+                Set-MaintenanceSecret -Password (New-TestSecureString 'erstes-passwort') -SecretsFile $path -Name 'wsl' -Confirm:$false | Out-Null
+                Set-MaintenanceSecret -Password (New-TestSecureString 'zweites-passwort') -SecretsFile $path -Name 'wsl' -Confirm:$false | Out-Null
 
-                $readPassword = Get-WslSudoPassword -Path $path
+                $readPassword = Get-MaintenanceSecret -SecretsFile $path -Name 'wsl'
                 (ConvertFrom-SecureStringToPlainText -SecureString $readPassword) | Should -Be 'zweites-passwort'
             }
             finally {
@@ -116,16 +116,20 @@ Describe 'WSL-Passwortdatei (DPAPI)' {
             }
         }
 
-        It 'liefert $null, wenn die Datei fehlt oder unlesbar ist' {
+        It 'liefert $null, wenn die Datei fehlt, der Schluessel fehlt oder die Datei unlesbar ist' {
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmwsl_' + [guid]::NewGuid().ToString('N'))
-            $path = Join-Path $directory 'wsl-sudo.credential'
+            $path = Join-Path $directory 'WinMaintenance.secrets'
 
             try {
-                (Get-WslSudoPassword -Path $path) | Should -Be $null
+                (Get-MaintenanceSecret -SecretsFile $path -Name 'wsl') | Should -Be $null
 
                 New-Item -ItemType Directory -Path $directory -Force | Out-Null
                 Set-Content -LiteralPath $path -Value 'kein-gueltiger-blob' -Encoding Ascii
-                (Get-WslSudoPassword -Path $path) | Should -Be $null
+                (Get-MaintenanceSecret -SecretsFile $path -Name 'wsl') | Should -Be $null
+
+                Set-Content -LiteralPath $path -Value "wsl=kein-gueltiger-blob`r`nandere=wert" -Encoding Ascii
+                (Get-MaintenanceSecret -SecretsFile $path -Name 'wsl') | Should -Be $null
+                (Get-MaintenanceSecret -SecretsFile $path -Name 'fehlt') | Should -Be $null
             }
             finally {
                 Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
@@ -142,10 +146,10 @@ Describe 'Confirm-WslSudoCredential' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { New-TestSecureString 'gespeichert' }
+            Mock Get-MaintenanceSecret { New-TestSecureString 'gespeichert' }
             Mock Test-WslSudoPassword { $true }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
 
             $result.Success | Should -Be $true
             $result.Source | Should -Be 'Stored'
@@ -187,23 +191,23 @@ Describe 'Confirm-WslSudoCredential' {
             $script:wslPasswordChecks = 0
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { New-TestSecureString 'alt' }
+            Mock Get-MaintenanceSecret { New-TestSecureString 'alt' }
             Mock Test-WslSudoPassword {
                 $script:wslPasswordChecks++
                 return ($script:wslPasswordChecks -gt 1)
             }
             Mock Read-Host { New-TestSecureString 'neu' }
-            Mock Set-WslSudoPassword { 'C:\fake\wsl.credential' }
+            Mock Set-MaintenanceSecret { 'C:\fake\WinMaintenance.secrets' }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
 
             $result.Success | Should -Be $true
             $result.Source | Should -Be 'Prompted'
             Should -Invoke Read-Host -Times 1 -Exactly -ParameterFilter {
                 $Prompt -like '*sudo-Passwort fuer WSL-Distribution*'
             }
-            Should -Invoke Set-WslSudoPassword -Times 1 -Exactly -ParameterFilter {
-                $Path -eq 'C:\fake\wsl.credential'
+            Should -Invoke Set-MaintenanceSecret -Times 1 -Exactly -ParameterFilter {
+                $SecretsFile -eq 'C:\fake\WinMaintenance.secrets' -and $Name -eq 'wsl'
             }
         }
 
@@ -211,10 +215,10 @@ Describe 'Confirm-WslSudoCredential' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { $null }
+            Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { $null }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -WarningAction SilentlyContinue
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets' -WarningAction SilentlyContinue
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'Cancelled'
@@ -224,11 +228,11 @@ Describe 'Confirm-WslSudoCredential' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { $null }
+            Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { New-TestSecureString 'falsch' }
             Mock Test-WslSudoPassword { $false }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -WarningAction SilentlyContinue
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets' -WarningAction SilentlyContinue
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'Invalid'
@@ -238,10 +242,10 @@ Describe 'Confirm-WslSudoCredential' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { $null }
+            Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential' -NoPasswordPrompt
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets' -NoPasswordPrompt
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'NoPasswordPrompt'
@@ -252,7 +256,7 @@ Describe 'Confirm-WslSudoCredential' {
             $script:WslSudoPasswordCache = $null
             Mock Get-WslDistribution { @() }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'Unavailable'
@@ -263,7 +267,7 @@ Describe 'Confirm-WslSudoCredential' {
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Alpine'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $false }
 
-            $result = Confirm-WslSudoCredential -PasswordFile 'C:\fake\wsl.credential'
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'NoApt'
@@ -321,7 +325,7 @@ Describe 'Update-WslDistribution' {
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { $null }
+            Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
             Mock Invoke-WslBashScript { throw 'darf nicht laufen' }
 
@@ -343,7 +347,7 @@ Describe 'Update-WslDistribution' {
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { New-TestSecureString 'geheim-123' }
+            Mock Get-MaintenanceSecret { New-TestSecureString 'geheim-123' }
             Mock Test-WslSudoPassword { $true }
             Mock Invoke-WslBashScript {
                 [pscustomobject]@{ ExitCode = 0; Output = 'apt-get Ausgabe'; ErrorOutput = '' }
@@ -373,7 +377,7 @@ Describe 'Update-WslDistribution' {
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
-            Mock Get-WslSudoPassword { New-TestSecureString 'geheim-123' }
+            Mock Get-MaintenanceSecret { New-TestSecureString 'geheim-123' }
             Mock Test-WslSudoPassword { $true }
             Mock Invoke-WslBashScript {
                 [pscustomobject]@{ ExitCode = 100; Output = ''; ErrorOutput = 'E: Fehler' }
@@ -412,5 +416,13 @@ Describe 'Wartungsskript: WSL ohne Nachfrage' {
         $text = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
         $text.Contains('WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.') | Should -Be $true
+    }
+
+    It 'setzt WINMAINTENANCE_SECRETS_FILE auf WinMaintenance.secrets neben dem Skript' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $text = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $text.Contains("`$env:WINMAINTENANCE_SECRETS_FILE = Join-Path `$PSScriptRoot 'WinMaintenance.secrets'") | Should -Be $true
+        $text.Contains('WINMAINTENANCE_SECRETS_DIR') | Should -Be $false
     }
 }

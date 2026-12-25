@@ -5,7 +5,7 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Legt parallel zum Hauptskript,
-        also neben WinMaintenance.json und .secrets, das Verzeichnis
+        also neben WinMaintenance.json und WinMaintenance.secrets, das Verzeichnis
         'temp_WinMaintenance' an. Alle temporaeren Dateien des Laufs werden
         darin abgelegt und am Laufende vollstaendig entfernt.
 

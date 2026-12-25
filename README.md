@@ -29,14 +29,13 @@ voraus.
 ├── Scripts/                   eigenständige Skripte
 │   └── WinMaintenance.ps1     Vollwartung (diverse Einzelschritte, EventLog, Exit-Codes)
 ├── Tests/                     Pester-Tests
-├── Reports/                   Berichte von Performance-Tests, Bug-Analysen u.ä.. Nur lokal, nicht im Repository
+├── Reports/                   Berichte von Performance-Tests, Bug-Analysen u.ä. sowie Backlog (IDEAS.md) – nur lokal, nicht im Repository
 ├── Tools/                     Hilfsskripte: Lint, parallele Tests, Performance-Messung, Berichtserzeugung
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
 ├── AUTHORS.md                 Autorenschaft und Hilfsmittelaufzählung
 ├── LICENSE-APACHE             Apache-Lizenz 2.0 (englisch, verbindlich)
 ├── LICENSE-MIT                MIT-Lizenz (englisch, verbindlich)
-├── IDEAS.md                   Ideen & Backlog – nur lokal, nicht im Repository
 └── PSScriptAnalyzerSettings.psd1
 ```
 
@@ -262,7 +261,8 @@ gedacht für automatisierte Abläufe.
 **Remote-Linux-Zugang:** Vor dem TUI prüft `Confirm-RemoteLinuxSudoCredential`
 je Gerät die SSH-Verbindung und ob sudo ohne Passwort (NOPASSWD) funktioniert.
 Andernfalls wird ein DPAPI-verschlüsseltes Passwort in den gerätespezifischen
-Dateien unter `.secrets/remote-linux-*-sudo.credential` geprüft oder einmalig
+Einträgen der gemeinsamen Secrets-Datei `WinMaintenance.secrets`
+(`remote-linux-rpi3`, `remote-linux-rpi5`) geprüft oder einmalig
 interaktiv abgefragt.
 Ein nicht erreichbares Gerät erzeugt keine Abfrage; das betroffene Gerät wird
 im Schritt mit Warnung übersprungen. `-NoPasswordPrompt` unterbindet jede
@@ -355,7 +355,7 @@ zuletzt gesetzten Schritt.
 Die Ereignisstufe bleibt dabei `Information`; maßgeblich ist der Text.
 
 Jeder Schritt hat einen Watchdog mit einer maximalen Laufzeit (Vorgaben siehe lokale
-Backlog-Sammlung `IDEAS.md`).
+Backlog-Sammlung `Reports/IDEAS.md`).
 Wrapper-Prozess (`CreateNoWindow`, umgeleitete Ausgabe). Dieser Prozess besitzt
 kein Fenster, das auf `CloseMainWindow` reagieren könnte – ein sanfter Abbruch
 über das Fenster ist deshalb in keinem Schritt möglich. Überschreitet ein
@@ -580,9 +580,10 @@ gescheitert, Info, Warnung, Fehler).
 
 ### Temporäres Arbeitsverzeichnis
 
-Das Hauptskript legt parallel zu `WinMaintenance.json` und `.secrets` das
-Verzeichnis `temp_WinMaintenance` an (im Repo unter `Scripts`, im Bundle unter
-`Deploy`). Alle temporären Dateien des Laufs entstehen darin: die
+Das Hauptskript legt parallel zu `WinMaintenance.json` und
+`WinMaintenance.secrets` das Verzeichnis `temp_WinMaintenance` an (im Repo
+unter `Scripts`, im Bundle unter `Deploy`). Alle temporären Dateien des Laufs
+entstehen darin: die
 Abbruch-, Skip- und Watchdog-Signale, Staging- und Diagnoseordner,
 Kontext-Wrapper, Hilfsskripte, Downloads und Ausgabedateien. Am Laufende
 entfernt das Skript das Verzeichnis vollständig, auch bei Abbruch oder Fehler
@@ -1967,13 +1968,20 @@ apt-get -y autoclean
 ```
 
 **sudo-Passwort:** Es liegt DPAPI-verschlüsselt (an Benutzer und Rechner
-gebunden) in `.secrets/wsl-sudo.credential`, immer neben der
-`WinMaintenance.json`: bei einem Repo-Lauf unter `Scripts\.secrets`, bei
-einem Bundle-Lauf unter `Deploy\.secrets`. Der Ordner ist per `.gitignore`
-ausgeschlossen; die Datei erhält eine auf den aktuellen Benutzer beschränkte
-ACL. Weicht das gespeicherte Passwort ab oder fehlt die Datei, fragt
-`Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe und überschreibt
-die Datei. Die erste Abfrage erfolgt direkt nach der Erhöhung, also in
+gebunden) in der gemeinsamen Secrets-Datei `WinMaintenance.secrets` unter dem
+Schlüssel `wsl`, immer neben der `WinMaintenance.json`: bei einem Repo-Lauf
+unter `Scripts\WinMaintenance.secrets`, bei einem Bundle-Lauf unter
+`Deploy\WinMaintenance.secrets`. Datei und Staging-Ordner sind per
+`.gitignore` ausgeschlossen und werden nicht ins Deploy-Bundle oder die ZIP
+aufgenommen; die Datei erhält eine auf den aktuellen Benutzer beschränkte ACL
+und wird über einen gesperrten Staging-Ordner atomar geschrieben. Die Kopfzeile
+nennt Version und Zeitpunkt der Erstellung sowie der letzten Änderung, jede
+weitere Zeile einen Eintrag `schlüssel=<DPAPI-Hex>`. Weicht das gespeicherte
+Passwort ab oder fehlt
+der Eintrag, fragt `Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe
+und aktualisiert die Datei; andere Schlüssel bleiben erhalten. Eine fehlende
+Datei ist unkritisch, Altbestände unter `.secrets/` werden weder migriert noch
+als Rückfall gelesen. Die erste Abfrage erfolgt direkt nach der Erhöhung, also in
 derselben UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe
 an `sudo` übergeben und erscheint niemals im Log – die Unix-Ausgabe des
 Updates dagegen schon.
@@ -2039,9 +2047,11 @@ apt-get -y autoclean
   erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
   ein Bedarf nur protokolliert (EventID 11704).
 - **sudo-Zugang:** NOPASSWD wird automatisch erkannt. Andernfalls liegt das
-  Passwort DPAPI-verschlüsselt als gerätespezifische Datei in `.secrets/` neben
-  `WinMaintenance.json` (Repo unter `Scripts\.secrets`, Bundle unter
-  `Deploy\.secrets`); die ACL ist auf den aktuellen Benutzer beschränkt. Es wird
+  Passwort DPAPI-verschlüsselt als gerätespezifischer Eintrag
+  (`remote-linux-rpi3` bzw. `remote-linux-rpi5`) in der gemeinsamen
+  Secrets-Datei `WinMaintenance.secrets` neben `WinMaintenance.json` (Repo unter
+  `Scripts\WinMaintenance.secrets`, Bundle unter `Deploy\WinMaintenance.secrets`);
+  die ACL ist auf den aktuellen Benutzer beschränkt. Es wird
   nie protokolliert und erscheint nicht in der Kommandozeile. Der Neustartpfad
   wurde real mit `systemctl reboot` und Boot-ID-Bestätigung geprüft.
 - **Log:** Je Gerät stehen Systemkontext (Hostname, OS, Kernel, Architektur,
@@ -2110,8 +2120,10 @@ Zählung der übersprungenen Einträge),
 `Test-MikTexSharedSetup` (Shared- oder Benutzerinstallation),
 `Test-TransientNetworkError` (trennt Netzwerk- von Anwendungsfehlern),
 `Get-WslDistribution` / `Test-WslAptDistribution` (WSL-Distribution und
-apt-Eignung), `Get-WslSudoPassword` / `Set-WslSudoPassword` /
-`Test-WslSudoPassword` (DPAPI-Passwortdatei und Prüfung) sowie
+apt-Eignung), `Get-MaintenanceSecret` / `Set-MaintenanceSecret` /
+`ConvertFrom-MaintenanceSecretsText` / `ConvertTo-MaintenanceSecretsText` /
+`Get-MaintenanceModuleVersion` (DPAPI-Secrets-Datei) sowie
+`Test-WslSudoPassword` (Passwortprüfung) und
 `Invoke-WslBashScript` (Bash-Skript in der WSL-Distribution ausführen),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie
@@ -2193,8 +2205,9 @@ Windows-Servicing wird sie wie SFC/DISM gesperrt.
 
 ## Ideen & Backlog
 
-Die Backlog-Sammlung `IDEAS.md` ist bewusst nicht Teil des Repositories (per
-`.gitignore` ausgeschlossen) und bleibt lokal beim Maintainer. Jeder Eintrag
+Die Backlog-Sammlung `Reports/IDEAS.md` ist bewusst nicht Teil des Repositories
+(der Ordner `Reports/` ist per `.gitignore` ausgeschlossen) und bleibt lokal
+beim Maintainer. Jeder Eintrag
 trägt dort einen Status (`Idee`, `Geplant`, `In Arbeit`, `Erledigt`,
 `Verworfen`). Öffentliche Fehlerberichte und Wünsche gehören in den
 Issue-Bereich.

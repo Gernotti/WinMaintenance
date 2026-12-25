@@ -48,6 +48,28 @@ $version = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).Module
 # weil sie als Extraktionsschluessel dient.
 $versionLabel = $version + 'sf'
 
+function Test-DeployExcludedPath {
+    <#
+    .SYNOPSIS
+        Prueft, ob ein Pfad nicht ins Deploy-Bundle gehoert.
+    .DESCRIPTION
+        Die gemeinsame DPAPI-Secrets-Datei, ihr Staging-Ordner und
+        Altbestaende unter .secrets werden weder gehasht noch eingebettet
+        oder in die ZIP aufgenommen.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+    $segments = @($Path -split '[\\/]' | Where-Object { -not [string]::IsNullOrEmpty($_) })
+    foreach ($segment in $segments) {
+        if ($segment -like 'WinMaintenance.secrets*' -or $segment -ieq '.secrets') {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Get-DeploySourceHash {
     <#
     .SYNOPSIS
@@ -300,9 +322,13 @@ finally {
     return $header + $extract + $body
 }
 
-# Quell-Hash ueber Skript, Modul und TUI.
-$sourceFiles = @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File | ForEach-Object { $_.FullName })
-$sourceFiles += @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File | ForEach-Object { $_.FullName })
+# Quell-Hash ueber Skript, Modul und TUI (ohne Secrets-Datei und Staging).
+$sourceFiles = @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File |
+        Where-Object { -not (Test-DeployExcludedPath -Path $_.FullName) } |
+        ForEach-Object { $_.FullName })
+$sourceFiles += @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File |
+        Where-Object { -not (Test-DeployExcludedPath -Path $_.FullName) } |
+        ForEach-Object { $_.FullName })
 $sourceFiles += $scriptPath
 $sourceHash = Get-DeploySourceHash -Paths $sourceFiles
 
@@ -349,11 +375,13 @@ if ($Check) {
         # meldet fehlende oder zusaetzliche Eintraege und spart Kopieren und
         # Komprimieren des rund 1 MiB grossen Modulordners.
         $expectedEntries = @{}
-        foreach ($file in @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $moduleRoot -Recurse -File |
+                    Where-Object { -not (Test-DeployExcludedPath -Path $_.FullName) })) {
             $relativePath = $file.FullName.Substring($moduleRoot.Length).TrimStart('\', '/').Replace('\', '/')
             $expectedEntries[$relativePath] = $file.FullName
         }
-        foreach ($file in @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $tuiRoot -Recurse -File |
+                    Where-Object { -not (Test-DeployExcludedPath -Path $_.FullName) })) {
             $relativePath = 'TUI/' + $file.FullName.Substring($tuiRoot.Length).TrimStart('\', '/').Replace('\', '/')
             $expectedEntries[$relativePath] = $file.FullName
         }
@@ -418,6 +446,10 @@ if ($Check) {
         Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
         $zipArchive = [IO.Compression.ZipFile]::OpenRead($deployZip)
         try {
+            $secretEntries = @($zipArchive.Entries | Where-Object { Test-DeployExcludedPath -Path $_.FullName })
+            if ($secretEntries.Count -gt 0) {
+                throw ('Drift: ZIP enthaelt Secrets-Dateien: ' + (($secretEntries | ForEach-Object { $_.FullName }) -join ', '))
+            }
             $entry = $zipArchive.Entries | Where-Object { $_.FullName -eq 'WinMaintenance.ps1' } | Select-Object -First 1
             if ($null -eq $entry) {
                 throw 'Drift: ZIP enthaelt kein WinMaintenance.ps1.'
@@ -449,6 +481,18 @@ try {
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     Copy-Item -Path (Join-Path $moduleRoot '*') -Destination $staging -Recurse -Force
     Copy-Item -LiteralPath $tuiRoot -Destination (Join-Path $staging 'TUI') -Recurse -Force
+
+    # Secrets-Datei, Staging-Ordner und Altbestaende duerfen nicht in den
+    # eingebetteten Modul-Payload gelangen, falls sie im Modulordner liegen.
+    $excludedStagingItems = @(Get-ChildItem -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue |
+            Where-Object { Test-DeployExcludedPath -Path $_.FullName } |
+            Sort-Object { $_.FullName.Length } -Descending)
+    foreach ($excludedItem in $excludedStagingItems) {
+        if (Test-Path -LiteralPath $excludedItem.FullName) {
+            Remove-Item -LiteralPath $excludedItem.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
     # Der Payload wird auf beliebigen Systemen entpackt. Nicht-ASCII-Namen

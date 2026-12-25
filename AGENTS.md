@@ -28,7 +28,8 @@ herstellen.
 - `Reports/` – **lokaler Ordner, nicht im Repository** (per `.gitignore`
   ausgeschlossen): dauerhafte Berichte mit Maschinendaten, Markdown/CSV als
   Quelle, ODT/ODS als lesbare Fassung (Erzeugung über die UNO-API, siehe
-  `Tools/build-report.py` und `Tools/build-performance-report.py`).
+  `Tools/build-report.py` und `Tools/build-performance-report.py`) sowie die
+  Ideen-/Backlog-Sammlung `Reports/IDEAS.md` mit noch ungeklärtem Status.
 - `Tools/` - Hilfsskripte außerhalb des Moduls: `Invoke-Lint.ps1` (Lint),
   `Invoke-TestsParallel.ps1` (Tests parallel über Pester `Run.Parallel`),
   `measure-performance.ps1` (Zeitanalyse beider Engines),
@@ -44,11 +45,9 @@ herstellen.
   `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` (ConPTY) bzw.
   `WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log`
   (Plain); Stempel wie beim Tageslog, bei Kollision mit Sekunden.
-- `IDEAS.md` – **nur lokal, nicht im Repository** (per `.gitignore`
-  ausgeschlossen): Ideen-/Backlog-Sammlung mit noch ungeklärtem Status.
 - `temp_WinMaintenance/` – temporäres Arbeitsverzeichnis eines Laufs neben
-  `WinMaintenance.json` und `.secrets` (im Repo unter `Scripts/`, im Bundle
-  unter `Deploy/`, per `.gitignore` ausgeschlossen). Wird am Laufende
+  `WinMaintenance.json` und `WinMaintenance.secrets` (im Repo unter `Scripts/`,
+  im Bundle unter `Deploy/`, per `.gitignore` ausgeschlossen). Wird am Laufende
   vollständig entfernt; Fallback ist das systemeigene Temp-Verzeichnis.
 - `EVENTIDS.md` – zentrale, verbindliche Übersicht über EventIDs, reguläre
   Exit-Codes und Teil-Exit-Codes. Wird bei jeder Schritt-/Ereignisänderung
@@ -152,8 +151,13 @@ Beides überlebt einen Abbruch des aufrufenden Agenten-Prozesses und lässt sich
     weitere Nachfrage.
 13. **Geheimnisse** (Passwörter, Tokens) nie in Logs, Fehlermeldungen,
     Kommandozeilenargumente oder Commits schreiben. Lokale Geheimnisse
-    DPAPI-verschlüsselt (z. B. `ConvertFrom-SecureString`) unter `.secrets/`
-    ablegen; der Ordner ist per `.gitignore` ausgeschlossen. Klartext nur im
+    DPAPI-verschlüsselt (z. B. `ConvertFrom-SecureString`) in der gemeinsamen
+    Secrets-Datei `WinMaintenance.secrets` parallel zum aufrufenden Skript
+    ablegen: eine Kopfzeile mit Erstellungs-/Änderungsversion und -datum, je
+    Geheimnis eine Zeile `schlüssel=<DPAPI-Hex>`; kein JSON. Datei und
+    Staging-Ordner sind per `.gitignore` ausgeschlossen und gehören nicht ins
+    Deploy-Bundle oder die ZIP. Altbestände unter `.secrets/` werden nicht
+    gelesen oder migriert; ein Verlust der Datei ist unkritisch. Klartext nur im
     Speicher und nur so lange wie nötig.
 14. **Doppelte Engine-Unterstützung**: Alle Funktionen und Tests müssen sowohl unter
     Windows PowerShell 5.1 als auch unter PowerShell 7 laufen. Pester 6 `Should -Throw` ist nicht geprueft; Ausnahmepruefungen daher als `try/catch` mit

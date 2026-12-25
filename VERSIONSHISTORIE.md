@@ -1,9 +1,27 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 25. Dezember 2026 · Aktuelle Version: 0.63.0
+Stand: 25. Dezember 2026 · Aktuelle Version: 0.64.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.64.0 – 2026-12-25
+
+### Neues Feature
+
+- Gemeinsame DPAPI-Secrets-Datei: Statt eines `.secrets`-Ordners mit getrennten Passwortdateien nutzt WinMaintenance künftig **eine** Textdatei `WinMaintenance.secrets` parallel zum aufrufenden Skript (Repo: `Scripts\WinMaintenance.secrets`, Bundle: `Deploy\WinMaintenance.secrets`). Format ohne JSON: eine Kopfzeile `# WinMaintenance.secrets | Erstellt: <Version>, <yyyy-MM-dd HH:mm:ss> | Geaendert: <Version>, <yyyy-MM-dd HH:mm:ss>` sowie je Geheimnis eine Zeile `schluessel=<DPAPI-Hex>` (z. B. `wsl`, `remote-linux-rpi3`, `remote-linux-rpi5`). Beim ersten Anlegen sind Erstellt und Geaendert identisch; spätere Schreibvorgänge behalten Erstellt bei, aktualisieren Geaendert und erhalten alle anderen Einträge. Der Parser toleriert eine fehlende oder defekte Kopfzeile und liest die Einträge weiter. Die Version stammt aus dem geladenen Modul bzw. Manifest (`ModuleVersion`, ohne `sf`).
+- Neue private Helfer `Get-MaintenanceSecret`, `Set-MaintenanceSecret`, `ConvertFrom-MaintenanceSecretsText`, `ConvertTo-MaintenanceSecretsText` und `Get-MaintenanceModuleVersion`; die alten `Get-WslSudoPassword`/`Set-WslSudoPassword` entfallen. Das atomare Schreiben über einen gesperrten Staging-Ordner `WinMaintenance.secrets.staging` mit auf den aktuellen Benutzer beschränkter ACL bleibt erhalten.
+- Umbenennungen: `Confirm-WslSudoCredential` und `Update-WslDistribution` nutzen `-SecretsFile` statt `-PasswordFile`; `Confirm-RemoteLinuxSudoCredential` und `Update-RemoteLinuxSystem` nutzen `-SecretsFile` statt `-CredentialDirectory`; die Gerätedefinition liefert `SecretName` (`remote-linux-rpi3`, `remote-linux-rpi5`) statt `CredentialFileName`. Das Einstiegsskript setzt `WINMAINTENANCE_SECRETS_FILE` statt `WINMAINTENANCE_SECRETS_DIR`; die Wrapper reichen die Variable an erhöhte und de-elevierte Kindprozesse weiter.
+
+### Inkompatibel
+
+- Keine Migration und kein Rückfall auf Altbestände unter `.secrets/`: bestehende Passwörter werden beim ersten Lauf einmalig neu abgefragt. Eine fehlende Secrets-Datei ist unkritisch (Komfort-Cache).
+- `.gitignore` und `Build\Build-Deploy.ps1` schließen `WinMaintenance.secrets`, `WinMaintenance.secrets.staging` und Altbestände unter `.secrets/` aus Quell-Hash, Drift-Check, eingebettetem Modul und ZIP aus.
+
+### Projektpflege
+
+- **Tests:** neue Tests für Format/Parser, Kopfzeilenmetadaten, Erhalt anderer Einträge, ACL/Staging, fehlende Datei/Schlüssel, kein `.secrets`-Rückfall, Weitergabe an Kindprozesse, `.gitignore` und Deploy-Ausschluss; WSL- und Remote-Linux-Tests auf `WinMaintenance.secrets` umgestellt.
+- **Doku:** README, AGENTS, EVENTIDS, Manifest-ReleaseNotes, Versionshistorie und Deploy-Bundle aktualisiert.
 
 ## 0.63.0 – 2026-12-25
 

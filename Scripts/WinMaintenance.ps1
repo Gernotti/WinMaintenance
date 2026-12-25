@@ -288,9 +288,10 @@ function Write-CommandLineError {
     }
 }
 
-# Ablage der DPAPI-verschluesselten Geheimnisse neben der
-# WinMaintenance.json: im Repo 'Scripts\.secrets', im Bundle 'Deploy\.secrets'.
-$env:WINMAINTENANCE_SECRETS_DIR = Join-Path $PSScriptRoot '.secrets'
+# Ablage der DPAPI-verschluesselten Geheimnisse parallel zur
+# WinMaintenance.json: im Repo 'Scripts\WinMaintenance.secrets', im Bundle
+# 'Deploy\WinMaintenance.secrets'.
+$env:WINMAINTENANCE_SECRETS_FILE = Join-Path $PSScriptRoot 'WinMaintenance.secrets'
 
 # -IncludeAllOptions ist nur zusammen mit -AllSteps zulaessig. Diese
 # Abhaengigkeit kann die Parameterbindung nicht ausdruecken, weil ein
@@ -1181,7 +1182,7 @@ if ($consoleInteractive) {
 }
 
 # Eigenes temporaeres Arbeitsverzeichnis des Laufs neben dem Hauptskript
-# (parallel zu WinMaintenance.json und .secrets) anlegen. Schlaegt das fehl,
+# (parallel zu WinMaintenance.json und WinMaintenance.secrets) anlegen. Schlaegt das fehl,
 # wird 'temp_WinMaintenance' im systemeigenen Temp-Verzeichnis verwendet.
 $maintenanceTempRoot = & $maintenanceModule {
     param($ScriptDirectory)

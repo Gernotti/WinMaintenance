@@ -61,10 +61,10 @@
         $parentProcessId = $parsedMainProcessId
     }
 
-    # PSModulePath und das Secrets-Verzeichnis gehen ausdruecklich mit: Der
+    # PSModulePath und die Secrets-Datei gehen ausdruecklich mit: Der
     # erhoehte Prozess soll dieselbe Engine und dieselbe Ablage verwenden.
     $wrapperEnvironment = @{}
-    foreach ($environmentName in @('PSModulePath', 'WINMAINTENANCE_SECRETS_DIR', 'WINMAINTENANCE_TEMP_ROOT')) {
+    foreach ($environmentName in @('PSModulePath', 'WINMAINTENANCE_SECRETS_FILE', 'WINMAINTENANCE_TEMP_ROOT')) {
         $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)
         if (-not [string]::IsNullOrWhiteSpace($environmentValue)) {
             $wrapperEnvironment[$environmentName] = $environmentValue

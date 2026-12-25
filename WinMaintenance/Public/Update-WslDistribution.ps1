@@ -23,9 +23,10 @@
         Optionaler Name der WSL-Distribution. Ohne Angabe wird die
         Standarddistribution verwendet.
 
-    .PARAMETER PasswordFile
-        Pfad der DPAPI-verschluesselten Passwortdatei. Ohne Angabe wird der
-        Standardpfad des Moduls verwendet.
+    .PARAMETER SecretsFile
+        Pfad der gemeinsamen Secrets-Datei mit dem DPAPI-verschluesselten
+        sudo-Passwort. Ohne Angabe wird WinMaintenance.secrets neben dem
+        aufrufenden Skript verwendet.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
@@ -45,12 +46,12 @@
         Update-WslDistribution -Distribution 'Ubuntu' -TimeoutMinutes 120
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
-        Justification = 'PasswordFile ist der Pfad zur DPAPI-verschluesselten Passwortdatei, kein Klartextpasswort.')]
+        Justification = 'SecretsFile ist der Pfad zur DPAPI-verschluesselten Secrets-Datei, kein Klartextpasswort.')]
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string]$Distribution,
 
-        [string]$PasswordFile = $script:WslSudoCredentialFile,
+        [string]$SecretsFile = $script:MaintenanceSecretsFile,
 
         [string]$LogPath = $script:MaintenanceLogFile,
 
@@ -95,7 +96,7 @@
             return
         }
 
-        $credential = Confirm-WslSudoCredential -Distribution $target.Name -PasswordFile $PasswordFile -NoPasswordPrompt:$NoPasswordPrompt
+        $credential = Confirm-WslSudoCredential -Distribution $target.Name -SecretsFile $SecretsFile -NoPasswordPrompt:$NoPasswordPrompt
         "sudo-Passwort: $($credential.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (-not $credential.Success) {

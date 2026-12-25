@@ -90,7 +90,7 @@
             'WINMAINTENANCE_MAIN_PID',
             'WINMAINTENANCE_DIAGNOSTIC_CAPTURE',
             'WINMAINTENANCE_STEP_DONE_MARKER',
-            'WINMAINTENANCE_SECRETS_DIR',
+            'WINMAINTENANCE_SECRETS_FILE',
             'WINMAINTENANCE_TEMP_ROOT',
             'PSModulePath')) {
         $environmentValue = [Environment]::GetEnvironmentVariable($environmentName)

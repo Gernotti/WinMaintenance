@@ -439,7 +439,7 @@ def build_markdown(data, meta):
     add("- **Erste Empfehlung:** %d Kandidaten in `sinnvoll automatisierbar` (%d winget, %d npm) und %d Kandidaten in `nur mit Whitelist/Freigabe`."
         % (len(sensible), len(winget_sensible), len(npm_sensible), len(whitelist)))
     add("- **Strukturfrage:** Ein neuer optionaler Sammelschritt für winget-Upgrades sonstiger Programme "
-        "in der TUI-Gruppe `Updates` (mit Whitelist/Unteroptionen) steht als Vorschlag in `IDEAS.md` zur Diskussion; "
+        "in der TUI-Gruppe `Updates` (mit Whitelist/Unteroptionen) steht als Vorschlag in `Reports/IDEAS.md` zur Diskussion; "
         "alternativ können einzelne Programme in bestehende Schritte einsortiert werden. "
         "Die Entscheidung folgt nach der Sichtung, nicht durch diesen Bericht.")
     add("- **Grundsatz:** Keine Aufnahme in einen automatischen Schritt ohne ausdrückliche Freigabe. "

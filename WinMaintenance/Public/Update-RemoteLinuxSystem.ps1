@@ -45,8 +45,10 @@
         Fragt kein sudo-Passwort ab; ohne gueltigen Zugang wird das Geraet
         uebersprungen.
 
-    .PARAMETER CredentialDirectory
-        Verzeichnis der DPAPI-verschluesselten Passwortdateien.
+    .PARAMETER SecretsFile
+        Pfad der gemeinsamen Secrets-Datei mit den DPAPI-verschluesselten
+        sudo-Passwoertern. Ohne Angabe WinMaintenance.secrets neben dem
+        aufrufenden Skript.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei des
@@ -62,7 +64,7 @@
         Update-RemoteLinuxSystem -DeviceId RPi3,RPi5 -ForceReboot -NoPasswordPrompt
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', '',
-        Justification = 'CredentialDirectory ist der Pfad zum Verzeichnis der DPAPI-verschluesselten Passwortdateien, kein Klartextpasswort.')]
+        Justification = 'SecretsFile ist der Pfad zur DPAPI-verschluesselten Secrets-Datei, kein Klartextpasswort.')]
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string[]]$DeviceId = @('RPi3', 'RPi5'),
@@ -76,7 +78,7 @@
 
         [switch]$NoPasswordPrompt,
 
-        [string]$CredentialDirectory = $script:RemoteLinuxCredentialDirectory,
+        [string]$SecretsFile = $script:MaintenanceSecretsFile,
 
         [string]$LogPath = $script:MaintenanceLogFile
     )
@@ -283,7 +285,7 @@ exit 0
             $deviceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
             Write-MaintenanceLogSection -Name "Remote Linux: $($device.DisplayName)" -LogPath $LogPath | Out-Null
 
-            $credential = Confirm-RemoteLinuxSudoCredential -DeviceId $device.Id -CredentialDirectory $CredentialDirectory -NoPasswordPrompt:$NoPasswordPrompt
+            $credential = Confirm-RemoteLinuxSudoCredential -DeviceId $device.Id -SecretsFile $SecretsFile -NoPasswordPrompt:$NoPasswordPrompt
             if (-not $credential.Success) {
                 $skipReason = if ($credential.Source -eq 'Unreachable') {
                     "nicht erreichbar ($($credential.Message))"
