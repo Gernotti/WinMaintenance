@@ -6,9 +6,7 @@ PowerShell-Werkzeuge zur automatisierten Windows-Wartung: Systemdateireparatur
 
 ## Autorenschaft und KI-Hilfsmittel
 
-Autor und Maintainer ist Dr. Michael G. Erfurth. Für Recherche,
-Codeentwurf, Tests und Dokumentation wird **OpenCode** eingesetzt, ein
-Open-Source-Coding-Agent von Anomaly (opencode.ai). Weitere Details in
+Autor und Maintainer ist Dr. Michael G. Erfurth. Weitere Details in
 [AUTHORS.md](AUTHORS.md).
 
 Für Tests und statische Analyse werden außerdem **Pester** und
@@ -30,17 +28,15 @@ voraus.
 │   └── Private/               interne Hilfsfunktionen
 ├── Scripts/                   eigenständige Skripte
 │   └── WinMaintenance.ps1     Vollwartung (diverse Einzelschritte, EventLog, Exit-Codes)
-├── .secrets/                  Vertrauliche Credentials (nicht im Git-Repo)
 ├── Tests/                     Pester-Tests
-├── Reports/                   dauerhafte Berichte – nur lokal, nicht im Repository
+├── Reports/                   Berichte von Performance-Tests, Bug-Analysen u.ä.. Nur lokal, nicht im Repository
 ├── Tools/                     Hilfsskripte: Lint, parallele Tests, Performance-Messung, Berichtserzeugung
 ├── AGENTS.md                  Arbeitsanweisungen für KI-Agenten (OpenCode)
 ├── EVENTIDS.md                zentrale Übersicht: EventIDs, Exit-Codes, Teil-Exit-Codes
-├── AUTHORS.md                 Autorenschaft und KI-Hilfsmittel (OpenCode)
+├── AUTHORS.md                 Autorenschaft und Hilfsmittelaufzählung
 ├── LICENSE-APACHE             Apache-Lizenz 2.0 (englisch, verbindlich)
 ├── LICENSE-MIT                MIT-Lizenz (englisch, verbindlich)
 ├── IDEAS.md                   Ideen & Backlog – nur lokal, nicht im Repository
-├── opencode.json              OpenCode-Projektkonfiguration
 └── PSScriptAnalyzerSettings.psd1
 ```
 
@@ -48,8 +44,8 @@ voraus.
 
 - Windows 10/11, Windows PowerShell 5.1 oder PowerShell 7+
 - Für die Vollwartung: normale oder erhöhte PowerShell – die Erhöhung wird bei
-  Bedarf per UAC angefordert. Einzelschritte mit Systemänderung benötigen
-  weiterhin eine erhöhte PowerShell.
+  Bedarf per UAC angefordert. Wird dieses verweigert, läuft das Skript eingeschränkt
+  mit Benutzerrechten.
 - Task-Scheduler-Dienst (für `Update-CondaPackage`, `Clear-DevCache` und
   `Update-CliTool` im Benutzerkontext)
 - Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget (Java),
@@ -61,11 +57,10 @@ voraus.
   Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
   wird der Schritt übersprungen.
 - Optional: Windows-OpenSSH-Client (`ssh.exe`) und in `~/.ssh/config`
-  eingerichtete SSH-Aliase `pi3` (Raspberry Pi 3B) und `docker` (Raspberry Pi 5)
-  mit funktionierendem Key-Login für `Remote Linux aktualisieren`. Die
-  Geräte laufen mit Raspberry Pi OS und apt; sudo funktioniert per NOPASSWD oder
-  mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte werden mit Warnung
-  übersprungen.
+  eingerichtete SSH-Aliase für `Remote Linux aktualisieren`. Die
+  Geräte laufen mit einem Debian-basierten Linux und apt; sudo funktioniert per
+  NOPASSWD oder mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte
+  werden mit Warnung übersprungen.
 
 ### Engine
 
@@ -78,10 +73,7 @@ Skript direkt aus, ohne eine neue zu öffnen. De-elevierte Kindprozesse und
 Wartungsschritte verwenden dieselbe Engine.
 
 Beim Start wird `PSModulePath` auf den Standard der laufenden Engine
-zurückgesetzt. Wird etwa 5.1 aus einer 7er-Shell gestartet, erbt sie sonst
-die WindowsApps-Module von PowerShell 7; der Import von
-`Microsoft.PowerShell.Security` scheitert dann mit doppelten Typdaten
-(Lauf 14.12.2026).
+zurückgesetzt.
 
 ## Verwendung
 
@@ -168,8 +160,8 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #7 Steam, Ubisoft Connect,
   Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
-  PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14 Raspberry Pi 3B
-  (pi3, an), Raspberry Pi 5 (docker, an), „Neustart bei Bedarf ausführen“
+  PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #14
+  Remote-Linux-Geräte (beide an), „Neustart bei Bedarf ausführen“
   (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
   Unteroption auf dem Hauptbild in der rechten Spalte); #16 Definitions-Update
   und Defender-Schnellscan (je an); #17
@@ -188,8 +180,8 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `gameKnossos`, `gameMetaHorizon`, `gameRaiPal`, `cliOpencode`,
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
   `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
-  `defenderSignatures`, `defenderQuickScan`, `remoteLinuxRPi3`,
-  `remoteLinuxRPi5`, `remoteLinuxReboot`, `remoteLinuxRebootForce` sowie die 18 booleschen
+  `defenderSignatures`, `defenderQuickScan`, `remoteLinuxReboot`,
+  `remoteLinuxRebootForce`, die gerätespezifischen Auswahlschlüssel sowie die 18 booleschen
   `bloatwareNvidiaApp` … `bloatwarePowerShell2`, `bloatwareJavaAutoUpdater` und `bloatwareJackettService`. Die JSON wird ausschließlich im
   aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
   werden verworfen, und die TUI bzw. das Skript fällt mit einem kurzen Hinweis
@@ -269,9 +261,9 @@ gedacht für automatisierte Abläufe.
 
 **Remote-Linux-Zugang:** Vor dem TUI prüft `Confirm-RemoteLinuxSudoCredential`
 je Gerät die SSH-Verbindung und ob sudo ohne Passwort (NOPASSWD) funktioniert.
-Andernfalls wird ein DPAPI-verschlüsseltes Passwort unter
-`.secrets/remote-linux-rpi3-sudo.credential` bzw.
-`remote-linux-rpi5-sudo.credential` geprüft oder einmalig interaktiv abgefragt.
+Andernfalls wird ein DPAPI-verschlüsseltes Passwort in den gerätespezifischen
+Dateien unter `.secrets/remote-linux-*-sudo.credential` geprüft oder einmalig
+interaktiv abgefragt.
 Ein nicht erreichbares Gerät erzeugt keine Abfrage; das betroffene Gerät wird
 im Schritt mit Warnung übersprungen. `-NoPasswordPrompt` unterbindet jede
 Abfrage; `-SkipRemoteLinuxUpdate` überspringt die Vorprüfung und den Schritt
@@ -690,7 +682,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
-| `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte (pi3, docker) per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
+| `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan`; wartet auf eine laufende Schnellpruefung (`-ExistingScanWaitMinutes`, Standard 4) |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
@@ -1998,9 +1990,8 @@ nicht verfügbar.“
 ### Remote Linux aktualisieren
 
 Der Schritt 17 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
-`Ubuntu-Update (WSL)`) aktualisiert die Geräte aus
-`Get-RemoteLinuxDeviceDefinition` über die SSH-Aliase `pi3` (Raspberry Pi 3B,
-`ras01-pi3b.local`) und `docker` (Raspberry Pi 5, `ras02-pi5.local`). Die
+`Ubuntu-Update (WSL)`) aktualisiert die in
+`Get-RemoteLinuxDeviceDefinition` hinterlegten Geräte über ihre SSH-Aliase. Die
 SSH-Verbindung nutzt `ssh.exe` ausschließlich per Key (`BatchMode=yes`,
 `ConnectTimeout=8`, `StrictHostKeyChecking=accept-new`). Nicht erreichbare
 Geräte und eine belegte Paketverwaltung werden mit Warnung übersprungen; die
@@ -2027,7 +2018,7 @@ apt-get -y autoclean
 - **Header-Pflege:** Sind `linux-headers-$(uname -r)` bereits installiert und
   `/lib/modules/$(uname -r)/build/Makefile` vorhanden, werden die Header nicht
   erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Das Metapaket
-  wird auf Raspberry Pi OS aus der Kernel-Kennung abgeleitet
+  wird aus der Kernel-Kennung abgeleitet
   (`...+rpt-rpi-v8` → `linux-headers-rpi-v8`, `...+rpt-rpi-2712` →
   `linux-headers-rpi-2712`, `...+rpt-rpi-v7` → `linux-headers-rpi-v7`), auf
   generischem Debian als `linux-headers-<dpkg-Architektur>`. Erst nach
@@ -2047,19 +2038,17 @@ apt-get -y autoclean
   unabhängig vom Neustartbedarf neu (`-ForceReboot`). Sind beide Optionen aktiv,
   erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
   ein Bedarf nur protokolliert (EventID 11704).
-- **sudo-Zugang:** NOPASSWD wird automatisch erkannt (der Raspberry Pi 3B nutzt
-  dies im Referenznetz). Andernfalls liegt das Passwort DPAPI-verschlüsselt als
-  `remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`
-  in `.secrets/` neben `WinMaintenance.json` (Repo unter `Scripts\.secrets`,
-  Bundle unter `Deploy\.secrets`); die ACL ist auf den aktuellen Benutzer
-  beschränkt. Es wird nie protokolliert und erscheint nicht in der
-  Kommandozeile. Der Neustartpfad wurde auf dem Raspberry Pi 3B mit
-  `systemctl reboot` und Boot-ID-Bestätigung real geprüft.
+- **sudo-Zugang:** NOPASSWD wird automatisch erkannt. Andernfalls liegt das
+  Passwort DPAPI-verschlüsselt als gerätespezifische Datei in `.secrets/` neben
+  `WinMaintenance.json` (Repo unter `Scripts\.secrets`, Bundle unter
+  `Deploy\.secrets`); die ACL ist auf den aktuellen Benutzer beschränkt. Es wird
+  nie protokolliert und erscheint nicht in der Kommandozeile. Der Neustartpfad
+  wurde real mit `systemctl reboot` und Boot-ID-Bestätigung geprüft.
 - **Log:** Je Gerät stehen Systemkontext (Hostname, OS, Kernel, Architektur,
   Uptime, Temperatur, Speicher), Header-Status, apt-Ausgabe, verbleibende
   Header-/Kbuild-Pakete, Status nach der Aktualisierung, Boot-ID und
-  Neustartbedarf im Tageslog. Geräte-Unterpunkte (`pi3`, `docker`) erscheinen im
-  zweiten Fortschrittsbalken.
+  Neustartbedarf im Tageslog. Die Geräte-Unterpunkte erscheinen im zweiten
+  Fortschrittsbalken.
 
 ### Rechtekontexte
 
@@ -2271,7 +2260,7 @@ führen dann zu Parse-Fehlern.
 
 ## Lizenz
 
-Das Projekt steht unter einer Doppellizenz, wie bei Rust-Projekten üblich:
+Das Projekt steht unter einer Doppellizenz, ähnlich wie bei Rust-Projekten üblich:
 **MIT OR Apache-2.0**. Nutzer können wählen, unter welcher der beiden
 Lizenzen sie es verwenden.
 

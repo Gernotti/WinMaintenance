@@ -2,9 +2,8 @@
 
 Stand: 25. Dezember 2026 · Aktuelle Version: 0.63.0
 
-Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind zusammengefasst oder ausgelassen.
+Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
-Die Einträge je Version sind nach Neues Feature, Verbesserung, Bugfix und Projektpflege gegliedert; innerhalb der Projektpflege sind Tests, Doku und Werkzeuge ausdrücklich benannt, leere Gruppen entfallen.
 
 ## 0.63.0 – 2026-12-25
 
@@ -61,7 +60,7 @@ Die Einträge je Version sind nach Neues Feature, Verbesserung, Bugfix und Proje
 
 ### Neues Feature
 
-- Neue Unteroption **„Neustart Remote-Geräte“** (`remoteLinuxRebootForce`, Standard aus) beim Punkt `Remote Linux aktualisieren`: in den Detaileinstellungen und zugleich als frei auswählbare Unteroption auf dem Hauptbild (rechte Spalte) schaltbar. `Update-RemoteLinuxSystem` erhält `-ForceReboot` und startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung unabhängig vom Neustartbedarf neu; sind beide Neustartoptionen aktiv, erfolgt nur ein Neustart je Gerät. Gekoppelt an den aktiven Hauptpunkt; Deaktivieren setzt die Option zurück. Konfigurationsschema jetzt 22 Schritte und 54 Detailoptionen (53 JSON-Felder); Tests für Hauptbild, Detailseite, Konfig-Roundtrip und erzwungenen Neustart ergänzt. Realtest auf `pi3`: Update mit `Neustart erforderlich: nein`, danach erzwungener Neustart und bestätigte neue Boot-ID.
+- Neue Unteroption **„Neustart Remote-Geräte“** (`remoteLinuxRebootForce`, Standard aus) beim Punkt `Remote Linux aktualisieren`: in den Detaileinstellungen und zugleich als frei auswählbare Unteroption auf dem Hauptbild (rechte Spalte) schaltbar. `Update-RemoteLinuxSystem` erhält `-ForceReboot` und startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung unabhängig vom Neustartbedarf neu; sind beide Neustartoptionen aktiv, erfolgt nur ein Neustart je Gerät. Gekoppelt an den aktiven Hauptpunkt; Deaktivieren setzt die Option zurück. Konfigurationsschema jetzt 22 Schritte und 54 Detailoptionen (53 JSON-Felder); Tests für Hauptbild, Detailseite, Konfig-Roundtrip und erzwungenen Neustart ergänzt. Realtest auf einem Remote-Linux-Gerät: Update mit `Neustart erforderlich: nein`, danach erzwungener Neustart und bestätigte neue Boot-ID.
 
 ## 0.59.1 – 2026-12-21
 
@@ -75,9 +74,9 @@ Die Einträge je Version sind nach Neues Feature, Verbesserung, Bugfix und Proje
 
 ### Neues Feature
 
-- Remote Linux Systeme aktualisieren: Neuer Wartungsschritt 17 unmittelbar nach Ubuntu-Update (WSL) und in der TUI an derselben Position. Die öffentliche Funktion `Update-RemoteLinuxSystem` aktualisiert die Geräte über die SSH-Aliase `pi3` (Raspberry Pi 3B, `ras01-pi3b.local`) und `docker` (Raspberry Pi 5, `ras02-pi5.local`) per `apt-get update`, Header-Pflege, `apt-get full-upgrade` (noninteractive, bestehende Konfigurationen bleiben), `apt-get autoremove` und `apt-get autoclean`. Ein nicht erreichbares Gerät oder eine belegte Paketverwaltung wird mit Warnung übersprungen; die übrigen Geräte laufen weiter; Fehler führen zu Exit-Code 17.
-- Header-Pflege analog `update_linux_headers.sh`: `linux-headers-$(uname -r)` und passendes Metapaket (Raspberry Pi OS: `linux-headers-rpi-v8`, `linux-headers-rpi-2712` bzw. aus `+rpt-<flavour>` abgeleitet; generisches Debian: `linux-headers-<Architektur>`). Sind die Header des laufenden Kernels bereits installiert und ist `/lib/modules/<Kernel>/build/Makefile` vorhanden, werden sie nicht erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Nach erfolgreicher Prüfung werden installierte `linux-headers-*`/`linux-kbuild-*`-Pakete mit älterer Paketversion als der laufende Kernel entfernt; Metapakete bleiben unangetastet, danach erneute Prüfung des build-Symlinks.
-- Zugang und Geheimnisse: `Confirm-RemoteLinuxSudoCredential` prüft SSH-Verbindung und NOPASSWD oder ein DPAPI-verschlüsseltes sudo-Passwort in `.secrets/remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`. Passwort und Skript gehen ausschließlich über die Standardeingabe an `ssh.exe` und werden nie protokolliert. Detailoptionen `remoteLinuxRPi3`, `remoteLinuxRPi5` (an) und `remoteLinuxReboot` (aus; Neustart bei neuerem Kernel oder `/var/run/reboot-required`, Bestätigung über Boot-ID); neuer Schalter `-SkipRemoteLinuxUpdate`.
+- Remote Linux Systeme aktualisieren: Neuer Wartungsschritt 17 unmittelbar nach Ubuntu-Update (WSL) und in der TUI an derselben Position. Die öffentliche Funktion `Update-RemoteLinuxSystem` aktualisiert die konfigurierten Geräte über ihre SSH-Aliase per `apt-get update`, Header-Pflege, `apt-get full-upgrade` (noninteractive, bestehende Konfigurationen bleiben), `apt-get autoremove` und `apt-get autoclean`. Ein nicht erreichbares Gerät oder eine belegte Paketverwaltung wird mit Warnung übersprungen; die übrigen Geräte laufen weiter; Fehler führen zu Exit-Code 17.
+- Header-Pflege analog `update_linux_headers.sh`: `linux-headers-$(uname -r)` und passendes Metapaket (aus der Kernel-Kennung abgeleitet, z. B. `linux-headers-rpi-v8`, `linux-headers-rpi-2712` bzw. `+rpt-<flavour>`; generisches Debian: `linux-headers-<Architektur>`). Sind die Header des laufenden Kernels bereits installiert und ist `/lib/modules/<Kernel>/build/Makefile` vorhanden, werden sie nicht erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Nach erfolgreicher Prüfung werden installierte `linux-headers-*`/`linux-kbuild-*`-Pakete mit älterer Paketversion als der laufende Kernel entfernt; Metapakete bleiben unangetastet, danach erneute Prüfung des build-Symlinks.
+- Zugang und Geheimnisse: `Confirm-RemoteLinuxSudoCredential` prüft SSH-Verbindung und NOPASSWD oder ein DPAPI-verschlüsseltes sudo-Passwort in `.secrets/`. Passwort und Skript gehen ausschließlich über die Standardeingabe an `ssh.exe` und werden nie protokolliert. Detailoptionen für die Geräteauswahl, `remoteLinuxReboot` (aus; Neustart bei neuerem Kernel oder `/var/run/reboot-required`, Bestätigung über Boot-ID) und neuer Schalter `-SkipRemoteLinuxUpdate`.
 
 ### Verbesserung
 

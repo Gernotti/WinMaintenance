@@ -37,22 +37,20 @@ Entwicklung; das Modul setzt sie zur Laufzeit nicht voraus.
 
 - **Pester** führt die Tests unter `Tests/` aus, einzeln oder über
   `Tools/Invoke-TestsParallel.ps1`. Die Suite läuft auf der im Manifest
-  gepinnten Version (derzeit 6.3.0) mit der Assertion-Syntax `Should -Be`.
+  gepinnten Version mit der Assertion-Syntax `Should -Be`.
   Bei einem Versionswechsel genügt die Änderung des Manifestwerts; Test-Runner,
   Performance-Messung und CLI-Aktualisierung lesen ihn aus demselben Feld.
 - **PSScriptAnalyzer** prüft das Repository statisch, gesteuert über
   `Tools/Invoke-Lint.ps1` und `PSScriptAnalyzerSettings.psd1`. Beide Engines
-  (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden. Schritt 13
-  aktualisiert es in jeder Engine, in der es bereits installiert ist, auf die
-  neueste stabile Fassung der PowerShell Gallery; fehlt es, wird nichts
-  installiert. Anpassungen der Einstellungen nach einem Update prüft der
-  Hinweis in `PSScriptAnalyzerSettings.psd1`.
+  (Windows PowerShell 5.1 und PowerShell 7) müssen das Modul finden. WinMaintenance
+  selbst aktualisiert es in jeder Engine gemäß der neueste stabile Fassung der
+  PowerShell Gallery, sofern es bereits vorhanden ist. Anpassungen der Einstellungen
+  nach einem Update prüft der Hinweis in `PSScriptAnalyzerSettings.psd1`.
 - Beide Lizenzen sind permissiv und enthalten kein Copyleft. Solange die
   Werkzeuge nur lokal zum Entwickeln und Testen dienen, entstehen daraus
-  keine Pflichten für das Projekt. Würden sie später in einem
-  Übergabepaket mitgeliefert, müssten die Lizenztexte beiliegen.
+  keine Pflichten für das Projekt.
 
-## Warum nicht als Co-Autor?
+## Warum werden Werkzeuge nicht als Co-Autor bezeichnet?
 
 `Co-authored-by` ist eine GitHub-Konvention für Menschen und behauptet
 Mitautorschaft und Mitverantwortung. Nach den Hinweisen des US Copyright
@@ -71,5 +69,4 @@ Quellen: [US Copyright Office zu KI](https://www.copyright.gov/ai/),
 Der Inhalt des Repositories steht unter der Doppellizenz **MIT OR
 Apache-2.0**. Rechteinhaber ist Dr. Michael G. Erfurth. Die Texte liegen als
 [LICENSE-MIT](LICENSE-MIT) und [LICENSE-APACHE](LICENSE-APACHE) im
-Wurzelverzeichnis; Erläuterungen und der Hinweis zu fehlenden offiziellen
-deutschen Fassungen stehen im Abschnitt "Lizenz" der [README](README.md).
+Wurzelverzeichnis in Originalsprache (englisch).

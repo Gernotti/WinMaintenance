@@ -44,6 +44,7 @@ Reports/
 IDEAS.md
 
 # --- OpenCode (local session state) ---
+opencode.json
 .opencode/session/
 .opencode/cache/
 Scripts/WinMaintenance.json
