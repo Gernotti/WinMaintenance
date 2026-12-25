@@ -50,6 +50,10 @@
 .PARAMETER Recorder
     ConPTY (Standard) oder Plain.
 
+.PARAMETER Source
+    Repo (Standard) nutzt Scripts\WinMaintenance.ps1, Deploy nutzt die
+    Einzeldatei-Fassung Deploy\WinMaintenance.ps1 (Arbeitsverzeichnis Deploy).
+
 .PARAMETER UseSavedConfig
     Reicht -UseSavedConfig an WinMaintenance weiter.
 
@@ -77,6 +81,9 @@
 
 .EXAMPLE
     & '.\Tools\Start-RecordedRun.ps1' -PS5 -Unelevated -ScriptArgument '-SkipElevation'
+
+.EXAMPLE
+    & '.\Tools\Start-RecordedRun.ps1' -PS7 -Elevated -Source Deploy
 #>
 [CmdletBinding()]
 param(
@@ -90,6 +97,9 @@ param(
 
     [ValidateSet('ConPTY', 'Plain')]
     [string]$Recorder = 'ConPTY',
+
+    [ValidateSet('Repo', 'Deploy')]
+    [string]$Source = 'Repo',
 
     [switch]$UseSavedConfig,
 
@@ -379,7 +389,14 @@ function Invoke-PlainRecording {
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+$deployRoot = Join-Path $repoRoot 'Deploy'
+$scriptPath = if ($Source -eq 'Deploy') {
+    Join-Path $deployRoot 'WinMaintenance.ps1'
+}
+else {
+    Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+}
+$workingDirectory = if ($Source -eq 'Deploy') { $deployRoot } else { $repoRoot }
 $recorderPath = Join-Path $PSScriptRoot 'ConPTY-Recorder.py'
 $logDirectory = $env:USERPROFILE
 if ([string]::IsNullOrWhiteSpace($logDirectory)) {
@@ -519,6 +536,7 @@ $maintenanceArguments += $ScriptArgument
 if ($DryRun) {
     Write-Output "Szenario    : $engineLabel, $contextLabel"
     Write-Output "Kontext     : $(if ($contextMatches) { 'passt' } else { 'weicht ab (nur DryRun)' })"
+    Write-Output "Quelle      : $Source ($scriptPath)"
     Write-Output "Recorder    : $selectedRecorder"
     if (-not [string]::IsNullOrWhiteSpace($fallbackReason)) {
         Write-Output "Rueckfall   : $fallbackReason"
@@ -527,7 +545,7 @@ if ($DryRun) {
     Write-Output "Logordner   : $logDirectory"
     if ($selectedRecorder -eq 'ConPTY') {
         Write-Output "Dateien     : WinMaintenance-ConPTY_<Stempel>.log, WinMaintenance-ConPTY-RawANSI_<Stempel>.log"
-        Write-Output "Kommando    : `"$PythonPath`" `"$recorderPath`" --log-dir `"$logDirectory`" --cwd `"$repoRoot`" -- `"$enginePath`" $($maintenanceArguments -join ' ')"
+        Write-Output "Kommando    : `"$PythonPath`" `"$recorderPath`" --log-dir `"$logDirectory`" --cwd `"$workingDirectory`" -- `"$enginePath`" $($maintenanceArguments -join ' ')"
     }
     else {
         Write-Output "Dateien     : WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log"
@@ -553,13 +571,13 @@ if ($targetIsCore -ne $currentIsCore) {
 try {
     if ($selectedRecorder -eq 'ConPTY') {
         $childArguments = @($enginePath) + $maintenanceArguments
-        $recorderArguments = @($recorderPath, '--log-dir', $logDirectory, '--cwd', $repoRoot, '--') + $childArguments
+        $recorderArguments = @($recorderPath, '--log-dir', $logDirectory, '--cwd', $workingDirectory, '--') + $childArguments
         Write-Host "ConPTY-Recorder startet: $engineLabel, $contextLabel" -ForegroundColor Cyan
         & $PythonPath @recorderArguments
         $exitCode = $LASTEXITCODE
     }
     else {
-        $exitCode = Invoke-PlainRecording -EnginePath $enginePath -Arguments $maintenanceArguments -LogDirectory $logDirectory -WorkingDirectory $repoRoot -EngineLabel $engineLabel -ContextLabel $contextLabel
+        $exitCode = Invoke-PlainRecording -EnginePath $enginePath -Arguments $maintenanceArguments -LogDirectory $logDirectory -WorkingDirectory $workingDirectory -EngineLabel $engineLabel -ContextLabel $contextLabel
     }
 }
 finally {

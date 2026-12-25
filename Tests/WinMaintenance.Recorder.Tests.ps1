@@ -43,4 +43,21 @@ Describe 'Start-RecordedRun' {
         $LASTEXITCODE | Should -Be 0
         ([regex]::Matches($output, '-SkipElevation')).Count | Should -Be 1
     }
+
+    It 'waehlt im DryRun standardmaessig die Repo-Quelle' {
+        $output = (& $script:powerShellPath -NoProfile -ExecutionPolicy Bypass -File $script:starterPath -PS5 -DryRun 2>&1 | Out-String)
+
+        $LASTEXITCODE | Should -Be 0
+        $output | Should -Match 'Quelle\s+:\s+Repo'
+        $output | Should -Match ([regex]::Escape('Scripts\WinMaintenance.ps1'))
+    }
+
+    It 'nutzt mit -Source Deploy die Einzeldatei-Fassung aus Deploy' {
+        $output = (& $script:powerShellPath -NoProfile -ExecutionPolicy Bypass -File $script:starterPath -PS5 -DryRun -Source Deploy 2>&1 | Out-String)
+
+        $LASTEXITCODE | Should -Be 0
+        $output | Should -Match 'Quelle\s+:\s+Deploy'
+        $output | Should -Match ([regex]::Escape('Deploy\WinMaintenance.ps1'))
+        $output | Should -Match ([regex]::Escape('--cwd'))
+    }
 }

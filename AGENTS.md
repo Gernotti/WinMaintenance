@@ -37,9 +37,10 @@ herstellen.
   mit dem Python von LibreOffice ausführen), `ConPTY-Recorder.py`
   (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) und
   `Start-RecordedRun.ps1` (Starter für ConPTY und den einfachen
-  Prozessmitschnitt; Engine und Rechtekontext über Schalter, automatischer
-  Rückfall auf Plain ohne TUI; in nicht erhöhter Shell erzwingt er
-  `-SkipElevation`, damit kein UAC-Selbstneustart den Mitschnitt verlässt).
+  Prozessmitschnitt; Engine, Rechtekontext und Quelle `Repo`/`Deploy` über
+  Schalter, automatischer Rückfall auf Plain ohne TUI; in nicht erhöhter Shell
+  erzwingt er `-SkipElevation`, damit kein UAC-Selbstneustart den Mitschnitt
+  verlässt).
   Die Aufzeichnungen landen im Benutzerprofil
   neben dem Tageslog: `WinMaintenance-ConPTY_<Stempel>.log` und
   `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` (ConPTY) bzw.

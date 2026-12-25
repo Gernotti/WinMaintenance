@@ -1521,7 +1521,10 @@ Warnung (EventID 2011), der Lauf läuft weiter.
 **Aufzeichnung:** `Start-RecordedRun.ps1` startet WinMaintenance in einer nicht
 erhöhten Shell zwingend mit `-SkipElevation`, damit der UAC-Selbstneustart keine
 eigene Shell öffnet und der gesamte Lauf im ConPTY-Mitschnitt bleibt. In einer
-erhöhten Shell erbt das Kind den erhöhten Token direkt.
+erhöhten Shell erbt das Kind den erhöhten Token direkt. `-Source Repo`
+(Standard) nutzt `Scripts\WinMaintenance.ps1`, `-Source Deploy` die
+Einzeldatei-Fassung `Deploy\WinMaintenance.ps1` mit Arbeitsverzeichnis
+`Deploy`.
 
 ### Windows-Update-Cache leeren (Unteroption)
 
