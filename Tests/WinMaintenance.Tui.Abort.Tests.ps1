@@ -204,6 +204,93 @@ Describe 'TUI: Gestufter Abbruch' {
         (Test-TuiAbortHardStop -State $state) | Should -Be $true
     }
 
+    It 'wechselt mit c vom Ueberspringen zum Abbruch' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $t0 = [datetime]'2026-12-25T12:00:00'
+
+        $first = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'N') -Now $t0
+        $first.Mode | Should -Be 'Skip'
+        $first.SkipStage | Should -Be 1
+
+        $second = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1)
+        $second.Switched | Should -Be $true
+        $second.PreviousMode | Should -Be 'Skip'
+        $second.Mode | Should -Be 'Abort'
+        $second.AbortStage | Should -Be 1
+        $second.SkipStage | Should -Be 0
+        $skip.stage | Should -Be 0
+
+        $third = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1.5)
+        $third.Switched | Should -Be $false
+        $third.AbortStage | Should -Be 2
+    }
+
+    It 'wechselt mit n vom Abbruch zum Ueberspringen' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $t0 = [datetime]'2026-12-25T12:00:00'
+
+        $null = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C') -Now $t0
+        $null = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C') -Now $t0.AddSeconds(1)
+        $abort.stage | Should -Be 2
+
+        $switch = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'N') -Now $t0.AddSeconds(5)
+        $switch.Switched | Should -Be $true
+        $switch.PreviousMode | Should -Be 'Abort'
+        $switch.Mode | Should -Be 'Skip'
+        $switch.AbortStage | Should -Be 0
+        $switch.SkipStage | Should -Be 1
+        $abort.stage | Should -Be 0
+    }
+
+    It 'blockiert n bei Abbruch Stufe 4' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $abort.stage = 4
+
+        $result = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'N') -Now ([datetime]'2026-12-25T12:00:00')
+        $result.Blocked | Should -Be 'AbortStage4'
+        $result.Changed | Should -Be $false
+        $abort.stage | Should -Be 4
+        $skip.stage | Should -Be 0
+    }
+
+    It 'blockiert c bei Ueberspringen Stufe 2' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $skip.stage = 2
+
+        $result = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C') -Now ([datetime]'2026-12-25T12:00:00')
+        $result.Blocked | Should -Be 'SkipStage2'
+        $result.Changed | Should -Be $false
+        $abort.stage | Should -Be 0
+        $skip.stage | Should -Be 2
+    }
+
+    It 'setzt Strg+C aus dem Ueberspringmodus auf Abbruch Stufe 4' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $skip.stage = 1
+
+        $result = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'C' -Control) -Now ([datetime]'2026-12-25T12:00:00')
+        $result.Switched | Should -Be $true
+        $result.Mode | Should -Be 'Abort'
+        $result.AbortStage | Should -Be 4
+        $skip.stage | Should -Be 0
+    }
+
+    It 'setzt mit Escape den aktiven Modus zurueck' {
+        $abort = New-TuiAbortState
+        $skip = New-TuiSkipState
+        $null = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'N') -Now ([datetime]'2026-12-25T12:00:00')
+        $result = Update-TuiControlState -AbortState $abort -SkipState $skip -Key (New-AbortKey 'Escape') -Now ([datetime]'2026-12-25T12:00:01')
+        $result.Changed | Should -Be $true
+        $result.Mode | Should -Be 'None'
+        $skip.stage | Should -Be 0
+        $abort.stage | Should -Be 0
+    }
+
     It 'uebernimmt eine hoehere Abbruchstufe aus der Signaldatei' {
         $state = New-TuiAbortState
         $t0 = [datetime]'2026-12-02T12:00:00'
@@ -285,7 +372,7 @@ Describe 'Wartungsskript: Aktion nach Wartungsende' {
     It 'verdrahtet die Taste n mit dem Ueberspringen (EventID 2014/2015)' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $scriptText.Contains('Update-TuiSkipState') | Should -Be $true
+        $scriptText.Contains('Update-TuiControlState') | Should -Be $true
         $scriptText.Contains('Test-TuiSkipRequested') | Should -Be $true
         $scriptText.Contains('Clear-MaintenanceSkipState') | Should -Be $true
         $scriptText.Contains('-EventID 2014') | Should -Be $true

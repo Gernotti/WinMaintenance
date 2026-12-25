@@ -109,11 +109,51 @@
         StepExpectedSeconds = @{}
         ActiveStepNames = @()
         OverallPercent = 0
+        PowerActionState = $null
+        SkipState = $null
+        AbortState = $null
+        ClassicHostColorsSaved = $false
+        OriginalProgressForegroundColor = $null
+        OriginalProgressBackgroundColor = $null
     }
     foreach ($key in $defaults.Keys) {
         if ($null -eq $state.PSObject.Properties[$key]) {
             $state | Add-Member -NotePropertyName $key -NotePropertyValue $defaults[$key]
         }
+    }
+
+    $powerAction = 'None'
+    if ($null -ne $state.PowerActionState) {
+        if ($state.PowerActionState -is [System.Collections.IDictionary] -and $state.PowerActionState.Contains('Value')) {
+            $powerAction = [string]$state.PowerActionState['Value']
+        }
+        elseif ($null -ne $state.PowerActionState.PSObject.Properties['Value']) {
+            $powerAction = [string]$state.PowerActionState.Value
+        }
+    }
+    $skipStage = 0
+    if ($null -ne $state.SkipState) {
+        if ($state.SkipState -is [System.Collections.IDictionary] -and $state.SkipState.Contains('stage')) {
+            $skipStage = [int]$state.SkipState['stage']
+        }
+        elseif ($null -ne $state.SkipState.PSObject.Properties['stage']) {
+            $skipStage = [int]$state.SkipState.stage
+        }
+    }
+    $abortStage = 0
+    if ($null -ne $state.AbortState) {
+        if ($state.AbortState -is [System.Collections.IDictionary] -and $state.AbortState.Contains('stage')) {
+            $abortStage = [int]$state.AbortState['stage']
+        }
+        elseif ($null -ne $state.AbortState.PSObject.Properties['stage']) {
+            $abortStage = [int]$state.AbortState.stage
+        }
+    }
+
+    $styleVariable = Get-Variable -Name PSStyle -ValueOnly -ErrorAction SilentlyContinue
+    $ansiView = $false
+    if ($null -ne $styleVariable -and $null -ne $styleVariable.Progress) {
+        $ansiView = ([string]$styleVariable.Progress.View -eq 'Minimal')
     }
 
     if ($StepName) {
@@ -155,6 +195,10 @@
             $state.CompletedStepNames = @($completedNames + $state.StepName)
         }
 
+        if (-not $ansiView) {
+            $completedStyle = Get-MaintenanceProgressVisualStyle -PowerAction $powerAction -SkipStage 0 -AbortStage 0
+            Set-MaintenanceProgressHostColor -State $state -Color $completedStyle.ClassicColor
+        }
         Write-Progress -Id 2 -Activity $state.StepName -Completed
         $state.CurrentExpectedSeconds = 0
         $state.StepPercent = -1
@@ -276,14 +320,21 @@
         }
     }
 
-    # Beide Balken beginnen an derselben Spalte und sind gleich lang.
-    # 'Windows-Wartung' und 'Hauptschritt #n' werden auf die gleiche Breite
-    # gebracht; Id 2 ist kein Kindbalken mehr (kein zusaetzlicher Einzug).
-    $stepActivity = if ($state.StepIndex -gt 0) { 'Hauptschritt #{0}' -f $state.StepIndex } else { 'Hauptschritt' }
-    $mainActivity = 'Windows-Wartung'
-    $activityWidth = [math]::Max($mainActivity.Length, $stepActivity.Length)
-    $mainActivity = $mainActivity.PadRight($activityWidth)
-    $stepActivity = $stepActivity.PadRight($activityWidth)
+    # Beide Balken beginnen an derselben Spalte und sind gleich lang. Die
+    # Marker fuer Sonderzustaende erhalten in beiden Balken denselben Platz;
+    # Id 2 ist kein Kindbalken mehr (kein zusaetzlicher Einzug).
+    $style = Get-MaintenanceProgressVisualStyle -PowerAction $powerAction -SkipStage $skipStage -AbortStage $abortStage
+    if (-not $ansiView) {
+        Set-MaintenanceProgressHostColor -State $state -Color $style.ClassicColor
+    }
+
+    $stepActivityText = if ($state.StepIndex -gt 0) { 'Hauptschritt #{0}' -f $state.StepIndex } else { 'Hauptschritt' }
+    $mainActivityText = 'Windows-Wartung'
+    $hasMarker = (-not [string]::IsNullOrWhiteSpace($style.GlobalMarker)) -or (-not [string]::IsNullOrWhiteSpace($style.StepMarker))
+    $markerWidth = if ($hasMarker) { 4 } else { 0 }
+    $activityWidth = [math]::Max($mainActivityText.Length, $stepActivityText.Length) + $markerWidth
+    $mainActivity = Format-MaintenanceProgressActivity -Text $mainActivityText -Marker $style.GlobalMarker -Width $activityWidth -AnsiColor $style.GlobalAnsiColor -AnsiView:$ansiView
+    $stepActivity = Format-MaintenanceProgressActivity -Text $stepActivityText -Marker $style.StepMarker -Width $activityWidth -AnsiColor $style.StepAnsiColor -AnsiView:$ansiView
 
     # In der ANSI-Ansicht von PowerShell 7 steht der Statustext im Balken.
     # Die nutzbare Breite entspricht der Rechnung des Hosts:
@@ -291,11 +342,6 @@
     # fuer die Restzeit reserviert. Die klassische Ansicht zeigt den
     # Statustext ausserhalb des Balkens und bekommt keine Auffuellung.
     $statusWidth = 0
-    $ansiView = $false
-    $styleVariable = Get-Variable -Name PSStyle -ValueOnly -ErrorAction SilentlyContinue
-    if ($null -ne $styleVariable -and $null -ne $styleVariable.Progress) {
-        $ansiView = ([string]$styleVariable.Progress.View -eq 'Minimal')
-    }
     if ($ansiView) {
         $maxWidth = 0
         if ([int]$styleVariable.Progress.MaxWidth -gt 0) {

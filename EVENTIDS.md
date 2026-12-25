@@ -55,7 +55,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2003 | Error | Watchdog beendet den Prozessbaum oder bricht ab | `Invoke-MaintenanceStep`, `Invoke-ExternalCommandWithTimeout`, `Update-Spybot` |
 | 2004 | Information | Diagnose-Paket erstellt | `Complete-MaintenanceDiagnosticArchive` |
 | 2005 | Warning | Diagnose-Paket oder Altbestand nicht übernommen | `Complete-MaintenanceDiagnosticArchive`, `Import-MaintenanceLegacyDiagnosticArchive` |
-| 2006 | Warning | Benutzerabbruch: neue Abbruchstufe (c oder Strg+C) | `Read-MaintenanceAbortKey` |
+| 2006 | Warning | Benutzerabbruch: neue Abbruchstufe (c oder Strg+C), auch beim Wechsel von Überspringen zu Abbruch | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
 | 2007 | Information | Shutdown- oder Neustart-Option während des Laufs ein-/ausgeschaltet; Shutdown/Neustart angefordert (auch bei Fehlern) | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
 | 2008 | Warning | Shutdown oder Neustart nicht angefordert: Aufruf fehlgeschlagen oder shutdown.exe meldet einen Exit-Code ungleich 0 | `Scripts/WinMaintenance.ps1` |
 | 2009 | Information | Benutzerabbruch zurückgenommen (Esc, Stufen 1 bis 3) | `Read-MaintenanceAbortKey` |
@@ -63,8 +63,8 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2011 | Warning | Alte WinMaintenance-Logs: Datei nicht löschbar (Unteroption der Datenträgerbereinigung) | `Scripts/WinMaintenance.ps1` |
 | 2012 | Warning | Kommandozeilen-Parameter ungültig oder Konfigurationsaktion fehlgeschlagen (Exit-Code 96) | `Scripts/WinMaintenance.ps1` |
 | 2013 | Information | Watchdog während des Laufs ein-/ausgeschaltet (Taste t) | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
-| 2014 | Warning | Überspringen: neue Überspringstufe (Taste n); nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
-| 2015 | Information | Überspringen zurückgenommen (Esc) oder verworfen, weil der Schritt bereits abgeschlossen war | `Read-MaintenanceAbortKey`, `Scripts/WinMaintenance.ps1` |
+| 2014 | Warning | Überspringen: neue Überspringstufe (Taste n), auch beim Wechsel von Abbruch zu Überspringen; nach dem Schritt läuft die Wartung weiter | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand` |
+| 2015 | Information | Überspringen zurückgenommen (Esc), verworfen weil der Schritt bereits abgeschlossen war, oder Moduswechsel blockiert (n bei Abbruch Stufe 4 bzw. c bei Überspringen Stufe 2) | `Read-MaintenanceAbortKey`, `Invoke-UnelevatedCommand`, `Scripts/WinMaintenance.ps1` |
 | 2016 | Warning | Schrittausgabe nach dem Prozessende nicht vollständig gelesen (ein Enkelprozess hält die Pipe offen); der Lauf fährt fort | `Wait-MaintenanceOutputTask` in `Scripts/WinMaintenance.ps1` |
 | 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder eine echte Umbenennung in PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen. Reine Löschvormerkungen ohne Ziel zählen nicht. Der Hinweis erscheint vor dem Start im TUI, außerdem im Log und in der Zusammenfassung | `Test-PendingReboot` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
 | 2018 | Warning | Windows-Servicing ist aktiv: offene CBS-Pakete oder -Sitzungen, `HangDetect`, haengender `wuauserv`, oder `DismHost`/`TiWorker`/`TrustedInstaller` mit frischer Logzeile im Aktivitaetsfenster. SFC ScanNow, DISM, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
@@ -203,7 +203,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | WSL fehlt, kein apt, `apt-get` |
 | 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler, Neustart angefordert oder erforderlich (Option deaktiviert) |
 | 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Laufwerk, Watchdog, `defrag` |
-| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan |
+| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan; bereits laufende Schnell-/Vollpruefung wird abgewartet oder mit Warnung uebersprungen |
 | 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Spybot fehlt, Signaturupdate, Scan, Funde |
 | 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
 | 22 | 12200 | 12201 | 12202 | 12203 | 12204 | 12205 | 12206 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |

@@ -575,3 +575,238 @@ Describe 'Fortschrittszaehlung des Gesamtskripts' {
         $skript.Contains('Microsoft Store Updates uebersprungen (TUI).') | Should -Be $true
     }
 }
+
+Describe 'Get-MaintenanceProgressVisualStyle' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liefert im Normalzustand weder Marker noch Farben' {
+            $style = Get-MaintenanceProgressVisualStyle -PowerAction 'None' -SkipStage 0 -AbortStage 0
+            $style.GlobalMarker | Should -Be ''
+            $style.StepMarker | Should -Be ''
+            $style.GlobalAnsiColor | Should -Be ''
+            $style.StepAnsiColor | Should -Be ''
+            $style.ClassicColor | Should -Be 'None'
+        }
+
+        It 'ordnet Shutdown rot und Reboot orange zu' {
+            $shutdown = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown'
+            $shutdown.GlobalMarker | Should -Be '[S]'
+            $shutdown.GlobalAnsiColor | Should -Match '38;5;196'
+            $shutdown.ClassicColor | Should -Be 'Red'
+
+            $reboot = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot'
+            $reboot.GlobalMarker | Should -Be '[R]'
+            $reboot.GlobalAnsiColor | Should -Match '38;5;208'
+            $reboot.ClassicColor | Should -Be 'Orange'
+        }
+
+        It 'ordnet Ueberspringen orange und Abbruch rot am Einzelschrittbalken zu' {
+            $skip = Get-MaintenanceProgressVisualStyle -SkipStage 1
+            $skip.StepMarker | Should -Be '[n]'
+            $skip.StepAnsiColor | Should -Match '38;5;208'
+            $skip.ClassicColor | Should -Be 'Orange'
+
+            $abort = Get-MaintenanceProgressVisualStyle -AbortStage 3
+            $abort.StepMarker | Should -Be '[c]'
+            $abort.StepAnsiColor | Should -Match '38;5;196'
+            $abort.ClassicColor | Should -Be 'Red'
+        }
+
+        It 'laesst in der klassischen Ansicht Rot vor Orange gelten' {
+            $mixed = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown' -SkipStage 1
+            $mixed.GlobalMarker | Should -Be '[S]'
+            $mixed.StepMarker | Should -Be '[n]'
+            $mixed.ClassicColor | Should -Be 'Red'
+
+            $mixedReverse = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot' -AbortStage 1
+            $mixedReverse.ClassicColor | Should -Be 'Red'
+        }
+    }
+}
+
+Describe 'Format-MaintenanceProgressActivity' {
+
+    InModuleScope WinMaintenance {
+
+        It 'haengt den Marker an und fuellt auf die Zielbreite auf' {
+            $text = Format-MaintenanceProgressActivity -Text 'Windows-Wartung' -Marker '[S]' -Width 24
+            $text | Should -Be ('Windows-Wartung [S]' + (' ' * 5))
+            $text.Length | Should -Be 24
+        }
+
+        It 'stellt die Farbsequenz nur in der ANSI-Ansicht voran' {
+            $red = ([char]27) + '[0;1;38;5;196m'
+            $plain = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '[c]' -Width 20 -AnsiColor $red
+            $plain.StartsWith($red) | Should -Be $false
+
+            $ansi = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '[c]' -Width 20 -AnsiColor $red -AnsiView
+            $ansi.StartsWith($red) | Should -Be $true
+            $ansi.EndsWith('Hauptschritt #3 [c]' + (' ' * 1)) | Should -Be $true
+        }
+    }
+}
+
+Describe 'Set-MaintenanceProgressHostColor' {
+
+    InModuleScope WinMaintenance {
+
+        It 'setzt Rot und Orange und stellt die Originalfarben exakt wieder her' {
+            $fakeHost = [pscustomobject]@{
+                ProgressForegroundColor = [System.ConsoleColor]::Yellow
+                ProgressBackgroundColor = [System.ConsoleColor]::DarkCyan
+            }
+            $state = [pscustomobject]@{}
+
+            Set-MaintenanceProgressHostColor -State $state -Color 'Red' -PrivateData $fakeHost
+            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::Red)
+            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::White)
+            $state.ClassicHostColorsSaved | Should -Be $true
+
+            Set-MaintenanceProgressHostColor -State $state -Color 'Orange' -PrivateData $fakeHost
+            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkYellow)
+            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Black)
+            $state.OriginalProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
+            $state.OriginalProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkCyan)
+
+            Set-MaintenanceProgressHostColor -State $state -Color 'None' -PrivateData $fakeHost
+            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
+            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkCyan)
+            $state.ClassicHostColorsSaved | Should -Be $false
+        }
+    }
+}
+
+Describe 'Write-MaintenanceProgress: Sonderzustaende' {
+
+    InModuleScope WinMaintenance {
+
+        It 'setzt Marker fuer Shutdown und Reboot am globalen Balken' {
+            $script:progressCalls = New-Object System.Collections.ArrayList
+            Mock Write-Progress {
+                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity })
+            }
+            $state = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 4
+                PowerActionState = [pscustomobject]@{ Value = 'None' }
+                SkipState = @{ stage = 0 }
+                AbortState = @{ stage = 0 }
+            }
+            $script:ProgressState = $state
+            try {
+                Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
+                $state.PowerActionState.Value = 'Shutdown'
+                Write-MaintenanceProgress
+                $state.PowerActionState.Value = 'Reboot'
+                Write-MaintenanceProgress
+                $state.PowerActionState.Value = 'None'
+                Write-MaintenanceProgress
+
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match 'Windows-Wartung \[S\]' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match 'Windows-Wartung \[R\]' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match '\[S\]|\[R\]' }).Count | Should -Be 0
+                $lastCall = @($script:progressCalls | Where-Object { $_.Id -eq 1 })[-1]
+                $lastCall.Activity | Should -Match '^Windows-Wartung\s*$'
+            }
+            finally {
+                $script:ProgressState = $null
+            }
+        }
+
+        It 'setzt Marker fuer Ueberspringen und Abbruch am Einzelschrittbalken' {
+            $script:progressCalls = New-Object System.Collections.ArrayList
+            Mock Write-Progress {
+                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity })
+            }
+            $state = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 4
+                PowerActionState = [pscustomobject]@{ Value = 'None' }
+                SkipState = @{ stage = 0 }
+                AbortState = @{ stage = 0 }
+            }
+            $script:ProgressState = $state
+            try {
+                Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
+                $state.SkipState.stage = 1
+                Write-MaintenanceProgress
+                $state.SkipState.stage = 0
+                $state.AbortState.stage = 2
+                Write-MaintenanceProgress
+                $state.AbortState.stage = 0
+                Write-MaintenanceProgress
+
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match 'Hauptschritt #1 \[n\]' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match 'Hauptschritt #1 \[c\]' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match '\[n\]|\[c\]' }).Count | Should -Be 0
+                $lastCall = @($script:progressCalls | Where-Object { $_.Id -eq 2 })[-1]
+                $lastCall.Activity | Should -Match '^Hauptschritt #1\s*$'
+            }
+            finally {
+                $script:ProgressState = $null
+            }
+        }
+
+        It 'setzt in der klassischen Ansicht die Flaechenfarbe fuer Sonderzustaende' {
+            $styleVariable = Get-Variable -Name PSStyle -ValueOnly -ErrorAction SilentlyContinue
+            $originalView = $null
+            $changedView = $false
+            if ($null -ne $styleVariable -and $null -ne $styleVariable.Progress) {
+                $originalView = $styleVariable.Progress.View
+                $styleVariable.Progress.View = 'Classic'
+                $changedView = $true
+            }
+            $script:classicColors = New-Object System.Collections.ArrayList
+            Mock Write-Progress { }
+            Mock Set-MaintenanceProgressHostColor {
+                $null = $script:classicColors.Add($Color)
+            }
+            $state = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 4
+                PowerActionState = [pscustomobject]@{ Value = 'None' }
+                SkipState = @{ stage = 0 }
+                AbortState = @{ stage = 0 }
+            }
+            $script:ProgressState = $state
+            try {
+                Write-MaintenanceProgress -StepName 'SFC' -ExpectedSeconds 300 -StepIndex 1
+                $state.PowerActionState.Value = 'Reboot'
+                Write-MaintenanceProgress
+                $state.AbortState.stage = 1
+                Write-MaintenanceProgress
+                $state.PowerActionState.Value = 'None'
+                $state.AbortState.stage = 0
+                Write-MaintenanceProgress
+
+                ($script:classicColors -join ',') | Should -Be 'None,Orange,Red,None'
+            }
+            finally {
+                if ($changedView) { $styleVariable.Progress.View = $originalView }
+                $script:ProgressState = $null
+            }
+        }
+    }
+}

@@ -171,8 +171,10 @@
         while (-not (Test-Path -LiteralPath $context.ExitCodePath)) {
             # Ueberspringen aus der Signaldatei uebernehmen. Den Zustand liest
             # auch der Elternprozess; so wirkt 'n' unabhaengig davon, welcher
-            # Prozess die Taste tatsaechlich abbekommt.
-            $signalSkipStage = Get-MaintenanceSkipStage
+            # Prozess die Taste tatsaechlich abbekommt. Eine gesetzte
+            # Abbruchstufe hat Vorrang; beim Wechsel zu 'n' steht sie auf 0.
+            $signalAbortStage = Get-MaintenanceAbortStage
+            $signalSkipStage = if ($signalAbortStage -gt 0) { 0 } else { Get-MaintenanceSkipStage }
             if ($signalSkipStage -ne $skipStage) {
                 if ($signalSkipStage -gt $skipStage) {
                     $lastSkipKey = Get-Date
@@ -218,43 +220,99 @@
                     if ($abortKey.Key -eq 'N') {
                         $skipSignalPath = $env:WINMAINTENANCE_SKIP_SIGNAL
                         if (-not [string]::IsNullOrWhiteSpace($skipSignalPath)) {
-                            $skipNow = Get-Date
-                            if (($skipNow - $lastSkipKey).TotalSeconds -gt 2) {
-                                $skipStage = 1
+                            $abortSignalForSkip = Get-MaintenanceAbortStage
+                            if ($abortSignalForSkip -ge 4) {
+                                $skipBlockedMessage = 'Ueberspringen nicht mehr moeglich: Abbruch Stufe 4 beendet den Prozessbaum bereits.'
+                                Write-Host $skipBlockedMessage -ForegroundColor Yellow
+                                try { $skipBlockedMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Skip-Meldung nicht protokollierbar: $($_.Exception.Message)" }
+                                try { Write-MaintenanceEvent -Message $skipBlockedMessage -EventID 2015 -Type Information } catch { Write-Verbose "Skip-Ereignis nicht schreibbar: $($_.Exception.Message)" }
                             }
                             else {
-                                $skipStage = [Math]::Min(2, $skipStage + 1)
-                            }
-                            $lastSkipKey = $skipNow
-                            Set-Content -LiteralPath $skipSignalPath -Value $skipStage -Encoding Ascii
+                                $skipSwitchedFromAbort = $false
+                                if ($abortSignalForSkip -ge 1) {
+                                    $abortSignalPathForSwitch = $env:WINMAINTENANCE_ABORT_SIGNAL
+                                    if (-not [string]::IsNullOrWhiteSpace($abortSignalPathForSwitch)) {
+                                        Set-Content -LiteralPath $abortSignalPathForSwitch -Value '0' -Encoding Ascii
+                                    }
+                                    $skipStage = 0
+                                    $lastSkipKey = [DateTime]::MinValue
+                                    $skipSwitchedFromAbort = $true
+                                }
+                                $skipNow = Get-Date
+                                if (($skipNow - $lastSkipKey).TotalSeconds -gt 2) {
+                                    $skipStage = 1
+                                }
+                                else {
+                                    $skipStage = [Math]::Min(2, $skipStage + 1)
+                                }
+                                $lastSkipKey = $skipNow
+                                Set-Content -LiteralPath $skipSignalPath -Value $skipStage -Encoding Ascii
 
-                            $skipMessage = Get-MaintenanceSkipMessage -Stage $skipStage
-                            Write-Host $skipMessage -ForegroundColor Yellow
-                            try { $skipMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Ueberspring-Meldung nicht protokollierbar: $($_.Exception.Message)" }
-                            try { Write-MaintenanceEvent -Message $skipMessage -EventID 2014 -Type Warning } catch { Write-Verbose "Ueberspring-Ereignis nicht schreibbar: $($_.Exception.Message)" }
+                                $skipMessage = if ($skipSwitchedFromAbort) {
+                                    'Abbruch durch Ueberspringen ersetzt: ' + (Get-MaintenanceSkipMessage -Stage $skipStage)
+                                }
+                                else {
+                                    Get-MaintenanceSkipMessage -Stage $skipStage
+                                }
+                                Write-Host $skipMessage -ForegroundColor Yellow
+                                try { $skipMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Ueberspring-Meldung nicht protokollierbar: $($_.Exception.Message)" }
+                                try { Write-MaintenanceEvent -Message $skipMessage -EventID 2014 -Type Warning } catch { Write-Verbose "Ueberspring-Ereignis nicht schreibbar: $($_.Exception.Message)" }
 
-                            if ($skipStage -ge 2) {
-                                $timedOut = $true
-                                throw (New-Object System.OperationCanceledException($skipMessage))
+                                if ($skipStage -ge 2) {
+                                    $timedOut = $true
+                                    throw (New-Object System.OperationCanceledException($skipMessage))
+                                }
+                                $skipSoftDeadline = (Get-Date).AddSeconds(30)
                             }
-                            $skipSoftDeadline = (Get-Date).AddSeconds(30)
                         }
                     }
 
                     $signalPath = $env:WINMAINTENANCE_ABORT_SIGNAL
                     if (-not [string]::IsNullOrWhiteSpace($signalPath)) {
+                        if ($abortKey.Key -eq 'C') {
+                            $currentSkipStage = [Math]::Max($skipStage, (Get-MaintenanceSkipStage))
+                            if ($currentSkipStage -ge 2) {
+                                $abortBlockedMessage = 'Abbruch nicht mehr moeglich: Ueberspringen Stufe 2 beendet den Schritt bereits.'
+                                Write-Host $abortBlockedMessage -ForegroundColor Yellow
+                                try { $abortBlockedMessage | Write-MaintenanceLogOutput -LogPath $LogFile | Out-Null } catch { Write-Verbose "Abbruch-Meldung nicht protokollierbar: $($_.Exception.Message)" }
+                                try { Write-MaintenanceEvent -Message $abortBlockedMessage -EventID 2015 -Type Information } catch { Write-Verbose "Abbruch-Ereignis nicht schreibbar: $($_.Exception.Message)" }
+                            }
+                            else {
+                                if ($currentSkipStage -ge 1) {
+                                    $skipSignalPathForAbort = $env:WINMAINTENANCE_SKIP_SIGNAL
+                                    if (-not [string]::IsNullOrWhiteSpace($skipSignalPathForAbort)) {
+                                        Set-Content -LiteralPath $skipSignalPathForAbort -Value '0' -Encoding Ascii
+                                    }
+                                    $skipStage = 0
+                                    $skipSoftDeadline = $null
+                                    $lastSkipKey = [DateTime]::MinValue
+                                }
+                                $abortStage = 0
+                                if (Test-Path -LiteralPath $signalPath) {
+                                    $abortText = (Get-Content -LiteralPath $signalPath -Raw).Trim()
+                                    $parsedAbortStage = 0
+                                    if ([int]::TryParse($abortText, [ref]$parsedAbortStage)) {
+                                        $abortStage = [Math]::Max(0, [Math]::Min(4, $parsedAbortStage))
+                                    }
+                                }
+                                if ($abortKey.Modifiers -band [ConsoleModifiers]::Control) {
+                                    $abortStage = 4
+                                }
+                                else {
+                                    $abortStage = [Math]::Min(4, $abortStage + 1)
+                                }
+                                if ($abortStage -gt 0) {
+                                    Set-Content -LiteralPath $signalPath -Value $abortStage -Encoding Ascii
+                                }
+                            }
+                        }
                         $abortStage = 0
                         if (Test-Path -LiteralPath $signalPath) {
-                            $abortStage = [int]((Get-Content -LiteralPath $signalPath -Raw).Trim())
-                        }
-                        if ($abortKey.Key -eq 'C' -and ($abortKey.Modifiers -band [ConsoleModifiers]::Control)) {
-                            $abortStage = 4
-                        }
-                        elseif ($abortKey.Key -eq 'C') {
-                            $abortStage = [Math]::Min(4, $abortStage + 1)
-                        }
-                        if ($abortStage -gt 0) {
-                            Set-Content -LiteralPath $signalPath -Value $abortStage -Encoding Ascii
+                            $abortText = (Get-Content -LiteralPath $signalPath -Raw).Trim()
+                            $parsedAbortStage = 0
+                            if ([int]::TryParse($abortText, [ref]$parsedAbortStage)) {
+                                $abortStage = [Math]::Max(0, [Math]::Min(4, $parsedAbortStage))
+                            }
                         }
                         if ($abortStage -ge 3) {
                             $timedOut = $true

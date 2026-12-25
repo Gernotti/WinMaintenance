@@ -108,6 +108,119 @@ function Update-TuiAbortState {
     return [int]$State.stage
 }
 
+function Update-TuiControlState {
+    <#
+    .SYNOPSIS
+        Verarbeitet die Steuertasten n und c gemeinsam fuer Abbruch und Ueberspringen.
+
+    .DESCRIPTION
+        Haelt Abbruch- und Ueberspringzustand gegenseitig exklusiv. Ein 'c'
+        im Ueberspringmodus wechselt zum Abbruch und ein 'n' im Abbruchmodus
+        zum Ueberspringen, solange der Wechsel noch moeglich ist:
+        - Ueberspringen Stufe 2 beendet den Schritt bereits sofort; ein
+          spaeteres 'c' wird nicht mehr angenommen.
+        - Abbruch Stufe 4 beendet den Prozessbaum sofort und ist nicht
+          zuruecknehmbar; ein spaeteres 'n' wird nicht mehr angenommen.
+        Bei einem Wechsel beginnt der neue Modus frisch bei Stufe 1.
+        Escape setzt einen Abbruch der Stufen 1 bis 3 und ein Ueberspringen
+        der Stufen 1 bis 2 zurueck.
+
+    .PARAMETER AbortState
+        Abbruchzustand aus New-TuiAbortState.
+
+    .PARAMETER SkipState
+        Ueberspringzustand aus New-TuiSkipState.
+
+    .PARAMETER Key
+        Gelesene Taste.
+
+    .PARAMETER Now
+        Zeitpunkt des Tastendrucks; Standard ist der aktuelle Zeitpunkt.
+
+    .PARAMETER RepeatWindowSeconds
+        Zeitfenster fuer das Erhoehen der Stufe (Standard 2 Sekunden).
+
+    .OUTPUTS
+        PSCustomObject mit PreviousMode, Mode, Switched, Blocked, Changed,
+        AbortStage und SkipStage.
+    #>
+    # Aendert nur die uebergebenen Speicherzustaende, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $AbortState,
+
+        [Parameter(Mandatory = $true)]
+        $SkipState,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key,
+
+        [datetime]$Now = (Get-Date),
+
+        [int]$RepeatWindowSeconds = 2
+    )
+
+    $previousMode = 'None'
+    if ([int]$AbortState.stage -gt 0) { $previousMode = 'Abort' }
+    elseif ([int]$SkipState.stage -gt 0) { $previousMode = 'Skip' }
+    $previousAbortStage = [int]$AbortState.stage
+    $previousSkipStage = [int]$SkipState.stage
+    $switched = $false
+    $blocked = ''
+
+    if ($Key.Key -eq 'Escape') {
+        $null = Update-TuiSkipState -State $SkipState -Key $Key -Now $Now -RepeatWindowSeconds $RepeatWindowSeconds
+        $null = Update-TuiAbortState -State $AbortState -Key $Key -Now $Now -RepeatWindowSeconds $RepeatWindowSeconds
+    }
+    elseif ($Key.Key -eq 'N') {
+        if ([int]$AbortState.stage -ge 4) {
+            $blocked = 'AbortStage4'
+        }
+        else {
+            if ([int]$AbortState.stage -ge 1) {
+                $AbortState.stage = 0
+                $AbortState.lastKey = [DateTime]::MinValue
+                $SkipState.stage = 0
+                $SkipState.lastKey = [DateTime]::MinValue
+                $switched = $true
+            }
+            $null = Update-TuiSkipState -State $SkipState -Key $Key -Now $Now -RepeatWindowSeconds $RepeatWindowSeconds
+        }
+    }
+    elseif ($Key.Key -eq 'C') {
+        if ([int]$SkipState.stage -ge 2) {
+            $blocked = 'SkipStage2'
+        }
+        else {
+            if ([int]$SkipState.stage -ge 1) {
+                $SkipState.stage = 0
+                $SkipState.lastKey = [DateTime]::MinValue
+                $AbortState.stage = 0
+                $AbortState.lastKey = [DateTime]::MinValue
+                $switched = $true
+            }
+            $null = Update-TuiAbortState -State $AbortState -Key $Key -Now $Now -RepeatWindowSeconds $RepeatWindowSeconds
+        }
+    }
+
+    $mode = 'None'
+    if ([int]$AbortState.stage -gt 0) { $mode = 'Abort' }
+    elseif ([int]$SkipState.stage -gt 0) { $mode = 'Skip' }
+    $changed = ($previousAbortStage -ne [int]$AbortState.stage) -or ($previousSkipStage -ne [int]$SkipState.stage)
+
+    return [pscustomobject]@{
+        PreviousMode = $previousMode
+        Mode = $mode
+        Switched = $switched
+        Blocked = $blocked
+        Changed = $changed
+        AbortStage = [int]$AbortState.stage
+        SkipStage = [int]$SkipState.stage
+    }
+}
+
 function Sync-TuiAbortState {
     <#
     .SYNOPSIS

@@ -336,6 +336,7 @@ if ($started) {
     Write-Host "Die Taste 'n' ueberspringt den aktuellen Wartungsabschnitt und setzt beim naechsten fort. 1 x 'n' bewirkt einen `"sanften`" Abbruch der aktuellen Taetigkeit, 2 x 'n' einen harten Abbruch." -ForegroundColor Yellow
     Write-Host "Die Taste 'c' beendet den aktuellen Wartungsschritt und im Anschluss das gesamte Wartungsskript. 1 x 'c' bis 4 x 'c' staffelt hierbei die Drastik und Schnelle des Beendens. Strg+c entspricht 4 x 'c'." -ForegroundColor Yellow
     Write-Host "Esc nimmt ein Ueberspringen bzw. Beenden zurueck, solange dies noch moeglich ist." -ForegroundColor Yellow
+    Write-Host "Ein 'c' im Ueberspringmodus wechselt zum Abbruch, ein 'n' im Abbruchmodus zum Ueberspringen - solange der Wechsel noch moeglich ist." -ForegroundColor Yellow
     Write-Host "Das Verhalten des Rechners nach Abschluss der Wartung wird mit den Tasten 'r' (Reboot/Neustart) und 's' (Shutdown/Herunterfahren) gesteuert. Ein zweiter Tastendruck nimmt die Einstellung wieder zurueck." -ForegroundColor Yellow
     if ($DisableWatchdog) {
         Write-Host "Der Watchdog ist fuer diesen Lauf bereits deaktiviert (-DisableWatchdog); 't' aktiviert ihn wieder." -ForegroundColor Yellow

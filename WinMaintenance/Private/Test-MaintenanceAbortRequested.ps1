@@ -14,6 +14,9 @@
         WINMAINTENANCE_SKIP_SIGNAL. Es beendet nur den aktuellen Schritt und
         laesst die restlichen Unterpunkte entfallen; deshalb gilt es hier
         unabhaengig von MinimumStage als Abbruch der restlichen Teilabschnitte.
+        Steht die Abbruchdatei auf einer Stufe ab 1, hat sie Vorrang: Ein
+        Ueberspringen wird dann nicht ausgewertet (die beiden Modi schliessen
+        sich gegenseitig aus; ein Wechsel setzt die alte Datei zuerst auf 0).
 
     .PARAMETER MinimumStage
         Kleinste Stufe, ab der abgebrochen werden soll. Standard 2: Stufe 1
@@ -42,6 +45,14 @@
         [string]$SkipSignalPath = $env:WINMAINTENANCE_SKIP_SIGNAL
     )
 
+    # Die Abbruchdatei ist massgeblich: Sie steht bei einem Abbruch auf einer
+    # Stufe ab 1 und wird beim Wechsel zu 'n' zuerst auf 0 gesetzt. Nur wenn
+    # keine Abbruchstufe gesetzt ist, gilt ein Ueberspringen.
+    $stage = Get-MaintenanceAbortStage -AbortSignalPath $AbortSignalPath
+    if ($stage -gt 0) {
+        return ($stage -ge $MinimumStage)
+    }
+
     $skipPath = $SkipSignalPath
     if (-not [string]::IsNullOrWhiteSpace($skipPath)) {
         try {
@@ -61,6 +72,5 @@
         }
     }
 
-    $stage = Get-MaintenanceAbortStage -AbortSignalPath $AbortSignalPath
-    return ($stage -ge $MinimumStage)
+    return $false
 }

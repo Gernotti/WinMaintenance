@@ -1142,7 +1142,7 @@ $script:allStepsOptionVariables = @(
 )
 $script:bloatwareExcludedNames = ''
 $script:winUpdateRunUpdates = $false
-$script:powerAction = 'None'
+$script:powerActionState = [pscustomobject]@{ Value = 'None' }
 $script:abortState = New-TuiAbortState
 $script:skipState = New-TuiSkipState
 # Schritte, die in diesem Lauf wegen fehlender UAC-Freigabe ausbleiben.
@@ -1922,7 +1922,7 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
 }
 
 & (Get-Module -Name 'WinMaintenance') {
-    param($Enabled, $TotalSeconds, $StepCount, $ExpectedMap, $ActiveNames)
+    param($Enabled, $TotalSeconds, $StepCount, $ExpectedMap, $ActiveNames, $PowerActionState, $SkipState, $AbortState)
     $script:ProgressState = [pscustomobject]@{
         Enabled = $Enabled
         TotalExpectedSeconds = $TotalSeconds
@@ -1942,8 +1942,14 @@ if ($env:WINMAINTENANCE_TEST_NO_PROGRESS -ne '1' -and $Host.Name -eq 'ConsoleHos
         StepExpectedSeconds = $ExpectedMap
         ActiveStepNames = @($ActiveNames)
         OverallPercent = 0
+        PowerActionState = $PowerActionState
+        SkipState = $SkipState
+        AbortState = $AbortState
+        ClassicHostColorsSaved = $false
+        OriginalProgressForegroundColor = $null
+        OriginalProgressBackgroundColor = $null
     }
-} $progressEnabled $totalExpectedSeconds $activeStepNames.Count $stepExpectedSecondsMap $activeStepNames
+} $progressEnabled $totalExpectedSeconds $activeStepNames.Count $stepExpectedSecondsMap $activeStepNames $script:powerActionState $script:skipState $script:abortState
 
 # ------------------------------------------------------------
 # Hilfsfunktion: Diagnose-Abschnitt nach einem Schrittfehler sammeln
@@ -2105,7 +2111,23 @@ function Sync-MaintenanceAbortState {
         $stage = 0
         $text = (Get-Content -LiteralPath $script:abortSignalPath -Raw).Trim()
         if (-not [int]::TryParse($text, [ref]$stage)) { return 0 }
-        return (Sync-TuiAbortState -State $script:abortState -Stage $stage)
+        $stage = [Math]::Max(0, [Math]::Min(4, $stage))
+        if ($stage -gt 0) {
+            # Abbruch hat Vorrang, falls durch eine Ueberschneidung beide
+            # Signale gesetzt sind.
+            if ([int]$script:skipState.stage -gt 0) {
+                Clear-MaintenanceSkipState
+            }
+            return (Sync-TuiAbortState -State $script:abortState -Stage $stage)
+        }
+        # Ein Kindprozess hat von Abbruch auf Ueberspringen gewechselt: Die
+        # Abbruchdatei steht auf 0, waehrend das Skip-Signal gesetzt ist.
+        # Abbruch Stufe 4 ist nicht zuruecknehmbar und bleibt bestehen.
+        if ([int]$script:abortState.stage -gt 0 -and [int]$script:abortState.stage -le 3 -and [int]$script:skipState.stage -gt 0) {
+            $script:abortState.stage = 0
+            $script:abortState.lastKey = [DateTime]::MinValue
+        }
+        return 0
     }
     catch {
         Write-Verbose "Abbruch-Zustand nicht lesbar: $($_.Exception.Message)"
@@ -2162,6 +2184,7 @@ function Read-MaintenanceAbortKey {
     # Ein de-elevierter Kindprozess kann das 'c' selbst gelesen und die
     # Signaldatei erhoeht haben. Die Stufe vor der eigenen Tastenauswertung
     # uebernehmen, damit der Abbruch nicht verloren geht.
+    $abortStageBeforeSync = [int]$script:abortState.stage
     $syncedAbortStage = Sync-MaintenanceAbortState
     if ($syncedAbortStage -gt 0) {
         $syncedMessage = Get-TuiAbortMessage -Stage $syncedAbortStage
@@ -2169,6 +2192,14 @@ function Read-MaintenanceAbortKey {
             Write-Host $syncedMessage -ForegroundColor Yellow
             Write-MaintenanceInteractionLog -Message $syncedMessage
             Write-MaintenanceStepEvent -Message $syncedMessage -EventID 2006 -Type Warning
+        }
+    }
+    elseif ($abortStageBeforeSync -gt 0 -and [int]$script:abortState.stage -eq 0 -and [int]$script:skipState.stage -gt 0) {
+        $switchedMessage = 'Abbruch durch Ueberspringen ersetzt: ' + (Get-TuiSkipMessage -Stage $script:skipState.stage)
+        if (-not [string]::IsNullOrWhiteSpace($switchedMessage)) {
+            Write-Host $switchedMessage -ForegroundColor Yellow
+            Write-MaintenanceInteractionLog -Message $switchedMessage
+            Write-MaintenanceStepEvent -Message $switchedMessage -EventID 2014 -Type Warning
         }
     }
 
@@ -2222,9 +2253,9 @@ function Read-MaintenanceAbortKey {
     # Die Aktionen schliessen sich aus; der Wechsel protokolliert deshalb
     # auch die deaktivierte Gegenaktion.
     if ($key.Key -eq 'S' -or $key.Key -eq 'R') {
-        $previousPowerAction = $script:powerAction
-        $script:powerAction = Update-TuiPowerActionState -Action $script:powerAction -Key $key
-        $powerMessage = switch ($script:powerAction) {
+        $previousPowerAction = $script:powerActionState.Value
+        $script:powerActionState.Value = Update-TuiPowerActionState -Action $script:powerActionState.Value -Key $key
+        $powerMessage = switch ($script:powerActionState.Value) {
             'Shutdown' {
                 if ($previousPowerAction -eq 'Reboot') {
                     'Neustart nach Wartungsende deaktiviert; Shutdown aktiviert (nochmal s nimmt das zurueck).'
@@ -2253,17 +2284,32 @@ function Read-MaintenanceAbortKey {
     }
 
     # Taste 'n' ueberspringt den aktuellen Schritt. Anders als 'c' beendet
-    # sie den Lauf nicht: Nach dem Schritt folgt der naechste.
+    # sie den Lauf nicht: Nach dem Schritt folgt der naechste. Ein 'n' im
+    # Abbruchmodus (Stufen 1 bis 3) wechselt zu 'n'; bei Abbruch Stufe 4 ist
+    # der Prozessbaum bereits unterwegs und der Wechsel nicht mehr moeglich.
     if ($key.Key -eq 'N') {
-        $previousSkipStage = [int]$script:skipState.stage
-        $skipStage = Update-TuiSkipState -State $script:skipState -Key $key
-        if ($skipStage -eq $previousSkipStage) { return }
+        $transition = Update-TuiControlState -AbortState $script:abortState -SkipState $script:skipState -Key $key
+        if ($transition.Blocked -eq 'AbortStage4') {
+            $blockedMessage = 'Ueberspringen nicht mehr moeglich: Abbruch Stufe 4 beendet den Prozessbaum bereits.'
+            Write-Host $blockedMessage -ForegroundColor Yellow
+            Write-MaintenanceInteractionLog -Message $blockedMessage
+            Write-MaintenanceStepEvent -Message $blockedMessage -EventID 2015 -Type Information
+            return
+        }
+        if (-not $transition.Changed) { return }
 
-        # Kindprozesse lassen an ihren Teilabschnitt-Grenzen die restlichen
-        # Unterpunkte aus.
-        try { Set-Content -LiteralPath $script:skipSignalPath -Value $skipStage -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht schreibbar: $($_.Exception.Message)" }
+        # Zuerst die alte Signaldatei loeschen, dann die neue schreiben.
+        if ($transition.Switched) {
+            try { Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht zuruecksetzbar: $($_.Exception.Message)" }
+        }
+        try { Set-Content -LiteralPath $script:skipSignalPath -Value $transition.SkipStage -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht schreibbar: $($_.Exception.Message)" }
 
-        $skipMessage = Get-TuiSkipMessage -Stage $skipStage
+        $skipMessage = if ($transition.Switched) {
+            'Abbruch durch Ueberspringen ersetzt: ' + (Get-TuiSkipMessage -Stage $transition.SkipStage)
+        }
+        else {
+            Get-TuiSkipMessage -Stage $transition.SkipStage
+        }
         if ([string]::IsNullOrWhiteSpace($skipMessage)) { return }
         Write-Host $skipMessage -ForegroundColor Yellow
         Write-MaintenanceInteractionLog -Message $skipMessage
@@ -2271,35 +2317,55 @@ function Read-MaintenanceAbortKey {
         return
     }
 
-    # Escape nimmt ein noch nicht ausgefuehrtes Ueberspringen zurueck.
-    if ($key.Key -eq 'Escape' -and [int]$script:skipState.stage -gt 0) {
+    # Escape nimmt Ueberspringen bzw. einen Abbruch der Stufen 1 bis 3
+    # zurueck; Abbruch Stufe 4 bleibt bestehen.
+    if ($key.Key -eq 'Escape') {
         $previousSkipStage = [int]$script:skipState.stage
-        $null = Update-TuiSkipState -State $script:skipState -Key $key
-        try { Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)" }
-        $skipMessage = "Ueberspringen zurueckgenommen (vorherige Stufe $previousSkipStage): der aktuelle Schritt laeuft weiter."
-        Write-Host $skipMessage -ForegroundColor Green
-        Write-MaintenanceInteractionLog -Message $skipMessage
-        Write-MaintenanceStepEvent -Message $skipMessage -EventID 2015 -Type Information
-        # Kein return: Escape kann zugleich einen Abbruch zuruecknehmen.
-    }
+        $previousAbortStage = [int]$script:abortState.stage
+        $transition = Update-TuiControlState -AbortState $script:abortState -SkipState $script:skipState -Key $key
+        if (-not $transition.Changed) { return }
 
-    $previousStage = [int]$script:abortState.stage
-    $stage = Update-TuiAbortState -State $script:abortState -Key $key
-    if ($stage -eq $previousStage) { return }
-
-    # Kindprozesse lesen die Stufe an ihren Teilabschnitt-Grenzen.
-    try { Set-Content -LiteralPath $script:abortSignalPath -Value $stage -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht schreibbar: $($_.Exception.Message)" }
-
-    if ($stage -eq 0) {
-        # Escape hat den Abbruch zurueckgenommen (nur Stufen 1 bis 3).
-        $message = "Abbruch zurueckgenommen (vorherige Stufe $previousStage): der Lauf wird fortgesetzt."
-        Write-Host $message -ForegroundColor Green
-        Write-MaintenanceInteractionLog -Message $message
-        Write-MaintenanceStepEvent -Message $message -EventID 2009 -Type Information
+        if ($transition.SkipStage -eq 0 -and $previousSkipStage -gt 0) {
+            try { Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)" }
+            $skipMessage = "Ueberspringen zurueckgenommen (vorherige Stufe $previousSkipStage): der aktuelle Schritt laeuft weiter."
+            Write-Host $skipMessage -ForegroundColor Green
+            Write-MaintenanceInteractionLog -Message $skipMessage
+            Write-MaintenanceStepEvent -Message $skipMessage -EventID 2015 -Type Information
+        }
+        if ($transition.AbortStage -eq 0 -and $previousAbortStage -gt 0) {
+            try { Set-Content -LiteralPath $script:abortSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht zuruecksetzbar: $($_.Exception.Message)" }
+            $message = "Abbruch zurueckgenommen (vorherige Stufe $previousAbortStage): der Lauf wird fortgesetzt."
+            Write-Host $message -ForegroundColor Green
+            Write-MaintenanceInteractionLog -Message $message
+            Write-MaintenanceStepEvent -Message $message -EventID 2009 -Type Information
+        }
         return
     }
 
-    $message = Get-TuiAbortMessage -Stage $stage
+    # Nur 'c' und Strg+C aendern den Abbruchzustand. Ein 'c' im
+    # Ueberspringmodus (Stufe 1) wechselt zum Abbruch und beginnt bei Stufe 1;
+    # bei Ueberspringen Stufe 2 wird der Schritt bereits beendet.
+    if ($key.Key -ne 'C') { return }
+    $transition = Update-TuiControlState -AbortState $script:abortState -SkipState $script:skipState -Key $key
+    if ($transition.Blocked -eq 'SkipStage2') {
+        $blockedMessage = 'Abbruch nicht mehr moeglich: Ueberspringen Stufe 2 beendet den Schritt bereits.'
+        Write-Host $blockedMessage -ForegroundColor Yellow
+        Write-MaintenanceInteractionLog -Message $blockedMessage
+        Write-MaintenanceStepEvent -Message $blockedMessage -EventID 2015 -Type Information
+        return
+    }
+    if (-not $transition.Changed) { return }
+
+    # Zuerst die alte Signaldatei loeschen, dann die neue schreiben.
+    if ($transition.Switched) {
+        try { Set-Content -LiteralPath $script:skipSignalPath -Value '0' -Encoding Ascii } catch { Write-Verbose "Ueberspring-Signal nicht zuruecksetzbar: $($_.Exception.Message)" }
+    }
+    try { Set-Content -LiteralPath $script:abortSignalPath -Value $transition.AbortStage -Encoding Ascii } catch { Write-Verbose "Abbruchsignal nicht schreibbar: $($_.Exception.Message)" }
+
+    $message = Get-TuiAbortMessage -Stage $transition.AbortStage
+    if ($transition.Switched) {
+        $message = 'Ueberspringen durch Abbruch ersetzt: ' + $message
+    }
     if ([string]::IsNullOrWhiteSpace($message)) { return }
     Write-Host $message -ForegroundColor Yellow
     Write-MaintenanceInteractionLog -Message $message
@@ -4191,9 +4257,9 @@ if ($pendingRebootState.Pending) {
 # Bewusst auch bei Fehlern: Der Lauf ist oft ein Langlaeufer zum Feierabend;
 # die Logdatei wird am naechsten Tag geprueft. Die Aktion steht vor dem
 # Diagnose-Paket, damit sie im Tageslog und im Paket erscheint.
-if ($script:powerAction -ne 'None') {
-    $actionLabel = if ($script:powerAction -eq 'Shutdown') { 'Shutdown' } else { 'Neustart' }
-    $actionVerb = if ($script:powerAction -eq 'Shutdown') { 'heruntergefahren' } else { 'neu gestartet' }
+if ($script:powerActionState.Value -ne 'None') {
+    $actionLabel = if ($script:powerActionState.Value -eq 'Shutdown') { 'Shutdown' } else { 'Neustart' }
+    $actionVerb = if ($script:powerActionState.Value -eq 'Shutdown') { 'heruntergefahren' } else { 'neu gestartet' }
     $powerMessage = if ($ExitCode -eq 0) {
         "$actionLabel nach erfolgreicher Vollwartung angefordert (60 Sekunden Verzoegerung)."
     }
@@ -4209,7 +4275,7 @@ if ($script:powerAction -ne 'None') {
         $powerExitCode = & $maintenanceModule {
             param($Action)
             Invoke-MaintenancePowerAction -Action $Action -DelaySeconds 60
-        } $script:powerAction
+        } $script:powerActionState.Value
     }
     catch {
         Write-Warning "$actionLabel konnte nicht gestartet werden: $($_.Exception.Message)"
@@ -4222,7 +4288,7 @@ if ($script:powerAction -ne 'None') {
         $powerLine = & $maintenanceModule {
             param($Action)
             Format-MaintenancePowerActionLogLine -Action $Action -DelaySeconds 60
-        } $script:powerAction
+        } $script:powerActionState.Value
         Write-Host "System wird in 60 Sekunden $actionVerb. Abbrechen mit: shutdown /a" -ForegroundColor Yellow
         & $maintenanceModule {
             param($Message, $EventId, $LogLine)
@@ -4284,5 +4350,15 @@ Remove-Item -LiteralPath $script:sfcResultPath, $script:dismResultPath -Force -E
 
 # Das temporaere Arbeitsverzeichnis des Laufs vollstaendig entfernen.
 Invoke-MaintenanceTempRootCleanup
+
+# Farben der klassischen Fortschrittsanzeige wiederherstellen.
+if ($null -ne $maintenanceModule) {
+    try {
+        & $maintenanceModule { Set-MaintenanceProgressHostColor -State $script:ProgressState -Color 'None' }
+    }
+    catch {
+        Write-Verbose "Fortschrittsfarben nicht zuruecksetzbar: $($_.Exception.Message)"
+    }
+}
 
 exit $ExitCode

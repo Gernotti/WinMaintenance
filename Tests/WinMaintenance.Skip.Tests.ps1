@@ -60,6 +60,13 @@ Describe 'Modul: Ueberspringen' {
 
                 # Auch bei hoher MinimumStage bleibt das Ueberspringen gueltig.
                 (Test-MaintenanceAbortRequested -MinimumStage 4 -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $true
+
+                # Eine gesetzte Abbruchstufe hat Vorrang vor einem
+                # uebriggebliebenen Skip-Signal.
+                Set-Content -LiteralPath $abortPath -Value '1' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -MinimumStage 2 -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $false
+                Set-Content -LiteralPath $abortPath -Value '2' -Encoding Ascii
+                (Test-MaintenanceAbortRequested -MinimumStage 2 -AbortSignalPath $abortPath -SkipSignalPath $skipPath) | Should -Be $true
             }
             finally {
                 Remove-Item -LiteralPath $abortPath -Force -ErrorAction SilentlyContinue
@@ -143,6 +150,16 @@ Describe 'Modul: De-elevierte Warteschleife' {
         $scriptText.Contains('Get-MaintenanceSkipMessage') | Should -Be $true
         $scriptText.Contains('System.OperationCanceledException') | Should -Be $true
         $scriptText.Contains('-EventID 2014') | Should -Be $true
+        $scriptText.Contains('Abbruch durch Ueberspringen ersetzt') | Should -Be $true
+    }
+
+    It 'wechselt im Kindprozess zwischen Abbruch und Ueberspringen' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'WinMaintenance\Private\Invoke-UnelevatedCommand.ps1') -Raw
+
+        $scriptText.Contains('Ueberspringen nicht mehr moeglich') | Should -Be $true
+        $scriptText.Contains('Abbruch nicht mehr moeglich') | Should -Be $true
+        $scriptText.Contains('Get-MaintenanceAbortStage') | Should -Be $true
     }
 }
 

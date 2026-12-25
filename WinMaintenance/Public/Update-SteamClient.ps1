@@ -381,7 +381,7 @@
         }
         finally {
             if ($steamStarted) {
-                $stopped = Stop-SteamClient -SteamExe $installation.SteamExe
+                $stopped = Stop-SteamClient -SteamExe $installation.SteamExe -LogPath $LogPath
                 if ($stopped) {
                     'Steam beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }

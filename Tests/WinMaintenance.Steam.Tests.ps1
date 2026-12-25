@@ -598,3 +598,35 @@ Describe 'Test-SteamAppDeferred' {
         }
     }
 }
+
+Describe 'Stop-SteamClient' {
+
+    InModuleScope WinMaintenance {
+
+        It 'meldet sofort Erfolg, wenn kein Steam laeuft' {
+            Mock Get-Process { @() }
+            Mock Start-Process { throw 'darf nicht starten' }
+
+            Stop-SteamClient -SteamExe 'C:\Steam\steam.exe' | Should -Be $true
+            Should -Invoke Start-Process -Times 0 -Exactly
+        }
+
+        It 'beendet haengende Steam-Prozesse nach dem Zeitlimit zwangsweise' {
+            $script:steamProcessRunning = $true
+            Mock Get-Process {
+                if ($script:steamProcessRunning) {
+                    return @([pscustomobject]@{ Id = 4242; ProcessName = 'steam' })
+                }
+                return @()
+            }
+            Mock Start-Process { }
+            Mock Stop-Process { $script:steamProcessRunning = $false }
+            Mock Start-Sleep { }
+            Mock Write-MaintenanceLogOutput { }
+
+            Stop-SteamClient -SteamExe 'C:\Steam\steam.exe' -TimeoutSeconds 0 -LogPath 'test.log' | Should -Be $true
+            Should -Invoke Stop-Process -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly
+        }
+    }
+}

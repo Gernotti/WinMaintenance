@@ -1,192 +1,340 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 23. Dezember 2026 · Aktuelle Version: 0.62.1
+Stand: 25. Dezember 2026 · Aktuelle Version: 0.63.0
 
-Diese Datei führt alle Versionen von 0.1.0 bis 0.62.1 in antichronologischer
-Reihenfolge (neueste zuerst). Grundlage sind die Versionsbumps der
-`ModuleVersion` in der Git-Historie des aktuellen Repositorys und des früheren
-Repositorys `WinMaintenance-legacy`, ergänzt um die ReleaseNotes im
-Modulmanifest. Nicht jede Version wurde als Tag oder GitHub-Release
-veröffentlicht; die Versionsnummer im Commit ist daher die Leitangabe.
+Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind zusammengefasst oder ausgelassen.
 
-Hinweise:
+Die Einträge je Version sind nach Neues Feature, Verbesserung, Bugfix und Projektpflege gegliedert; innerhalb der Projektpflege sind Tests, Doku und Werkzeuge ausdrücklich benannt, leere Gruppen entfallen.
 
-- Das Datum ist der Tag des Versionsbumps; bei getaggten Versionen der Tag/Release.
-- Tags sind ab v0.36.4 durchgehend vorhanden (zusätzlich v0.1.0). GitHub-Releases
-  gibt es nur für einen Teil der Versionen. Maßgeblich ist die `ModuleVersion` im
-  jeweiligen Commit.
-- 0.38.4 und 0.38.5 sind nur in den ReleaseNotes überliefert und wurden keinem
-  eigenen Commit zugeordnet; als Datum gilt der 22.11.2026.
-- Die Liste nennt die wesentlichen Änderungen in Kurzform, nicht jede einzelne
-  Dateiänderung. Reine Dokumentations-, Backlog- und Tooling-Commits sind
-  zusammengefasst oder ausgelassen.
+## 0.63.0 – 2026-12-25
 
-## 0.62.1 - 2026-12-23
+### Neues Feature
+
+- Farbige Fortschrittsbalken: Der globale Balken (`Windows-Wartung`) zeigt die Aktion nach Wartungsende (Shutdown Rot mit `[S]`, Reboot Orange mit `[R]`), der Einzelschrittbalken (`Hauptschritt #n`) das Überspringen/Auslassen des Schritts (`n` Orange `[n]`, `c` Rot `[c]`). In PowerShell 7 (Ansicht Minimal) wird jeder Balken per ANSI-Farbsequenz vor der Aktivität eingefärbt; in Windows PowerShell 5.1 und PowerShell 7 Classic färbt `Write-Progress` die gemeinsame Fläche über `$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot vor Orange), die Marker zeigen den Zustand an beiden Balken; Originalfarben werden wiederhergestellt. Neue private Helfer `Get-MaintenanceProgressVisualStyle`, `Format-MaintenanceProgressActivity` und `Set-MaintenanceProgressHostColor`; der gemeinsame Zustand (`powerActionState`, `skipState`, `abortState`) wird per Referenz an den Fortschrittszustand übergeben.
+
+### Bugfix
+
+- n/c gegenseitig exklusiv: `Update-TuiControlState` als gemeinsame Zustandsmaschine; ein `c` im Überspringmodus (Stufe 1) wechselt zum Abbruch, ein `n` im Abbruchmodus (Stufen 1 bis 3) zum Überspringen, jeweils frisch bei Stufe 1; `n` bei Abbruch Stufe 4 und `c` bei Überspringen Stufe 2 werden mit EventID 2015 abgelehnt. Schreibreihenfolge (alte Signaldatei 0, dann neue), Synchronisation und Vorrang des Abbruchs in `Test-MaintenanceAbortRequested` sowie Kindprozessbehandlung angepasst.
+- Defender: `Invoke-DefenderMaintenance` erkennt eine bereits laufende Schnell- oder Vollprüfung über Start-/Endzeit aus `Get-MpComputerStatus` (`Get-DefenderRunningScanKind`) und wartet auf eine laufende Schnellprüfung (`Wait-DefenderScanCompletion`, Standard 4 Minuten, `-ExistingScanWaitMinutes`); eine laufende Vollprüfung oder abgelaufene Wartefrist überspringt den Schnellscan mit Warnung des Schritts 19 statt mit „Auf dem Gerät wird bereits eine Überprüfung ausgeführt“ (Exit-Code 19) zu scheitern. Anlass: Reallauf 25.12.2026, geplanter Defender-Scan startete 10:08:16, WinMaintenance um 10:10:30.
+- Steam: `Stop-SteamClient` beendet die von WinMaintenance gestarteten Prozesse `steam` und `steamwebhelper` nach erfolglosem `-shutdown` zwangsweise und protokolliert dies; Anlass: Reallauf 25.12.2026 ließ Steam nach fehlgeschlagener Anmeldung ausgeblendet weiterlaufen.
+
+### Projektpflege
+
+- **Tests:** Farb-/Markerzuordnung, ANSI-/Classic-Farben, n/c-Wechsel und -Blockierung, Defender-Überlappung und Steam-Beenden.
+- **Doku:** README, EVENTIDS, Versionshistorie und Deploy-Bundle aktualisiert.
+
+## 0.62.1 – 2026-12-23
+
+### Verbesserung
+
+- Meta Horizon Link: `Invoke-MetaHorizonUpdate` uebergibt `-IoNoiseThresholdBytes 65536` an `Wait-GameLauncherIdle`, meldet ein erreichtes Zeitlimit als Warnung (EventID 11005) und beendet nur die von diesem Lauf gestarteten Prozesse einschliesslich `OVRServer_x64`. Anlass war das wiederholte 3-Minuten-Zeitlimit ohne Synchronisierung im Reallauf.
+
+### Bugfix
 
 - JackettService: Die Autostart-Definition erkennt zusaetzlich zum Run-Eintrag den Windows-Dienst `Jackett` (`C:\ProgramData\Jackett\JackettService.exe`). `Get-BloatwareDefinition` nennt dafuer `ServiceName` und `ServiceImageMatch`; `Get-BloatwareInstallation` liefert einen passenden, nicht bereits gestoppten und deaktivierten Dienst als Installation vom Typ `Service`. `Uninstall-BloatwareInstallation` stoppt ihn und setzt den Starttyp auf `Disabled`; ein bereits gestoppter Dienst wird nicht erneut gestoppt. `Remove-Bloatware` zaehlt deaktivierte Dienste nach der bearbeiteten Installationsart, auch wenn die Definition vom Typ `Autostart` ist; `Disable-BloatwareAutostart` bearbeitet den Dienst ebenfalls. Anlass war der Reallauf vom 23.12.2026, in dem JackettService trotz laufendem Dienst als nicht installiert uebersprungen wurde.
-- Meta Horizon Link: `Invoke-MetaHorizonUpdate` uebergibt `-IoNoiseThresholdBytes 65536` an `Wait-GameLauncherIdle`, meldet ein erreichtes Zeitlimit als Warnung (EventID 11005) und beendet nur die von diesem Lauf gestarteten Prozesse einschliesslich `OVRServer_x64`. Anlass war das wiederholte 3-Minuten-Zeitlimit ohne Synchronisierung im Reallauf.
 - Aktion-Abgeschlossen-Nachfrist: `Invoke-MaintenanceStep` protokolliert eine abgeschlossene Aktion, deren Schrittprozess noch aufraeumt, zunaechst nur im Tageslog. EventID 2002 (Warnung) und das Beenden des Prozessbaums erfolgen erst, wenn der Prozess nach Ablauf der 30-Sekunden-Nachfrist noch laeuft; normales Aufraeumen innerhalb der Nachfrist erzeugt keine EventLog-Warnung mehr. Tests fuer Dienst-Erkennung und -Deaktivierung, Meta-Horizon-Rauschen/Timeout/Aufraeumen und Nachfrist-Verhalten; README, EVENTIDS und Deploy-Bundle 0.62.1 aktualisiert.
 
-## 0.62.0 - 2026-12-23
+## 0.62.0 – 2026-12-23
+
+### Neues Feature
 
 - Bloatware-Autostarts: `JackettService` (`C:\ProgramData\Jackett\JackettService.exe`) ist als `Autostart`-Eintrag in `Get-BloatwareDefinition` aufgenommen. `Disable-BloatwareAutostart` und `Remove-Bloatware` erhalten `-ExcludeName`, sodass nur die ausgewählten Autostart-Definitionen bearbeitet werden.
 - TUI-Detaileinstellungen: In #3 ersetzen die beiden Autostart-Unterpunkte Java Auto Updater (jusched) und JackettService die bisherige Einzeloption `bloatAutostart`; Hinweis `Autostart · Autostart aus`, Standard jeweils an. Die summierende Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild zeigt bei Teilbelegung `[·]` hell/aktiv und schaltet mit der Leertaste `[·]` → `[ ]` → `[x]` → `[ ]` (bei Teilbelegung zuerst alle aus).
-- Konfiguration und Skript: Schema mit 22 Schritten und 55 Detailoptionen (54 JSON-Felder); `bloatwareAutostartDisable` entfällt, `bloatwareJackettService` kommt hinzu, `bloatwareJavaAutoUpdater` ist nun Autostart-Unterpunkt. `-AllSteps` lässt die Autostart-Standardwerte unverändert; die optionalen Zusatz-Unteroptionen bleiben ohne `-IncludeAllOptions` aus. Tests für Erkennung, Summierung/Darstellung, Konfig-Roundtrip und Skriptverdrahtung; README, EVENTIDS und Deploy-Bundle aktualisiert.
 
-## 0.61.0 - 2026-12-23
+### Verbesserung
+
+- **Inkompatibel:** Konfiguration und Skript: Schema mit 22 Schritten und 55 Detailoptionen (54 JSON-Felder); `bloatwareAutostartDisable` entfällt, `bloatwareJackettService` kommt hinzu, `bloatwareJavaAutoUpdater` ist nun Autostart-Unterpunkt. `-AllSteps` lässt die Autostart-Standardwerte unverändert; die optionalen Zusatz-Unteroptionen bleiben ohne `-IncludeAllOptions` aus. Tests für Erkennung, Summierung/Darstellung, Konfig-Roundtrip und Skriptverdrahtung; README, EVENTIDS und Deploy-Bundle aktualisiert.
+
+## 0.61.0 – 2026-12-23
+
+### Neues Feature
 
 - PSScriptAnalyzer in Schritt 13 (`Update-CliTool`): Wird zusätzlich zu Pester je Engine (Windows PowerShell 5.1 und PowerShell 7, sofern die Engine vorhanden ist) im Benutzerkontext über die PowerShell Gallery aktualisiert, aber nur, wenn PSScriptAnalyzer in der jeweiligen Engine bereits installiert ist. Fehlt er, wird nichts installiert und das Log meldet `nicht installiert` mit Installationshinweis. Nur bei einer neueren stabilen Gallery-Fassung läuft `Install-Module -Name PSScriptAnalyzer -RequiredVersion <Version> -Scope CurrentUser -Force -AllowClobber`; anschließend prüft `Test-PSScriptAnalyzerModuleLoad` die neue Version in einem eigenen Prozess, bei Fehlschlag wird sie wieder entfernt. Ergebniszeilen je Engine z. B. `PSScriptAnalyzer (PowerShell 7): bereits aktuell (1.25.0)` oder `PSScriptAnalyzer (Windows PowerShell 5.1): 1.24.0 -> 1.25.0 aktualisiert`.
 - Umsetzung: Neue private Helfer `Update-PSScriptAnalyzerModule`, `Test-PSScriptAnalyzerModuleLoad` und `Invoke-PSScriptAnalyzerUpdateInOtherEngine`; `Update-CliTool` erhält `-SkipPSScriptAnalyzer` und aktualisiert nur ohne `-Name`. Neue Detaileinstellung `cliPSScriptAnalyzer` (Label `PSScriptAnalyzer`, Standard an), im Wartungsskript verdrahtet und in den TUI-Hinweisen ergänzt. Konfigurationsschema jetzt 22 Schritte und 55 Detailoptionen (54 JSON-Felder).
-- Tests: neue PSScriptAnalyzer-Update-Tests (fehlt, aktuell, älter/neuer, Gallery-/Installationsfehler, Rollback, WhatIf, Integrationstest-Schalter); CLI-Tool-, Detailoptions-, TUI- und ActionPrelude-Tests sowie Integrationshelfer (`WINMAINTENANCE_TEST_NO_SCRIPTANALYZER_UPDATE=1`) angepasst. README, EVENTIDS, AGENTS, AUTHORS und Manifest-ReleaseNotes aktualisiert.
 
-## 0.60.0 - 2026-12-21
+### Projektpflege
+
+- **Tests:** neue PSScriptAnalyzer-Update-Tests (fehlt, aktuell, älter/neuer, Gallery-/Installationsfehler, Rollback, WhatIf, Integrationstest-Schalter); CLI-Tool-, Detailoptions-, TUI- und ActionPrelude-Tests sowie Integrationshelfer (`WINMAINTENANCE_TEST_NO_SCRIPTANALYZER_UPDATE=1`) angepasst.
+- **Doku:** README, EVENTIDS, AGENTS, AUTHORS und Manifest-ReleaseNotes aktualisiert.
+
+## 0.60.0 – 2026-12-21
+
+### Neues Feature
 
 - Neue Unteroption **„Neustart Remote-Geräte“** (`remoteLinuxRebootForce`, Standard aus) beim Punkt `Remote Linux aktualisieren`: in den Detaileinstellungen und zugleich als frei auswählbare Unteroption auf dem Hauptbild (rechte Spalte) schaltbar. `Update-RemoteLinuxSystem` erhält `-ForceReboot` und startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung unabhängig vom Neustartbedarf neu; sind beide Neustartoptionen aktiv, erfolgt nur ein Neustart je Gerät. Gekoppelt an den aktiven Hauptpunkt; Deaktivieren setzt die Option zurück. Konfigurationsschema jetzt 22 Schritte und 54 Detailoptionen (53 JSON-Felder); Tests für Hauptbild, Detailseite, Konfig-Roundtrip und erzwungenen Neustart ergänzt. Realtest auf `pi3`: Update mit `Neustart erforderlich: nein`, danach erzwungener Neustart und bestätigte neue Boot-ID.
 
-## 0.59.1 - 2026-12-21
+## 0.59.1 – 2026-12-21
+
+### Verbesserung
 
 - TUI-Bezeichnung: Der Schritt 17 heißt in TUI, Konsole, Log und Dokumentation jetzt kurz `Remote Linux aktualisieren` (vorher `Remote Linux Systeme aktualisieren`). Position, Exit-Code und EventIDs bleiben unverändert.
 - Remote-Linux-Log bereinigt: Gerätenamen werden in sudo-Meldungen und der Vorabprüfung nicht mehr doppelt genannt; der nicht ausgewertete Marker `HEADERS_ALREADY_INSTALLED` entfällt, Boot-ID und Neustartbedarf stehen als `Boot-ID: …` und `Neustart erforderlich: ja/nein` im Log, die Abschlusszeile lautet `Remote Linux: …`. Anlass war die Auswertung des Reallaufs 0.59.0 vom 21.12.2026.
-- Konfigurations-JSON ohne Rückwärtskompatibilität: TUI und Wartungsskript prüfen beim Laden das vollständige aktuelle Schema (alle 22 Schritte und alle 52 Detailoptionen). Ungültige, unvollständige oder veraltete JSON-Dateien werden verworfen; die TUI zeigt einen kurzen Hinweis in der Hinweiszeile, das Skript schreibt den Hinweis in Konsole und Vorabprotokoll und verwendet die Standardwerte. Entfernt wurden die Legacy-Umdeutung der Schritt-Id `Steam`, das Ignorieren des alten DevCache-Schalters, das Ergänzen fehlender Schlüssel und doppelte Basisblöcke im Export. Tests decken ungültige, unvollständige und alte Konfigurationen ab.
+- **Inkompatibel:** Konfigurations-JSON ohne Rückwärtskompatibilität: TUI und Wartungsskript prüfen beim Laden das vollständige aktuelle Schema (alle 22 Schritte und alle 52 Detailoptionen). Ungültige, unvollständige oder veraltete JSON-Dateien werden verworfen; die TUI zeigt einen kurzen Hinweis in der Hinweiszeile, das Skript schreibt den Hinweis in Konsole und Vorabprotokoll und verwendet die Standardwerte. Entfernt wurden die Legacy-Umdeutung der Schritt-Id `Steam`, das Ignorieren des alten DevCache-Schalters, das Ergänzen fehlender Schlüssel und doppelte Basisblöcke im Export. Tests decken ungültige, unvollständige und alte Konfigurationen ab.
 
-## 0.59.0 - 2026-12-21
+## 0.59.0 – 2026-12-21
+
+### Neues Feature
 
 - Remote Linux Systeme aktualisieren: Neuer Wartungsschritt 17 unmittelbar nach Ubuntu-Update (WSL) und in der TUI an derselben Position. Die öffentliche Funktion `Update-RemoteLinuxSystem` aktualisiert die Geräte über die SSH-Aliase `pi3` (Raspberry Pi 3B, `ras01-pi3b.local`) und `docker` (Raspberry Pi 5, `ras02-pi5.local`) per `apt-get update`, Header-Pflege, `apt-get full-upgrade` (noninteractive, bestehende Konfigurationen bleiben), `apt-get autoremove` und `apt-get autoclean`. Ein nicht erreichbares Gerät oder eine belegte Paketverwaltung wird mit Warnung übersprungen; die übrigen Geräte laufen weiter; Fehler führen zu Exit-Code 17.
 - Header-Pflege analog `update_linux_headers.sh`: `linux-headers-$(uname -r)` und passendes Metapaket (Raspberry Pi OS: `linux-headers-rpi-v8`, `linux-headers-rpi-2712` bzw. aus `+rpt-<flavour>` abgeleitet; generisches Debian: `linux-headers-<Architektur>`). Sind die Header des laufenden Kernels bereits installiert und ist `/lib/modules/<Kernel>/build/Makefile` vorhanden, werden sie nicht erneut installiert; nur ein fehlendes Metapaket wird ergänzt. Nach erfolgreicher Prüfung werden installierte `linux-headers-*`/`linux-kbuild-*`-Pakete mit älterer Paketversion als der laufende Kernel entfernt; Metapakete bleiben unangetastet, danach erneute Prüfung des build-Symlinks.
 - Zugang und Geheimnisse: `Confirm-RemoteLinuxSudoCredential` prüft SSH-Verbindung und NOPASSWD oder ein DPAPI-verschlüsseltes sudo-Passwort in `.secrets/remote-linux-rpi3-sudo.credential` bzw. `remote-linux-rpi5-sudo.credential`. Passwort und Skript gehen ausschließlich über die Standardeingabe an `ssh.exe` und werden nie protokolliert. Detailoptionen `remoteLinuxRPi3`, `remoteLinuxRPi5` (an) und `remoteLinuxReboot` (aus; Neustart bei neuerem Kernel oder `/var/run/reboot-required`, Bestätigung über Boot-ID); neuer Schalter `-SkipRemoteLinuxUpdate`.
-- Reihenfolge und Nummern: Da der Schritt im Ablauf exakt an seiner TUI-Position nach WSL eingefügt ist, rücken Defragmentierung (18), Defender (19), Spybot (20), Windows Update (21) und Microsoft Store (22) samt Exit-Codes und EventID-Blöcken nach; die Zusammenfassung ist Position 23. `EVENTIDS.md`, README, Manifest (0.59.0) und Tests entsprechend aktualisiert.
 
-## 0.58.1 - 2026-12-20
+### Verbesserung
+
+- **Inkompatibel:** Reihenfolge und Nummern: Da der Schritt im Ablauf exakt an seiner TUI-Position nach WSL eingefügt ist, rücken Defragmentierung (18), Defender (19), Spybot (20), Windows Update (21) und Microsoft Store (22) samt Exit-Codes und EventID-Blöcken nach; die Zusammenfassung ist Position 23. `EVENTIDS.md`, README, Manifest (0.59.0) und Tests entsprechend aktualisiert.
+
+## 0.58.1 – 2026-12-20
+
+### Bugfix
 
 - Epic Games Launcher (EGLv2) beenden: Der neue Rust/Tauri-Launcher bleibt nach der Update-Prüfung als Tray-Anwendung aktiv und erzeugt im Hintergrund alle 10–60 s wenige Bytes E/A. `Wait-GameLauncherIdle` ignoriert diese Hintergrund-E/A für Epic über `-IoNoiseThresholdBytes 65536` (64 KiB je 10-s-Abtastintervall), sodass die Wartezeit nach der Mindestlaufzeit und ruhiger Phase endet statt ins 3-Minuten-Zeitlimit zu laufen. `Stop-StartedProcess` beendet die selbst gestarteten Prozesse auch nach einem Zeitlimit zwangsweise per `taskkill /PID <id> /T /F` samt Kindprozessen (WebView2); die Karenzzeit wird nur noch abgewartet, wenn `CloseMainWindow` Erfolg meldete, und nach dem Beenden wird bis zu 6 s auf das Entfernen aus der Prozessliste gewartet. Tests für Hintergrund-E/A und Erzwingung nach Zeitlimit; README, Manifest und Deploy-Bundle aktualisiert.
 - Anlass: Der neue Epic Launcher lief nach dem Reallauf vom 20.12.2026 weiter; er blieb im Timeout-Zweig mit `GracefulOnly` stehen, weil das ausgeblendete Fenster kein `CloseMainWindow` zuließ.
 
-## 0.58.0 - 2026-12-20
+## 0.58.0 – 2026-12-20
+
+### Neues Feature
 
 - TUI-Detaileinstellungen (Design D): Das Hauptbild erhält eine Spalte `Details` mit `›` für 12 feinkonfigurierbare Punkte (#1, #3, #4, #5, #7, #9, #10, #11, #15, #16, #17, #18); #2, #6, #8, #12, #13 und #14 haben weder Link noch Detailseite. Der Linkmarker ist nur in der ausgewählten Zeile unterstrichen. `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes (sonst Statusmeldung), `Bild↑` kehrt zurück; `Bild↓` springt dort zum nächsten feinkonfigurierbaren Punkt. `Ende` (gedrückt halten) blendet rechts einen Detailblock eine Zeile unter der Überschrift `Hinweis / Kontext` ein; die Hinweise unter der Liste nutzen die volle Bildschirmbreite.
 - Aufgefächerte Einstellungen (50 Optionen): #3 listet 17 Bloatware-Programme einzeln plus Autostarts; #5 MiKTeX-Paketdatenbank, Pakete, FNDB und LyX-Update; #7 Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal; #10 opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester, JDownloader 2, BleachBit (winapp2.ini) und OCCT; #15 Definitions-Update und Defender-Schnellscan getrennt; #16 Definitionen-/Programmupdate und System-Scan entkoppelt – der System-Scan aktiviert das Update als Vorschlag, danach bleibt es frei abwählbar. SFC 2 und Entwickler-Caches sind als `sfcSecondPass`/`devCache` mit `auto`/`on`/`off` gespeichert. Punkt 18 (Update-Cache) ist isoliert schaltbar, wird beim Abwählen von Windows Update aber mit abgewählt.
 - Schrittfunktionen und Konfiguration: `Remove-Bloatware -ExcludeName`, `Update-MikTexPackage` (`-SkipPackageDatabase/-SkipPackages/-SkipFndb/-SkipLyX`), `Update-GameLauncher` (Skip-Schalter je Anbieter), `Update-CliTool` (Skip-Schalter je Werkzeug/Pester/Zusatzwerkzeug) und `Invoke-DefenderMaintenance` (`-SkipSignatureUpdate/-SkipQuickScan`); das Wartungsskript liest die neuen JSON-Felder und führt z. B. den Update-Cache auch isoliert bei abgewähltem Windows Update aus. Neue Pester-Tests für Detaileinstellungen, Navigation, Detailblock, Konfig-Roundtrip und alle Skip-Schalter; `-AllSteps` behält die Standardwerte der Detaileinstellungen, nur die bisherigen optionalen Zusatz-Unteroptionen bleiben ohne `-IncludeAllOptions` aus (mit Integrationstest abgesichert).
 
-## 0.57.1 - 2026-12-19
+## 0.57.1 – 2026-12-19
+
+### Verbesserung
 
 - Konfigurationsaktionen ohne Modulimport: `-ConfigAction` (und die Prüfung von `-IncludeAllOptions`) werden vor dem Laden des Moduls behandelt. Erfolgreiche Aktionen `Reset`/`Backup`/`Swap` beenden das Skript ohne die 232 Moduldateien zu importieren; nur `Write-CommandLineError` importiert das Modul für die EventID-2012-Protokollierung bei Fehlern nach. Die Funktion und die Exit-Codes bleiben unverändert; auch manuelle `-ConfigAction`-Aufrufe starten schneller.
 - ArtCraft-Nachprüfung nur bei Erfolg: `Update-ArtCraftApplication` fragt die installierte Version nach dem Installationslauf nur noch für Ergebnisse mit Erfolgs-Exit-Code 0/1641/3010 ab und wartet nur für diese bis zu fünfmal im 3-Sekunden-Abstand. Übersprungene (1618) und fehlgeschlagene Ergebnisse erhalten wie bisher ihre Logzeile und Zählung, sparen aber die wirkungslose 12-Sekunden-Warteschleife. Der 1618-Test sinkt von rund 12 s auf unter 1 s.
-- Aufteilung und Sandbox-Wiederverwendung in Tests: `WinMaintenance.Integration.RepairSequence.Tests.ps1` enthält nur noch das SFC-Szenario; das DISM-Szenario liegt in `WinMaintenance.Integration.DismRepairSequence.Tests.ps1` und kann parallel laufen. `WinMaintenance.CommandLine.Tests.ps1` legt den Modul-Sandkasten einmalig an, setzt die Konfigurationsdateien je Test zurück und räumt ihn im `AfterAll` auf, statt ihn 15-mal zu kopieren.
-- Messung: `CommandLine.Tests.ps1` 71,4/82,7 s → 44,5/53,1 s, `ArtCraft.Tests.ps1` 28,8/29,8 s → 17,6/19,2 s (PowerShell 5.1/7, Prototyp); die beiden RepairSequence-Szenarien brauchen einzeln 16 s und laufen parallel. Tests: 1063/1063 in beiden Engines, PSScriptAnalyzer 0 Befunde, Deploy-Bundle 0.57.1 und Drift-Check aktuell.
 
-## 0.57.0 - 2026-12-19
+### Projektpflege
+
+- **Tests:** Aufteilung und Sandbox-Wiederverwendung in Tests: `WinMaintenance.Integration.RepairSequence.Tests.ps1` enthält nur noch das SFC-Szenario; das DISM-Szenario liegt in `WinMaintenance.Integration.DismRepairSequence.Tests.ps1` und kann parallel laufen. `WinMaintenance.CommandLine.Tests.ps1` legt den Modul-Sandkasten einmalig an, setzt die Konfigurationsdateien je Test zurück und räumt ihn im `AfterAll` auf, statt ihn 15-mal zu kopieren.
+- **Tests:** Messung: `CommandLine.Tests.ps1` 71,4/82,7 s → 44,5/53,1 s, `ArtCraft.Tests.ps1` 28,8/29,8 s → 17,6/19,2 s (PowerShell 5.1/7, Prototyp); die beiden RepairSequence-Szenarien brauchen einzeln 16 s und laufen parallel. Tests: 1063/1063 in beiden Engines, PSScriptAnalyzer 0 Befunde, Deploy-Bundle 0.57.1 und Drift-Check aktuell.
+
+## 0.57.0 – 2026-12-19
+
+### Verbesserung
 
 - Lauf-Sperre: `WinMaintenance_active.json` wird jetzt atomar nach der UAC-Erhöhung und vor den Vorabprüfungen sowie dem Öffnen des TUI erworben (der frühe Vorab-Check vor UAC bleibt). Eine zweite Instanz erkennt den aktiven Lauf damit schon vor dem TUI; im reinen Konfigurationsmodus bleibt das TUI wie bisher ohne Startmöglichkeit offen. Das temporäre Arbeitsverzeichnis und die Signale entstehen weiterhin erst nach den Vorabprüfungen unmittelbar vor dem eigentlichen Lauf.
 - TUI-Verfügbarkeit: Nicht verfügbare Auswahlpunkte werden wieder ausgegraut, als abgewählt dargestellt und nicht umgeschaltet (u. a. SFC/DISM/WinSxS bei aktivem Windows-Servicing, erhöhte Schritte und Unteroptionen ohne UAC-Freigabe, WSL ohne apt-Distribution oder gültiges Passwort). Unteroptionen sind nur bedienbar, wenn Hauptpunkt und Rechtebedarf es zulassen; im reinen Konfigurationsmodus eines parallelen Laufs bleiben alle Punkte wie beabsichtigt änderbar.
 - TUI-Reihenfolge und Entwickler-Caches: „Entwickler-Caches leeren“ hat keinen eigenen TUI-Eintrag mehr, sondern ist als Unteroption an die Datenträgerbereinigung gekoppelt und läuft automatisch mit, sobald diese aktiv ist (als eigener Ausführungsschritt 15 in der Konfiguration erhalten; ohne UAC-Freigabe bleibt er wie die Datenträgerbereinigung aus). Java-Updates steht vor MiKTeX/LaTeX, die DISM WinSxS-Bereinigung vor Ubuntu-Update (WSL), Microsoft Store Updates vor Windows Update.
-- Tests: frühe Lauf-Sperre vor Vorabprüfungen/TUI, gesperrte Auswahl und Unteroptionen, WSL-Sperre bei F5, Kopplung der Entwickler-Caches an die Datenträgerbereinigung samt Konfigurations-Roundtrip sowie die neue TUI-Reihenfolge ohne Entwickler-Caches-Eintrag. README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
 
-## 0.56.0 - 2026-12-17
+### Projektpflege
+
+- **Tests:** frühe Lauf-Sperre vor Vorabprüfungen/TUI, gesperrte Auswahl und Unteroptionen, WSL-Sperre bei F5, Kopplung der Entwickler-Caches an die Datenträgerbereinigung samt Konfigurations-Roundtrip sowie die neue TUI-Reihenfolge ohne Entwickler-Caches-Eintrag.
+- **Doku:** README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
+
+## 0.56.0 – 2026-12-17
+
+### Verbesserung
+
+- Diagnose: `Get-MaintenanceProcessSnapshot` nennt zusätzlich CPU-Gesamtzeit und Threadanzahl; das Diagnose-Paket enthält `setupcln-log.txt` mit den letzten 200 Zeilen aus `setupact.log` zur Auswertung des cleanmgr-Fortschritts je Laufwerk.
+
+### Bugfix
 
 - Epic-Games-Launcher EGLv2: `Get-EpicGamesLauncherInstallation` prüft zusätzlich `EpicGamesLauncher.exe` direkt im Installationsordner und fällt ohne Registry-Eintrag auf `%LOCALAPPDATA%\Epic Games\Launcher` zurück; die alten `Portal\Binaries\Win64`-Pfade bleiben unterstützt. `Get-EpicStagedLauncherVersion` liest sowohl den neuen direkten Staged-Pfad als auch den alten Portal-Pfad und wählt die höhere Version. Anlass: Der auf 0.136.1 aktualisierte Per-User-Launcher wurde am 16./17.12. als „nicht installiert“ übersprungen.
 - cleanmgr-Fensterhänger: Während `cleanmgr /sagerun:1` sendet ein Hintergrund-Timer alle 2 Sekunden `WM_MOUSEMOVE` und ein `RedrawWindow` an die Top-Level-Fenster von `cleanmgr`, um dem bekannten Hänger am Fortschrittsfenster vorzubeugen. Das Log nennt Impulse und Fensteraufrufe (`cleanmgr-Fenster: …`); der Watchdog bleibt unverändert.
-- Diagnose: `Get-MaintenanceProcessSnapshot` nennt zusätzlich CPU-Gesamtzeit und Threadanzahl; das Diagnose-Paket enthält `setupcln-log.txt` mit den letzten 200 Zeilen aus `setupact.log` zur Auswertung des cleanmgr-Fortschritts je Laufwerk.
-- Tests: neue Fälle für das EGLv2-Layout, den benutzerlokalen Fallback, beide Staged-Pfade, den Fenster-Impulsgeber samt Logzeile und die zusätzliche Diagnosedatei.
 
-## 0.55.0 - 2026-12-16
+### Projektpflege
 
-- Recorder und Rechtekontext: `Tools\Start-RecordedRun.ps1` prüft die Erhöhung der Start-Shell und startet WinMaintenance in einer nicht erhöhten Shell zwingend mit `-SkipElevation` (ohne doppelten Schalter, falls bereits übergeben). Damit löst WinMaintenance keinen UAC-Selbstneustart in einer eigenen Shell aus; der gesamte Lauf bleibt im ConPTY-Mitschnitt sichtbar.
+- **Tests:** neue Fälle für das EGLv2-Layout, den benutzerlokalen Fallback, beide Staged-Pfade, den Fenster-Impulsgeber samt Logzeile und die zusätzliche Diagnosedatei.
+
+## 0.55.0 – 2026-12-16
+
+### Bugfix
+
 - OCCT-Zählung: `Update-Occt` liefert ein Ergebnisobjekt (`aktualisiert`, `bereits aktuell`, `uebersprungen`, `abgebrochen`), das `Update-CliTool` wie ein reguläres CLI-Werkzeug in der Abschlusszeile `CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` mitzählt. Im erhöhten Vollauf übergibt der de-elevierte Kindprozess seine Zähler per JSON-Datei an den Elternprozess; die Zeile erscheint erst nach OCCT. Der Startabschnitt des Schritts wird im Elternprozess zusammen mit dem Schrittmarker geschrieben, sodass Log-Zeitstempel und Dauer zum EventLog passen.
 - winget-Codepage: `Write-NativeCommandOutput` erhält einen optionalen `-OutputEncoding`-Schalter; alle winget-Aufrufe in VirtualBox, Java und den Store-fremden Anwendungen dekodieren die UTF-8-Ausgabe damit auch unter Windows PowerShell 5.1 ohne Mojibake (`verfügbar` statt `verf├╝gbar`).
 - Lauf-Sperre: `Exit-MaintenanceRunLock` entfernt `WinMaintenance_active.json` nach dem Schließen des exklusiven Dateihandles; der Lock bleibt weiterhin ausschließlich das offene Handle, ein nicht erworbenes Lock-Objekt löscht keine aktive Datei.
-- Tests: neue und angepasste Fälle für Recorder-DryRun/Schalter, OCCT-Ergebnis und Zählung inklusive Kindprozess-Zählerdatei, UTF-8-Dekodierung und winget-Aufrufer sowie Aufräumen der Sperrdatei.
 
-## 0.54.0 - 2026-12-16
+### Projektpflege
+
+- **Werkzeuge:** Recorder und Rechtekontext: `Tools\Start-RecordedRun.ps1` prüft die Erhöhung der Start-Shell und startet WinMaintenance in einer nicht erhöhten Shell zwingend mit `-SkipElevation` (ohne doppelten Schalter, falls bereits übergeben). Damit löst WinMaintenance keinen UAC-Selbstneustart in einer eigenen Shell aus; der gesamte Lauf bleibt im ConPTY-Mitschnitt sichtbar.
+- **Tests:** neue und angepasste Fälle für Recorder-DryRun/Schalter, OCCT-Ergebnis und Zählung inklusive Kindprozess-Zählerdatei, UTF-8-Dekodierung und winget-Aufrufer sowie Aufräumen der Sperrdatei.
+
+## 0.54.0 – 2026-12-16
+
+### Neues Feature
 
 - OCCT in Schritt 13: Neue öffentliche Funktion `Update-Occt` läuft als Unterpunkt von „CLI-Tools aktualisieren“ (mit `Update-CliTool -IncludeCompanionTools`, nach JDownloader und BleachBit). `Get-OcctInstallation` erkennt `OCCT.exe` samt `OCCT.config.json` (Standard `Program Files\Zubehoer`); `Get-OcctRelease` liest die neueste Version, Download-URL, SHA-256 und das Release-Datum aus dem winget-Manifest `OCBase.OCCT.Personal`.
 - Vergleich und Austausch: Die Portable-EXE trägt keine auswertbare Dateiversion, daher wird der SHA-256 der vorhandenen `OCCT.exe` mit der Prüfsumme der neuesten Fassung verglichen. Bei Bedarf wird die offizielle Portable-EXE geladen, SHA-256 und Authenticode-Signatur von OCBASE geprüft und nur `OCCT.exe` ersetzt; `OCCT.config.json` bleibt unverändert. Die bisherige EXE wird gesichert und bei einem Fehler zurückgeschrieben.
 - Kontexte und Fehler: Laufendes OCCT (`OCCT`/`OCCTGUI`) führt zum Überspringen; fehlende Installation, Release- oder Downloadfehler warnen als übersprungen (EventID 11305), Prüfsummen- und Signaturfehler sind Fehler (EventID 11306). Im erhöhten Vollauf liegen Start/Abschluss des Schritts und OCCT beim Elternprozess, während der de-elevierte Kindprozess CLI-Werkzeuge, Pester, JDownloader und BleachBit erledigt. Direkte nicht erhöhte Aufrufe nutzen einmalig `Invoke-ElevatedCommand`; `-RestrictedMode` überspringt Updates unter Program Files ohne UAC und Download.
-- Tests: neue Fälle für Installation, Release-Auswahl (inkl. numerischer Sortierung), laufendes OCCT, bereits aktuell per SHA-256, Download/Austausch mit erhaltener Konfiguration, falsche Prüfsumme, ungültige Signatur, eingeschränkten Modus, Selbst-Erhöhung, Release-Fehler sowie die geänderte Schrittfolge in `Update-CliTool` und im Integrationstest.
 
-## 0.53.0 - 2026-12-16
+### Projektpflege
 
-- Steam-Zeitbudget: Der Standardanteil sinkt von 20 auf 9 Minuten, der Standard-Watchdog von „Spiele aktualisieren“ von 40 auf 29 Minuten (Ubisoft, Epic, Knossos.NET, Meta Horizon Link und Rai Pal je 3 Minuten, 5 Minuten Reserve). Die gespeicherten Konfigurationen `Scripts\WinMaintenance.json` und `Deploy\WinMaintenance.json` stehen ebenfalls auf 29 Minuten.
+- **Tests:** neue Fälle für Installation, Release-Auswahl (inkl. numerischer Sortierung), laufendes OCCT, bereits aktuell per SHA-256, Download/Austausch mit erhaltener Konfiguration, falsche Prüfsumme, ungültige Signatur, eingeschränkten Modus, Selbst-Erhöhung, Release-Fehler sowie die geänderte Schrittfolge in `Update-CliTool` und im Integrationstest.
+
+## 0.53.0 – 2026-12-16
+
+### Neues Feature
+
 - Adaptives Budget: `Get-SteamRemainingDownloadSize`, `Get-SteamAdaptiveTimeout` und `Get-GameLauncherAdaptiveTimeout` bilden die Restmenge aus `BytesToDownload − BytesDownloaded` und erhöhen Steam auf `max(9, 4 + 5 × angefangene GB Restdownload)` sowie das Gesamtbudget auf `max(29, Steam-Minuten + 20)` – ohne Sicherheitsobergrenze. Das Hauptskript setzt das erhöhte Budget vor dem Schritt für den äußeren Watchdog und die innere Wartezeit und protokolliert Restmenge und Budget. Beispiel: 1,80 GB Restdownload ergeben 14 Steam- und 34 Gesamtminuten, 5,39 GB ergeben 34 Steam- und 54 Gesamtminuten.
 - Steam-Aktivierung: `Enable-SteamPendingDownload` entfernt bei ausstehenden Updates vor dem Steam-Start das Pause-Bit 512 aus `StateFlags` und setzt eine in der Zukunft liegende `ScheduledAutoUpdate`-Planung auf 0; danach stößt `Update-SteamClient` wie bisher `steam://validate/<AppID>` an. Pausierte und zurückgestellte Downloads gelten nicht mehr vorab als übersprungen; bleibt ein Update nach dem Anstoß erneut zurückgestellt, greift weiterhin die Warnung als Rückfall.
-- Tests: neue Fälle für Restmengenberechnung, adaptive Formel ohne Obergrenze, Budgeterhöhung 29→34/54, laufendes Spiel/Steam, Manifest-Aktivierung für Pause/Zukunft sowie geänderte Standardwerte; README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
 
-## 0.52.0 - 2026-12-16
+### Verbesserung
+
+- Steam-Zeitbudget: Der Standardanteil sinkt von 20 auf 9 Minuten, der Standard-Watchdog von „Spiele aktualisieren“ von 40 auf 29 Minuten (Ubisoft, Epic, Knossos.NET, Meta Horizon Link und Rai Pal je 3 Minuten, 5 Minuten Reserve). Die gespeicherten Konfigurationen `Scripts\WinMaintenance.json` und `Deploy\WinMaintenance.json` stehen ebenfalls auf 29 Minuten.
+
+### Projektpflege
+
+- **Tests:** neue Fälle für Restmengenberechnung, adaptive Formel ohne Obergrenze, Budgeterhöhung 29→34/54, laufendes Spiel/Steam, Manifest-Aktivierung für Pause/Zukunft sowie geänderte Standardwerte.
+- **Doku:** README, Manifest-ReleaseNotes und Deploy-Bundle aktualisiert.
+
+## 0.52.0 – 2026-12-16
+
+### Neues Feature
 
 - Paralleler Lauf: Lauf-Sperre `%USERPROFILE%\WinMaintenance_active.json` mit exklusivem Dateihandle, Startzeit, Prozess-ID und Modus. Eine zweite Instanz meldet `Die vor x Minuten gestartete Vollwartung ist noch aktiv.`, öffnet interaktiv das TUI im reinen Konfigurationsmodus (kein Countdown, keine UAC-/WSL-Passwortabfrage, F2 speichert, Enter gesperrt) und endet nicht-interaktiv mit Exit-Code 95. Die Sperre wird atomar vor Temp-Verzeichnis und Signalen erworben und am Laufende freigegeben.
-- TUI: Auswahlpunkte und Unteroptionen bleiben auch bei aktivem Windows-Servicing, fehlender UAC-Freigabe und fehlendem WSL-Passwort vollständig bearbeitbar; Einschränkungen setzt das Hauptskript erst beim Start durch. Der Servicing-Hinweis ist auf zwei Zeilen gekürzt (`Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.` plus Grund/Neustarthinweis).
-- Schrittfolge neu geordnet: 1 SFC, 2 DISM, 3 SFC 2, 4 Chocolatey, 5 Bloatware, 6 WinSxS, 7 MiKTeX/LaTeX, 8 Java, 9 ArtCraft, 10 Spiele, 11 VirtualBox, 12 Conda, 13 CLI-Tools/JDownloader/BleachBit, 14 Datenträgerbereinigung, 15 Entwickler-Caches, 16 WSL, 17 Defragmentierung, 18 Defender, 19 Spybot, 20 Windows Update, 21 Microsoft Store. Exit-Codes, EventID-Bereiche, Teil-Exit-Codes und Dokumentation wurden mitgezogen.
-- Epic Games Launcher: `Invoke-EpicGamesLauncherUpdate` liest die Launcher-Version nach der Wartezeit erneut, meldet Launcher-Selbstupdates und erkennt ein bereitgestelltes, noch nicht aktives Update über `Get-EpicStagedLauncherVersion` (`Update auf <Version> bereitgestellt; wird beim naechsten Start aktiv.`).
-- Tests: Lauf-Sperre und parallele Erkennung, TUI-Konfigurationsmodus mit gesperrtem Enter/F2, Freigabe der Auswahlpunkte, zweizeilige Servicing-Warnung, neue Schrittfolge sowie Epic-Launcher-Selbstupdate und bereitgestelltes Update.
 
-## 0.51.1 - 2026-12-15
+### Verbesserung
+
+- TUI: Auswahlpunkte und Unteroptionen bleiben auch bei aktivem Windows-Servicing, fehlender UAC-Freigabe und fehlendem WSL-Passwort vollständig bearbeitbar; Einschränkungen setzt das Hauptskript erst beim Start durch. Der Servicing-Hinweis ist auf zwei Zeilen gekürzt (`Windows-Servicing ist aktiv: SFC ScanNow und DISM sind deaktiviert, ebenso die WinSxS-Bereinigung.` plus Grund/Neustarthinweis).
+- **Inkompatibel:** Schrittfolge neu geordnet: 1 SFC, 2 DISM, 3 SFC 2, 4 Chocolatey, 5 Bloatware, 6 WinSxS, 7 MiKTeX/LaTeX, 8 Java, 9 ArtCraft, 10 Spiele, 11 VirtualBox, 12 Conda, 13 CLI-Tools/JDownloader/BleachBit, 14 Datenträgerbereinigung, 15 Entwickler-Caches, 16 WSL, 17 Defragmentierung, 18 Defender, 19 Spybot, 20 Windows Update, 21 Microsoft Store. Exit-Codes, EventID-Bereiche, Teil-Exit-Codes und Dokumentation wurden mitgezogen.
+- Epic Games Launcher: `Invoke-EpicGamesLauncherUpdate` liest die Launcher-Version nach der Wartezeit erneut, meldet Launcher-Selbstupdates und erkennt ein bereitgestelltes, noch nicht aktives Update über `Get-EpicStagedLauncherVersion` (`Update auf <Version> bereitgestellt; wird beim naechsten Start aktiv.`).
+
+### Projektpflege
+
+- **Tests:** Lauf-Sperre und parallele Erkennung, TUI-Konfigurationsmodus mit gesperrtem Enter/F2, Freigabe der Auswahlpunkte, zweizeilige Servicing-Warnung, neue Schrittfolge sowie Epic-Launcher-Selbstupdate und bereitgestelltes Update.
+
+## 0.51.1 – 2026-12-15
+
+### Bugfix
 
 - Eingeschränkter Modus ohne UAC: `Update-GameLauncher` und `Update-MikTexPackage` erhalten den internen Schalter `-RestrictedMode`; das Hauptskript reicht `$script:restrictedMode` in den Aktionen weiter.
 - Rai Pal: Benötigt ein verfügbares Programm-Update unter `Program Files` Administratorrechte, wird es im eingeschränkten Modus nicht mehr heruntergeladen und ohne UAC-Abfrage mit Warnung (EventID 11205) übersprungen. Rai Pal startet trotzdem mit der installierten Version für Datenbasis und Spielescan.
 - LyX: Liegt die Installation außerhalb des Benutzerprofils und wäre eine Erhöhung nötig, wird das Update im eingeschränkten Modus vor dem Download mit Warnung (EventID 10905) übersprungen; ein MiKTeX-Benutzer-Setup bleibt ohne UAC nutzbar.
-- Tests: neue Fälle für RestrictedMode in Rai Pal (kein Download, Warnung, Scan läuft weiter) und LyX (kein Download/UAC, Warnung in Schritt 9) sowie Verdrahtung im Hauptskript.
 
-## 0.51.0 - 2026-12-14
+### Projektpflege
+
+- **Tests:** neue Fälle für RestrictedMode in Rai Pal (kein Download, Warnung, Scan läuft weiter) und LyX (kein Download/UAC, Warnung in Schritt 9) sowie Verdrahtung im Hauptskript.
+
+## 0.51.0 – 2026-12-14
+
+### Neues Feature
 
 - LyX in Schritt 9: `Update-MikTexPackage` behandelt LyX als letzten Unterpunkt (Teil-Bit 8). `Get-LyXInstallation` liest Registry-Eintrag und `bin\LyX.exe` (Rückfall `C:\LaTeX\LyX`), `Get-LyXRelease` die aktuelle Version und den 64-Bit-Installer von `lyx.org/Download`. `Invoke-LyXUpdate` vergleicht die Versionen, lädt bei Bedarf ins temporäre Arbeitsverzeichnis, protokolliert Größe, SHA-256 und Signaturstatus und installiert still mit `/S /D=<Installationsordner>` (außerhalb des Benutzerprofils erhöht). Laufendes LyX, fehlendes Netz und fehlende Installation gelten als übersprungen; Setupfehler scheitern mit Bit 8. Watchdog von Schritt 9 steigt von 5 auf 15 Minuten.
 - Meta Horizon Link in Schritt 12: Neuer Anbieter zwischen Knossos.NET und Rai Pal. `Get-MetaHorizonInstallation` erkennt die Installation über Registry oder `Program Files\Meta Horizon`; `Get-MetaHorizonCoreState` liest `Manifests\oculus-client.json` (Rückfall `version`), `Get-MetaHorizonLibraryApplication` die Anwendungsmanifeste unter `Software\Manifests\*.json`, `Get-MetaHorizonRunningProcess` auch Spiele unter `Software\Software`. `Invoke-MetaHorizonUpdate` startet `Client.exe` versteckt, wartet mit `Wait-GameLauncherIdle -HideWindows` auf die Synchronisierung und vergleicht Kern- und App-Versionen vor/nach dem Lauf; nur selbst gestartete Prozesse werden beendet.
+
+### Verbesserung
+
 - Zeitplan und Teil-Codes: `Get-GameLauncherTimeoutPlan` verteilt auf fünf Neben-Anbieter (bei 40 Minuten je 3 Minuten und 5 Minuten Reserve). Teil-Bits: Steam 1, Ubisoft 2, Epic 4, Knossos.NET 8, Meta Horizon Link 16, Rai Pal 32. EVENTIDS.md, README, Manifest-ReleaseNotes und Tests entsprechend angepasst.
 
-## 0.50.0 - 2026-12-14
+## 0.50.0 – 2026-12-14
+
+### Neues Feature
 
 - Temporäres Arbeitsverzeichnis: Das Hauptskript legt parallel zu `WinMaintenance.json` und `.secrets` das Verzeichnis `temp_WinMaintenance` an und legt alle temporären Dateien des Laufs darin ab (Signale, Staging- und Diagnoseordner, Kontext-Wrapper, Hilfsskripte, Downloads und Ausgabedateien). Am Laufende entfernt es das Verzeichnis vollständig, auch bei Abbruch oder Fehler. Lässt es sich am Skriptort nicht anlegen, wird `temp_WinMaintenance` im systemeigenen Temp-Verzeichnis verwendet. Kindprozesse erhalten den Pfad über `WINMAINTENANCE_TEMP_ROOT`; die Temp-Bereinigung nimmt das Verzeichnis aus.
-- Ereignisabgleich: `Invoke-MaintenanceStep` schreibt bei einem Kindprozess-Exit ungleich 0 das Gescheitert-Ereignis des Schritts (z. B. `11203` für Spiele aktualisieren) ins EventLog. Bisher fehlte dieses Ereignis, weil nur der Watchdog-Zweig es erzeugte.
+
+### Verbesserung
+
 - Bloatware/PowerShell 2.0: `Get-BloatwareOptionalFeatureState` liest den tatsächlichen Feature-Zustand über `Win32_OptionalFeature` (CIM) und cached ihn. Das Restpaket `Microsoft-Windows-PowerShell-V2-Client-Package` täuscht die CBS-Vorprüfung nicht mehr; DISM bleibt nur als Rückfall, wenn CIM nicht antwortet. Die Prüfung sinkt von rund 4:24 Minuten auf wenige Sekunden.
-- Tests: Arbeitsverzeichnis (Anlage, Fallback, vollständiges Löschen, Staging/Wrapper darin), CIM-Feature-Zustand mit Cache und Rückfall, Failed-Ereignis im Elternzweig sowie Integrationstest auf entferntes `temp_WinMaintenance`.
 
-## 0.49.1 - 2026-12-14
+### Bugfix
 
-- Aufzeichnungen neben dem Tageslog: `Tools\Start-RecordedRun.ps1` und `Tools\ConPTY-Recorder.py` schreiben ihre Dateien in das Benutzerprofil statt nach `Reports\` und nennen sie `WinMaintenance-ConPTY_<Stempel>.log`, `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` bzw. `WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log`. Der Stempel folgt dem Tageslog (Minute), bei Kollision mit Sekunden und Zähler.
+- Ereignisabgleich: `Invoke-MaintenanceStep` schreibt bei einem Kindprozess-Exit ungleich 0 das Gescheitert-Ereignis des Schritts (z. B. `11203` für Spiele aktualisieren) ins EventLog. Bisher fehlte dieses Ereignis, weil nur der Watchdog-Zweig es erzeugte.
+
+### Projektpflege
+
+- **Tests:** Arbeitsverzeichnis (Anlage, Fallback, vollständiges Löschen, Staging/Wrapper darin), CIM-Feature-Zustand mit Cache und Rückfall, Failed-Ereignis im Elternzweig sowie Integrationstest auf entferntes `temp_WinMaintenance`.
+
+## 0.49.1 – 2026-12-14
+
+### Verbesserung
+
 - Optionale Log-Bereinigung: `Remove-MaintenanceLogArchive` erfasst die Aufzeichnungen der beiden Pfade. Eine Aufzeichnung, die noch geschrieben wird (geöffnet oder in den letzten zehn Minuten geändert), zählt als übersprungen statt als Fehler und bleibt erhalten; das Ergebnis nennt `RemovedRecording` und `Skipped`. Anlass: Mit der neuen Ablage hätte die Bereinigung sonst die eigene Aufzeichnung zu löschen versucht und eine Warnung (EventID 2011) erzeugt.
-- README und Hilfe von `Invoke-DiskCleanup` beschreiben die erweiterten Muster und den Umgang mit geöffneten Aufzeichnungen.
 
-## 0.49.0 - 2026-12-14
+### Projektpflege
 
-- Servicing-Erkennung: `Get-ServicingState` verlangt für eine Sperre einen Aktivitätsbeleg. `DismHost` zählt nur bei frischem `dism.log`, `TiWorker`/`TrustedInstaller` nur bei frischem `CBS.log` (Parameter `-ActivityWindowMinutes`, Standard 15). Verwaiste Hosts ohne frische Logzeile und die Update-Orchestrierung sind Warnungen (EventID 2019). Das Prozessalter kommt aus `Win32_Process.CreationDate` und funktioniert auch ohne Adminrechte. Anlass: Ein seit 06:34 von `CCleaner_service.exe` gehaltener DismHost ließ die DISM-Sitzung des Bloatware-Schritts zweimal mit `hr:0x80040154` scheitern und blockierte SFC/DISM in den Läufen 06:38 und 08:19.
+- **Werkzeuge:** Aufzeichnungen neben dem Tageslog: `Tools\Start-RecordedRun.ps1` und `Tools\ConPTY-Recorder.py` schreiben ihre Dateien in das Benutzerprofil statt nach `Reports\` und nennen sie `WinMaintenance-ConPTY_<Stempel>.log`, `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` bzw. `WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log`. Der Stempel folgt dem Tageslog (Minute), bei Kollision mit Sekunden und Zähler.
+- **Doku:** README und Hilfe von `Invoke-DiskCleanup` beschreiben die erweiterten Muster und den Umgang mit geöffneten Aufzeichnungen.
+
+## 0.49.0 – 2026-12-14
+
+### Neues Feature
+
 - Neuer Schalter `-TestServicing` (eigenes ParameterSet, optional `-Json`, `-ActivityWindowMinutes`): führt nur die Erkennung aus, ohne TUI, Konfiguration, UAC, Logdatei oder EventLog. Exit 0 = frei, 91 = Sperre aktiv, 90 = Prüfung nicht möglich; in `EVENTIDS.md` dokumentiert.
+
+### Verbesserung
+
 - Engine: Keine bevorzugte PowerShell-Version mehr. Die beim Aufruf verwendete Engine bleibt für den gesamten Lauf erhalten, auch für den UAC-Neustart, die De-Elevierung und alle Kindprozesse. Der Engine-Neustart-Block und `Get-PreferredPowerShellExecutable` entfallen; `Get-CurrentPowerShellExecutable` beschreibt die laufende Engine.
-- PSModulePath: Beim Start wird der Modulpfad auf den Standard der laufenden Engine zurückgesetzt (`Get-MaintenanceEngineModulePath`). Wird etwa 5.1 aus einer 7er-Shell gestartet, scheiterte sonst der Import von `Microsoft.PowerShell.Security` an doppelten Typdaten; das WSL-Passwort wurde nicht gespeichert und der Schritt stillschweigend deaktiviert.
 - Secrets: `.secrets` liegt neben der `WinMaintenance.json` (`Scripts\.secrets` im Repo, `Deploy\.secrets` im Bundle). Das Einstiegsskript setzt `WINMAINTENANCE_SECRETS_DIR`; die Wrapper geben sie an erhöhte und de-elevierte Kindprozesse weiter.
 - Protokollierung: Defender und Store schreiben äußere Start- und Abschlussmarker im Tageslog. Übersprungene Schritte erzeugen ein Ereignis im Schrittblock; die Zusammenfassung nennt zusätzlich „Ausgeführt“ und „übersprungen“.
 - Diagnose: `schritt-ausgabe.txt` wird ohne Standardausgabe mit dem Schrittabschnitt aus dem Tageslog gefüllt. Neu sind `servicing.txt` sowie Auszüge aus `dism.log` und `CBS.log`.
-- Tests: neue Servicing-Fälle (Logschwellen, Prozessalter, verwaister Host, Orchestrierung), `-TestServicing`, Engine-/Modulpfad, Wrapper-Umgebung; Erwartungen der Integrationstests um die neuen Überspring-Ereignisse erweitert.
 
-## 0.48.2 - 2026-12-13
+### Bugfix
+
+- Servicing-Erkennung: `Get-ServicingState` verlangt für eine Sperre einen Aktivitätsbeleg. `DismHost` zählt nur bei frischem `dism.log`, `TiWorker`/`TrustedInstaller` nur bei frischem `CBS.log` (Parameter `-ActivityWindowMinutes`, Standard 15). Verwaiste Hosts ohne frische Logzeile und die Update-Orchestrierung sind Warnungen (EventID 2019). Das Prozessalter kommt aus `Win32_Process.CreationDate` und funktioniert auch ohne Adminrechte. Anlass: Ein seit 06:34 von `CCleaner_service.exe` gehaltener DismHost ließ die DISM-Sitzung des Bloatware-Schritts zweimal mit `hr:0x80040154` scheitern und blockierte SFC/DISM in den Läufen 06:38 und 08:19.
+- PSModulePath: Beim Start wird der Modulpfad auf den Standard der laufenden Engine zurückgesetzt (`Get-MaintenanceEngineModulePath`). Wird etwa 5.1 aus einer 7er-Shell gestartet, scheiterte sonst der Import von `Microsoft.PowerShell.Security` an doppelten Typdaten; das WSL-Passwort wurde nicht gespeichert und der Schritt stillschweigend deaktiviert.
+
+### Projektpflege
+
+- **Tests:** neue Servicing-Fälle (Logschwellen, Prozessalter, verwaister Host, Orchestrierung), `-TestServicing`, Engine-/Modulpfad, Wrapper-Umgebung; Erwartungen der Integrationstests um die neuen Überspring-Ereignisse erweitert.
+
+## 0.48.2 – 2026-12-13
+
+### Verbesserung
 
 - Bloatware/OptionalFeature: Bei höchstens zwei Feature-Namen fragt `Get-BloatwareInstallation` gezielt mit `Get-WindowsOptionalFeature -FeatureName` ab, statt das komplette Inventar zu lesen. Im Realbetrieb kostete das Inventar unter Servicing-Last mehrere Minuten; die gezielte Abfrage ist im Normalfall unter einer Sekunde. Das CBS-Paket für PowerShell 2.0 bleibt vorhanden, daher ist die Abfrage weiterhin nötig.
+- Store: Der innere Ablauf protokolliert als `Store-Aktualisierung` (Unterpunkte `Store-Suche`, `Store-Installation`, `Store-Nachkontrolle`); der TUI-/Hauptschritt bleibt `Microsoft Store Updates`. Damit sind äußere Konsolendauer und innerer Store-Schritt eindeutig.
+
+### Bugfix
+
 - SFC: `Get-SfcScanResult` entfernt UTF-16-NUL-Bytes aus der nativen `sfc`-Ausgabe. Im Lauf 13.12.2026 stand die saubere Meldung im Log, die an die Auswertung übergebene Zeichenkette enthielt aber NUL-Bytes zwischen allen Zeichen; das Ergebnis war fälschlich `Unknown`. Ein Test mit NUL-interleaved Text sichert den Fall ab.
 - Defragmentierung: `Optimize-Drive` schreibt nach `Start-MaintenanceStep` wieder eine Startsektion `Defragmentierung` ins Tageslog; Konsole und EventLog hatten den Start bereits.
-- Store: Der innere Ablauf protokolliert als `Store-Aktualisierung` (Unterpunkte `Store-Suche`, `Store-Installation`, `Store-Nachkontrolle`); der TUI-/Hauptschritt bleibt `Microsoft Store Updates`. Damit sind äußere Konsolendauer und innerer Store-Schritt eindeutig.
-- EVENTIDS.md: Die Teil-Exit-Code-Tabelle auf die aktuellen Schrittnummern (9–16, 18–21) korrigiert.
-- Tests: gezielte OptionalFeature-Abfrage, SFC-NUL-Bytes, Defrag-Startsektion, Store-Namenswechsel.
 
-## 0.48.1 - 2026-12-13
+### Projektpflege
+
+- **Doku:** EVENTIDS.md: Die Teil-Exit-Code-Tabelle auf die aktuellen Schrittnummern (9–16, 18–21) korrigiert.
+- **Tests:** gezielte OptionalFeature-Abfrage, SFC-NUL-Bytes, Defrag-Startsektion, Store-Namenswechsel.
+
+## 0.48.1 – 2026-12-13
+
+### Verbesserung
+
+- Bloatware: `Test-BloatwareCbsPackagePresent` liest die CBS-Paketliste aus der Registry und überspringt `Get-WindowsCapability -Online` bzw. `Get-WindowsOptionalFeature -Online`, wenn kein passendes Paket vorhanden ist. Im Lauf 13.12.2026 kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die PowerShell-2.0-Prüfung 6:39 Minuten; beide antworten jetzt in unter zwei Sekunden. Fehlt die Registry oder ist sie nicht lesbar, bleibt der bisherige DISM-Weg aktiv.
+
+### Bugfix
 
 - Diagnose: Die Prozessaufnahme **vor** einem Watchdog-Kill fehlte bei der Datenträgerbereinigung, weil der Aufnahmeordner unter `%TEMP%` lag und die Temp-Bereinigung als erster Unterpunkt desselben Schritts ihn löschte. Aufnahmeordner, Schritt-Skript und Aktionsmarker liegen jetzt unter `%LOCALAPPDATA%\WinMaintenance\staging`; `Get-MaintenanceStagingRoot` legt den Ordner an. Vor dem Schreiben der Aufnahme wird der Ordner bei Bedarf neu erstellt, und die Aufnahme gilt erst nach erfolgreichem Schreiben als erledigt.
-- Bloatware: `Test-BloatwareCbsPackagePresent` liest die CBS-Paketliste aus der Registry und überspringt `Get-WindowsCapability -Online` bzw. `Get-WindowsOptionalFeature -Online`, wenn kein passendes Paket vorhanden ist. Im Lauf 13.12.2026 kostete die vergebliche WordPad-Prüfung 4:24 Minuten, die PowerShell-2.0-Prüfung 6:39 Minuten; beide antworten jetzt in unter zwei Sekunden. Fehlt die Registry oder ist sie nicht lesbar, bleibt der bisherige DISM-Weg aktiv.
-- Tests: Staging-Pfad unter `LOCALAPPDATA` statt `%TEMP%`, Wiederherstellung des Aufnahmeordners vor dem Schreiben, CBS-Suchwortableitung und Überspringen der DISM-Abfrage bei fehlendem Paket.
-- Dokumentation: README (Diagnose-Paket, Bloatware-Erkennung) und ReleaseNotes nachgezogen.
 
-## 0.48.0 - 2026-12-12
+### Projektpflege
+
+- **Tests:** Staging-Pfad unter `LOCALAPPDATA` statt `%TEMP%`, Wiederherstellung des Aufnahmeordners vor dem Schreiben, CBS-Suchwortableitung und Überspringen der DISM-Abfrage bei fehlendem Paket.
+- **Doku:** README (Diagnose-Paket, Bloatware-Erkennung) und ReleaseNotes nachgezogen.
+
+## 0.48.0 – 2026-12-12
+
+### Neues Feature
 
 - Fortschrittsanzeige: Jeder Hauptschritt übergibt jetzt explizite `-SubStepNames`. Dadurch zeigt der zweite Balken `Unterpunkt i/n` auch beim ersten Lauf. Dynamische Listen werden vor dem Schritt günstig ermittelt: Laufwerke (`Get-Volume`), Conda-Environments (`Get-CondaEnvironmentPath`), CLI-Werkzeuge und Entwickler-Caches über ihre Definitionsfunktionen. ArtCraft, Java und VirtualBox zeigen ihre Phasen; SFC, DISM, MiKTeX, Defender, Windows Update und Store ihre festen Teilschritte.
+
+### Verbesserung
+
+- Schrittgrenzen: Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb von Schritt 1 und schreibt weiterhin ihren Unterpunkt-Marker. Schritt 14 („CLI-Tools aktualisieren“) ruft JDownloader und BleachBit über `Update-CliTool -IncludeCompanionTools` auf und wird erst danach abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben wieder einen Abschlussmarker (`-SkipLogOutcome` entfällt).
+
+### Bugfix
+
 - Beide Parser (`Update-MaintenanceProgressSubStep`, `Get-MaintenanceProgressTiming`) erkennen `erledigt`, `uebersprungen`, `gescheitert` und `abgebrochen`, jeweils optional mit `nach <Dauer>`. Bisher blieben `uebersprungen nach` und `gescheitert nach` unerkannt; der Bloatware-Balken hing deshalb auf dem ersten Eintrag.
 - Endet ein Hauptschritt, gelten noch offene Unterpunkte als beendet. Der Balken bleibt damit auch bei einem frühen Abbruch oder fehlenden Einzelmarkern nicht stehen.
-- Schrittgrenzen: Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb von Schritt 1 und schreibt weiterhin ihren Unterpunkt-Marker. Schritt 14 („CLI-Tools aktualisieren“) ruft JDownloader und BleachBit über `Update-CliTool -IncludeCompanionTools` auf und wird erst danach abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben wieder einen Abschlussmarker (`-SkipLogOutcome` entfällt).
 - Vorgaben vereinheitlicht: Der Skript-Fallback für Defragmentierung (15 Minuten) und Defender (6 Minuten) entspricht der TUI. `Scripts\WinMaintenance.json` wurde für SFC 1 und Defender nachgezogen; ein Pester-Test hält TUI- und Skript-Vorgaben deckungsgleich.
-- Tests: Unterpunkte mit `uebersprungen nach`/`gescheitert nach`, Hauptschritt-Ende schließt offene Unterpunkte, Zeitstatistik mit übersprungenen/gescheiterten Abschnitten, Timeout-Abgleich TUI/Skript.
 
-## 0.47.10 - 2026-12-12
+### Projektpflege
+
+- **Tests:** Unterpunkte mit `uebersprungen nach`/`gescheitert nach`, Hauptschritt-Ende schließt offene Unterpunkte, Zeitstatistik mit übersprungenen/gescheiterten Abschnitten, Timeout-Abgleich TUI/Skript.
+
+## 0.47.10 – 2026-12-12
+
+### Bugfix
 
 - SFC-Auswertung toleranter: `Get-SfcScanResult` entfernt geschützte Leerzeichen (U+00A0), weiche Trennzeichen (U+00AD) und unsichtbare Trenner (U+200B–U+200D, U+FEFF) vor der Auswertung. Das Muster für „keine Integritätsverletzungen“ ist jetzt `(?is)` mit `.*?` und erkennt die Meldung auch dann, wenn ein Zeilenumbruch mitten im Wort liegt. Hintergrund: Der Lauf 12.12.2026 15:49 meldete trotz sauberem Scan `Unknown`; die 0.47.8-Bundle-Funktion war identisch mit der Quelle, sodass eine Sonderform der Ausgabe die Ursache war.
 - Windows Update: Neuer Helfer `Format-MaintenanceUpdateOutput` protokolliert PSWindowsUpdate-Objekte als kompakte Zeile `ComputerName=…; Status=…; KB=…; Size=…; Title=…; Result=…; RebootRequired=…`. Bisher schrieb `[string]` nur `System.__ComObject` (Läufe 09:53 und 15:49). Andere Objekte werden über `Out-String` formatiert.
-- Tests: SFC mit geschütztem Leerzeichen, Zeilenumbruch im Wort und weichem Trennzeichen; Windows Update mit einem COM-ähnlichen Objekt (`ToString()` = `System.__ComObject`) und dem Helfer.
 
-## 0.47.9 - 2026-12-12
+### Projektpflege
+
+- **Tests:** SFC mit geschütztem Leerzeichen, Zeilenumbruch im Wort und weichem Trennzeichen; Windows Update mit einem COM-ähnlichen Objekt (`ToString()` = `System.__ComObject`) und dem Helfer.
+
+## 0.47.9 – 2026-12-12
+
+### Verbesserung
 
 - Logkopf: Direkt unter der Startzeile steht jetzt `Ausfuehrung: <Engine> (<Edition>); Aufruf: <Kontext>.` Die Zeile nennt die tatsächlich laufende PowerShell-Engine mit Version und Edition sowie den ursprünglichen Aufrufkontext.
 - Aufrufkontext über den UAC-/Engine-Neustart: Das Skript gibt einen internen Parameter `-InvocationContext` weiter. Damit bleibt nach einem Selbst-Neustart per UAC sichtbar, dass der Lauf ohne Administratorrechte begonnen hat (`Aufruf: ohne Administratorrechte gestartet, per UAC neu gestartet`). Weitere Fälle: bereits erhöht, eingeschränkt (`-SkipElevation`), UAC abgebrochen, UAC-Erhöhung fehlgeschlagen.
@@ -194,105 +342,174 @@ Hinweise:
 - Vorabprüfung: Die Zeile `Rechtekontext: …` nennt zusätzlich den Aufrufkontext.
 - Neuer Helfer `Format-MaintenanceInvocationContext` mit Tests für alle Kontexte und den Rückfall auf den effektiven Rechtekontext.
 
-## 0.47.8 - 2026-12-11
+## 0.47.8 – 2026-12-11
+
+### Verbesserung
+
+- Meldung zum weiterlaufenden Schrittprozess entschärft: `… ist abgeschlossen; der Schrittprozess raeumt noch auf.` (Nachfrist und Prozessbaum-Ende unverändert).
+
+### Bugfix
 
 - Pester-Zeile: Die gepinnte Version wird auch für die jeweils andere Engine als reine Versionsnummer ausgegeben. Bisher stand dort nach dem JSON-Rundlauf `V@{Major=6; Minor=3; Build=0; …}` statt `V6.3.0` (Regression aus 0.47.6). Neuer Helfer `Format-MaintenanceVersionText` normalisiert `[version]`, Zeichenketten und JSON-Reste.
 - BleachBit: Die umgeleitete Werkzeugausgabe wird byteweise gelesen (BOM, gültiges UTF-8, sonst ANSI-Codepage) statt per `Get-Content`. Damit erscheinen Umlaute in PowerShell 5.1 und PowerShell 7 gleich; bisher stand in einer Engine `f?r` statt `für`.
 - Microsoft Store Updates: Ohne verfügbare Updates endet der Schritt wie Windows Update als `erledigt` (mit Grundzeile) statt als `uebersprungen`.
 - Bloatware: Die Bewertungszeile lautet `Bloatware: <n> von <gesamt> unerwuenschten Programmen installiert, <n> deinstalliert.` (zuvor grammatisch schief: `n/gesamt … war installiert, n wurde deinstalliert`).
-- Meldung zum weiterlaufenden Schrittprozess entschärft: `… ist abgeschlossen; der Schrittprozess raeumt noch auf.` (Nachfrist und Prozessbaum-Ende unverändert).
-- Tests: neue Prüfungen für die Versionsformatierung (JSON-Rundlauf), die Werkzeugausgabe-Dekodierung und den Store-Abschluss ohne Updates.
 
-## 0.47.7 - 2026-12-11
+### Projektpflege
+
+- **Tests:** neue Prüfungen für die Versionsformatierung (JSON-Rundlauf), die Werkzeugausgabe-Dekodierung und den Store-Abschluss ohne Updates.
+
+## 0.47.7 – 2026-12-11
+
+### Verbesserung
+
+- Bloatware: `Get-BloatwareInstallation` liest das Capability- und OptionalFeature-Inventar mit einem Zwischenspeicher einmal pro Lauf statt je Definition; `Remove-Bloatware` schreibt je Eintrag Start-/Abschlussmarker. Der zweite Fortschrittsbalken zeigt dadurch `Unterpunkt i/17` mit Beschreibung.
+
+### Bugfix
 
 - Abbruch/Schließen des Fensters: Der Wrapper im Benutzerkontext erhält die Abbruchsignale ausdrücklich, schreibt seine PID und beendet den Prozessbaum, sobald der aufrufende Wartungsprozess nicht mehr existiert. Die Kontextbereinigung beendet zusätzlich den in der PID-Datei genannten Prozessbaum mit `taskkill /T /F`. Damit laufen Spiele-Launcher und andere Kindprozesse nach einem Abbruch nicht mehr verwaist weiter (Lauf 10.12.2026).
-- Bloatware: `Get-BloatwareInstallation` liest das Capability- und OptionalFeature-Inventar mit einem Zwischenspeicher einmal pro Lauf statt je Definition; `Remove-Bloatware` schreibt je Eintrag Start-/Abschlussmarker. Der zweite Fortschrittsbalken zeigt dadurch `Unterpunkt i/17` mit Beschreibung.
 - Windows Update: Eine `NullReferenceException` von PSWindowsUpdate nach erfolgreicher Installation wird durch eine erneute Abfrage geprüft. Sind keine Updates mehr offen, gilt der Schritt mit Warnung 11805 als erledigt; `IgnoreReboot` unterdrückt die Neustart-Rückfrage, sofern verfügbar.
-- Tests: neue Prüfungen für Abbruchsignal/PID-Bereinigung, Wrapper-Signale, Bloatware-Inventar und Windows-Update-Nachprüfung.
 
-## 0.47.6 - 2026-12-11
+### Projektpflege
+
+- **Tests:** neue Prüfungen für Abbruchsignal/PID-Bereinigung, Wrapper-Signale, Bloatware-Inventar und Windows-Update-Nachprüfung.
+
+## 0.47.6 – 2026-12-11
+
+### Neues Feature
 
 - Fortschrittsbalken überarbeitet: Balken 1 heißt `Windows-Wartung` und zeigt im Balken `ca. <Prozent>%  |  Schritt <n>/<gesamt>: <Schritt>`; der Schrittname steht rechtsbündig, der Rest linksbündig.
 - Balken 2 heißt `Hauptschritt #<n>` und zeigt `ca. <Prozent>%  |  Unterpunkt <i>/<gesamt>: <Unterpunkt>`; ohne Unterabschnitte bleibt der rechte Teil leer. Beide Balken sind gleich lang und beginnen an derselben Spalte; die Füllung über `PercentComplete` bleibt unverändert.
+
+### Verbesserung
+
 - Unterpunkte werden in der Reihenfolge des jüngsten Tageslogs geführt; der aktuelle Unterpunkt ist der erste noch nicht abgeschlossene Eintrag.
 - Die CLI-Tools-Zeile nennt bei Pester die gepinnte Version, z. B. `Pester (PowerShell 7): bereits aktuell auf V6.3.0 (Projekt-Pin)`.
 
-## 0.47.5 - 2026-12-10
+## 0.47.5 – 2026-12-10
 
-- Der Deploy-Build prueft, dass alle Dateinamen im eingebetteten Modul-/TUI-Payload ASCII sind. Damit kann das Bundle unabhaengig von der Systemcodepage keine falschen Namen aus einem UTF-Private-Use-Bereich erzeugen.
-- Neuer Diagnose-Test: Ein Abschnittsname mit Umlaut (`Datenträgerbereinigung`) bleibt beim ZIP-Roundtrip unveraendert; `CreateFromDirectory`/`ExtractToDirectory` erhalten das UTF-8-Flag.
-- Keine Aenderung am Wartungsablauf.
+### Projektpflege
 
-## 0.47.4 - 2026-12-10
+- **Werkzeuge:** Der Deploy-Build prueft, dass alle Dateinamen im eingebetteten Modul-/TUI-Payload ASCII sind. Damit kann das Bundle unabhaengig von der Systemcodepage keine falschen Namen aus einem UTF-Private-Use-Bereich erzeugen.
+- **Tests:** Neuer Diagnose-Test: Ein Abschnittsname mit Umlaut (`Datenträgerbereinigung`) bleibt beim ZIP-Roundtrip unveraendert; `CreateFromDirectory`/`ExtractToDirectory` erhalten das UTF-8-Flag.
+- **Allgemein:** Keine Aenderung am Wartungsablauf.
 
-- Lint-Cache je Datei (Dateiinhalt, relativer Pfad, Einstellungen, PSScriptAnalyzer-Version und Engine): wiederholte Laeufe sinken von rund 55-65 s auf 1-3 s; `-NoCache` erzwingt den kalten Lauf.
-- `Reports\` und `Deploy\` werden nicht mehr gelintet; der Lint fand dadurch zwei fehlende Suppression-Attribute an den PowerShell-7-Shims (`Write-EventLog`, `New-EventLog`), die ergaenzt wurden.
-- Das Deploy-Bundle entpackt mit `ZipFile.ExtractToDirectory` statt `Expand-Archive` (PS 5.1: 3,4 s -> 0,2 s).
+## 0.47.4 – 2026-12-10
+
+### Verbesserung
+
 - Die Diagnose-Prozessaufnahme ist auf 3 s begrenzt; die Unit-Tests verwenden einen Stub. Der Diagnostics-Test sank unter Last von 145 s auf 12 s, die beiden Integrationstests von 79-99 s auf 28-30 s.
-- Neuer Test `WinMaintenance.LintCache.Tests.ps1`; Suite 893/893 in beiden Engines, 6 Runspaces je Engine bleiben das Optimum.
 
-## 0.47.3 - 2026-12-10
+### Projektpflege
+
+- **Werkzeuge:** Lint-Cache je Datei (Dateiinhalt, relativer Pfad, Einstellungen, PSScriptAnalyzer-Version und Engine): wiederholte Laeufe sinken von rund 55-65 s auf 1-3 s; `-NoCache` erzwingt den kalten Lauf.
+- **Werkzeuge:** `Reports\` und `Deploy\` werden nicht mehr gelintet; der Lint fand dadurch zwei fehlende Suppression-Attribute an den PowerShell-7-Shims (`Write-EventLog`, `New-EventLog`), die ergaenzt wurden.
+- **Werkzeuge:** Das Deploy-Bundle entpackt mit `ZipFile.ExtractToDirectory` statt `Expand-Archive` (PS 5.1: 3,4 s -> 0,2 s).
+- **Tests:** Neuer Test `WinMaintenance.LintCache.Tests.ps1`; Suite 893/893 in beiden Engines, 6 Runspaces je Engine bleiben das Optimum.
+
+## 0.47.3 – 2026-12-10
+
+### Neues Feature
 
 - Der Schritt „Bloatware deinstallieren“ entfernt zusaetzlich die abgekuendigten Microsoft-Komponenten Microsoft 365 Companions, Cortana, Teams (classic), Teams Machine-Wide Installer, Windows Subsystem for Android, Amazon Appstore, Skype, Xbox Console Companion, WordPad und Windows PowerShell 2.0.
 - Neue Bloatware-Typen `Capability` (Remove-WindowsCapability, z. B. WordPad) und `OptionalFeature` (Disable-WindowsOptionalFeature, z. B. PowerShell 2.0).
 - Appx-Eintraege koennen mit `AllUsers` fuer alle Benutzer entfernt werden; ein optionaler `InventoryKey` raeumt den XPD-Inventareintrag auf. Nicht installierte Eintraege werden weiterhin ohne Fehler uebersprungen.
 
-## 0.47.2 - 2026-12-10
+## 0.47.2 – 2026-12-10
+
+### Verbesserung
 
 - MiKTeX-Sonderfall im eingeschraenkten Modus: Das Skript ermittelt vor TUI und Rechtepruefung, ob ein Shared- oder Benutzer-Setup vorliegt.
 - Ein Benutzer-Setup bleibt ohne UAC waehlbar und laeuft im Benutzerkontext; gesperrt wird nur ein Shared-Setup oder ein nicht ermittelbares Setup.
 - `Get-MaintenanceStepElevation` kennt dafuer `-MikTexSetup`; der TUI erhaelt `-MikTexNoElevation`, das Vorab-Log nennt das erkannte Setup.
 
-## 0.47.1 - 2026-12-10
+## 0.47.1 – 2026-12-10
+
+### Verbesserung
 
 - SFC ScanNow hat standardmaessig 6 Minuten Timeout; der zweite SFC-Durchlauf uebernimmt immer den Timeout des ersten Laufs.
 - DISM RestoreHealth ist unabhaengig waehlbar. Das Aktivieren schaltet SFC automatisch mit ein; ein spaeteres Abwaehlen von SFC laesst DISM aktiv.
 - Die Komponentenspeicherbereinigung heisst im TUI und Log jetzt DISM WinSxS-Bereinigung und hat einen Standard-Watchdog von 41 Minuten.
-- Lokale WinMaintenance.json-Dateien bleiben ausserhalb des Repositories.
 
-## 0.47.0 - 2026-12-10
+### Projektpflege
+
+- **Allgemein:** Lokale WinMaintenance.json-Dateien bleiben ausserhalb des Repositories.
+
+## 0.47.0 – 2026-12-10
+
+### Neues Feature
+
+- SFC und DISM werten ihre Ausgabe aus (Clean/Repaired/Failed/Unknown). DISM prueft zuerst mit ScanHealth und ruft RestoreHealth nur bei einem reparierbaren Store auf; die Ergebnisse stehen im Log.
+- Neuer TUI-Schritt DISM Komponentenspeicherbereinigung (StartComponentCleanup) nach Bloatware, standardmaessig aus, 60 Minuten Watchdog und dieselbe Servicing-Sperre wie SFC/DISM.
+
+### Verbesserung
 
 - SFC ScanNow und DISM RestoreHealth sind im TUI eine Zeile mit Unteroption; DISM ist standardmaessig aus und setzt SFC davor voraus.
-- SFC und DISM werten ihre Ausgabe aus (Clean/Repaired/Failed/Unknown). DISM prueft zuerst mit ScanHealth und ruft RestoreHealth nur bei einem reparierbaren Store auf; die Ergebnisse stehen im Log.
 - Der zweite SFC-Durchlauf hat keine eigene TUI-Option mehr und laeuft nur, wenn SFC und DISM aktiv sind und mindestens einer tatsaechlich repariert hat.
-- Neuer TUI-Schritt DISM Komponentenspeicherbereinigung (StartComponentCleanup) nach Bloatware, standardmaessig aus, 60 Minuten Watchdog und dieselbe Servicing-Sperre wie SFC/DISM.
-- Die Schritte ab MiKTeX ruecken um eins nach hinten (MiKTeX 9 bis Store 21, Zusammenfassung 22); EventIDs, EVENTIDS.md, README und Tests sind angepasst.
+- **Inkompatibel:** Die Schritte ab MiKTeX ruecken um eins nach hinten (MiKTeX 9 bis Store 21, Zusammenfassung 22); EventIDs, EVENTIDS.md, README und Tests sind angepasst.
 
-## 0.46.3 - 2026-12-10
+## 0.46.3 – 2026-12-10
+
+### Neues Feature
 
 - Neuer Vorab-Test `Get-ServicingState` erkennt einen aktiv arbeitenden Windows-Servicing-Stack: laufende Prozesse TiWorker/TrustedInstaller/DismHost, offene CBS-Pakete oder -Sitzungen, HangDetect, haengenden `wuauserv` und die Update-Orchestrierung.
+
+### Verbesserung
+
 - Bei aktivem Servicing werden SFC, DISM und der zweite SFC-Durchlauf fuer diesen Lauf hart deaktiviert. TUI-Hinweis, Tageslog und EventID 2018 dokumentieren Grund und Umfang; die gespeicherte Auswahl bleibt erhalten. Ein reiner Neustart-Marker loest die Sperre nicht aus.
 - Alle Vorabpruefungen (Engine, Rechtekontext, letzter Lauf, WSL-Passwort, Neustart- und Servicing-Status) werden zu Beginn des Laufs unter `--- Vorabpruefungen ---` ins Log nachgetragen.
 
-## 0.46.2 - 2026-12-09
+## 0.46.2 – 2026-12-09
 
-- Pester wird von 6.2.0 auf 6.3.0 angehoben – die höchste Version, die sowohl Windows PowerShell 5.1 als auch PowerShell 7 unterstützt. 6.3.0 behebt die Probleme des experimentellen Parallel-Runners (eigener Session-State je Worker, keine doppelten Warnungen, übernommene Preference-Variablen) und verschärft Assertions- und Konfigurationsprüfungen.
-- Pester 3.4.0 wird erneut aus dem Systempfad entfernt; auch 6.2.0 wird deinstalliert, sodass pro Engine nur noch 6.3.0 vorhanden ist. Die Pin-Tests bilden jetzt 6.3.0 und die höhere Testversion 6.4.0 ab.
+### Projektpflege
+
+- **Werkzeuge:** Pester wird von 6.2.0 auf 6.3.0 angehoben – die höchste Version, die sowohl Windows PowerShell 5.1 als auch PowerShell 7 unterstützt. 6.3.0 behebt die Probleme des experimentellen Parallel-Runners (eigener Session-State je Worker, keine doppelten Warnungen, übernommene Preference-Variablen) und verschärft Assertions- und Konfigurationsprüfungen.
+- **Werkzeuge:** Pester 3.4.0 wird erneut aus dem Systempfad entfernt; auch 6.2.0 wird deinstalliert, sodass pro Engine nur noch 6.3.0 vorhanden ist. Die Pin-Tests bilden jetzt 6.3.0 und die höhere Testversion 6.4.0 ab.
 
 ## 0.46.1 – 2026-12-09
+
+### Neues Feature
+
+- Ein MiKTeX-Benutzer-Setup läuft vollständig im Benutzerkontext ohne Adminrechte und ohne UAC; nur ein Shared-Setup wird erhöht und verwendet `--admin`.
+
+### Bugfix
 
 - Entwickler-Caches führen den tatsächlich gefundenen Befehl aus; fehlt `python`, aber `py` ist vorhanden, läuft nicht mehr der nicht vorhandene Name.
 - ArtCraft lädt Pakete mit einem harten Fünf-Minuten-Timeout. Ein hängender Download endet als Netzwerkwarnung (EventID 11005) statt den Schritt bis zum 25-Minuten-Watchdog zu blockieren.
 - MiKTeX wertet einen Repository-Timeout („Sorry, but: Timeout was reached“) als Warnung (EventID 10805) statt als Schrittfehler.
-- Ein MiKTeX-Benutzer-Setup läuft vollständig im Benutzerkontext ohne Adminrechte und ohne UAC; nur ein Shared-Setup wird erhöht und verwendet `--admin`.
 
 ## 0.46.0 – 2026-12-08
 
-- Pester wird projektweit auf die im Manifest hinterlegte Version gepinnt (`PrivateData.WinMaintenance.PesterVersion`, derzeit 6.2.0). CLI-Aktualisierung, Test-Runner, Performance-Messung und Doku lesen denselben Wert.
-- `Update-PesterModule` entfernt nach erfolgreicher Prüfung höhere 6.x-Versionen, damit ein einfaches `Import-Module Pester` nicht die vom Projekt nicht getestete Version lädt. Ältere 6.x-Versionen bleiben als Rückfallebene.
+### Verbesserung
+
 - MiKTeX erkennt Shared- und Benutzerinstallationen über `initexmf --report` (Rückfall: Installationspfad). `--admin` wird nur noch bei einem Shared-Setup verwendet.
 - Entwickler-Caches prüfen pip-Kandidaten und das .NET SDK; der pip-Cache lässt sich ohne Python direkt über `%LOCALAPPDATA%\pip\Cache` leeren. Fehlende optionale Werkzeuge werden übersprungen statt als Fehler gezählt.
-- Der Papierkorb wird bei einem Timeout nach 120 Sekunden genau einmal wiederholt. Bleiben danach Einträge übrig, nennt das Log die Anzahl und der Schritt scheitert sichtbar in der Zusammenfassung; cleanmgr läuft vorher noch.
 - Wiederholte Conda-Ausgabezeilen werden direkt zusammengefasst; lange Solver-Meldungen bleiben lesbar.
 - ArtCraft behandelt vorübergehende Netzwerkfehler bei Release-Abfrage und Download als Warnung (EventID 11005) statt als Schrittfehler; HTTP-Status 4xx bleibt ein echter Fehler.
 
+### Bugfix
+
+- Der Papierkorb wird bei einem Timeout nach 120 Sekunden genau einmal wiederholt. Bleiben danach Einträge übrig, nennt das Log die Anzahl und der Schritt scheitert sichtbar in der Zusammenfassung; cleanmgr läuft vorher noch.
+
+### Projektpflege
+
+- **Werkzeuge:** Pester wird projektweit auf die im Manifest hinterlegte Version gepinnt (`PrivateData.WinMaintenance.PesterVersion`, derzeit 6.2.0). CLI-Aktualisierung, Test-Runner, Performance-Messung und Doku lesen denselben Wert.
+- **Werkzeuge:** `Update-PesterModule` entfernt nach erfolgreicher Prüfung höhere 6.x-Versionen, damit ein einfaches `Import-Module Pester` nicht die vom Projekt nicht getestete Version lädt. Ältere 6.x-Versionen bleiben als Rückfallebene.
+
 ## 0.45.3 – 2026-12-06
+
+### Verbesserung
+
+- Der Neustart-Status wird vor dem TUI ermittelt und als dauerhafte Hinweiszeile im Auswahlbild angezeigt; im laufenden Skript erscheint die Meldung nur noch im Log und EventLog (EventID 2017) sowie in der Zusammenfassung, die zusätzlich die auslösenden Einträge nennt.
+
+### Bugfix
 
 - Neustart-Erkennung prüft `PendingFileRenameOperations` paarweise: Nur echte Umbenennungen (Quelle und Ziel) gelten als Neustart-Signal.
 - Reine Löschvormerkungen ohne Ziel werden ignoriert. Sie blockieren keinen Installer, und Dienste wie Gaming Services legen sie bei jedem Start neu an (`gamingservicesproxy_*.dll.0`); die Warnung erschien dadurch nach jedem Neustart erneut.
-- Der Neustart-Status wird vor dem TUI ermittelt und als dauerhafte Hinweiszeile im Auswahlbild angezeigt; im laufenden Skript erscheint die Meldung nur noch im Log und EventLog (EventID 2017) sowie in der Zusammenfassung, die zusätzlich die auslösenden Einträge nennt.
 
 ## 0.45.2 – 2026-12-06
+
+### Bugfix
 
 - Temp-Bereinigung prüft den Windows Installer (`Global\_MSIExecute` und `msiexec.exe`), wartet kurz und überspringt den Schritt, statt die Payload eines laufenden Setups zu löschen.
 - Chocolatey behandelt Exit-Code 1618 als externen Installationsvorgang: einmaliges Warten und Wiederholen, danach `übersprungen` statt Schrittfehler.
@@ -302,6 +519,8 @@ Hinweise:
 
 ## 0.45.1 – 2026-12-02
 
+### Bugfix
+
 - Abbruch aus de-elevierten Kindprozessen wird über die Signaldatei an den Hauptprozess zurückgegeben; ein einzelnes `c` geht nicht mehr verloren.
 - Ausgabe-Drain nach Schrittende auf 10 Sekunden begrenzt (Warnung EventID 2016), damit ein Enkelprozess mit offener Pipe den Lauf nicht mehr blockiert.
 - Meldet ein Schritt das Ende seiner Aktion, wird ein danach hängender Prozess nach 30 Sekunden beendet und der Schritt als erledigt gewertet.
@@ -309,503 +528,765 @@ Hinweise:
 
 ## 0.45.0 – 2026-12-01
 
+### Neues Feature
+
 - Fortschrittsanzeige: dynamischer Zeitfortschritt aus Tageslogs.
 
 ## 0.44.8 – 2026-11-30
+
+### Verbesserung
 
 - Release der für 0.44.7 vorgesehenen Härtung: VolumeCaches-Allowlist und feste Systemtool-Pfade.
 
 ## 0.44.7 – 2026-11-30
 
+### Verbesserung
+
 - Security-Audit 21.11.2026: VolumeCaches-Allowlist und Systemtool-Pfade.
 
 ## 0.44.6 – 2026-11-29
+
+### Verbesserung
 
 - Security-Audit 21.11.2026: Downloads nur mit Pruefsumme.
 
 ## 0.44.5 – 2026-11-29
 
+### Verbesserung
+
 - Security-Audit 21.11.2026: WSL-Quoting, Passwortdatei und Bundle-Extraktion.
 
 ## 0.44.4 – 2026-11-29
+
+### Verbesserung
 
 - Security-Audit 21.11.2026: Inhaltsbindung und strukturierte Kindskript-Aufrufe.
 
 ## 0.44.3 – 2026-11-29
 
-- Drift-Check: Payload-Hash direkt aus der ZIP.
+### Projektpflege
+
+- **Werkzeuge:** Drift-Check: Payload-Hash direkt aus der ZIP.
 
 ## 0.44.2 – 2026-11-29
+
+### Verbesserung
 
 - Security-Audit 21.11.2026: Reparse-Points, Bloatware-Allowlist und Drift-Check.
 
 ## 0.44.1 – 2026-11-29
 
+### Verbesserung
+
 - Security-Audit 21.11.2026: Rai-Pal-Pruefsumme, Marker und Lauf-Kennung.
 
 ## 0.44.0 – 2026-11-29
+
+### Neues Feature
 
 - Logschema mit Startminute, Prozessaufnahme vor dem Kill und Logauswertung 28./29.11.2026.
 
 ## 0.43.3 – 2026-11-27
 
+### Neues Feature
+
 - Spiele-Schritt: Knossos.NET ergaenzt, E/A-Zaehler ueber CIM.
 
 ## 0.43.2 – 2026-11-27
+
+### Bugfix
 
 - Logauswertung 26./27.11.2026: Retrim-Fehler, Logtext und Spiele-Diagnose.
 
 ## 0.43.1 – 2026-11-26
 
+### Bugfix
+
 - Logauswertung: Versionserkennung, Fehlerliste und Encoding korrigiert.
 
 ## 0.43.0 – 2026-11-26
+
+### Neues Feature
 
 - Wartungsschritt mit Taste n ueberspringen.
 
 ## 0.42.0 – 2026-11-26
 
+### Neues Feature
+
 - Watchdog per -DisableWatchdog und Taste t abschaltbar.
 
 ## 0.41.4 – 2026-11-25
+
+### Verbesserung
 
 - Datentraegerbereinigung: Watchdog auf 11 Minuten, openspec mit Versionspruefung.
 
 ## 0.41.3 – 2026-11-25
 
+### Bugfix
+
 - PowerShell-7-Kompatibilitaetsproxys in WinMaintenance vermeiden.
 
 ## 0.41.2 – 2026-11-25
+
+### Bugfix
 
 - Kontext-Wrapper gegen blockierende Enkelprozesse absichern.
 
 ## 0.41.1 – 2026-11-23
 
+### Verbesserung
+
 - TUI-Legende um Tab erweitern und Rahmen rechtsbuendig ausrichten.
 
 ## 0.41.0 – 2026-11-22
+
+### Neues Feature
 
 - Hilfe-Parameter und Aliase fuer die Kommandozeile ergaenzen.
 
 ## 0.40.0 – 2026-11-22
 
-- Kommandozeilenparameter auf PowerShell-Konventionen umstellen.
+### Verbesserung
+
+- **Inkompatibel:** Kommandozeilenparameter auf PowerShell-Konventionen umstellen.
 
 ## 0.39.0 – 2026-11-22
+
+### Neues Feature
 
 - Kommandozeilenoptionen fuer die Wartung einfuehren.
 
 ## 0.38.6 – 2026-11-22
 
+### Neues Feature
+
 - WSL-Ablauf, eingeschraenkter Modus und entkoppelte Optionen.
 
 ## 0.38.5 – 2026-11-22
+
+### Bugfix
 
 - Nachbesserung des eingeschränkten Modus: Defender und Spybot laufen ohne UAC; die Log-Bereinigung ist von der Datenträgerbereinigung entkoppelt.
 
 ## 0.38.4 – 2026-11-22
 
+### Neues Feature
+
 - Start ohne UAC: Bei abgebrochener oder abgelehnter Erhöhung läuft das Skript im eingeschränkten Benutzermodus weiter; erhöhte Schritte werden deaktiviert.
 
 ## 0.38.3 – 2026-11-22
+
+### Neues Feature
 
 - Alte WinMaintenance-Logs aufraeumen, Startfehler im Tageslog.
 
 ## 0.38.2 – 2026-11-22
 
+### Bugfix
+
 - Unvollstaendige letzte Logdatei auswerten, Exit-Code 21 dokumentieren.
 
 ## 0.38.1 – 2026-11-22
+
+### Verbesserung
 
 - Startzeile mit Version, TUI-Fokus, Ollama nach Chocolatey beenden.
 
 ## 0.38.0 – 2026-11-21
 
+### Neues Feature
+
 - Conda-Environments optional, Esc nimmt Abbruch zurueck.
 
 ## 0.37.0 – 2026-11-21
+
+### Neues Feature
 
 - Esc bricht waehrend des Laufs sanft auf Stufe 2 ab.
 
 ## 0.36.9 – 2026-11-21
 
-- Deploy-Drift im Release-Workflow beseitigt.
+### Projektpflege
+
+- **Werkzeuge:** Deploy-Drift im Release-Workflow beseitigt.
 
 ## 0.36.8 – 2026-11-21
+
+### Bugfix
 
 - Shutdown und Neustart nach der Wartung korrigiert.
 
 ## 0.36.7 – 2026-11-21
 
-- Parallele Tests über Pester Run.Parallel und Engine All.
+### Projektpflege
+
+- **Tests:** Parallele Tests über Pester Run.Parallel und Engine All.
 
 ## 0.36.6 – 2026-11-21
+
+### Verbesserung
 
 - Single-File-Kennung sf und Logpflege nach Realdurchlaeufen.
 
 ## 0.36.5 – 2026-11-20
 
+### Neues Feature
+
 - TUI-Version im Bundle und Neustart mit r.
 
 ## 0.36.4 – 2026-11-20
+
+### Verbesserung
 
 - TUI-Legende einzeilig, Abbruchmeldung nach F2, IDEAS sortiert.
 
 ## 0.36.3 – 2026-11-20
 
+### Neues Feature
+
 - Starthinweis, Abbruch-Exit 97 und Integrationstest.
 
 ## 0.36.2 – 2026-11-20
+
+### Neues Feature
 
 - Gestufter Abbruch (c/Strg+C), Shutdown-Taste und TUI-Fokus.
 
 ## 0.36.1 – 2026-11-20
 
-- TUI-Version aus Manifest, Lint und StoreCliCommand-Test stabilisieren.
+### Projektpflege
+
+- **Tests:** TUI-Version aus Manifest, Lint und StoreCliCommand-Test stabilisieren.
 
 ## 0.36.0 – 2026-11-19
+
+### Neues Feature
 
 - Pester-Aktualisierung in Schritt 13 (6.x je Engine)
 
 ## 0.35.5 – 2026-11-19
 
+### Bugfix
+
 - Datentraegerbereinigung: Papierkorb-Bilanz ohne Int32-Ueberlauf.
 
 ## 0.35.4 – 2026-11-19
 
-- Doppellizenz MIT OR Apache-2.0 aufgenommen.
+### Projektpflege
+
+- **Doku:** Doppellizenz MIT OR Apache-2.0 aufgenommen.
 
 ## 0.35.3 – 2026-11-19
+
+### Bugfix
 
 - Native Werkzeuge: stderr beendet den Aufruf auch unter PowerShell 5.1 nicht mehr.
 
 ## 0.35.2 – 2026-11-19
 
+### Bugfix
+
 - Conda: stderr-Zeilen beenden das Update nicht mehr, Temp-Proxy-Ordner erhalten.
 
 ## 0.35.1 – 2026-11-18
+
+### Bugfix
 
 - Java-Architekturen beim Update erhalten, Papierkorb-Fehlalarm, Store-Status und Spinner-Frames korrigiert.
 
 ## 0.35.0 – 2026-11-17
 
+### Neues Feature
+
 - Zentrale EventID- und Exit-Code-Uebersicht, EventIDs an Schritt-IDs ausgerichtet.
 
 ## 0.34.6 – 2026-11-17
+
+### Neues Feature
 
 - Diagnose-Pakete zu einer ZIP neben dem Tageslog zusammenfassen.
 
 ## 0.34.5 – 2026-11-17
 
+### Bugfix
+
 - Launcher-Fenster ausblenden, pip-stderr und Store-Nachkontrolle korrigiert.
 
 ## 0.34.4 – 2026-11-17
+
+### Neues Feature
 
 - Diagnose-Paket bei Fehlern und Timeouts, Leertaste in der TUI-Legende.
 
 ## 0.34.3 – 2026-11-16
 
+### Verbesserung
+
 - VolumeCaches-Handler im Log nennen.
 
 ## 0.34.2 – 2026-11-16
+
+### Neues Feature
 
 - Teil-Exit-Codes in allen Schritten, Steam-Zurueckstellung, Papierkorb und UAC-Abbruch.
 
 ## 0.34.1 – 2026-11-16
 
+### Verbesserung
+
 - TUI zusammengefasst, Conda umbenannt, UAC-Abbruch mit Exit 99.
 
 ## 0.34.0 – 2026-11-16
+
+### Neues Feature
 
 - Recycle Bin aus cleanmgr geloest, JDownloader und BleachBit als Schritte 20/21.
 
 ## 0.33.1 – 2026-11-16
 
+### Bugfix
+
 - Erhoehte Kindprozesse ohne Fenster ueber conhost --headless.
 
 ## 0.33.0 – 2026-11-16
+
+### Neues Feature
 
 - Steam: von Steam zurueckgestellte Updates per steam://validate ausloesen.
 
 ## 0.32.3 – 2026-11-16
 
+### Bugfix
+
 - Store-CLI: irrefuehrende Rueckfragezeilen aus dem Log entfernt.
 
 ## 0.32.2 – 2026-11-16
+
+### Bugfix
 
 - Datentraegerbereinigung 9 Minuten, harter Watchdog-Abbruch, doppelte Logzeilen entfernt.
 
 ## 0.32.1 – 2026-11-15
 
+### Bugfix
+
 - Rai Pal ohne UAC-Abfrage, Ubisoft-Fenster ausgeblendet, Conda-Watchdog 7 Minuten.
 
 ## 0.32.0 – 2026-11-15
+
+### Neues Feature
 
 - Spiele aktualisieren um Steam, Ubisoft, Epic und Rai Pal erweitert.
 
 ## 0.31.0 – 2026-11-15
 
+### Verbesserung
+
 - TUI: Spybot-Timeout dynamisch, Legende und Fensterfokus.
 
 ## 0.30.0 – 2026-11-15
+
+### Neues Feature
 
 - ArtCraft-Suite inkl. ArtCraft selbst, Schrittfolge und Spiele-Schritt.
 
 ## 0.29.0 – 2026-11-15
 
+### Neues Feature
+
 - Steam-Client und Spiel-Downloads aktualisieren, Launcher-Ideen ergaenzt.
 
 ## 0.28.0 – 2026-11-15
+
+### Neues Feature
 
 - ArtCraft-Launcher und Apps headless aktualisieren.
 
 ## 0.27.10 – 2026-11-15
 
+### Verbesserung
+
 - CLI-Tools unterscheiden aktualisiert/bereits aktuell, Schrittnamen vereinheitlicht.
 
 ## 0.27.9 – 2026-11-14
+
+### Bugfix
 
 - Store-Angebote mit lokalisiertem Anzeigenamen zuordnen.
 
 ## 0.27.8 – 2026-11-14
 
+### Bugfix
+
 - Benutzerkontext ohne Fenster, Spybot-Liste vollstaendig.
 
 ## 0.27.7 – 2026-11-14
+
+### Bugfix
 
 - Spybot bereinigt ueber SDScan.exe /autoclean.
 
 ## 0.27.6 – 2026-11-13
 
+### Bugfix
+
 - Fortschritt nach aktiven Schritten, Store-Guard, Spybot-Quoting.
 
 ## 0.27.5 – 2026-11-13
+
+### Bugfix
 
 - TUI-Countdown und Bildschirmreste, VirtualBox als Schritt 10, Spybot-Auftrag.
 
 ## 0.27.4 – 2026-11-13
 
+### Bugfix
+
 - Spybot-Bereinigung mit Auftragsdatei, VirtualBox-Leerarray, TUI-Zeilen.
 
 ## 0.27.3 – 2026-11-13
+
+### Bugfix
 
 - Private Modulfunktion ueber Modulkontext, TUI-Ausrichtung.
 
 ## 0.27.2 – 2026-11-13
 
+### Bugfix
+
 - TUI-Unteroptionen im Watchdog-Kindprozess, Bloatware-Option, VBoxManage-Diagnose.
 
 ## 0.27.1 – 2026-11-13
+
+### Bugfix
 
 - TUI-Anzeige repariert: Zeichenfunktionen nach TUI.Render.ps1 zurueckgeholt.
 
 ## 0.27.0 – 2026-11-13
 
+### Neues Feature
+
 - Spybot-Scan ueber SDScan.exe, ExtPack-Fallback, TUI-Tests, Funde im Log.
 
 ## 0.26.0 – 2026-11-13
+
+### Neues Feature
 
 - Spybot als Update-Schritt mit optionalem System-Scan (Unteroption), VirtualBox aktiviert VBoxSDS nur fuer die Dauer des Schritts.
 
 ## 0.25.0 – 2026-11-13
 
+### Neues Feature
+
 - VirtualBox-Update inkl. Extension Pack und Spybot-Scan als Schritte 16/17 (Store ist 18)
 
 ## 0.25.1 – 2026-11-13
+
+### Verbesserung
 
 - VirtualBox: Ein deaktivierter Dienst VBoxSDS wird für die Dauer des Schritts auf Manuell gestellt und gestartet; am Ende wird er gestoppt und wieder deaktiviert.
 
 ## 0.24.4 – 2026-11-12
 
+### Bugfix
+
 - Gesamtzeit enthaelt den Store-Schritt.
-- Regressionstest fuer die Zeitmessung.
+
+### Projektpflege
+
+- **Tests:** Regressionstest fuer die Zeitmessung.
 
 ## 0.24.3 – 2026-11-12
 
+### Verbesserung
+
 - Store-Scan-Wartezeit gekapselt.
-- Testsuite von ~500 s auf ~76 s beschleunigt.
+
+### Projektpflege
+
+- **Tests:** Testsuite von ~500 s auf ~76 s beschleunigt.
 
 ## 0.24.2 – 2026-11-12
+
+### Neues Feature
 
 - Windows-Update-Cache sicher leeren als TUI-Unteroption (Standard aus)
 
 ## 0.24.1 – 2026-11-11
 
+### Verbesserung
+
 - Disk-Cleanup-Timeout 7min, Store-Scan-Task vor Store-Updates, TUI-Cursor-Fixes, F5-Standardwerte, README-Luecken-Doku.
 
 ## 0.24.0 – 2026-11-11
+
+### Neues Feature
 
 - Store-Nachkontrolle gegen veraltete Angebote (Stale-Cache), Exit-Code-System 1-89 Schritte/90-99 skripteigene Codes, StrictMode-Fix Regressionstests.
 
 ## 0.23.0 – 2026-11-10
 
+### Neues Feature
+
 - Store-Unteroption fuer Store-fremde Apps (Plan im Benutzerkontext, winget im erhoehten Lauf, keine UAC-Abfrage, Ortspruefung), PS5/PS7-Tests.
 
 ## 0.22.7 – 2026-11-10
+
+### Bugfix
 
 - Store-Updates auf installierbaren Store-Anteil umstellen (Parser-Fix, Nachkontrolle, Tests, Version)
 
 ## 0.22.6 – 2026-11-09
 
+### Verbesserung
+
 - TUI umbenannt (TUI-Mockups -> TUI) und Mockup-Hinweis entfernt.
 
 ## 0.22.5 – 2026-11-09
+
+### Verbesserung
 
 - Abgewaehlte Unteroptionen im TUI abgedunkelt darstellen.
 
 ## 0.22.4 – 2026-11-09
 
+### Verbesserung
+
 - Java-Unteroption 'forciert beenden' logisch an Java-Updates-Hauptpunkt koppeln.
 
 ## 0.22.3 – 2026-11-09
 
+### Neues Feature
+
 - Microsoft Store: `store.exe` statt eingeschränkter `winget`-msstore-Suche; dynamischer Installations-Watchdog.
+
+### Verbesserung
+
 - Versionsnummer in Manifest, Skriptkopf, TUI und ReleaseNotes vereinheitlicht.
-- Der am 09.11.2026 kurzzeitig gesetzte Stand 0.23.0 wurde auf 0.22.3 zurücknummeriert.
+
+### Projektpflege
+
+- **Allgemein:** Der am 09.11.2026 kurzzeitig gesetzte Stand 0.23.0 wurde auf 0.22.3 zurücknummeriert.
 
 ## 0.22.2 – 2026-11-09
+
+### Verbesserung
 
 - Bereinigungsablauf und Abschlussmeldung verbessern.
 
 ## 0.22.1 – 2026-11-07
 
+### Bugfix
+
 - Bloatware: NVIDIA-NVI2-Deinstallation korrigieren.
 
 ## 0.22.0 – 2026-11-07
+
+### Neues Feature
 
 - Java-Updates: Oracle JRE 8 x64/x86 ueber winget aktualisieren.
 
 ## 0.21.0 – 2026-11-07
 
+### Neues Feature
+
 - Bloatware: Autostart-Eintraege deaktivieren (jusched, EnableJavaUpdate)
 
 ## 0.20.0 – 2026-11-06
+
+### Neues Feature
 
 - MiKTeX: Update-MikTexPackage mit 5-Minuten-Watchdog als Schritt 8.
 
 ## 0.19.0 – 2026-11-06
 
+### Neues Feature
+
 - Bloatware: Remove-Bloatware mit Existenzpruefung und Bewertungszeile.
 
 ## 0.18.0 – 2026-11-06
+
+### Neues Feature
 
 - PowerShell 7: Engine-Erkennung zu Skriptbeginn, PS7 bevorzugen.
 
 ## 0.17.0 – 2026-11-06
 
+### Verbesserung
+
 - Defragmentierung: Watchdog je Laufwerk (HDD 15, SSD 4 Minuten)
 
 ## 0.16.0 – 2026-11-06
+
+### Neues Feature
 
 - Watchdog: Zeitlimit je Wartungsschritt mit sanftem Abbruch und Prozessbaum-Kill.
 
 ## 0.15.1 – 2026-11-06
 
+### Verbesserung
+
 - Logdatei: kosmetische Leerzeilen nach Kopfzeile und vor Zusammenfassung.
 
 ## 0.15.0 – 2026-11-06
+
+### Neues Feature
 
 - Logging: Schritt-Abschlusszeilen, Skip-/Fehler-Gruende und granularere EventLog-Events.
 
 ## 0.14.1 – 2026-11-06
 
+### Verbesserung
+
 - Log-Kopfzeile: Skriptversion ergaenzen, Modulversion 0.14.1.
 
 ## 0.14.0 – 2026-11-02
+
+### Verbesserung
 
 - Update-CliTool: llama entfernt, pi update und pi update --extensions ergaenzt.
 
 ## 0.13.0 – 2026-11-02
 
+### Verbesserung
+
 - Log-Ausgabe: ANSI/OSC-Sequenzen entfernen, Choco-Fortschritt kompaktieren, Codepage fuer SFC/CLI/Store korrigieren.
 
 ## 0.12.0 – 2026-11-02
+
+### Neues Feature
 
 - Fortschrittsanzeige: zwei Balken fuer Gesamt und aktuellen Schritt.
 
 ## 0.11.0 – 2026-10-26
 
+### Neues Feature
+
 - Clear-TempDirectory: temporaere Verzeichnisse leeren.
 
 ## 0.10.2 – 2026-10-26
+
+### Neues Feature
 
 - Update-CliTool: llmfit-Modelldatenbank aktualisieren.
 
 ## 0.10.1 – 2026-10-26
 
+### Neues Feature
+
 - Update-CliTool: openspec-Aktualisierung ueber npm ergaenzt.
 
 ## 0.10.0 – 2026-10-26
+
+### Neues Feature
 
 - Ubuntu-Update ueber WSL: apt-Schritt, DPAPI-Passwortdatei mit Prompt-Fallback.
 
 ## 0.9.0 – 2026-10-26
 
-- Schrittfolge neu ordnen, Exit-Code = Schrittposition (Store und Zusammenfassung getrennt)
+### Verbesserung
+
+- **Inkompatibel:** Schrittfolge neu ordnen, Exit-Code = Schrittposition (Store und Zusammenfassung getrennt)
 
 ## 0.8.0 – 2026-10-26
+
+### Neues Feature
 
 - Update-CliTool: llama und opencode aktualisieren (erweiterbare Definition, Benutzerkontext)
 
 ## 0.7.0 – 2026-10-26
 
+### Neues Feature
+
 - Clear-DevCache: pip- und NuGet-Caches leeren (erweiterbare Definition, Benutzerkontext)
 
 ## 0.6.3 – 2026-10-26
+
+### Neues Feature
 
 - Bestehende Tageslogdatei beim Start als a/b/c archivieren (UTF-16 vorher nach UTF-8)
 
 ## 0.6.2 – 2026-10-26
 
+### Neues Feature
+
 - Sichtbare Statuszeile je Schritt mit Dauer und Exit-Code.
 
 ## 0.6.1 – 2026-10-26
+
+### Bugfix
 
 - Logausgabe bereinigen: NULs, Fortschrittsbalken, Defender-Ergebnisse, Store-UTF-8, Zusammenfassung.
 
 ## 0.6.0 – 2026-10-25
 
+### Neues Feature
+
 - Erweitertes Conda-Update: alle Environments ausser base aktualisieren.
 
 ## 0.5.1 – 2026-10-25
+
+### Bugfix
 
 - Logdatei als UTF-8 (mit BOM) schreiben.
 
 ## 0.5.0 – 2026-10-25
 
+### Neues Feature
+
 - Logausgabe in Tagesdatei WinMaintenance_YYYY-MM-DD.log zusammenfassen.
 
 ## 0.4.1 – 2026-10-25
+
+### Verbesserung
 
 - Store-Update und Abschluss im Benutzerkontext ausfuehren.
 
 ## 0.4.0 – 2026-10-25
 
+### Neues Feature
+
 - WinMaintenance.ps1: Start in jedem UAC-Level (Selbst-Erhoehung per UAC)
 
 ## 0.3.1 – 2026-10-25
+
+### Verbesserung
 
 - Conda-Installation automatisch ermitteln (CONDA_EXE, _CONDA_ROOT, Standardorte)
 
 ## 0.3.0 – 2026-10-25
 
+### Neues Feature
+
 - Choco erhoehen und Conda im Benutzerkontext ausfuehren (Task Scheduler)
 
 ## 0.2.2 – 2026-10-25
+
+### Neues Feature
 
 - Optimize-Drive: HDDs defragmentieren, SSDs trimmen, Dateisysteme einschraenken.
 
 ## 0.2.1 – 2026-10-25
 
+### Verbesserung
+
 - Install-PendingWindowsUpdate: PSWindowsUpdate-Verfuegbarkeit pruefen, Schritt sonst mit Warnung ueberspringen.
 
 ## 0.2.0 – 2026-10-12
 
-- Wartungsschritte als Modulfunktionen auslagern.
-- Skript auf Orchestrierung reduzieren, Tests und Version 0.2.0 anpassen.
+### Projektpflege
+
+- **Werkzeuge:** Wartungsschritte als Modulfunktionen auslagern.
+- **Tests:** Skript auf Orchestrierung reduzieren, Tests und Version 0.2.0 anpassen.
 
 ## 0.1.0 – 2026-09-06
 
-- Initiale Projektstruktur mit Modul, Skripten, Tests und OpenCode-Konfiguration.
-- Tests für Helferfunktionen und das Gesamtskript; Version 0.1.0 im Skript gesetzt.
+### Neues Feature
 
+- Initiale Projektstruktur mit Modul, Skripten, Tests und OpenCode-Konfiguration.
+
+### Projektpflege
+
+- **Tests:** Helferfunktionen und das Gesamtskript; Version 0.1.0 im Skript gesetzt.

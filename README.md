@@ -406,7 +406,14 @@ Während des Laufs bricht die Taste `n` den aktuellen Schritt ab und überspring
 ihn; danach läuft die Wartung mit dem nächsten Schritt weiter. Einmal `n`
 beendet den Schritt sanft (30 Sekunden Karenz), zweimal `n` sofort. In beiden
 Fällen entfallen die restlichen Teilabschnitte des laufenden Schritts. `Esc`
-nimmt ein Überspringen zurück, solange der Schritt noch läuft.
+nimmt ein Überspringen zurück, solange der Schritt noch läuft. Ein `c`
+während eines laufenden Überspringens (Stufe 1) wechselt zum Abbruch und
+beginnt dort bei Stufe 1; bei Überspringen Stufe 2 ist der Schritt bereits
+beendet (Hinweis mit EventID 2015). Ein `n` während eines Abbruchs der Stufen
+1 bis 3 wechselt zum Überspringen und beginnt bei Stufe 1; bei Abbruch Stufe 4
+ist der Prozessbaum bereits unterwegs, und der Wechsel wird mit EventID 2015
+abgelehnt. Bei einem Wechsel wird zuerst die alte Signaldatei auf `0` gesetzt,
+damit `n` und `c` nie gleichzeitig aktiv sind.
 
 Während des Laufs beendet die Taste `c` den Durchlauf gestuft: einmal `c`
 lässt den aktuellen Schritt zu Ende laufen, danach folgen keine weiteren
@@ -489,6 +496,28 @@ von „Spiele aktualisieren“) mit seinem historischen Zeitanteil, und die
 tatsächliche Dauer bereits erledigter Schritte im Gesamtbalken. Der angezeigte
 Prozentwert fällt nie zurück. Bei umgeleiteter Ausgabe (Task Scheduler, CI) oder
 gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
+
+Sonderzustände erscheinen auf einen Blick als Balkenfarbe und als kurzer Marker
+in der Aktivitätszeile:
+
+| Balken | Zustand | Auslöser | Farbe | Marker |
+|---|---|---|---|---|
+| Gesamt (`Windows-Wartung`) | Shutdown nach Wartungsende | `s` | Rot | `[S]` |
+| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Orange | `[R]` |
+| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Orange | `[n]` |
+| Einzelschritt (`Hauptschritt #n`) | Abbruch | `c` | Rot | `[c]` |
+
+Im Normalzustand bleibt die Standardfarbe unverändert. In **PowerShell 7 mit
+Ansicht `Minimal`** wird jeder Balken einzeln über eine ANSI-Farbsequenz vor der
+Aktivität eingefärbt; die Marker und die Breiten bleiben dabei gleich, weil
+SGR-Sequenzen bei der Breitenberechnung nicht zählen. In **Windows PowerShell
+5.1** und in **PowerShell 7 mit Ansicht `Classic`** färbt `Write-Progress` die
+gesamte Fortschrittsfläche gemeinsam über
+`$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot
+gewinnt gegenüber Orange); die Marker an beiden Balken zeigen dort weiterhin
+genau, welcher Zustand welchen Balken betrifft. Die Originalfarben werden beim
+ersten Eingriff gespeichert und bei Normalzustand, beim Schließen des
+Schrittbalkens sowie am Laufende wiederhergestellt.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
@@ -662,7 +691,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
 | `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte (pi3, docker) per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
-| `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan` |
+| `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan`; wartet auf eine laufende Schnellpruefung (`-ExistingScanWaitMinutes`, Standard 4) |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
 | `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert; Skip-Schalter je Anbieter |
@@ -1103,6 +1132,12 @@ der Anbieter übersprungen, damit keine Sitzung beendet wird. Sonst startet er
 `steam.exe -silent -login <AutoLoginUser>`, wartet auf `[Logged On` in
 `logs\connection_log.txt` und lässt Steam die Downloads ausführen. Nach dem
 Abschluss oder dem Zeitlimit beendet `steam.exe -shutdown` den Client wieder.
+Reagiert Steam nicht innerhalb von 10 Sekunden auf `-shutdown` (typisch bei
+einem offenen Anmeldefenster), beendet `Stop-SteamClient` die von
+WinMaintenance gestarteten Prozesse `steam` und `steamwebhelper` zwangsweise
+und vermerkt das im Tageslog; der Aufrufer hatte vor dem Start geprüft, dass
+kein Steam lief. Nur wenn danach noch Steam-Prozesse laufen, erscheint der
+Hinweis zum manuellen Schließen.
 Während Anmeldung und Update werden die Fenster von `steam` und
 `steamwebhelper` im Sekundentakt per `ShowWindow(SW_HIDE)` ausgeblendet; das
 Client-Update kann den Client neu starten, der nächste Takt blendet auch das
@@ -1735,6 +1770,23 @@ Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
 alleinigen Auslöser. Andere Benutzerkonten werden nicht geprüft; auch die
 Store-CLI garantiert keine lückenlose Abdeckung jeder App-Art.
+
+### Defender Update + Schnellscan
+
+`Invoke-DefenderMaintenance` aktualisiert die Signaturen und startet danach den
+Schnellscan. Läuft zu diesem Zeitpunkt bereits eine Defender-Überprüfung
+(typisch der geplante Schnellscan oder eine Vollprüfung), wird sie nicht
+doppelt gestartet: Bei einer laufenden **Schnellprüfung** wartet der Schritt
+standardmäßig bis zu 4 Minuten (`-ExistingScanWaitMinutes`, 0 schaltet das
+Warten ab), bis sie abgeschlossen ist, und übernimmt das Ergebnis; bei einer
+laufenden **Vollprüfung** gilt der Schnellscan als abgedeckt und wird mit
+Warnung (EventID 11905) übersprungen. Läuft die vorhandene Prüfung auch nach
+der Wartefrist noch, gilt der Schnellscan als übersprungen (Warnung des
+Schritts 19), der Schritt scheitert nicht. Das verhindert den Fehler „Auf dem
+Gerät wird bereits eine Überprüfung ausgeführt“ (EventID 11906/11903), wenn
+der tägliche Defender-Scan zeitgleich startet. Der Modus wird über Start- und
+Endzeitpunkt der Schnell-/Vollprüfung aus `Get-MpComputerStatus` erkannt, weil
+dieses Cmdlet kein eigenes Feld für eine laufende Überprüfung liefert.
 
 ### VirtualBox und Extension Pack
 
