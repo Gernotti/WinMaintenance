@@ -6,9 +6,11 @@
     .DESCRIPTION
         Prueft zunaechst, ob das Modul PSWindowsUpdate die Befehle
         'Get-WindowsUpdate' und 'Install-WindowsUpdate' bereitstellt.
-        Fehlt das Modul, wird der Schritt mit einer Warnung des Schritts 17
-        uebersprungen; eine Nachinstallation ist nach Rueckfrage mit
-        'Install-Module PSWindowsUpdate -Scope CurrentUser' moeglich.
+        Fehlt das Modul, wird der Unterpunkt Windows-Updates mit einer Warnung
+        des Schritts 21 uebersprungen und der uebergeordnete Schritt vermerkt
+        die Teilueberspringung in der Markerdatei; eine Nachinstallation ist
+        nach Rueckfrage mit 'Install-Module PSWindowsUpdate -Scope CurrentUser'
+        moeglich.
 
         Andernfalls werden die verfuegbaren Updates mit
         'Install-WindowsUpdate -AcceptAll' ohne automatischen Neustart
@@ -36,10 +38,11 @@
     }
 
     if ($missingCommands.Count -gt 0) {
-        $message = "PSWindowsUpdate fehlt (nicht gefunden: $($missingCommands -join ', ')). Schritt uebersprungen. Installation nach Rueckfrage: Install-Module PSWindowsUpdate -Scope CurrentUser"
-        Write-MaintenanceLogSection -Name 'Windows Update' | Out-Null
-        Write-MaintenanceStepOutcome -Name 'Windows Update' -Status 'uebersprungen' -Reason $message
+        $message = "PSWindowsUpdate fehlt (nicht gefunden: $($missingCommands -join ', ')). Windows-Updates uebersprungen. Installation nach Rueckfrage: Install-Module PSWindowsUpdate -Scope CurrentUser"
+        Write-MaintenanceLogSection -Name 'Windows-Updates' | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Windows-Updates' -Status 'uebersprungen' -Reason $message
         Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
+        Add-MaintenanceStepCompletionMarker -Name 'Windows Update' -Partial -Reason 'Windows-Updates uebersprungen: PSWindowsUpdate fehlt'
         Write-Warning $message
         return
     }

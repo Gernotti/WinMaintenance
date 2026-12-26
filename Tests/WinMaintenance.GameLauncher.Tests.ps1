@@ -817,6 +817,49 @@ Describe 'Invoke-UbisoftConnectUpdate' {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'meldet ein Zeitlimit als Warnung EventID 11005 und im Tageslog' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $root -Force | Out-Null
+            $launcher = Join-Path $root 'UbisoftConnect.exe'
+            Set-Content -LiteralPath $launcher -Value 'dummy' -Encoding Ascii
+            $log = Join-Path $root 'step.log'
+
+            Mock Get-UbisoftConnectInstallation {
+                [pscustomobject]@{
+                    InstallPath = $root
+                    LauncherPath = $launcher
+                    Version = '170.2.13140'
+                    SettingsPath = (Join-Path $root 'settings.yaml')
+                    AutoPatchingEnabled = $true
+                    GameDirectories = @()
+                }
+            }
+            Mock Get-Process { @() }
+            Mock Start-Process { }
+            Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 187; TimedOut = $true; SawProcess = $true } }
+            Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceStepOutcome { }
+            Mock Write-EventLog { }
+
+            try {
+                Invoke-UbisoftConnectUpdate -TimeoutMinutes 5 -LogPath $log
+
+                $content = Get-Content -LiteralPath $log -Raw
+                $content | Should -Match 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht; Ergebnis nicht ermittelbar, Downloads werden beim naechsten Lauf fortgesetzt\.'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 11005 -and
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
+                    $Message -like 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht*'
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 

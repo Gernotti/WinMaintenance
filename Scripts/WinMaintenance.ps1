@@ -2595,24 +2595,52 @@ function Invoke-MaintenanceStep {
     } $DisplayName ($expectedMinutes * 60) $script:stepCounter $subSteps
 
     if ($useSynchronous) {
-        # Testkontext: synchron ausfuehren, damit die Mocks greifen.
+        # Testkontext: synchron ausfuehren, damit die Mocks greifen. Die
+        # Markerdatei wird wie im Kindprozess bereitgestellt, damit eine
+        # Teilueberspringung (z. B. Windows-Updates ohne PSWindowsUpdate) in
+        # der Abschlussmeldung erscheint.
+        $syncMarkerDirectory = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_SyncMarker_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $syncMarkerDirectory -Force | Out-Null
+        $syncMarkerPath = Join-Path $syncMarkerDirectory 'abgeschlossen.txt'
+        $previousSyncMarkerPath = $env:WINMAINTENANCE_STEP_DONE_MARKER
+        $env:WINMAINTENANCE_STEP_DONE_MARKER = $syncMarkerPath
         try {
-            & $Action | Out-Null
-            $stepStopwatch.Stop()
-            $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
-            & $module { Write-MaintenanceProgress -CompleteStep }
-            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
-            return 0
+            try {
+                & $Action | Out-Null
+                $stepStopwatch.Stop()
+                $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+                & $module { Write-MaintenanceProgress -CompleteStep }
+                $partialMessage = & $module {
+                    param($Path, $Name)
+                    Get-MaintenanceStepPartialSkip -Path $Path -Name $Name
+                } $syncMarkerPath $DisplayName
+                if ([string]::IsNullOrWhiteSpace($partialMessage)) {
+                    Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
+                }
+                else {
+                    Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0 ($partialMessage)" -ForegroundColor Yellow
+                }
+                return 0
+            }
+            catch {
+                $stepStopwatch.Stop()
+                $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
+                & $module { Write-MaintenanceProgress -CompleteStep }
+                Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
+                Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
+                    -ProcessExitCode $StepExitCode -Message $_.Exception.Message -ActionText $Action.ToString() -Seconds $seconds
+                Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
+                return $StepExitCode
+            }
         }
-        catch {
-            $stepStopwatch.Stop()
-            $seconds = [math]::Round($stepStopwatch.Elapsed.TotalSeconds, 1)
-            & $module { Write-MaintenanceProgress -CompleteStep }
-            Write-Host "$DisplayName fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
-            Write-StepDiagnostic -StepName $DisplayName -Status 'gescheitert' -StepExitCode $StepExitCode `
-                -ProcessExitCode $StepExitCode -Message $_.Exception.Message -ActionText $Action.ToString() -Seconds $seconds
-            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = $StepExitCode" -ForegroundColor Red
-            return $StepExitCode
+        finally {
+            if ($null -eq $previousSyncMarkerPath) {
+                Remove-Item Env:\WINMAINTENANCE_STEP_DONE_MARKER -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:WINMAINTENANCE_STEP_DONE_MARKER = $previousSyncMarkerPath
+            }
+            Remove-Item -LiteralPath $syncMarkerDirectory -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 
@@ -3194,7 +3222,19 @@ catch {
             return $StepExitCode
         }
 
-        Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
+        $partialMessage = ''
+        if (-not [string]::IsNullOrWhiteSpace($completionMarkerPath)) {
+            $partialMessage = & $module {
+                param($Path, $Name)
+                Get-MaintenanceStepPartialSkip -Path $Path -Name $Name
+            } $completionMarkerPath $DisplayName
+        }
+        if ([string]::IsNullOrWhiteSpace($partialMessage)) {
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0" -ForegroundColor Green
+        }
+        else {
+            Write-Host "$DisplayName in $seconds Sekunden abgeschlossen, Exit-Code = 0 ($partialMessage)" -ForegroundColor Yellow
+        }
         return 0
     }
     catch {

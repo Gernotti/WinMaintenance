@@ -119,8 +119,9 @@
 
         $runtime = [TimeSpan]::FromSeconds($wait.ElapsedSeconds).ToString('mm\:ss')
         if ($wait.TimedOut) {
-            "Ubisoft Connect: Zeitlimit nach $runtime erreicht; Ergebnis nicht ermittelbar, Downloads werden beim naechsten Lauf fortgesetzt." |
-                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $timeoutMessage = "Ubisoft Connect: Zeitlimit nach $runtime erreicht; Ergebnis nicht ermittelbar, Downloads werden beim naechsten Lauf fortgesetzt."
+            $timeoutMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $timeoutMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         }
         elseif (-not $wait.SawProcess) {
             "Ubisoft Connect: Launcher nach dem Start nicht beobachtet (Laufzeit $runtime)." |

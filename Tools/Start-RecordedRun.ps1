@@ -54,6 +54,22 @@
     Repo (Standard) nutzt Scripts\WinMaintenance.ps1, Deploy nutzt die
     Einzeldatei-Fassung Deploy\WinMaintenance.ps1 (Arbeitsverzeichnis Deploy).
 
+.PARAMETER Columns
+    Startbreite der ConPTY-Pseudo-Konsole in Spalten (40-500), nur gemeinsam
+    mit -Rows. Die Startgroesse bleibt aktiv, bis sich das sichtbare Fenster
+    tatsaechlich aendert; danach folgt der Recorder wieder dem Fenster.
+    Ohne -Columns/-Rows/-RandomSize startet die Pseudo-Konsole in der
+    aktuellen Fenstergroesse (Rueckfall 120 Spalten x 30 Zeilen).
+
+.PARAMETER Rows
+    Startzeilen der ConPTY-Pseudo-Konsole (10-200), nur gemeinsam mit
+    -Columns.
+
+.PARAMETER RandomSize
+    Zieht bei jedem Aufruf eine neue Startgroesse: 100-140 Spalten, 25-39
+    Zeilen. Nicht gemeinsam mit -Columns/-Rows. Bei Plain-Aufzeichnung ohne
+    Wirkung.
+
 .PARAMETER UseSavedConfig
     Reicht -UseSavedConfig an WinMaintenance weiter.
 
@@ -84,6 +100,12 @@
 
 .EXAMPLE
     & '.\Tools\Start-RecordedRun.ps1' -PS7 -Elevated -Source Deploy
+
+.EXAMPLE
+    & '.\Tools\Start-RecordedRun.ps1' -PS5 -Elevated -Columns 140 -Rows 40
+
+.EXAMPLE
+    & '.\Tools\Start-RecordedRun.ps1' -PS7 -Unelevated -RandomSize
 #>
 [CmdletBinding()]
 param(
@@ -100,6 +122,14 @@ param(
 
     [ValidateSet('Repo', 'Deploy')]
     [string]$Source = 'Repo',
+
+    [ValidateRange(0, 500)]
+    [int]$Columns = 0,
+
+    [ValidateRange(0, 200)]
+    [int]$Rows = 0,
+
+    [switch]$RandomSize,
 
     [switch]$UseSavedConfig,
 
@@ -409,6 +439,29 @@ if ($PS5 -and $PS7) {
 if ($Elevated -and $Unelevated) {
     throw 'Bitte entweder -Elevated oder -Unelevated angeben, nicht beides.'
 }
+$explicitSize = ($Columns -gt 0) -or ($Rows -gt 0)
+if (($Columns -gt 0) -ne ($Rows -gt 0)) {
+    throw 'Bitte -Columns und -Rows nur gemeinsam angeben.'
+}
+if ($explicitSize) {
+    if ($Columns -lt 40 -or $Columns -gt 500) {
+        throw '-Columns muss zwischen 40 und 500 liegen.'
+    }
+    if ($Rows -lt 10 -or $Rows -gt 200) {
+        throw '-Rows muss zwischen 10 und 200 liegen.'
+    }
+}
+if ($RandomSize -and $explicitSize) {
+    throw 'Bitte entweder -RandomSize oder -Columns/-Rows angeben, nicht beides.'
+}
+$sizeRequested = $explicitSize -or $RandomSize
+$sizeIsRandom = $false
+if ($RandomSize) {
+    $Columns = Get-Random -Minimum 100 -Maximum 141
+    $Rows = Get-Random -Minimum 25 -Maximum 40
+    $explicitSize = $true
+    $sizeIsRandom = $true
+}
 if (-not (Test-Path -LiteralPath $scriptPath)) {
     throw "Wartungsskript nicht gefunden: $scriptPath"
 }
@@ -515,6 +568,9 @@ if ($selectedRecorder -eq 'Plain') {
     else {
         Write-Host $plainWarning -ForegroundColor Yellow
     }
+    if ($sizeRequested) {
+        Write-Host 'Die Startgroesse (-Columns/-Rows/-RandomSize) wirkt nur mit ConPTY und entfaellt bei Plain.' -ForegroundColor Yellow
+    }
 }
 
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
@@ -534,6 +590,20 @@ if (-not $isAdmin -and ($ScriptArgument -notcontains '-SkipElevation')) {
 $maintenanceArguments += $ScriptArgument
 
 if ($DryRun) {
+    $sizeDisplay = if ($selectedRecorder -ne 'ConPTY') {
+        'entfaellt (Plain-Aufzeichnung hat keine TUI)'
+    }
+    elseif ($sizeIsRandom) {
+        "$($Columns)x$($Rows) Spalten x Zeilen (zufaellig, Startgroesse; Fenster-Resize folgt weiter)"
+    }
+    elseif ($explicitSize) {
+        "$($Columns)x$($Rows) Spalten x Zeilen (Startgroesse; Fenster-Resize folgt weiter)"
+    }
+    else {
+        'automatisch (aktuelles Fenster, Rueckfall 120 Spalten x 30 Zeilen)'
+    }
+    $sizeArguments = if ($selectedRecorder -eq 'ConPTY' -and $explicitSize) { " --cols $Columns --rows $Rows" } else { '' }
+
     Write-Output "Szenario    : $engineLabel, $contextLabel"
     Write-Output "Kontext     : $(if ($contextMatches) { 'passt' } else { 'weicht ab (nur DryRun)' })"
     Write-Output "Quelle      : $Source ($scriptPath)"
@@ -543,9 +613,10 @@ if ($DryRun) {
     }
     Write-Output "Engine      : $enginePath"
     Write-Output "Logordner   : $logDirectory"
+    Write-Output "Groesse     : $sizeDisplay"
     if ($selectedRecorder -eq 'ConPTY') {
         Write-Output "Dateien     : WinMaintenance-ConPTY_<Stempel>.log, WinMaintenance-ConPTY-RawANSI_<Stempel>.log"
-        Write-Output "Kommando    : `"$PythonPath`" `"$recorderPath`" --log-dir `"$logDirectory`" --cwd `"$workingDirectory`" -- `"$enginePath`" $($maintenanceArguments -join ' ')"
+        Write-Output "Kommando    : `"$PythonPath`" `"$recorderPath`" --log-dir `"$logDirectory`" --cwd `"$workingDirectory`"$sizeArguments -- `"$enginePath`" $($maintenanceArguments -join ' ')"
     }
     else {
         Write-Output "Dateien     : WinMaintenance-Mitschnitt-{Console,StdOut,StdErr,Metadaten}_<Stempel>.log"
@@ -571,8 +642,16 @@ if ($targetIsCore -ne $currentIsCore) {
 try {
     if ($selectedRecorder -eq 'ConPTY') {
         $childArguments = @($enginePath) + $maintenanceArguments
-        $recorderArguments = @($recorderPath, '--log-dir', $logDirectory, '--cwd', $workingDirectory, '--') + $childArguments
+        $recorderArguments = @($recorderPath, '--log-dir', $logDirectory, '--cwd', $workingDirectory)
+        if ($explicitSize) {
+            $recorderArguments += @('--cols', [string]$Columns, '--rows', [string]$Rows)
+        }
+        $recorderArguments += @('--') + $childArguments
         Write-Host "ConPTY-Recorder startet: $engineLabel, $contextLabel" -ForegroundColor Cyan
+        if ($explicitSize) {
+            $sizeKind = if ($sizeIsRandom) { 'zufaellige Startgroesse' } else { 'Startgroesse' }
+            Write-Host "Groesse: $($Columns)x$($Rows) Spalten x Zeilen ($sizeKind; Fenster-Resize folgt weiter)" -ForegroundColor Cyan
+        }
         & $PythonPath @recorderArguments
         $exitCode = $LASTEXITCODE
     }

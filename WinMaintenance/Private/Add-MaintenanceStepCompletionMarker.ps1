@@ -18,6 +18,12 @@
         weiterhin als 'uebersprungen'. Nur 'clean' gilt als regulaerer
         Abschluss.
 
+        'partial' bedeutet: Der Schritt ist gelaufen, hat aber einen Unterpunkt
+        bewusst uebersprungen (z. B. Windows-Updates ohne PSWindowsUpdate).
+        Die Zeile enthaelt zusaetzlich als viertes Feld den Grund; der
+        Elternprozess nennt ihn in seiner Abschlussmeldung, wertet den Schritt
+        aber weiterhin als erfolgreich beendet.
+
         Anlass war der Lauf am 26.11.2026: Der Schritt 'Spiele aktualisieren'
         meldete um 17:50:32 'abgeschlossen', der Prozess lief aber weiter;
         nach einem 'n' um 18:11:58 protokollierte der Elternprozess denselben
@@ -39,6 +45,14 @@
         Die Zeile erhaelt dann 'skip' statt 'clean' und gilt nicht als
         regulaerer Abschluss.
 
+    .PARAMETER Partial
+        Ein Unterpunkt des Schritts wurde uebersprungen; die Zeile erhaelt
+        'partial' und den optionalen Grund als viertes Feld.
+
+    .PARAMETER Reason
+        Kurzer Grund fuer 'partial', der in der Markerdatei und spaeter in
+        der Abschlussmeldung des Elternprozesses erscheint.
+
     .EXAMPLE
         Add-MaintenanceStepCompletionMarker -Name 'SFC'
 
@@ -54,7 +68,11 @@
 
         [string]$Path = $env:WINMAINTENANCE_STEP_DONE_MARKER,
 
-        [switch]$SkipActive
+        [switch]$SkipActive,
+
+        [switch]$Partial,
+
+        [string]$Reason
     )
 
     if ([string]::IsNullOrWhiteSpace($Path) -or [string]::IsNullOrWhiteSpace($Name)) {
@@ -62,8 +80,12 @@
     }
 
     try {
-        $state = if ($SkipActive) { 'skip' } else { 'clean' }
+        $state = if ($Partial) { 'partial' } elseif ($SkipActive) { 'skip' } else { 'clean' }
         $line = "{0}`t{1}`t{2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Name, $state
+        if ($Partial -and -not [string]::IsNullOrWhiteSpace($Reason)) {
+            $safeReason = ($Reason -replace "[`t`r`n]+", ' ').Trim()
+            $line = "{0}`t{1}" -f $line, $safeReason
+        }
         [IO.File]::AppendAllText($Path, $line + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
     }
     catch {

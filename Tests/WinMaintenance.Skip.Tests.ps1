@@ -103,6 +103,8 @@ Describe 'Skript: spaetes Ueberspringen und Aufnahmen' {
         $scriptText.Contains('WINMAINTENANCE_STEP_DONE_MARKER') | Should -Be $true
         $scriptText.Contains('WINMAINTENANCE_DIAGNOSTIC_CAPTURE') | Should -Be $true
         $scriptText.Contains('Test-MaintenanceStepCompletionMarker') | Should -Be $true
+        $scriptText.Contains('Get-MaintenanceStepPartialSkip') | Should -Be $true
+        $scriptText.Contains('($partialMessage)') | Should -Be $true
         $scriptText.Contains('Ueberspringen verworfen') | Should -Be $true
         $scriptText.Contains('hatte sich bereits als erledigt gemeldet') | Should -Be $true
         $scriptText.Contains('-CollectSkipped') | Should -Be $true

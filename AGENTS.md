@@ -35,12 +35,15 @@ herstellen.
   `measure-performance.ps1` (Zeitanalyse beider Engines),
   `build-report.py` und `build-performance-report.py` (LibreOffice-Pendants,
   mit dem Python von LibreOffice ausführen), `ConPTY-Recorder.py`
-  (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty) und
+  (Pseudo-Konsole für TUI-Läufe, benötigt pywinpty; Timeline ohne reine
+  TUI-Fortschrittsframes, RawANSI vollständig) und
   `Start-RecordedRun.ps1` (Starter für ConPTY und den einfachen
   Prozessmitschnitt; Engine, Rechtekontext und Quelle `Repo`/`Deploy` über
-  Schalter, automatischer Rückfall auf Plain ohne TUI; in nicht erhöhter Shell
-  erzwingt er `-SkipElevation`, damit kein UAC-Selbstneustart den Mitschnitt
-  verlässt).
+  Schalter, optionale Startgröße `-Columns`/`-Rows` oder `-RandomSize`
+  (100–140 Spalten, 25–39 Zeilen), die nach echtem Fenster-Resize wieder dem
+  Fenster folgt; automatischer Rückfall auf Plain ohne TUI; in nicht erhöhter
+  Shell erzwingt er `-SkipElevation`, damit kein UAC-Selbstneustart den
+  Mitschnitt verlässt).
   Die Aufzeichnungen landen im Benutzerprofil
   neben dem Tageslog: `WinMaintenance-ConPTY_<Stempel>.log` und
   `WinMaintenance-ConPTY-RawANSI_<Stempel>.log` (ConPTY) bzw.

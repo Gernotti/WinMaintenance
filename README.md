@@ -49,8 +49,10 @@ voraus.
   `Update-CliTool` im Benutzerkontext)
 - Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget (Java),
   `store.exe` aus einer aktuellen Microsoft-Store-Version (Store-App-Updates).
-  Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den Schritt
-  mit einer Warnung. Nachinstallation nach Rückfrage:
+  Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den
+  Unterpunkt Windows-Updates mit einer Warnung (EventID 12105); die
+  Abschlusszeile des übergeordneten Schritts nennt die Teilüberspringung.
+  Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
 - Optional: WSL mit einer apt-basierten Distribution (z. B. Ubuntu) für den
   Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
@@ -311,8 +313,9 @@ erhalten. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
 Zeile ist der Abschnitt `Zusammenfassung`. Jeder Schritt endet mit einer
 Abschlusszeile, z. B.
 `=== Datentraegerbereinigung erledigt nach 00:01:14.5 | 2026-11-03 09:35:42 ===`.
-Übersprungene Schritte stehen als `=== Windows Update uebersprungen | … ===`
-mit vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
+Übersprungene Schritte oder Unterpunkte stehen als
+`=== <Name> uebersprungen | … ===` (z. B. `Windows-Updates`) mit
+vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
 (z. B. bei `-WhatIf`), Fehler als `gescheitert` mit `Fehler: …` – damit ist
 auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. Die Ausgaben von `winget`, `sfc`
 und den CLI-Tools werden mit der passenden Codepage dekodiert (`winget` unter
@@ -745,8 +748,13 @@ Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 22) und überspringt den Schritt; der restliche Wartungslauf bleibt
-unberührt. Die Nachinstallation erfolgt nach Rückfrage (siehe
+(Warnung des Schritts 21, EventID 12105) und überspringt den Unterpunkt
+Windows-Updates; der restliche Wartungslauf bleibt unberührt. Die
+Abschlusszeile des Schritts 21 lautet dann
+`Windows Update in <Dauer> Sekunden abgeschlossen, Exit-Code = 0
+(Windows-Updates uebersprungen: PSWindowsUpdate fehlt)` und erscheint gelb
+statt grün; die Teilüberspringung wird über die Markerdatei des Schritts an
+den Elternprozess gemeldet. Die Nachinstallation erfolgt nach Rückfrage (siehe
 `AGENTS.md`, Regel 11). Meldet PSWindowsUpdate nach einer erfolgreichen
 Installation einen Fehler (bekannt: `NullReferenceException` in 2.2.1.5),
 prüft der Schritt erneut, ob noch Updates offen sind. Sind keine mehr
@@ -1196,7 +1204,8 @@ sie für die Dauer des Laufs in `%LOCALAPPDATA%\Ubisoft Game Launcher\settings.y
 aktiviert und danach wieder auf den ursprünglichen Wert gesetzt; alle übrigen
 Zeilen der Datei bleiben unverändert. Ubisoft Connect meldet kein Ergebnis je
 Spiel zurück, deshalb nennt das Log Laufzeit und Erkenntnisstand
-(`Ergebnis je Spiel nicht ermittelbar`). Nur die von diesem Lauf gestarteten
+(`Ergebnis je Spiel nicht ermittelbar`). Ein Zeitlimit wird im Tageslog und
+als Warnung (EventID 11005) protokolliert. Nur die von diesem Lauf gestarteten
 Prozesse werden wieder beendet.
 
 **Epic Games Launcher:** Der Launcher wird über den Deinstallationseintrag
@@ -1525,6 +1534,21 @@ erhöhten Shell erbt das Kind den erhöhten Token direkt. `-Source Repo`
 (Standard) nutzt `Scripts\WinMaintenance.ps1`, `-Source Deploy` die
 Einzeldatei-Fassung `Deploy\WinMaintenance.ps1` mit Arbeitsverzeichnis
 `Deploy`.
+
+Die ConPTY-Konsole startet standardmäßig in der aktuellen Fenstergröße
+(Rückfall 30 Zeilen × 120 Spalten) und folgt Fenster-Resizes live. Mit
+`-Columns` und `-Rows` (Spalten/Zeilen, 40–500 bzw. 10–200) oder `-RandomSize`
+(je Aufruf zufällig 100–140 Spalten und 25–39 Zeilen) lässt sich eine
+**Startgröße** vorgeben: Sie bleibt aktiv, bis sich die Größe des sichtbaren
+Fensters tatsächlich ändert; danach folgt der Recorder wieder dem Fenster.
+Bei Plain-Aufzeichnung (auch automatischem Rückfall) wirkt die Startgröße
+nicht. Der lokale Befehl `/rekorder` nimmt dafür `auto`, `SpaltenxZeilen`
+(z. B. `140x40`) oder `Zufall` entgegen. Die Timeline
+(`WinMaintenance-ConPTY_<Stempel>.log`) enthält nur die normalen
+Konsolenmeldungen; reine TUI-Fortschrittsframes (Cursor speichern/wiederherstellen
+bzw. Vollbild mit ausgeblendetem Cursor) werden ausgeblendet. Die RawANSI-Datei
+enthält weiterhin den vollständigen, exakten Ausgabestrom einschließlich aller
+Frames.
 
 ### Windows-Update-Cache leeren (Unteroption)
 

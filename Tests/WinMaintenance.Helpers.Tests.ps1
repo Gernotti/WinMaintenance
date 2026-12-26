@@ -456,6 +456,27 @@ bei <ScriptBlock>, C:\Temp\WinMaintenanceStep_1234.ps1: Zeile 8
             (Test-MaintenanceStepCompletionMarker -Path '' -Name 'SFC') | Should -Be $false
         }
 
+        It 'vermerkt eine Teilueberspringung mit Grund und liefert ihn zurueck' {
+            $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_marker_' + [guid]::NewGuid().ToString('N') + '.txt')
+
+            try {
+                Add-MaintenanceStepCompletionMarker -Path $path -Name 'Windows Update' -Partial -Reason "Windows-Updates uebersprungen: PSWindowsUpdate fehlt`r`n"
+                Add-MaintenanceStepCompletionMarker -Path $path -Name 'Windows Update' -Partial -Reason 'Zweiter Grund'
+
+                (Test-MaintenanceStepCompletionMarker -Path $path -Name 'Windows Update') | Should -Be $false
+                (Get-MaintenanceStepPartialSkip -Path $path -Name 'Windows Update') | Should -Be 'Zweiter Grund'
+                (Get-MaintenanceStepPartialSkip -Path $path -Name 'SFC') | Should -Be ''
+                $content = Get-Content -LiteralPath $path -Raw
+                $content | Should -Match "Windows Update`tpartial`tWindows-Updates uebersprungen: PSWindowsUpdate fehlt"
+                @(Get-Content -LiteralPath $path).Count | Should -Be 2
+            }
+            finally {
+                Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+            }
+
+            (Get-MaintenanceStepPartialSkip -Path '' -Name 'Windows Update') | Should -Be ''
+        }
+
         It 'Complete-MaintenanceStep vermerkt den Abschluss in der Markerdatei' {
             $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_marker_' + [guid]::NewGuid().ToString('N') + '.txt')
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')

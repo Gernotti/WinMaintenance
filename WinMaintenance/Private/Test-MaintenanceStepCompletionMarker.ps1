@@ -11,7 +11,9 @@
         Eine Zeile mit 'skip' bedeutet, dass beim Abschluss bereits ein
         Ueberspringen oder Abbruch angefordert war; der Schritt hat dann
         gegebenenfalls nur einen Teil seiner Unterpunkte erledigt und gilt
-        nicht als regulaer abgeschlossen.
+        nicht als regulaer abgeschlossen. Zeilen mit 'partial' (Unterpunkt
+        uebersprungen, optional mit Grund im vierten Feld) zaehlen ebenfalls
+        nicht als regulaerer Abschluss.
 
         Der Elternprozess nutzt das, um ein bereits abgeschlossenes Ergebnis
         nicht nachtraeglich als 'uebersprungen' zu protokollieren (Lauf
@@ -48,8 +50,8 @@
 
     try {
         foreach ($line in [IO.File]::ReadAllLines($Path)) {
-            $parts = $line -split "`t", 3
-            if ($parts.Count -eq 3 -and $parts[1].Trim() -eq $Name -and $parts[2].Trim() -eq 'clean') {
+            $parts = $line -split "`t", 4
+            if ($parts.Count -ge 3 -and $parts[1].Trim() -eq $Name -and $parts[2].Trim() -eq 'clean') {
                 return $true
             }
         }

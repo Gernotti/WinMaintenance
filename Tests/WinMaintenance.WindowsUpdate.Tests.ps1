@@ -43,15 +43,18 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
             }
 
             $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $markerFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.marker')
             $originalLog = $script:MaintenanceLogFile
+            $previousMarker = $env:WINMAINTENANCE_STEP_DONE_MARKER
             $script:MaintenanceLogFile = $logFile
+            $env:WINMAINTENANCE_STEP_DONE_MARKER = $markerFile
 
             try {
                 { Install-PendingWindowsUpdate -WarningAction SilentlyContinue } | Should -Not -Throw
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Grund: PSWindowsUpdate fehlt'
-                $log | Should -Match '=== Windows Update uebersprungen \|'
+                $log | Should -Match '=== Windows-Updates uebersprungen \|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
                     $EventId -eq 12105 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
@@ -61,10 +64,22 @@ Describe 'Install-PendingWindowsUpdate (PSWindowsUpdate-Verfuegbarkeit)' {
                 Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
                     $EventId -eq 12100
                 }
+
+                $marker = Get-Content -LiteralPath $markerFile -Raw
+                $marker | Should -Match "Windows Update`tpartial`tWindows-Updates uebersprungen: PSWindowsUpdate fehlt"
+                (Get-MaintenanceStepPartialSkip -Path $markerFile -Name 'Windows Update') | Should -Be 'Windows-Updates uebersprungen: PSWindowsUpdate fehlt'
+                (Test-MaintenanceStepCompletionMarker -Path $markerFile -Name 'Windows Update') | Should -Be $false
             }
             finally {
                 $script:MaintenanceLogFile = $originalLog
+                if ($null -eq $previousMarker) {
+                    Remove-Item Env:\WINMAINTENANCE_STEP_DONE_MARKER -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:WINMAINTENANCE_STEP_DONE_MARKER = $previousMarker
+                }
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $markerFile -Force -ErrorAction SilentlyContinue
             }
         }
 

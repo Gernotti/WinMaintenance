@@ -21,6 +21,17 @@ Der Recorder ist fuer echte TUI-Laeufe gedacht: Die Konsole bleibt bedienbar,
 die TUI wird weitergereicht. Zeitstempel beziehen sich auf den Zeitpunkt, an
 dem ein Ausgabeblock beim Recorder ankommt; sub-Sekunden-Abweichungen sind
 moeglich und fuer den Vergleich mit dem Tageslog unkritisch.
+
+Mit --cols und --rows startet die Pseudo-Konsole in einer expliziten Groesse
+(Spalten x Zeilen). Diese Startgroesse bleibt aktiv, bis sich die Groesse des
+sichtbaren Fensters tatsaechlich aendert; danach folgt der Recorder wieder dem
+Fenster. Ohne Angabe startet die Pseudo-Konsole in der aktuellen Fenstergroesse
+(Rueckfall 120 Spalten x 30 Zeilen).
+
+Die Timeline enthaelt nur die normalen Konsolenmeldungen; reine
+TUI-Fortschrittsframes (Cursor speichern/wiederherstellen bzw. Vollbild mit
+ausgeblendetem Cursor) werden ausgeblendet. Die RawANSI-Datei enthaelt
+weiterhin den vollstaendigen, exakten Ausgabestrom inklusive aller Frames.
 """
 
 from __future__ import annotations
@@ -50,9 +61,9 @@ except ImportError as exc:  # pragma: no cover - dependency check
 
 
 ANSI_RE = re.compile(
-    r"\x1b\[[0-?]*[ -/]*[@-~]"      # CSI
-    r"|\x1b\][^\x07]*(?:\x07|\x1b\\)"  # OSC
-    r"|\x1b[@-_]"                   # einfache ESC-Sequenzen
+    r"\x1b\[[0-?]*[ -/]*[@-~]"          # CSI
+    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC (nicht gierig ueber mehrere Titel)
+    r"|\x1b[@-_]"                       # einfache ESC-Sequenzen
 )
 
 # Anfragen, die ein echtes Terminal beantworten muss. Ohne Antwort wartet
@@ -145,6 +156,102 @@ def clean_for_timeline(text: str) -> str:
     return text
 
 
+class TimelineFilter:
+    """Filtert TUI-Fortschrittsframes fuer die Timeline aus dem Ausgabestrom.
+
+    Die TUI zeichnet ihre Fortschrittsbereiche per Cursor-Speichern/-Wieder-
+    herstellen (ESC 7 ... ESC 8) oder als Vollbild mit ausgeblendetem Cursor
+    (CSI ?25l ... ?25h). Diese Rahmen enthalten nur Neuzeichnungen des bereits
+    sichtbaren Bildschirms und wuerden die Timeline mit aneinandergeklebten
+    alten Bildschirmzeilen fluten. Der Filter verwirft solche Rahmen und
+    entfernt uebrige ANSI-Sequenzen; normaler Text (Meldungen, Zusammenfassung)
+    bleibt vollstaendig erhalten. RawANSI wird davon nicht beruehrt.
+
+    Der Zustand bleibt ueber Ausgabeblocks erhalten, damit auch ueber
+    Blockgrenzen geteilte Sequenzen korrekt erkannt werden.
+    """
+
+    def __init__(self):
+        self._saved_cursor_depth = 0
+        self._cursor_hidden = False
+        self._pending = ""
+
+    @property
+    def suppressed(self) -> bool:
+        return self._saved_cursor_depth > 0 or self._cursor_hidden
+
+    def feed(self, text: str) -> str:
+        data = self._pending + text
+        self._pending = ""
+        out = []
+        i = 0
+        length = len(data)
+        while i < length:
+            ch = data[i]
+            if ch == "\x1b":
+                if i + 1 >= length:
+                    self._pending = data[i:]
+                    break
+                nxt = data[i + 1]
+                if nxt == "7":
+                    self._saved_cursor_depth += 1
+                    i += 2
+                    continue
+                if nxt == "8":
+                    if self._saved_cursor_depth > 0:
+                        self._saved_cursor_depth -= 1
+                    i += 2
+                    continue
+                if nxt == "[":
+                    j = i + 2
+                    while j < length and ("0" <= data[j] <= "?" or " " <= data[j] <= "/"):
+                        j += 1
+                    if j >= length:
+                        self._pending = data[i:]
+                        break
+                    sequence = data[i:j + 1]
+                    if sequence == "\x1b[?25l":
+                        self._cursor_hidden = True
+                    elif sequence == "\x1b[?25h":
+                        self._cursor_hidden = False
+                    i = j + 1
+                    continue
+                if nxt == "]":
+                    j = i + 2
+                    end = -1
+                    while j < length:
+                        if data[j] == "\x07":
+                            end = j + 1
+                            break
+                        if data[j] == "\x1b" and j + 1 < length and data[j + 1] == "\\":
+                            end = j + 2
+                            break
+                        if data[j] == "\x1b" and j + 1 >= length:
+                            break
+                        j += 1
+                    if end < 0:
+                        self._pending = data[i:]
+                        break
+                    i = end
+                    continue
+                if " " <= nxt <= "/":
+                    j = i + 2
+                    while j < length and " " <= data[j] <= "/":
+                        j += 1
+                    if j >= length:
+                        self._pending = data[i:]
+                        break
+                    i = j + 1
+                    continue
+                # Einfache Zweizeichen-Escape-Sequenz.
+                i += 2
+                continue
+            if not self.suppressed:
+                out.append(ch)
+            i += 1
+        return "".join(out)
+
+
 def write_timeline_line(handle, timestamp: str, line: str):
     handle.write(f"[{timestamp}] {line}\n")
     handle.flush()
@@ -195,6 +302,8 @@ def main() -> int:
                         help="Zielordner fuer die Protokolle (Standard: Benutzerprofil)")
     parser.add_argument("--cwd", default=os.getcwd(), help="Arbeitsverzeichnis des Kindprozesses")
     parser.add_argument("--no-input", action="store_true", help="Tastatureingabe nicht weiterleiten (nur Ausgabe testen)")
+    parser.add_argument("--cols", type=int, help="Startbreite in Spalten (nur gemeinsam mit --rows, 40-500)")
+    parser.add_argument("--rows", type=int, help="Startzeilen (nur gemeinsam mit --cols, 10-200)")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Kommando nach '--'")
     args = parser.parse_args()
 
@@ -204,20 +313,38 @@ def main() -> int:
     if not command:
         parser.error("Kein Kommando angegeben. Beispiel: -- pwsh -NoProfile -File script.ps1")
 
+    if (args.cols is None) != (args.rows is None):
+        parser.error("--cols und --rows bitte nur gemeinsam angeben.")
+    if args.cols is not None:
+        if args.cols < 40 or args.cols > 500:
+            parser.error("--cols muss zwischen 40 und 500 liegen.")
+        if args.rows < 10 or args.rows > 200:
+            parser.error("--rows muss zwischen 10 und 200 liegen.")
+
     log_dir = os.path.abspath(os.path.expanduser(args.log_dir))
     os.makedirs(log_dir, exist_ok=True)
     stamp, timeline_path, raw_path = _recording_paths(log_dir)
 
     try:
-        size = shutil.get_terminal_size(fallback=(120, 30))
-        rows, cols = size.lines, size.columns
+        window_size = shutil.get_terminal_size(fallback=(120, 30))
+        window_rows, window_cols = window_size.lines, window_size.columns
     except Exception:
-        rows, cols = 30, 120
+        window_rows, window_cols = 30, 120
+
+    explicit_size = args.cols is not None
+    if explicit_size:
+        rows, cols = args.rows, args.cols
+    else:
+        rows, cols = window_rows, window_cols
 
     print("ConPTY-Recorder")
     print(f"Stempel: {stamp}")
     print(f"Kommando: {' '.join(command)}")
     print(f"Arbeitsverzeichnis: {args.cwd}")
+    if explicit_size:
+        print(f"Startgroesse: {cols} Spalten x {rows} Zeilen (explizit, Fenster {window_cols}x{window_rows})")
+    else:
+        print(f"Startgroesse: {cols} Spalten x {rows} Zeilen (Fenster)")
     print(f"Timeline: {timeline_path}")
     print(f"Rohausgabe: {raw_path}")
     sys.stdout.flush()
@@ -227,16 +354,23 @@ def main() -> int:
     reader = None
     raw = None
     timeline = None
+    timeline_filter = TimelineFilter()
 
     try:
         raw = open(raw_path, "w", encoding="utf-8", errors="replace", newline="")
         timeline = open(timeline_path, "w", encoding="utf-8", errors="replace", newline="\n")
         timeline.write(f"=== ConPTY-Start: {_dt.datetime.now().isoformat()} ===\n")
         timeline.write(f"=== Kommando: {' '.join(command)} ===\n")
+        timeline.write(
+            f"=== Groesse: {cols}x{rows} Spalten x Zeilen "
+            f"(Start: {'explizit' if explicit_size else 'Fenster'}, Fenster: {window_cols}x{window_rows}) ===\n"
+        )
+        timeline.write("=== Timeline: TUI-Fortschrittsframes ausgeblendet (vollstaendige Rohausgabe in RawANSI) ===\n")
         timeline.flush()
 
         pty = PtyProcess.spawn(command, cwd=os.path.abspath(args.cwd), dimensions=(rows, cols))
         write_lock = threading.Lock()
+        timeline_lock = threading.Lock()
 
         def send_input(data):
             if not data:
@@ -284,19 +418,27 @@ def main() -> int:
                     raw.write(text)
                     raw.flush()
 
-                    cleaned = clean_for_timeline(text)
+                    cleaned = clean_for_timeline(timeline_filter.feed(text))
                     if cleaned:
-                        for line in cleaned.split("\n"):
-                            line = line.rstrip("\t")
-                            if line:
-                                write_timeline_line(timeline, now, line)
+                        with timeline_lock:
+                            for line in cleaned.split("\n"):
+                                line = line.rstrip("\t")
+                                if line.strip():
+                                    write_timeline_line(timeline, now, line)
             finally:
                 done.set()
 
         reader = threading.Thread(target=read_output, name="conpty-reader", daemon=True)
         reader.start()
 
-        last_size = (rows, cols)
+        # Basis ist die beim Start sichtbare Fenstergroesse. Eine explizite
+        # Startgroesse bleibt aktiv, bis sich das Fenster tatsaechlich aendert;
+        # erst dann wird die Pseudo-Konsole auf die neue Fenstergroesse gesetzt.
+        # Achtung: shutil.get_terminal_size erwartet den Rueckfall als
+        # (Spalten, Zeilen), Vergleiche laufen dagegen als (Zeilen, Spalten).
+        last_window_rows = window_rows
+        last_window_cols = window_cols
+        last_applied_size = (rows, cols)
         with ConsoleMode():
             while not done.is_set() and pty.isalive():
                 if not args.no_input and msvcrt is not None:
@@ -327,10 +469,20 @@ def main() -> int:
                         pass
 
                 try:
-                    size = shutil.get_terminal_size(fallback=last_size)
-                    if (size.lines, size.columns) != last_size:
-                        last_size = (size.lines, size.columns)
-                        pty.setwinsize(last_size[0], last_size[1])
+                    size = shutil.get_terminal_size(fallback=(last_window_cols, last_window_rows))
+                    current_rows, current_cols = size.lines, size.columns
+                    if (current_rows, current_cols) != (last_window_rows, last_window_cols):
+                        last_window_rows, last_window_cols = current_rows, current_cols
+                        if (last_window_rows, last_window_cols) != last_applied_size:
+                            pty.setwinsize(last_window_rows, last_window_cols)
+                            last_applied_size = (last_window_rows, last_window_cols)
+                            now_text = _dt.datetime.now().isoformat()
+                            with timeline_lock:
+                                timeline.write(
+                                    f"=== Groesse geaendert: {last_window_cols}x{last_window_rows} Spalten x Zeilen "
+                                    f"({now_text}) ===\n"
+                                )
+                                timeline.flush()
                 except Exception:
                     pass
                 time.sleep(0.01)
@@ -341,8 +493,9 @@ def main() -> int:
         if exit_code is None:
             exit_code = 0 if not pty.isalive() else -1
         now = _dt.datetime.now().isoformat()
-        timeline.write(f"=== ConPTY-Ende: {now}, ExitCode={exit_code} ===\n")
-        timeline.flush()
+        with timeline_lock:
+            timeline.write(f"=== ConPTY-Ende: {now}, ExitCode={exit_code} ===\n")
+            timeline.flush()
         print()
         print(f"=== ConPTY-Ende: {now}, ExitCode={exit_code} ===")
         print(f"Timeline: {timeline_path}")

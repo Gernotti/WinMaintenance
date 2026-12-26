@@ -1,8 +1,26 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 25. Dezember 2026 · Aktuelle Version: 0.64.0
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.1
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
+
+
+## 0.64.1 – 2026-12-26
+
+### Bugfix
+
+- Ubisoft Connect: Ein erreichtes Zeitlimit protokolliert `Invoke-UbisoftConnectUpdate` jetzt zusaetzlich als Warnung (EventID 11005) im EventLog, analog zu Meta Horizon Link. Anlass war der Reallauf vom 25.12.2026, in dem das Zeitlimit nur im Tageslog stand.
+- Windows Update: `Install-PendingWindowsUpdate` vermerkt eine fehlende PSWindowsUpdate-Installation als Teilueberspringung des Unterpunkts Windows-Updates (`Windows-Updates uebersprungen: PSWindowsUpdate fehlt`) in der Markerdatei des Schritts. Der neue private Helfer `Get-MaintenanceStepPartialSkip` liest den Grund; `Invoke-MaintenanceStep` nennt ihn in der Abschlusszeile (gelb statt gruen). Die reine Tageslog-Ausgabe lautet `Windows-Updates uebersprungen` (vorher `Windows Update uebersprungen`); EventID 12105 bleibt Warnung des Schritts 21. `Add-MaintenanceStepCompletionMarker` unterstuetzt dafuer `-Partial` und `-Reason`.
+- ConPTY-Timeline: `Tools\ConPTY-Recorder.py` blendet reine TUI-Fortschrittsframes ueber `TimelineFilter` aus (Cursor speichern/wiederherstellen `ESC 7`/`ESC 8` und Vollbild mit ausgeblendetem Cursor `CSI ?25l`/`?25h`); regulaere Konsolenmeldungen bleiben erhalten, RawANSI bleibt der vollstaendige exakte Strom. Die OSC-Bereinigung ist nicht mehr gierig ueber mehrere Titel hinweg.
+
+### Werkzeuge
+
+- Aufzeichnung: `Start-RecordedRun.ps1` und `ConPTY-Recorder.py` unterstuetzen eine optionale Startgroesse (`-Columns`/`-Rows` oder `-RandomSize` mit 100–140 Spalten und 25–39 Zeilen je Aufruf; im `/rekorder`-Befehl `auto`, `SpaltenxZeilen` oder `Zufall`). Die Startgroesse bleibt aktiv, bis sich die Fenstergroesse tatsaechlich aendert; danach folgt die Pseudo-Konsole wieder dem Fenster. Der Recorder protokolliert Startgroesse und spaetere Resizes in der Timeline.
+
+### Projektpflege
+
+- **Tests:** Pester-Faelle fuer Ubisoft-Zeitlimit-Warnung 11005, Teilueberspringungs-Marker samt Rueckgabe, Windows-Updates-Logbezeichnung sowie einen synthetischen ConPTY-Lauf mit ausgeblendeten TUI-Frames und vollstaendigem RawANSI ergaenzt.
+- **Doku:** EVENTIDS, README, AGENTS, Manifest-ReleaseNotes und Deploy-Bundle 0.64.1 aktualisiert.
 
 
 ## 0.64.0 – 2026-12-25
