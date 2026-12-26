@@ -199,7 +199,7 @@ function Get-TuiDetailOverlayLine {
     }
     if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag)) {
         $entryWord = if ([int]$descriptor.ListCount -eq 1) { 'Eintrag' } else { 'Einträge' }
-        $fields += [pscustomobject]@{ Label = 'Liste'; Value = ("$($descriptor.ListCount) $entryWord · Enter bearbeitet") }
+        $fields += [pscustomobject]@{ Label = 'Liste'; Value = ("$($descriptor.ListCount) $entryWord · EINFÜGEN bearbeitet") }
     }
     $fields += [pscustomobject]@{ Label = 'Wirkung'; Value = [string]$descriptor.Description }
 
@@ -353,7 +353,7 @@ function ConvertTo-TuiDetailScreen {
         ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start gesperrt   Esc/C = Abbruch'
     }
     else {
-        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start (Liste: Bearbeiten)   Esc/C = Abbruch'
+        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start   EINFÜGEN=Liste   Esc/C = Abbruch'
     }
     $legendActions = ' ↑/↓ = Auswahl   Leer = Schalten   Ende = Detailblock   F2=Sichern   F5=Standard   J=JSON'
     $legendRows = @(New-TuiWrappedLegendRow -Lines @($legendKeys, $legendActions) -MaxLength $maxLength -Bar $bar)

@@ -78,6 +78,14 @@
         elseif ($value -is [string]) {
             $literal = "'" + $value.Replace("'", "''") + "'"
         }
+        elseif ($value -is [System.Array]) {
+            $arrayItems = @($value)
+            $stringItems = @($arrayItems | Where-Object { $_ -is [string] })
+            if ($stringItems.Count -eq $arrayItems.Count) {
+                $formattedItems = @($arrayItems | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" })
+                $literal = '@(' + ($formattedItems -join ', ') + ')'
+            }
+        }
 
         $result += [pscustomobject]@{
             Name = $name

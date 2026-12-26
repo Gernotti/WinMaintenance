@@ -384,13 +384,13 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
 Describe 'TUI-Rendering: Detaileinstellungen' {
 
-    It 'zeigt die Details-Spalte und Linkmarker nur bei den 14 feinkonfigurierbaren Punkten' {
+    It 'zeigt die Details-Spalte und Linkmarker nur bei den 15 feinkonfigurierbaren Punkten' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         (Get-RowText $rows[3]).Contains('Details') | Should -Be $true
-        @($stepRows | Where-Object { (Get-RowText $_) -match '›\s*$' }).Count | Should -Be 14
+        @($stepRows | Where-Object { (Get-RowText $_) -match '›\s*$' }).Count | Should -Be 15
         (Get-RowText $stepRows[1]) | Should -Not -Match '›'
         (Get-RowText $stepRows[0]) | Should -Match '›\s*$'
 
@@ -401,7 +401,7 @@ Describe 'TUI-Rendering: Detaileinstellungen' {
         (Get-RowText $selectedMarkers[0]) | Should -Match 'SFC ScanNow'
         @($rows | Where-Object {
                 @($_.segments | Where-Object { $_.text -eq '›' -and -not $_.underline }).Count -gt 0
-            }).Count | Should -Be 13
+            }).Count | Should -Be 14
     }
 
     It 'zeigt die Detaileinstellungen mit Kontextspalte und vollbreiten Hinweisen' {
@@ -563,7 +563,7 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
                 Select-Object -Unique)
 
         # Ausnahmen: Funktionen aus dem WinMaintenance-Modul, das TUI.ps1 selbst laedt.
-        $ausnahmen = @('Confirm-WslSudoCredential')
+        $ausnahmen = @('Confirm-WslSudoCredential', 'Get-AdditionalProgramCatalog')
 
         $fehlend = @()
         foreach ($name in $aufrufe) {

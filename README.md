@@ -133,29 +133,39 @@ WinMaintenance-Logs löschen ist davon entkoppelt.
 
 ### Detaileinstellungen (zweite TUI-Seite)
 
-Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 14 feinkonfigurierbare
-Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #4
-Bloatware deinstallieren, #5 Java-Updates, #6 MiKTeX/LaTeX Update, #8 Spiele
-aktualisieren, #10 Conda Update (Python), #11 CLI-Tools aktualisieren, #12
-Datentraegerbereinigung, #15 Remote Linux aktualisieren, #16 Benutzereigene
-Skripts, #18 Defender Update + Schnellscan, #19 Spybot-Update, #20 Microsoft
-Store Updates, #21 Windows Update). Die Punkte #2, #3, #7, #9, #13, #14 und #17
-haben keine Unterpunkte und damit weder `›` noch eine Detailseite. Der Marker
-ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
+Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 15 feinkonfigurierbare
+Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #3
+Zusatzprogramme aktualisieren, #4 Bloatware deinstallieren, #5 Java-Updates, #6
+MiKTeX/LaTeX Update, #8 Spiele aktualisieren, #10 Conda Update (Python), #11
+CLI-Tools aktualisieren, #12 Datentraegerbereinigung, #15 Remote Linux
+aktualisieren, #16 Benutzereigene Skripts, #18 Defender Update + Schnellscan,
+#19 Spybot-Update, #20 Microsoft Store Updates, #21 Windows Update). Die Punkte
+#2, #7, #9, #13, #14 und #17 haben keine Unterpunkte und damit weder `›` noch
+eine Detailseite. Der Marker ist nur in der aktuell ausgewählten Zeile
+unterstrichen (ANSI).
 
 - `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes; bei
   Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
   Hauptbild zurück. Auf der Detailseite springt `Bild↓` zum nächsten
   feinkonfigurierbaren Punkt (zyklisch), `↑`/`↓` wählen eine Option und die
-  Leertaste schaltet sie. Auf der Zeile **Benutzerdefinierte Verzeichnisse**
-  und bei **Benutzereigene Skripts** öffnet `Enter` ein Eingabefenster (ein
-  Eintrag pro Zeile; `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
+  Leertaste schaltet sie. `Enter` startet auf Detailseiten die Wartung (bei
+  gesperrtem Start erscheint nur die Blockiermeldung). Auf der Zeile
+  **Benutzerdefinierte Verzeichnisse** und bei **Benutzereigene Skripts** öffnet
+  `EINFÜGEN` ein Eingabefenster (ein Eintrag pro Zeile; im Editor fügt `Enter`
+  eine neue Zeile ein, `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
   ein). `Tab` wechselt weiterhin im Hauptbild in die rechte Unteroptionen-Spalte.
 - `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
   Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
   Schlüssel, Status, Abhängigkeit, Typ, ggf. Regel und Wirkung. Die Hinweise
   unter der Liste nutzen die volle Bildschirmbreite.
+- Die Detailseite von **#3 Zusatzprogramme aktualisieren** listet alle 31
+  Programme des gemeinsamen Katalogs (30 winget-Programme und LibreOffice) mit
+  Anzeigename und Update-Weg. Jedes Programm ist einzeln mit der Leertaste
+  abwählbar; standardmäßig sind alle ausgewählt, auch neue Katalogeinträge.
+  Abgewählte Programme stehen in `additionalProgramsDisabled` (`winget:<ID>`
+  bzw. `libreoffice`); nicht installierte Programme werden weiterhin
+  übersprungen, sind alle abgewählt, wird der Schritt mit Warnung übersprungen.
 - Aufgefächerte Optionen (Standardwerte in Klammern): #1 DISM RestoreHealth
   (aus) und SFC zweiter Durchlauf (`auto`); #4 16 Bloatware-Programme
   einzeln (an) sowie die zwei Autostart-Unterpunkte Java Auto Updater (jusched)
@@ -190,7 +200,9 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Reparatur) und `devCache` (Standard `auto`: folgt der
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
   die 21 TUI-Hauptschritte, 58 Detailoptionen sowie die Listen
-  `cleanupCustomDirectories` und `userScripts`; DISM RestoreHealth und SFC
+  `cleanupCustomDirectories`, `additionalProgramsDisabled` und `userScripts`;
+  `additionalProgramsDisabled` ist die Liste der abgewählten stabilen
+  Programm-Ids; DISM RestoreHealth und SFC
   zweiter Durchlauf sind Detailoptionen zu #1, benutzerdefinierte Verzeichnisse
   und Entwickler-Caches zu #12 und zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
   `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
@@ -208,10 +220,11 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Zusatz-Unteroptionen aus (`javaStopProcesses`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
   `condaAllEnvironments`, `cleanupOldLogs`, `cleanupCustomDirectoriesEnabled`);
-  `-IncludeAllOptions` schaltet diese ein. Benutzereigene Skripts führt
-  `-AllSteps` nur mit `-IncludeAllOptions` aus. DISM RestoreHealth ist bei
-  `-AllSteps` aktiv; die abgeleiteten Modi `sfcSecondPass` und `devCache`
-  bleiben auf `auto`.
+  `-IncludeAllOptions` schaltet diese ein. `-AllSteps` setzt außerdem
+  `additionalProgramsDisabled` auf den Standard zurück (alle Zusatzprogramme
+  ausgewählt). Benutzereigene Skripts führt `-AllSteps` nur mit
+  `-IncludeAllOptions` aus. DISM RestoreHealth ist bei `-AllSteps` aktiv; die
+  abgeleiteten Modi `sfcSecondPass` und `devCache` bleiben auf `auto`.
 
 **Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
 ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
@@ -760,7 +773,7 @@ Einträge, im EventLog die Warnung 2017.
 `Update-AdditionalProgram` ist Schritt 3 (`Zusatzprogramme aktualisieren`,
 TUI-Position #3, Gruppe `Updates`, standardmäßig aktiv, Watchdog 30 Minuten).
 Der Schritt umfasst die feste winget-Auswahl in
-`Private/Get-WingetUpdateDefinition.ps1` mit 30 Programmen aus dem
+`Private/Get-AdditionalProgramDefinition.ps1` mit 30 Programmen aus dem
 Programm-Inventar vom 22.12.2026: 23 aus der Rubrik `sinnvoll automatisierbar`
 (7-Zip, AllDup, Anki, Arduino IDE, calibre, Everything, FreeTube, Futuremark
 SystemInfo, IrfanView, KVIrc, Mp3tag, qFlipper, Raspberry Pi Imager, Registry
@@ -774,6 +787,17 @@ Support Tool). Bewusst nicht aufgenommen sind `aMule`, `EliteG19s`,
 `Virtual Desktop Service` wird über den Streamer aktualisiert,
 `Total Commander 64+32-bit` ist nur der zweite Registry-Eintrag derselben
 Installation.
+
+Der gemeinsame Katalog `Get-AdditionalProgramCatalog` ergänzt LibreOffice als
+Eintrag `libreoffice` und kennzeichnet winget-Programme als `winget:<ID>`.
+`Get-WingetUpdateDefinition` delegiert an die feste Liste und behält den
+Integrationstest-Schalter `WINMAINTENANCE_TEST_WINGET_APPS=1`. In den
+Detaileinstellungen von #3 lässt sich jedes dieser Programme einzeln abwählen
+(`additionalProgramsDisabled`); die Ausführung überspringt die abgewählten
+Einträge über `-ExcludeId` und nennt sie in der Bilanz als `abgewaehlt`. Fehlt
+winget, läuft LibreOffice weiter; ist nur LibreOffice abgewählt, laufen die
+winget-Programme weiter. Sind alle Programme abgewählt, wird der Schritt mit
+Warnung 10302 übersprungen.
 
 Der Schritt läuft im erhöhten Hauptprozess; ohne Erhöhung wird er mit Warnung
 10302 übersprungen (keine UAC-Abfrage). Je winget-Programm prüft er zuerst, ob
@@ -1657,8 +1681,9 @@ Unter **Datenträgerbereinigung** führt die Detailzeile **Benutzerdefinierte
 Verzeichnisse** eine Liste von Verzeichnissen, die samt Inhalt und dem
 Verzeichnis selbst entfernt werden – leer oder nicht leer. Initial ist
 `%USERPROFILE%\Documents\temp\` eingetragen; der Punkt ist bei nicht leerer
-Liste standardmäßig aktiv und bei leerer Liste aus. `Enter` öffnet den
-mehrzeiligen Editor, `Leertaste` schaltet den Punkt bei nicht leerer Liste um.
+Liste standardmäßig aktiv und bei leerer Liste aus. `EINFÜGEN` öffnet den
+mehrzeiligen Editor (dort bleibt `Enter` für eine neue Zeile zuständig),
+`Leertaste` schaltet den Punkt bei nicht leerer Liste um.
 Manuelles Abwählen bleibt erhalten; wird die Liste geleert und später wieder
 gefüllt, startet der Punkt erneut aktiviert. Gespeichert werden
 `cleanupCustomDirectories` (Liste) und `cleanupCustomDirectoriesEnabled`.
@@ -1704,7 +1729,8 @@ Der neue Hauptpunkt **Benutzereigene Skripts** (#16, Step-ID `UserScripts`)
 steht direkt vor der Defragmentierung und ist standardmäßig **aus**. In den
 Detaileinstellungen von #16 wird jedes konfigurierte Skript einzeln mit
 Name, Pfad und Hinweis `Admin` oder `Benutzer` aufgeführt und per Leertaste
-ein-/ausgeschaltet; `Enter` öffnet den Listeneditor. Dort steht ein Skript pro
+ein-/ausgeschaltet; auf der Detailseite startet `Enter` die Wartung, `EINFÜGEN`
+öffnet den Listeneditor (dort fügt `Enter` eine neue Zeile ein). Dort steht ein Skript pro
 Zeile im Format `Name | Pfad | Admin | Parameter` (`ja`/`nein` für Admin, das
 Parameterfeld ist optional und darf Kommandozeilenargumente inklusive
 Anführungszeichen enthalten); `%USERPROFILE%` und andere Umgebungsvariablen sind

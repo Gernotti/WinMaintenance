@@ -1047,7 +1047,7 @@ function Get-TuiDetailOptionDefinition {
         Gated = $true; RequiresElevation = $false
         ConfigKey = 'cleanupCustomDirectoriesEnabled'
         ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
-        Hint = 'Enter = bearbeiten · 1 Eintrag'
+        Hint = 'EINFÜGEN = bearbeiten · 1 Eintrag'
         Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten.'
     }
     $options += @{
@@ -1123,6 +1123,7 @@ function Get-TuiDetailStepList {
     param()
 
     $defined = @(Get-TuiDetailOptionDefinition | ForEach-Object { [string]$_.StepId } | Select-Object -Unique)
+    if ($defined -notcontains 'AdditionalPrograms') { $defined += 'AdditionalPrograms' }
     if ($defined -notcontains 'UserScripts') { $defined += 'UserScripts' }
     $ids = @()
     foreach ($step in (Get-TuiStepDefinition)) {
@@ -1141,7 +1142,7 @@ function Test-TuiDetailStep {
     param(
         [string]$StepId
     )
-    if ($StepId -eq 'UserScripts') { return $true }
+    if ($StepId -eq 'UserScripts' -or $StepId -eq 'AdditionalPrograms') { return $true }
     return (@(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId }).Count -gt 0)
 }
 
@@ -1174,6 +1175,7 @@ function Get-TuiDetailStepNote {
     )
     switch ($StepId) {
         'Sfc1' { return 'Hinweis: DISM RestoreHealth ist wie bisher im Hauptbild als Unteroption sichtbar. SFC (zweiter Durchlauf) ist hier eigenständig schaltbar und läuft nur nach gemeldeter Reparatur.' }
+        'AdditionalPrograms' { return 'Hinweis: Jedes Zusatzprogramm und LibreOffice lässt sich einzeln mit der Leertaste abwählen. Nicht installierte Programme werden weiterhin übersprungen; sind alle abgewählt, wird der Schritt übersprungen.' }
         'Bloatware' { return 'Hinweis: Jedes der 16 Programme kann einzeln von der Entfernung ausgenommen werden. Die zwei Autostart-Unterpunkte (Java Auto Updater, JackettService) deaktivieren ihre Autostart-Einträge bzw. den Jackett-Dienst; nicht installierte Einträge werden übersprungen. „Bloatware-Autostarts deaktivieren“ schaltet alle Autostart-Unterpunkte zusammen.' }
         'Java' { return 'Hinweis: „Java zum Updaten forciert beenden“ beendet laufende JRE-8-Prozesse vor dem Update; nur bei aktivem Hauptpunkt wirksam.' }
         'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
@@ -1181,7 +1183,7 @@ function Get-TuiDetailStepNote {
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
-        'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. Enter öffnet die Liste (Name | Pfad | Admin ja/nein); Leertaste schaltet das markierte Skript. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
+        'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. EINFÜGEN öffnet die Liste (Name | Pfad | Admin ja/nein | Parameter); Leertaste schaltet das markierte Skript. Enter startet die Wartung. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
         'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
         'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
@@ -1225,6 +1227,79 @@ function Get-TuiDevCacheStoredValue {
     if ($mode -eq 'off') { return $false }
     $diskIndex = Find-TuiStepIndex -State $State -Id 'DiskCleanup'
     return ($diskIndex -ge 0 -and [bool]$State.steps[$diskIndex].enabled)
+}
+
+function Get-TuiAdditionalProgramDetailDescriptor {
+    <#
+    .SYNOPSIS
+        Liefert eine dynamische Detailzeile fuer ein Zusatzprogramm.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    $stepIndex = Find-TuiStepIndex -State $State -Id 'AdditionalPrograms'
+    if ($stepIndex -lt 0) { return $null }
+    $catalog = @($State.additionalProgramCatalog | Where-Object { $null -ne $_ })
+    if ($Index -lt 0 -or $Index -ge $catalog.Count) { return $null }
+    $program = $catalog[$Index]
+    $step = $State.steps[$stepIndex]
+    $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
+    $stepEnabled = [bool]$step.enabled
+    $programId = [string]$program.Id
+    $disabledIds = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
+    $selected = -not ($disabledIds -contains $programId)
+    $usable = $stepAvailable -and $stepEnabled
+    $effective = $selected -and $usable
+    $unavailableReason = ''
+    if (-not $stepAvailable) { $unavailableReason = 'Hauptpunkt nicht verfuegbar' }
+    elseif (-not $stepEnabled) { $unavailableReason = 'Hauptpunkt ist aus' }
+    $statusText = if ($effective) { 'an · schaltbar' }
+    elseif ($usable) { 'aus · schaltbar' }
+    else { "aus · gesperrt ($unavailableReason)" }
+    if (-not $selected -and $usable) { $statusText = 'aus · schaltbar' }
+    $hint = if ($program.PSObject.Properties.Name -contains 'Hint') { [string]$program.Hint } else { [string]$program.Reference }
+
+    return [pscustomobject]@{
+        StepId = 'AdditionalPrograms'
+        StepNumber = $stepIndex + 1
+        StepName = [string]$step.name
+        StepGroup = [string]$step.group
+        StepEnabled = $stepEnabled
+        StepAvailable = $stepAvailable
+        Flag = "additionalProgramsDisabled[$Index]"
+        Label = [string]$program.Name
+        Hint = $hint
+        Description = "Aktualisiert $([string]$program.Name) ueber $hint; einzeln abwaehlbar."
+        AutoHint = ''
+        ConfigKey = 'additionalProgramsDisabled'
+        Derived = $false
+        Mode = ''
+        Editor = ''
+        ListFlag = ''
+        ListCount = 0
+        CanToggle = $usable
+        ScriptIndex = -1
+        ScriptAdmin = $false
+        ProgramIndex = $Index
+        ProgramId = $programId
+        TypeLabel = 'Programm'
+        Gated = $true
+        RequiresElevation = $true
+        RequiresAvailable = $false
+        Enabled = $selected
+        Usable = $usable
+        Effective = $effective
+        UnavailableReason = $unavailableReason
+        DependencyText = 'ja · nur bei aktivem Hauptpunkt'
+        StatusText = $statusText
+        TimeoutText = if ([int]$step.timeout -ne 0) { "$([int]$step.timeout)m" } else { 'kein' }
+    }
 }
 
 function Get-TuiUserScriptDetailDescriptor {
@@ -1311,6 +1386,10 @@ function Get-TuiDetailOptionDescriptor {
         [int]$Index
     )
 
+    if ($StepId -eq 'AdditionalPrograms') {
+        return (Get-TuiAdditionalProgramDetailDescriptor -State $State -Index $Index)
+    }
+
     if ($StepId -eq 'UserScripts') {
         $scriptCount = @($State.userScripts | Where-Object { $null -ne $_ }).Count
         if ($scriptCount -gt 0) {
@@ -1329,8 +1408,8 @@ function Get-TuiDetailOptionDescriptor {
             StepAvailable = $stepAvailable
             Flag = 'userScriptsEdit'
             Label = 'Skriptliste bearbeiten'
-            Hint = 'Enter = bearbeiten · 0 Einträge'
-            Description = 'Noch keine Skripte eingetragen; Enter öffnet den Listeneditor.'
+            Hint = 'EINFÜGEN = bearbeiten · 0 Einträge'
+            Description = 'Noch keine Skripte eingetragen; EINFÜGEN öffnet den Listeneditor.'
             AutoHint = ''
             ConfigKey = 'userScripts'
             Derived = $false
@@ -1458,7 +1537,7 @@ function Get-TuiDetailOptionDescriptor {
     $hintText = if ($definition.ContainsKey('Hint')) { [string]$definition.Hint } else { '' }
     if (-not [string]::IsNullOrWhiteSpace($listFlag)) {
         $entryWord = if ($listCount -eq 1) { 'Eintrag' } else { 'Einträge' }
-        $hintText = "Enter = bearbeiten · $listCount $entryWord"
+        $hintText = "EINFÜGEN = bearbeiten · $listCount $entryWord"
     }
     $statusText = ''
     if (-not [string]::IsNullOrWhiteSpace($listFlag) -and $listCount -eq 0) {
@@ -1518,7 +1597,15 @@ function Get-TuiDetailOptionList {
     )
 
     $optionCount = 0
-    if ($StepId -eq 'UserScripts') {
+    if ($StepId -eq 'AdditionalPrograms') {
+        $catalog = @($State.additionalProgramCatalog | Where-Object { $null -ne $_ })
+        $programOptions = @()
+        for ($programIndex = 0; $programIndex -lt $catalog.Count; $programIndex++) {
+            $programOptions += Get-TuiAdditionalProgramDetailDescriptor -State $State -Index $programIndex
+        }
+        return $programOptions
+    }
+    elseif ($StepId -eq 'UserScripts') {
         $optionCount = [Math]::Max(1, @($State.userScripts | Where-Object { $null -ne $_ }).Count)
     }
     else {
@@ -1558,6 +1645,16 @@ function Set-TuiDetailOptionToggle {
     $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $Index
     if ($null -eq $descriptor -or -not $descriptor.Usable) { return 'weiter' }
     if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag) -and [int]$descriptor.ListCount -eq 0) { return 'weiter' }
+    if ($descriptor.PSObject.Properties.Name -contains 'ProgramId' -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.ProgramId)) {
+        $programId = [string]$descriptor.ProgramId
+        $disabledIds = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ } | Where-Object { $_ -ine $programId })
+        if ([bool]$descriptor.Enabled) {
+            $disabledIds = @($disabledIds) + $programId
+        }
+        $State.additionalProgramsDisabled = @($disabledIds)
+        Update-TuiDependency -State $State
+        return 'weiter'
+    }
     if ([string]$descriptor.Editor -eq 'UserScriptList') {
         if ([int]$descriptor.ScriptIndex -lt 0) { return 'weiter' }
         $script = $State.userScripts[[int]$descriptor.ScriptIndex]
@@ -1616,7 +1713,8 @@ function New-TuiState {
         [hashtable]$BlockedSteps = @{},
         [bool]$MikTexRequiresElevation = $true,
         [bool]$StartBlocked = $false,
-        [string]$StartBlockedReason = ''
+        [string]$StartBlockedReason = '',
+        [object[]]$AdditionalProgramCatalog = @()
     )
 
     $state = @{
@@ -1630,6 +1728,8 @@ function New-TuiState {
         cleanupOldLogs = $false
         cleanupCustomDirectories = @(Get-TuiDefaultCustomCleanupDirectory)
         cleanupCustomDirectoriesEnabled = $true
+        additionalProgramCatalog = @($AdditionalProgramCatalog)
+        additionalProgramsDisabled = @()
         userScripts = @(Get-TuiDefaultUserScriptList)
         editor = $null
         sfcSecondPass = 'auto'
@@ -2035,6 +2135,7 @@ function ConvertTo-TuiConfigObject {
         }
     }
     $config['cleanupCustomDirectories'] = @($State.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+    $config['additionalProgramsDisabled'] = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
     $scriptEntries = @()
     foreach ($script in @($State.userScripts)) {
         if ($null -eq $script) { continue }
@@ -2104,7 +2205,7 @@ function Test-TuiConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps', 'cleanupCustomDirectories', 'userScripts')
+    $expectedKeys = @('steps', 'cleanupCustomDirectories', 'additionalProgramsDisabled', 'userScripts')
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $key = [string]$definition.ConfigKey
         if ($key.Contains('[')) { continue }
@@ -2155,6 +2256,12 @@ function Test-TuiConfigObject {
     if ($null -eq $customDirectoryValue -or $customDirectoryValue -isnot [System.Array]) { return $false }
     foreach ($entry in @($customDirectoryValue)) {
         if ($entry -isnot [string] -or [string]::IsNullOrWhiteSpace($entry)) { return $false }
+    }
+
+    $additionalProgramValue = $Config.PSObject.Properties['additionalProgramsDisabled'].Value
+    if ($null -eq $additionalProgramValue -or $additionalProgramValue -isnot [System.Array]) { return $false }
+    foreach ($programId in @($additionalProgramValue)) {
+        if ($programId -isnot [string] -or [string]::IsNullOrWhiteSpace($programId)) { return $false }
     }
 
     $userScriptValue = $Config.PSObject.Properties['userScripts'].Value
@@ -2242,6 +2349,7 @@ function Import-TuiConfig {
     if (@($State.cleanupCustomDirectories).Count -eq 0) {
         $State.cleanupCustomDirectoriesEnabled = $false
     }
+    $State.additionalProgramsDisabled = @($config.additionalProgramsDisabled | ForEach-Object { [string]$_ })
     $importedScripts = @()
     foreach ($scriptEntry in @($config.userScripts)) {
         $importedScripts += New-TuiUserScriptEntry -Name ([string]$scriptEntry.name) -Path ([string]$scriptEntry.path) -Admin ([bool]$scriptEntry.admin) -Enabled ([bool]$scriptEntry.enabled) -Parameters ([string]$scriptEntry.parameters)
@@ -2278,7 +2386,8 @@ function Reset-TuiState {
     $startBlockedReason = [string]$State.startBlockedReason
     $currentPage = [string]$State.page
     $currentDetailStep = [string]$State.detailStep
-    $fresh = New-TuiState
+    $additionalProgramCatalog = @($State.additionalProgramCatalog)
+    $fresh = New-TuiState -AdditionalProgramCatalog $additionalProgramCatalog
     foreach ($key in @($fresh.Keys)) {
         $State[$key] = $fresh[$key]
     }
@@ -2524,14 +2633,17 @@ function Invoke-TuiKey {
             return 'unbehandelt'
         }
         'Enter' {
+            if ([bool]$State.startBlocked) { return 'start-blocked' }
+            return 'start'
+        }
+        'Insert' {
             if ($isDetailPage) {
                 $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId ([string]$State.detailStep) -Index ([int]$State.detailCursor)
                 if ($null -ne $descriptor -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.Editor)) {
                     return 'detail-edit'
                 }
             }
-            if ([bool]$State.startBlocked) { return 'start-blocked' }
-            return 'start'
+            return 'unbehandelt'
         }
         'F2' {
             return 'speichern'

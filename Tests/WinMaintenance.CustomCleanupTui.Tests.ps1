@@ -35,16 +35,17 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $descriptor.ListFlag | Should -Be 'cleanupCustomDirectories'
         $descriptor.ListCount | Should -Be 1
         $descriptor.Effective | Should -BeTrue
-        $descriptor.Hint | Should -Match 'Enter = bearbeiten'
+        $descriptor.Hint | Should -Match 'EINFÜGEN = bearbeiten'
     }
 
-    It 'oeffnet den Editor mit Enter und deaktiviert den Punkt bei leerer Liste' {
+    It 'oeffnet den Editor mit EINFUEGEN, startet mit Enter und deaktiviert den Punkt bei leerer Liste' {
         $state = New-TuiState
         $state.page = 'detail'
         $state.detailStep = 'DiskCleanup'
         $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
 
-        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Enter' ([char]13)) | Should -Be 'detail-edit'
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Enter' ([char]13)) | Should -Be 'start'
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Insert') | Should -Be 'detail-edit'
         Open-TuiDirectoryEditor -State $state | Should -BeTrue
         $state.editor.Lines[0] | Should -Be '%USERPROFILE%\Documents\temp\'
 

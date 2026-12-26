@@ -1056,6 +1056,7 @@ $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
 $script:cleanupCustomDirectoriesEnabled = $true
 $script:cleanupCustomDirectories = @('%USERPROFILE%\Documents\temp\')
+$script:additionalProgramsDisabled = @()
 $script:userScripts = @(
     [pscustomobject]@{
         name = 'StartMenüCleaner'
@@ -1282,7 +1283,7 @@ function Test-MaintenanceConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps', 'sfcSecondPass', 'devCache', 'cleanupCustomDirectories', 'userScripts') + @($script:booleanOptionMap.Keys)
+    $expectedKeys = @('steps', 'sfcSecondPass', 'devCache', 'cleanupCustomDirectories', 'additionalProgramsDisabled', 'userScripts') + @($script:booleanOptionMap.Keys)
     $actualPropertyNames = @($Config.PSObject.Properties | ForEach-Object { $_.Name })
     if ($actualPropertyNames.Count -ne $expectedKeys.Count) { return $false }
     foreach ($key in $expectedKeys) {
@@ -1324,6 +1325,11 @@ function Test-MaintenanceConfigObject {
     if ($null -eq $customDirectories -or $customDirectories -isnot [System.Array]) { return $false }
     foreach ($directoryEntry in @($customDirectories)) {
         if ($directoryEntry -isnot [string] -or [string]::IsNullOrWhiteSpace($directoryEntry)) { return $false }
+    }
+    $additionalPrograms = $Config.PSObject.Properties['additionalProgramsDisabled'].Value
+    if ($null -eq $additionalPrograms -or $additionalPrograms -isnot [System.Array]) { return $false }
+    foreach ($programId in @($additionalPrograms)) {
+        if ($programId -isnot [string] -or [string]::IsNullOrWhiteSpace($programId)) { return $false }
     }
     $userScriptEntries = $Config.PSObject.Properties['userScripts'].Value
     if ($null -eq $userScriptEntries -or $userScriptEntries -isnot [System.Array]) { return $false }
@@ -1374,6 +1380,7 @@ if (Test-Path -LiteralPath $configPath) {
         if (@($script:cleanupCustomDirectories).Count -eq 0) {
             $script:cleanupCustomDirectoriesEnabled = $false
         }
+        $script:additionalProgramsDisabled = @($cfg.additionalProgramsDisabled | ForEach-Object { [string]$_ })
         $script:userScripts = @(
             foreach ($scriptEntry in @($cfg.userScripts)) {
                 [pscustomobject]@{
@@ -1407,6 +1414,7 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     foreach ($optionVariable in $script:allStepsOptionVariables) {
         Set-Variable -Scope Script -Name ([string]$optionVariable) -Value $enableAllOptions
     }
+    $script:additionalProgramsDisabled = @()
 }
 
 # DISM kann allein oder zusammen mit SFC laufen. Die TUI schaltet SFC beim
@@ -3498,7 +3506,7 @@ if ($script:stepEnabled['Choco']) {
 # ============================================================
 if ($script:stepEnabled['AdditionalPrograms']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Zusatzprogramme aktualisieren' -StepExitCode 3 -WatchdogMinutes $script:stepTimeout['AdditionalPrograms'] -Action {
-        Update-AdditionalProgram
+        Update-AdditionalProgram -ExcludeId @($script:additionalProgramsDisabled)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

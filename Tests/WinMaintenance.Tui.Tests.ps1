@@ -965,9 +965,10 @@ Describe 'TUI: Konfigurationsdatei' {
 
 Describe 'TUI: Detaileinstellungen und Detailblock' {
 
-    It 'liefert 14 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
-        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,RemoteLinux,UserScripts,Defender,Spybot,Store,WinUpdate'
+    It 'liefert 15 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
+        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,AdditionalPrograms,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,RemoteLinux,UserScripts,Defender,Spybot,Store,WinUpdate'
         Test-TuiDetailStep -StepId 'Sfc1' | Should -Be $true
+        Test-TuiDetailStep -StepId 'AdditionalPrograms' | Should -Be $true
         Test-TuiDetailStep -StepId 'UserScripts' | Should -Be $true
         Test-TuiDetailStep -StepId 'Spybot' | Should -Be $true
         Test-TuiDetailStep -StepId 'RemoteLinux' | Should -Be $true
@@ -1033,8 +1034,11 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $state.detailCursor = 1
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
-        $state.detailStep | Should -Be 'Bloatware'
+        $state.detailStep | Should -Be 'AdditionalPrograms'
         $state.detailCursor | Should -Be 0
+        $state.detailStep = 'AdditionalPrograms'
+        Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
+        $state.detailStep | Should -Be 'Bloatware'
         $state.detailStep = 'Bloatware'
         Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
         $state.detailStep | Should -Be 'Java'

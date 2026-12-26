@@ -310,5 +310,41 @@ Describe 'Update-AdditionalProgram' {
             $warnings.Count | Should -Be 1
             $warnings[0].Message | Should -Match 'keine Versionsaenderung nachgewiesen'
         }
+
+        It 'ueberspringt einzeln abgewaehlte winget-Programme und aktualisiert die uebrigen' {
+            $script:WingetDefinition = @(
+                [pscustomobject]@{ Name = 'ErsteApp'; WingetId = 'Erste.App'; ProcessNames = @('ErsteApp') },
+                [pscustomobject]@{ Name = 'ZweiteApp'; WingetId = 'Zweite.App'; ProcessNames = @('ZweiteApp') }
+            )
+            $script:WingetStates = @(
+                [pscustomobject]@{ Installed = $true; Version = '1.0'; ExitCode = 0; Error = '' },
+                [pscustomobject]@{ Installed = $true; Version = '2.0'; ExitCode = 0; Error = '' }
+            )
+            Update-AdditionalProgram -LogPath $script:WingetTestLog -ExcludeId 'winget:Erste.App'
+
+            $script:WingetCalls.Count | Should -Be 1
+            (@($script:WingetCalls[0]) -join ' ') | Should -Match 'Zweite\.App'
+            $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
+            $log | Should -Match '1 Programme geprueft'
+            Should -Invoke Update-LibreOffice -Times 1 -Exactly
+        }
+
+        It 'ueberspringt LibreOffice bei eigener Abwahl' {
+            Update-AdditionalProgram -LogPath $script:WingetTestLog -ExcludeId 'libreoffice'
+
+            $script:WingetCalls.Count | Should -Be 1
+            Should -Invoke Update-LibreOffice -Times 0 -Exactly
+            (Get-Content -LiteralPath $script:WingetTestLog -Raw) | Should -Match 'LibreOffice: in den Detaileinstellungen abgewaehlt'
+        }
+
+        It 'ueberspringt den Schritt mit Warnung, wenn alle Programme abgewaehlt sind' {
+            Update-AdditionalProgram -LogPath $script:WingetTestLog -ExcludeId 'winget:Test.App', 'libreoffice'
+
+            $script:WingetCalls.Count | Should -Be 0
+            Should -Invoke Update-LibreOffice -Times 0 -Exactly
+            $skips = @($script:WingetEvents | Where-Object { $_.EventID -eq 10302 })
+            $skips.Count | Should -Be 1
+            $skips[0].Message | Should -Match 'Alle Programme.*abgewaehlt'
+        }
     }
 }

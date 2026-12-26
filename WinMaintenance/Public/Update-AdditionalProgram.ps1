@@ -33,26 +33,56 @@
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
+    .PARAMETER ExcludeId
+        Stabile Programm-Ids aus Get-AdditionalProgramCatalog, die nicht
+        aktualisiert werden. 'libreoffice' schliesst die MSI-Updates aus,
+        'winget:<ID>' das jeweilige winget-Paket.
+
     .EXAMPLE
         Update-AdditionalProgram
+
+    .EXAMPLE
+        Update-AdditionalProgram -ExcludeId 'libreoffice', 'winget:7zip.7zip'
 
     .EXAMPLE
         Update-AdditionalProgram -WhatIf
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
-        [string]$LogPath = $script:MaintenanceLogFile
+        [string]$LogPath = $script:MaintenanceLogFile,
+
+        [string[]]$ExcludeId = @()
     )
 
     $stepId = 3
     $stepName = 'Zusatzprogramme aktualisieren'
-    $definitions = @(Get-WingetUpdateDefinition)
     $wingetNoUpdateExitCode = -1978335189
     $wingetNoInstalledExitCode = -1978335212
+    $excludedIds = @{}
+    foreach ($excludeEntry in @($ExcludeId)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$excludeEntry)) {
+            $excludedIds[([string]$excludeEntry).ToLowerInvariant()] = $true
+        }
+    }
+    $selectedDefinitions = @(Get-WingetUpdateDefinition | Where-Object {
+            -not $excludedIds.ContainsKey(("winget:$([string]$_.WingetId)").ToLowerInvariant())
+        })
+    $wingetSelected = ($selectedDefinitions.Count -gt 0)
+    $libreOfficeSelected = -not $excludedIds.ContainsKey('libreoffice')
 
     if (-not $PSCmdlet.ShouldProcess('Zusatzprogramme', 'ueber die jeweiligen Paket- und Herstellerwege aktualisieren')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        return
+    }
+
+    if (-not $wingetSelected -and -not $libreOfficeSelected) {
+        $message = 'Zusatzprogramme uebersprungen: Alle Programme sind in den Detaileinstellungen abgewaehlt.'
+        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
+        $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Skipped) -Type Warning
+        Write-Warning $message
         return
     }
 
@@ -66,9 +96,14 @@
         return
     }
 
-    $wingetCommand = Get-WingetCommand
-    $wingetMissing = -not [bool]$wingetCommand
-    if ($wingetMissing) { $definitions = @() }
+    $definitions = @($selectedDefinitions)
+    $wingetCommand = ''
+    $wingetMissing = $false
+    if ($wingetSelected) {
+        $wingetCommand = Get-WingetCommand
+        $wingetMissing = -not [bool]$wingetCommand
+        if ($wingetMissing) { $definitions = @() }
+    }
 
     function Write-WingetWarning {
         param([string]$Message)
@@ -180,7 +215,11 @@
         }
 
         $reasonParts = @()
-        if ($wingetMissing) {
+        if (-not $wingetSelected) {
+            'Zusatzprogramme (winget): in den Detaileinstellungen abgewaehlt.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $reasonParts += 'winget: abgewaehlt'
+        }
+        elseif ($wingetMissing) {
             Write-WingetWarning 'winget nicht gefunden - winget-Programme uebersprungen.'
             $reasonParts += 'winget nicht gefunden'
         }
@@ -189,15 +228,21 @@
             "Zusatzprogramme (winget): $reason" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             $reasonParts += "winget: $reason"
         }
-        try {
-            $libreOfficeResult = Update-LibreOffice -LogPath $LogPath
-            if ($null -ne $libreOfficeResult) {
-                $reasonParts += "LibreOffice: $($libreOfficeResult.Status) ($($libreOfficeResult.Reason))"
-            }
+        if (-not $libreOfficeSelected) {
+            'LibreOffice: in den Detaileinstellungen abgewaehlt.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $reasonParts += 'LibreOffice: abgewaehlt'
         }
-        catch {
-            Write-WingetWarning "LibreOffice-Aktualisierung fehlgeschlagen - $($_.Exception.Message)"
-            $reasonParts += 'LibreOffice: fehlgeschlagen'
+        else {
+            try {
+                $libreOfficeResult = Update-LibreOffice -LogPath $LogPath
+                if ($null -ne $libreOfficeResult) {
+                    $reasonParts += "LibreOffice: $($libreOfficeResult.Status) ($($libreOfficeResult.Reason))"
+                }
+            }
+            catch {
+                Write-WingetWarning "LibreOffice-Aktualisierung fehlgeschlagen - $($_.Exception.Message)"
+                $reasonParts += 'LibreOffice: fehlgeschlagen'
+            }
         }
         $reason = $reasonParts -join ' | '
         Complete-MaintenanceStep -StepId $stepId -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath -Status 'erledigt' -Reason $reason

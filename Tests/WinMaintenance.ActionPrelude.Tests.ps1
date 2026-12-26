@@ -51,6 +51,12 @@ Describe 'Get-MaintenanceActionPrelude' {
             $result[0].Literal | Should -Be "'O''Brien'"
         }
 
+        It 'uebernimmt Zeichenkettenlisten als PowerShell-Array' {
+            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:ids } -Values @{ ids = @('winget:Anki.Anki', "libre'office") })
+
+            $result[0].Literal | Should -Be "@('winget:Anki.Anki', 'libre''office')"
+        }
+
         It 'meldet nicht uebertragbare Typen ohne Literal' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:options } -Values @{ options = @{ a = 1 } })
 
@@ -173,7 +179,7 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             # Derzeitige Aktionen mit Skriptvariablen: Bloatware, Java, Windows Update,
             # Conda, Spybot, Spiele, MiKTeX sowie der eingeschraenkte Modus.
             foreach ($referenz in $referenzen) {
-                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatwareExcludedNames|javaStopProcesses|windowsUpdateCacheClear|winUpdateRunUpdates|condaAllEnvironments|spybotScan|spybotUpdate|gamesTimeoutMinutes|remoteLinuxRPi3|remoteLinuxRPi5|remoteLinuxReboot|remoteLinuxRebootForce|remoteLinuxTimeoutMinutes|restrictedMode|cleanupOldLogs|cleanupCustomDirectories|userScripts|sfcResultPath|dismResultPath|miktexPackageDatabase|miktexPackages|miktexFndb|lyxUpdate|gameSteam|gameUbisoft|gameEpic|gameKnossos|gameMetaHorizon|gameRaiPal|gameSideQuest|cliOpencode|cliOpencodePlugins|cliOpenspec|cliLlmfit|cliPi|cliPiExtensions|cliPester|cliPSScriptAnalyzer|cliJDownloader|cliBleachBit|cliOcct|cliReaAgents|defenderSignatures|defenderQuickScan)$'
+                $referenz.VariablePath.UserPath | Should -Match '^script:(bloatwareExcludedNames|javaStopProcesses|windowsUpdateCacheClear|winUpdateRunUpdates|condaAllEnvironments|spybotScan|spybotUpdate|gamesTimeoutMinutes|remoteLinuxRPi3|remoteLinuxRPi5|remoteLinuxReboot|remoteLinuxRebootForce|remoteLinuxTimeoutMinutes|restrictedMode|cleanupOldLogs|cleanupCustomDirectories|additionalProgramsDisabled|userScripts|sfcResultPath|dismResultPath|miktexPackageDatabase|miktexPackages|miktexFndb|lyxUpdate|gameSteam|gameUbisoft|gameEpic|gameKnossos|gameMetaHorizon|gameRaiPal|gameSideQuest|cliOpencode|cliOpencodePlugins|cliOpenspec|cliLlmfit|cliPi|cliPiExtensions|cliPester|cliPSScriptAnalyzer|cliJDownloader|cliBleachBit|cliOcct|cliReaAgents|defenderSignatures|defenderQuickScan)$'
             }
         }
     }

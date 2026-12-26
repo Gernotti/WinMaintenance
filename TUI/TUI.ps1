@@ -91,7 +91,20 @@ if ($manifestPath) {
     }
 }
 
-$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage
+# Gemeinsamer Programmkatalog aus dem Modul, damit die Detailseite von #3
+# dieselben stabilen Ids verwendet wie die spaetere Ausfuehrung.
+$additionalProgramCatalog = @()
+if ($manifestPath -and (Test-Path -LiteralPath $manifestPath)) {
+    try {
+        $loadedModule = Import-Module $manifestPath -Force -PassThru -ErrorAction Stop
+        $additionalProgramCatalog = @(& $loadedModule { @(Get-AdditionalProgramCatalog) })
+    }
+    catch {
+        Write-Verbose "Programmkatalog konnte nicht geladen werden: $($_.Exception.Message)"
+    }
+}
+
+$state = New-TuiState -ElevationAvailable:(-not $SkipElevation) -WslAvailable:([string]::IsNullOrWhiteSpace($WslBlockedReason)) -WslPasswordRequired:$WslPasswordRequired -WslBlockedReason $WslBlockedReason -DisableWatchdog:$DisableWatchdog -BlockedSteps $blockedSteps -MikTexRequiresElevation:(-not $MikTexNoElevation) -StartBlocked:$ActiveRun -StartBlockedReason $ActiveRunMessage -AdditionalProgramCatalog $additionalProgramCatalog
 $configImport = Import-TuiConfig -State $state -Path $ConfigPath
 if ($null -ne $configImport -and $configImport.Invalid) {
     $noticeLines += [string]$configImport.Message

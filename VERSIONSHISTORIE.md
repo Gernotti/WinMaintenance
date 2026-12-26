@@ -1,9 +1,24 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.68.0
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.69.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.69.0 - 2026-12-26
+
+### Neues Feature
+
+- **Zusatzprogramme einzeln wählen (Schritt 3):** Die Detailseite von #3 `Zusatzprogramme aktualisieren` listet alle 31 Einträge des gemeinsamen Katalogs (30 winget-Programme und LibreOffice) mit Anzeigename und Update-Weg. Jedes Programm ist einzeln per Leertaste abwählbar; standardmäßig sind alle ausgewählt, neue Katalogeinträge sind dadurch automatisch aktiv. Abgewählte Einträge stehen in `additionalProgramsDisabled` (`winget:<ID>` bzw. `libreoffice`). `Update-AdditionalProgram` erhält `-ExcludeId`, überspringt einzeln abgewählte Programme, nennt sie in der Bilanz als `abgewaehlt` und überspringt den ganzen Schritt mit Warnung 10302, wenn alle Programme abgewählt sind. Fehlt winget, läuft LibreOffice weiter; ist nur LibreOffice abgewählt, laufen die winget-Programme weiter. Die feste winget-Liste liegt jetzt in `Get-AdditionalProgramDefinition`; `Get-AdditionalProgramCatalog` ergänzt LibreOffice und stabile Ids, `Get-WingetUpdateDefinition` delegiert mit unverändertem Integrationstest-Schalter.
+- **TUI-Bedienung:** `Enter` startet auf Detailseiten einheitlich die Wartung (bei gesperrtem Start erscheint die Blockiermeldung). `EINFÜGEN` öffnet die Listeneditoren für `Benutzerdefinierte Verzeichnisse` (#12) und `Benutzereigene Skripts` (#16); im geöffneten Editor bleibt `Enter` für eine neue Zeile zuständig. Hinweise, Detailblock und Legende wurden auf `EINFÜGEN` umgestellt; die Detailseitenzahl steigt auf 15. Die TUI lädt den Programmkatalog über den Modulkontext. `Get-MaintenanceActionPrelude` überträgt String-Arrays wie `$script:additionalProgramsDisabled` in den Kindprozess.
+
+### Inkompatibel
+
+- **Konfigurationsschema:** 21 Schritte, 58 Detailoptionen und die Listen `cleanupCustomDirectories`, `additionalProgramsDisabled` und `userScripts`; `additionalProgramsDisabled` ist eine Pflichtliste nicht leerer String-Ids. Ältere Konfigurationen werden wie bisher verworfen und durch Standardwerte ersetzt. `-AllSteps` setzt die Programmabwahl auf den Standard (alle Programme ausgewählt) zurück.
+
+### Tests und Doku
+
+- Neue Tests `WinMaintenance.AdditionalProgramsTui.Tests.ps1` für Einzelauswahl, Schalten nur bei aktivem Hauptpunkt, JSON-Roundtrip, Schema-Prüfung und Darstellung ohne Listeneditor; Winget-, ActionPrelude-, CustomCleanup-, UserScripts-, TUI- und TuiRender-Tests angepasst. `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.69.0 aktualisiert.
 
 ## 0.68.0 - 2026-12-26
 

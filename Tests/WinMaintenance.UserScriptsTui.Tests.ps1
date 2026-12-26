@@ -65,7 +65,8 @@ Describe 'TUI: Benutzereigene Skripts' {
             $state.detailStep = 'UserScripts'
             $state.detailCursor = 0
 
-            Invoke-TuiKey -State $state -Key (New-UserScriptUiKey 'Enter' ([char]13)) | Should -Be 'detail-edit'
+            Invoke-TuiKey -State $state -Key (New-UserScriptUiKey 'Enter' ([char]13)) | Should -Be 'start'
+            Invoke-TuiKey -State $state -Key (New-UserScriptUiKey 'Insert') | Should -Be 'detail-edit'
             Open-TuiDirectoryEditor -State $state | Should -BeTrue
             $state.editor.Kind | Should -Be 'UserScriptList'
             $state.editor.Lines[0] | Should -Be 'StartMenüCleaner | %USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1 | ja | -Repair -Backup'
