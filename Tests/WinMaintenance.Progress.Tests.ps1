@@ -591,32 +591,32 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
 
         It 'ordnet Shutdown rot und Reboot orange zu' {
             $shutdown = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown'
-            $shutdown.GlobalMarker | Should -Be '[S]'
+            $shutdown.GlobalMarker | Should -Be '{S}'
             $shutdown.GlobalAnsiColor | Should -Match '38;5;196'
             $shutdown.ClassicColor | Should -Be 'Red'
 
             $reboot = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot'
-            $reboot.GlobalMarker | Should -Be '[R]'
+            $reboot.GlobalMarker | Should -Be '{R}'
             $reboot.GlobalAnsiColor | Should -Match '38;5;208'
             $reboot.ClassicColor | Should -Be 'Orange'
         }
 
         It 'ordnet Ueberspringen orange und Abbruch rot am Einzelschrittbalken zu' {
             $skip = Get-MaintenanceProgressVisualStyle -SkipStage 1
-            $skip.StepMarker | Should -Be '[n]'
+            $skip.StepMarker | Should -Be '{n}'
             $skip.StepAnsiColor | Should -Match '38;5;208'
             $skip.ClassicColor | Should -Be 'Orange'
 
             $abort = Get-MaintenanceProgressVisualStyle -AbortStage 3
-            $abort.StepMarker | Should -Be '[c]'
+            $abort.StepMarker | Should -Be '{c}'
             $abort.StepAnsiColor | Should -Match '38;5;196'
             $abort.ClassicColor | Should -Be 'Red'
         }
 
         It 'laesst in der klassischen Ansicht Rot vor Orange gelten' {
             $mixed = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown' -SkipStage 1
-            $mixed.GlobalMarker | Should -Be '[S]'
-            $mixed.StepMarker | Should -Be '[n]'
+            $mixed.GlobalMarker | Should -Be '{S}'
+            $mixed.StepMarker | Should -Be '{n}'
             $mixed.ClassicColor | Should -Be 'Red'
 
             $mixedReverse = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot' -AbortStage 1
@@ -630,19 +630,19 @@ Describe 'Format-MaintenanceProgressActivity' {
     InModuleScope WinMaintenance {
 
         It 'haengt den Marker an und fuellt auf die Zielbreite auf' {
-            $text = Format-MaintenanceProgressActivity -Text 'Windows-Wartung' -Marker '[S]' -Width 24
-            $text | Should -Be ('Windows-Wartung [S]' + (' ' * 5))
+            $text = Format-MaintenanceProgressActivity -Text 'Windows-Wartung' -Marker '{S}' -Width 24
+            $text | Should -Be ('Windows-Wartung {S}' + (' ' * 5))
             $text.Length | Should -Be 24
         }
 
         It 'stellt die Farbsequenz nur in der ANSI-Ansicht voran' {
             $red = ([char]27) + '[0;1;38;5;196m'
-            $plain = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '[c]' -Width 20 -AnsiColor $red
+            $plain = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '{c}' -Width 20 -AnsiColor $red
             $plain.StartsWith($red) | Should -Be $false
 
-            $ansi = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '[c]' -Width 20 -AnsiColor $red -AnsiView
+            $ansi = Format-MaintenanceProgressActivity -Text 'Hauptschritt #3' -Marker '{c}' -Width 20 -AnsiColor $red -AnsiView
             $ansi.StartsWith($red) | Should -Be $true
-            $ansi.EndsWith('Hauptschritt #3 [c]' + (' ' * 1)) | Should -Be $true
+            $ansi.EndsWith('Hauptschritt #3 {c}' + (' ' * 1)) | Should -Be $true
         }
     }
 }
@@ -681,10 +681,10 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
 
     InModuleScope WinMaintenance {
 
-        It 'setzt Marker fuer Shutdown und Reboot am globalen Balken' {
+        It 'setzt Marker fuer Shutdown und Reboot rechtsbuendig am globalen Balken' {
             $script:progressCalls = New-Object System.Collections.ArrayList
             Mock Write-Progress {
-                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity })
+                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity; Status = $Status })
             }
             $state = [pscustomobject]@{
                 Enabled = $true
@@ -710,21 +710,23 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
                 $state.PowerActionState.Value = 'None'
                 Write-MaintenanceProgress
 
-                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match 'Windows-Wartung \[S\]' }).Count | Should -Be 1
-                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match 'Windows-Wartung \[R\]' }).Count | Should -Be 1
-                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match '\[S\]|\[R\]' }).Count | Should -Be 0
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Status -match '\{S\} $' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Status -match '\{R\} $' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match '\{|\[S\]|\[R\]' }).Count | Should -Be 0
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and ($_.Activity -match '\{S\}|\{R\}' -or $_.Status -match '\{S\}|\{R\}') }).Count | Should -Be 0
                 $lastCall = @($script:progressCalls | Where-Object { $_.Id -eq 1 })[-1]
                 $lastCall.Activity | Should -Match '^Windows-Wartung\s*$'
+                $lastCall.Status | Should -Match 'SFC\s*$'
             }
             finally {
                 $script:ProgressState = $null
             }
         }
 
-        It 'setzt Marker fuer Ueberspringen und Abbruch am Einzelschrittbalken' {
+        It 'setzt Marker fuer Ueberspringen und Abbruch rechtsbuendig am Einzelschrittbalken' {
             $script:progressCalls = New-Object System.Collections.ArrayList
             Mock Write-Progress {
-                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity })
+                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity; Status = $Status })
             }
             $state = [pscustomobject]@{
                 Enabled = $true
@@ -751,13 +753,65 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
                 $state.AbortState.stage = 0
                 Write-MaintenanceProgress
 
-                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match 'Hauptschritt #1 \[n\]' }).Count | Should -Be 1
-                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match 'Hauptschritt #1 \[c\]' }).Count | Should -Be 1
-                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and $_.Activity -match '\[n\]|\[c\]' }).Count | Should -Be 0
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Status -match '\{n\} $' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Status -match '\{c\} $' }).Count | Should -Be 1
+                @($script:progressCalls | Where-Object { $_.Id -eq 2 -and $_.Activity -match '\{|\[n\]|\[c\]' }).Count | Should -Be 0
+                @($script:progressCalls | Where-Object { $_.Id -eq 1 -and ($_.Activity -match '\{n\}|\{c\}' -or $_.Status -match '\{n\}|\{c\}') }).Count | Should -Be 0
                 $lastCall = @($script:progressCalls | Where-Object { $_.Id -eq 2 })[-1]
                 $lastCall.Activity | Should -Match '^Hauptschritt #1\s*$'
+                $lastCall.Status | Should -Not -Match '\{'
             }
             finally {
+                $script:ProgressState = $null
+            }
+        }
+
+        It 'kuerzt lange Beschreibungen im Balken, ohne den rechten Marker zu verlieren' {
+            $styleVariable = Get-Variable -Name PSStyle -ValueOnly -ErrorAction SilentlyContinue
+            $originalView = $null
+            $originalMaxWidth = $null
+            $changedStyle = $false
+            if ($null -ne $styleVariable -and $null -ne $styleVariable.Progress) {
+                $originalView = $styleVariable.Progress.View
+                $originalMaxWidth = $styleVariable.Progress.MaxWidth
+                $styleVariable.Progress.View = 'Minimal'
+                $styleVariable.Progress.MaxWidth = 80
+                $changedStyle = $true
+            }
+            $script:progressCalls = New-Object System.Collections.ArrayList
+            Mock Write-Progress {
+                $null = $script:progressCalls.Add([pscustomobject]@{ Id = $Id; Activity = $Activity; Status = $Status })
+            }
+            $state = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 4
+                PowerActionState = [pscustomobject]@{ Value = 'Reboot' }
+                SkipState = @{ stage = 0 }
+                AbortState = @{ stage = 0 }
+            }
+            $script:ProgressState = $state
+            try {
+                Write-MaintenanceProgress -StepName ('Ein sehr langer Schrittname ' + ('X' * 120)) -ExpectedSeconds 300 -StepIndex 1
+
+                $call = @($script:progressCalls | Where-Object { $_.Id -eq 1 })[-1]
+                $call.Status | Should -Match '\{R\} $'
+                if ($changedStyle) {
+                    $call.Status.Length | Should -Be 60
+                    $call.Status | Should -Match '\.\.\. \{R\} $'
+                }
+            }
+            finally {
+                if ($changedStyle) {
+                    $styleVariable.Progress.View = $originalView
+                    $styleVariable.Progress.MaxWidth = $originalMaxWidth
+                }
                 $script:ProgressState = $null
             }
         }

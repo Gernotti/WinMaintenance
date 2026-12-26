@@ -4,9 +4,11 @@
         Baut die Aktivitaetszeile eines Fortschrittsbalkens mit Marker und Farbe.
 
     .DESCRIPTION
-        Interne Hilfsfunktion des Moduls. Haengt an den sichtbaren Text einen
-        Marker an ([S], [R], [n] oder [c]), fuellt auf die gemeinsame Breite
-        auf und stellt in der ANSI-Ansicht die Farbsequenz voran. Die
+        Interne Hilfsfunktion des Moduls. Formatiert den sichtbaren
+        Aktivitaetstext, fuellt auf die gemeinsame Breite auf und stellt in
+        der ANSI-Ansicht die Farbsequenz voran. Die Marker der Sonderzustaende
+        ({S}, {R}, {n} oder {c}) werden nicht mehr hier, sondern rechtsbuendig
+        im Status des Fortschrittsbalkens ergaenzt. Die
         Farbsequenz ist in PowerShell 7 null Zellen breit, weil
         LengthInBufferCells SGR-Sequenzen ignoriert.
 
@@ -14,7 +16,8 @@
         Sichtbarer Aktivitaetstext, z. B. 'Windows-Wartung'.
 
     .PARAMETER Marker
-        Optionaler Marker, z. B. '[S]'.
+        Optionaler Marker, z. B. '{S}'. Wird von Write-MaintenanceProgress
+        nicht mehr fuer die Aktivitaet verwendet.
 
     .PARAMETER Width
         Zielbreite des sichtbaren Texts.
@@ -29,7 +32,7 @@
         System.String
 
     .EXAMPLE
-        Format-MaintenanceProgressActivity -Text 'Windows-Wartung' -Marker '[S]' -Width 20 -AnsiColor $red -AnsiView
+        Format-MaintenanceProgressActivity -Text 'Windows-Wartung' -Width 20 -AnsiColor $red -AnsiView
     #>
     [CmdletBinding()]
     [OutputType([string])]

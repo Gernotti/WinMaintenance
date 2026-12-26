@@ -454,7 +454,13 @@ Der erste Balken heißt `Windows-Wartung`, der zweite `Hauptschritt #<n>`.
 Beide sind gleich lang und beginnen an derselben Spalte. Im Balken steht links
 der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/19:` bzw.
 `ca. 13%  |  Unterpunkt 2/7:`), rechtsbündig folgt der Name des Schritts bzw.
-des aktuellen Unterpunkts. Jeder Hauptschritt übergibt seine Unterpunkte
+des aktuellen Unterpunkts. Sonderzustände erscheinen zusätzlich als Marker in
+geschweiften Klammern rechtsbündig im Balken mit einem Leerzeichen zum rechten
+Rand (`{S}`/`{R}` am Gesamtbalken, `{n}`/`{c}` am Schrittbalken), z. B.
+`Windows-Wartung [ca. 41%  |  Schritt 1/1: … Spiele aktualisieren {R} ]`.
+In Windows PowerShell 5.1 und PowerShell 7 mit Ansicht `Classic` erlaubt
+`Write-Progress` keinen Text innerhalb des grafischen Balkens; dort steht der
+Marker rechtsbündig am Ende der Statuszeile des jeweiligen Balkens. Jeder Hauptschritt übergibt seine Unterpunkte
 inzwischen ausdrücklich an `Invoke-MaintenanceStep -SubStepNames`; dadurch
 erscheint `Unterpunkt i/n` auch beim ersten Lauf, ohne auf historische
 Abschnittsmarker zu warten. Statische Listen (z. B. SFC, MiKTeX, Defender,
@@ -493,14 +499,14 @@ Prozentwert fällt nie zurück. Bei umgeleiteter Ausgabe (Task Scheduler, CI) od
 gesetztem `WINMAINTENANCE_TEST_NO_PROGRESS=1` bleibt die Anzeige aus.
 
 Sonderzustände erscheinen auf einen Blick als Balkenfarbe und als kurzer Marker
-in der Aktivitätszeile:
+rechtsbündig im Balken bzw. in der Statuszeile:
 
 | Balken | Zustand | Auslöser | Farbe | Marker |
 |---|---|---|---|---|
-| Gesamt (`Windows-Wartung`) | Shutdown nach Wartungsende | `s` | Rot | `[S]` |
-| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Orange | `[R]` |
-| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Orange | `[n]` |
-| Einzelschritt (`Hauptschritt #n`) | Abbruch | `c` | Rot | `[c]` |
+| Gesamt (`Windows-Wartung`) | Shutdown nach Wartungsende | `s` | Rot | `{S}` |
+| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Orange | `{R}` |
+| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Orange | `{n}` |
+| Einzelschritt (`Hauptschritt #n`) | Abbruch | `c` | Rot | `{c}` |
 
 Im Normalzustand bleibt die Standardfarbe unverändert. In **PowerShell 7 mit
 Ansicht `Minimal`** wird jeder Balken einzeln über eine ANSI-Farbsequenz vor der
@@ -509,10 +515,11 @@ SGR-Sequenzen bei der Breitenberechnung nicht zählen. In **Windows PowerShell
 5.1** und in **PowerShell 7 mit Ansicht `Classic`** färbt `Write-Progress` die
 gesamte Fortschrittsfläche gemeinsam über
 `$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot
-gewinnt gegenüber Orange); die Marker an beiden Balken zeigen dort weiterhin
-genau, welcher Zustand welchen Balken betrifft. Die Originalfarben werden beim
-ersten Eingriff gespeichert und bei Normalzustand, beim Schließen des
-Schrittbalkens sowie am Laufende wiederhergestellt.
+gewinnt gegenüber Orange); die Marker am rechten Rand der beiden Balken bzw.
+Statuszeilen zeigen dort weiterhin genau, welcher Zustand welchen Balken
+betrifft. Die Originalfarben werden beim ersten Eingriff gespeichert und bei
+Normalzustand, beim Schließen des Schrittbalkens sowie am Laufende
+wiederhergestellt.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 

@@ -330,11 +330,9 @@
 
     $stepActivityText = if ($state.StepIndex -gt 0) { 'Hauptschritt #{0}' -f $state.StepIndex } else { 'Hauptschritt' }
     $mainActivityText = 'Windows-Wartung'
-    $hasMarker = (-not [string]::IsNullOrWhiteSpace($style.GlobalMarker)) -or (-not [string]::IsNullOrWhiteSpace($style.StepMarker))
-    $markerWidth = if ($hasMarker) { 4 } else { 0 }
-    $activityWidth = [math]::Max($mainActivityText.Length, $stepActivityText.Length) + $markerWidth
-    $mainActivity = Format-MaintenanceProgressActivity -Text $mainActivityText -Marker $style.GlobalMarker -Width $activityWidth -AnsiColor $style.GlobalAnsiColor -AnsiView:$ansiView
-    $stepActivity = Format-MaintenanceProgressActivity -Text $stepActivityText -Marker $style.StepMarker -Width $activityWidth -AnsiColor $style.StepAnsiColor -AnsiView:$ansiView
+    $activityWidth = [math]::Max($mainActivityText.Length, $stepActivityText.Length)
+    $mainActivity = Format-MaintenanceProgressActivity -Text $mainActivityText -Width $activityWidth -AnsiColor $style.GlobalAnsiColor -AnsiView:$ansiView
+    $stepActivity = Format-MaintenanceProgressActivity -Text $stepActivityText -Width $activityWidth -AnsiColor $style.StepAnsiColor -AnsiView:$ansiView
 
     # In der ANSI-Ansicht von PowerShell 7 steht der Statustext im Balken.
     # Die nutzbare Breite entspricht der Rechnung des Hosts:
@@ -379,6 +377,25 @@
         $stepDescription = ''
     }
     $stepStatus = Format-MaintenanceProgressStatus -Label $stepLabel -Description $stepDescription -Width $statusWidth
+
+    # Sonderzustaende: Marker rechtsbuendig in den Balken (Status) integrieren.
+    # Kein neuer Parameter an Format-MaintenanceProgressStatus: Die
+    # Markierungslogik bleibt in Get-MaintenanceProgressVisualStyle, hier wird
+    # die Statusbreite vorab um ' {X} ' reduziert und der Marker anschliessend
+    # mit je einem Leerzeichen links und rechts angehaengt. In der klassischen
+    # Ansicht (statusWidth 0) entfaellt die Breitenreduktion; der Marker steht
+    # dann rechtsbuendig am Ende der Statuszeile.
+    if (-not [string]::IsNullOrWhiteSpace($style.GlobalMarker)) {
+        $markerSuffix = ' ' + $style.GlobalMarker + ' '
+        $baseStatusWidth = if ($statusWidth -gt 0) { [math]::Max(1, $statusWidth - $markerSuffix.Length) } else { 0 }
+        $overallStatus = (Format-MaintenanceProgressStatus -Label $overallLabel -Description $state.StepName -Width $baseStatusWidth) + $markerSuffix
+    }
+    if (-not [string]::IsNullOrWhiteSpace($style.StepMarker)) {
+        $markerSuffix = ' ' + $style.StepMarker + ' '
+        $baseStatusWidth = if ($statusWidth -gt 0) { [math]::Max(1, $statusWidth - $markerSuffix.Length) } else { 0 }
+        $markerDescription = if ($subStepCount -gt 0) { $subStepName } else { '' }
+        $stepStatus = (Format-MaintenanceProgressStatus -Label $stepLabel -Description $markerDescription -Width $baseStatusWidth) + $markerSuffix
+    }
 
     Write-Progress -Id 1 -Activity $mainActivity -Status $overallStatus -PercentComplete $overallPercent
     Write-Progress -Id 2 -Activity $stepActivity -Status $stepStatus -PercentComplete $stepPercentRounded

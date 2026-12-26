@@ -7,10 +7,10 @@
         Interne Hilfsfunktion des Moduls. Ordnet den Sonderzustaenden
         Shutdown/Reboot (globaler Balken) sowie Ueberspringen/Abbruch des
         aktuellen Schritts (Einzelschritt-Balken) Marker und Farben zu:
-        - Shutdown: Rot, Marker [S]
-        - Reboot: Orange, Marker [R]
-        - Ueberspringen (n): Orange, Marker [n]
-        - Abbruch (c): Rot, Marker [c]
+        - Shutdown: Rot, Marker {S}
+        - Reboot: Orange, Marker {R}
+        - Ueberspringen (n): Orange, Marker {n}
+        - Abbruch (c): Rot, Marker {c}
         Fuer die klassische Fortschrittsanzeige (Windows PowerShell 5.1 und
         PowerShell 7 mit Ansicht Classic) gibt es nur eine gemeinsame Farbe
         fuer die gesamte Fortschrittsflaeche; dort hat Rot Vorrang vor Orange.
@@ -52,12 +52,12 @@
     $globalAnsi = ''
     switch ($PowerAction) {
         'Shutdown' {
-            $globalMarker = '[S]'
+            $globalMarker = '{S}'
             $globalColor = 'Red'
             $globalAnsi = $red
         }
         'Reboot' {
-            $globalMarker = '[R]'
+            $globalMarker = '{R}'
             $globalColor = 'Orange'
             $globalAnsi = $orange
         }
@@ -67,12 +67,12 @@
     $stepColor = ''
     $stepAnsi = ''
     if ($AbortStage -gt 0) {
-        $stepMarker = '[c]'
+        $stepMarker = '{c}'
         $stepColor = 'Red'
         $stepAnsi = $red
     }
     elseif ($SkipStage -gt 0) {
-        $stepMarker = '[n]'
+        $stepMarker = '{n}'
         $stepColor = 'Orange'
         $stepAnsi = $orange
     }

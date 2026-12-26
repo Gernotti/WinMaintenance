@@ -1,8 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.1
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.2
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
+
+
+## 0.64.2 – 2026-12-26
+
+### Verbesserung
+
+- Fortschrittsbalken: Die Statusmarker für Shutdown/Reboot (`{S}`/`{R}`) und Überspringen/Abbruch (`{n}`/`{c}`) verwenden geschweifte Klammern statt eckiger Klammern und stehen rechtsbündig im Balken mit je einem Leerzeichen links und rechts vom Marker (`Windows-Wartung [ca. 41%  |  Schritt 1/1: … Spiele aktualisieren {R} ]`) statt links in der Aktivitätszeile. Die Markierungslogik bleibt in `Get-MaintenanceProgressVisualStyle`; `Write-MaintenanceProgress` integriert den Marker über die bestehende Statusformatierung ohne neuen Parameter. In Windows PowerShell 5.1 und PowerShell 7 Classic steht der Marker als Fallback rechtsbündig am Ende der Statuszeile. Balkenbreiten und Farben bleiben erhalten; Tests, README, Manifest-ReleaseNotes und Deploy-Bundle 0.64.2 aktualisiert.
+
+### Projektpflege
+
+- **Tests:** Markerwerte, Positionierung und Markererhalt bei gekürzter Beschreibung im `WinMaintenance.Progress.Tests.ps1` angepasst und ergänzt.
 
 
 ## 0.64.1 – 2026-12-26
