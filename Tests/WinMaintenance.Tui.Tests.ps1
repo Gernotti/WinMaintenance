@@ -61,7 +61,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $scriptText = Get-Content -LiteralPath $scriptPath -Raw
         $displayNames = [regex]::Matches($scriptText, "Invoke-MaintenanceStep -DisplayName '([^']+)'") |
             ForEach-Object { $_.Groups[1].Value } |
-            Where-Object { $_ -notin @('DISM RestoreHealth', 'SFC (zweiter Durchlauf)', 'Entwickler-Caches leeren') }
+            Where-Object { $_ -notin @('DISM RestoreHealth', 'SFC (zweiter Durchlauf)', 'Entwickler-Caches leeren', 'Benutzerdefinierte Verzeichnisse') }
         $expected = @($displayNames) + 'Microsoft Store Updates'
         $names = @(Get-TuiStepDefinition | ForEach-Object { $_.name })
         (($names | Sort-Object) -join '|') | Should -Be (($expected | Sort-Object) -join '|')
@@ -971,7 +971,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 57
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 58
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {

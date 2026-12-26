@@ -1034,7 +1034,7 @@ $script:stepEnabled = @{
     'DiskCleanup' = $true; 'Sfc1' = $true; 'Dism' = $false; 'Sfc2' = $false;
     'Defrag' = $true; 'Choco' = $true; 'AdditionalPrograms' = $true; 'Bloatware' = $true;
     'ComponentCleanup' = $false;
-    'MikTex' = $true; 'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true;
+    'MikTex' = $true; 'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true; 'CustomCleanup' = $true;
     'Wsl' = $true; 'RemoteLinux' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
     'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
 }
@@ -1042,7 +1042,7 @@ $script:stepTimeout = @{
     'DiskCleanup' = 11; 'Sfc1' = 6; 'Dism' = 25; 'Sfc2' = 6;
     'Defrag' = 15; 'Choco' = 11; 'AdditionalPrograms' = 30; 'Bloatware' = 0;
     'ComponentCleanup' = 41;
-    'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2;
+    'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2; 'CustomCleanup' = 5;
     'Wsl' = 5; 'RemoteLinux' = 20; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
     'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 29
 }
@@ -1054,6 +1054,8 @@ $script:spybotScan = $false
 $script:spybotUpdate = $true
 $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
+$script:cleanupCustomDirectoriesEnabled = $true
+$script:cleanupCustomDirectories = @('%USERPROFILE%\Documents\temp\')
 $script:sfcSecondPass = 'auto'
 $script:devCache = 'auto'
 $script:miktexPackageDatabase = $true
@@ -1117,6 +1119,7 @@ $script:booleanOptionMap = [ordered]@{
     spybotUpdate = 'spybotUpdate'
     condaAllEnvironments = 'condaAllEnvironments'
     cleanupOldLogs = 'cleanupOldLogs'
+    cleanupCustomDirectoriesEnabled = 'cleanupCustomDirectoriesEnabled'
     miktexPackageDatabase = 'miktexPackageDatabase'
     miktexPackages = 'miktexPackages'
     miktexFndb = 'miktexFndb'
@@ -1155,7 +1158,8 @@ foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
 # damit -AllSteps weiterhin alle Wartungsschritte vollstaendig ausfuehrt.
 $script:allStepsOptionVariables = @(
     'javaStopProcesses', 'storeExternalUpdates',
-    'windowsUpdateCacheClear', 'spybotScan', 'condaAllEnvironments', 'cleanupOldLogs'
+    'windowsUpdateCacheClear', 'spybotScan', 'condaAllEnvironments', 'cleanupOldLogs',
+    'cleanupCustomDirectoriesEnabled'
 )
 $script:bloatwareExcludedNames = ''
 $script:winUpdateRunUpdates = $false
@@ -1269,7 +1273,7 @@ function Test-MaintenanceConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps', 'sfcSecondPass', 'devCache') + @($script:booleanOptionMap.Keys)
+    $expectedKeys = @('steps', 'sfcSecondPass', 'devCache', 'cleanupCustomDirectories') + @($script:booleanOptionMap.Keys)
     $actualPropertyNames = @($Config.PSObject.Properties | ForEach-Object { $_.Name })
     if ($actualPropertyNames.Count -ne $expectedKeys.Count) { return $false }
     foreach ($key in $expectedKeys) {
@@ -1307,6 +1311,11 @@ function Test-MaintenanceConfigObject {
         $modeValue = [string]$Config.PSObject.Properties[$modeKey].Value
         if ($modeValue -notin @('auto', 'on', 'off')) { return $false }
     }
+    $customDirectories = $Config.PSObject.Properties['cleanupCustomDirectories'].Value
+    if ($null -eq $customDirectories -or $customDirectories -isnot [System.Array]) { return $false }
+    foreach ($directoryEntry in @($customDirectories)) {
+        if ($directoryEntry -isnot [string] -or [string]::IsNullOrWhiteSpace($directoryEntry)) { return $false }
+    }
     return $true
 }
 
@@ -1338,6 +1347,10 @@ if (Test-Path -LiteralPath $configPath) {
         }
         $script:sfcSecondPass = [string]$cfg.sfcSecondPass
         $script:devCache = [string]$cfg.devCache
+        $script:cleanupCustomDirectories = @($cfg.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+        if (@($script:cleanupCustomDirectories).Count -eq 0) {
+            $script:cleanupCustomDirectoriesEnabled = $false
+        }
     }
 }
 $script:stepEnabled['Dism'] = [bool]$script:dismRestoreHealth
@@ -1428,6 +1441,10 @@ else {
 if ($script:uacRestrictedSteps.ContainsKey('DiskCleanup') -and $script:devCache -ne 'on') {
     $script:uacRestrictedSteps['DevCache'] = $true
 }
+
+# Benutzerdefinierte Verzeichnisse laufen nur mit aktivem Hauptpunkt, aktiver
+# Unteroption und mindestens einem eingetragenen Eintrag.
+$script:stepEnabled['CustomCleanup'] = [bool]$script:stepEnabled['DiskCleanup'] -and [bool]$script:cleanupCustomDirectoriesEnabled -and (@($script:cleanupCustomDirectories).Count -gt 0)
 
 # Einzelne Bloatware-Programme aus den Detaileinstellungen: abgewaehlte
 # Eintraege werden an Remove-Bloatware als ExcludeName-Liste uebergeben.
@@ -3703,6 +3720,16 @@ if ($script:stepEnabled['DiskCleanup']) {
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true
+}
+
+if ($script:stepEnabled['CustomCleanup']) {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzerdefinierte Verzeichnisse' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['CustomCleanup'] -SubStepNames @('Benutzerdefinierte Verzeichnisse') -SubStep:$diskStepStarted -Action {
+        Clear-CustomCleanupDirectory -Path @($script:cleanupCustomDirectories)
+    }
+    if ($stepExit -ne 0) { $ExitCode = $stepExit }
+    $diskStepStarted = $true
+} else {
+    Write-MaintenanceStepSkip -DisplayName 'Benutzerdefinierte Verzeichnisse' -Reason 'Benutzerdefinierte Verzeichnisse in den Detaileinstellungen abgewaehlt oder Liste leer.' -StepNumber 12 -SubStep
 }
 
 if ($script:stepEnabled['DevCache']) {

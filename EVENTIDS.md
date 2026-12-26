@@ -74,7 +74,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 
 Die TUI-Nummer ist die kanonische Schrittposition: Schritt 1 = 1,
 Schritt 20 = 20. Unterpunkte ohne eigenen TUI-Eintrag (DISM RestoreHealth,
-SFC zweiter Durchlauf, Entwickler-Caches) teilen Nummer und EventID-Block
+SFC zweiter Durchlauf, benutzerdefinierte Verzeichnisse, Entwickler-Caches) teilen Nummer und EventID-Block
 ihres Hauptpunkts. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
 Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
 mitgezogen.
@@ -110,7 +110,7 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 9 | 9 | VirtualBox-Update | `Update-VirtualBox` | 10900–10906 |
 | 10 | 10 | Conda Update (Python) | `Update-CondaPackage` | 11000–11006 |
 | 11 | 11 | CLI-Tools, JDownloader, BleachBit, OCCT, rea-agents | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2`, `Update-Occt`, `Update-ReaAgents` | 11100–11106 |
-| 12 | 12 | Datenträgerbereinigung (inkl. Entwickler-Caches) | `Clear-TempDirectory`, `Invoke-DiskCleanup`, `Clear-DevCache` | 11200–11206 |
+| 12 | 12 | Datenträgerbereinigung (inkl. benutzerdefinierter Verzeichnisse und Entwickler-Caches) | `Clear-TempDirectory`, `Invoke-DiskCleanup`, `Clear-CustomCleanupDirectory`, `Clear-DevCache` | 11200–11206 |
 | 13 | 13 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 11300–11306 |
 | 14 | 14 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11400–11406 |
 | 15 | 15 | Remote Linux aktualisieren | `Update-RemoteLinuxSystem` | 11500–11506 |
@@ -164,7 +164,7 @@ weiterhin der Schrittposition.
 | 9 VirtualBox | Basisinstallation, Extension Pack |
 | 10 Conda (Python) | Conda, dann die Environments in Conda-Reihenfolge |
 | 11 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader, BleachBit, OCCT und rea-agents als eigene Teile |
-| 12 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition`; Entwickler-Caches |
+| 12 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition`; benutzerdefinierte Verzeichnisse; Entwickler-Caches |
 | 16 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
 | 17 Defender | Signaturupdate, Schnellscan |
 | 18 Spybot | Signaturupdate, Scan |
@@ -195,7 +195,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Keine Installation, winget, laufende VM, Extension Pack |
 | 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Conda fehlt, Environment-Update |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | CLI-Werkzeuge, JDownloader, BleachBit, OCCT, rea-agents inkl. OpenCode-Skill |
-| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis, Entwickler-Caches |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis, benutzerdefinierte Verzeichnisse (10-Minuten-Regel, ungültige Pfade), Entwickler-Caches |
 | 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
 | 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | WSL fehlt, kein apt, `apt-get` |
 | 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler |

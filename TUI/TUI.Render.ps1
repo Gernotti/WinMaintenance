@@ -197,6 +197,10 @@ function Get-TuiDetailOverlayLine {
     if ($descriptor.Derived -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.AutoHint)) {
         $fields += [pscustomobject]@{ Label = 'Regel'; Value = [string]$descriptor.AutoHint }
     }
+    if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag)) {
+        $entryWord = if ([int]$descriptor.ListCount -eq 1) { 'Eintrag' } else { 'Einträge' }
+        $fields += [pscustomobject]@{ Label = 'Liste'; Value = ("$($descriptor.ListCount) $entryWord · Enter bearbeitet") }
+    }
     $fields += [pscustomobject]@{ Label = 'Wirkung'; Value = [string]$descriptor.Description }
 
     foreach ($field in $fields) {
@@ -349,7 +353,7 @@ function ConvertTo-TuiDetailScreen {
         ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start gesperrt   Esc/C = Abbruch'
     }
     else {
-        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start   Esc/C = Abbruch'
+        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start (Liste: Bearbeiten)   Esc/C = Abbruch'
     }
     $legendActions = ' ↑/↓ = Auswahl   Leer = Schalten   Ende = Detailblock   F2=Sichern   F5=Standard   J=JSON'
     $legendRows = @(New-TuiWrappedLegendRow -Lines @($legendKeys, $legendActions) -MaxLength $maxLength -Bar $bar)
@@ -455,6 +459,98 @@ function ConvertTo-TuiDetailScreen {
     return $limited
 }
 
+function ConvertTo-TuiDirectoryEditorScreen {
+    <#
+    .SYNOPSIS
+        Baut das eingeblendete Eingabefenster fuer die Verzeichnisliste.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [int]$Width = 100,
+
+        [int]$Height = 30,
+
+        [string]$Title = ''
+    )
+
+    $w = [Math]::Max(20, $Width)
+    $maxLength = $w - 1
+    $bar = '=' * ([Math]::Max(10, $w - 1))
+    $editor = $State.editor
+    $lines = @($editor.Lines | ForEach-Object { [string]$_ })
+    if ($lines.Count -eq 0) { $lines = @('') }
+    $cursorLine = [Math]::Max(0, [Math]::Min([int]$editor.CursorLine, $lines.Count - 1))
+    $cursorColumn = [Math]::Max(0, [Math]::Min([int]$editor.CursorColumn, $lines[$cursorLine].Length))
+    $errorText = [string]$editor.Error
+    $reserved = if ([string]::IsNullOrWhiteSpace($errorText)) { 11 } else { 12 }
+    $visibleCount = [Math]::Max(1, $Height - $reserved)
+    $windowStart = 0
+    if ($lines.Count -gt $visibleCount) {
+        $windowStart = [Math]::Min([Math]::Max(0, $cursorLine - [int][Math]::Floor($visibleCount / 2)), $lines.Count - $visibleCount)
+    }
+
+    $rows = @()
+    $rows += New-Row $bar 'DarkCyan'
+    $rows += New-Row ($Title + '  >  Benutzerdefinierte Verzeichnisse bearbeiten') 'Cyan'
+    $rows += New-Row $bar 'DarkCyan'
+    $rows += New-Row ''
+    $rows += New-Row '  Ein Verzeichnis pro Zeile. Die Verzeichnisse werden samt Inhalt entfernt.' 'Yellow'
+    $rows += New-Row ''
+    $numberWidth = [Math]::Max(2, ([string]$lines.Count).Length)
+    $contentWidth = [Math]::Max(8, $maxLength - $numberWidth - 9)
+    $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | Verzeichnis') 'Yellow'
+
+    $tableWidth = [Math]::Max(20, $maxLength - 2)
+    $borderText = '  +' + ('-' * $numberWidth) + '-+--' + ('-' * [Math]::Max(4, $tableWidth - $numberWidth - 4)) + '+'
+    $rows += New-Row $borderText 'DarkCyan'
+    for ($rowIndex = 0; $rowIndex -lt $visibleCount; $rowIndex++) {
+        $lineIndex = $windowStart + $rowIndex
+        if ($lineIndex -ge $lines.Count) {
+            $rows += New-Row ('  |' + (' ' * $numberWidth) + ' |' + (' ' * $contentWidth) + '|') 'DarkCyan'
+            continue
+        }
+        $lineText = $lines[$lineIndex]
+        $viewStart = 0
+        if ($lineIndex -eq $cursorLine -and $lineText.Length -gt $contentWidth) {
+            $viewStart = [Math]::Max(0, [Math]::Min($cursorColumn - [int][Math]::Floor($contentWidth / 2), $lineText.Length - $contentWidth))
+        }
+        $visibleText = $lineText
+        if ($viewStart -gt 0) {
+            if ($viewStart -ge $visibleText.Length) { $visibleText = '' }
+            else { $visibleText = $visibleText.Substring($viewStart) }
+        }
+        if ($visibleText.Length -gt $contentWidth) { $visibleText = $visibleText.Substring(0, $contentWidth) }
+        $leftText = '  |' + ([string]($lineIndex + 1)).PadLeft($numberWidth) + ' | '
+        if ($lineIndex -eq $cursorLine) {
+            $rows += New-SegmentRow @(
+                (New-Seg $leftText 'Black' 'Cyan'),
+                (New-Seg $visibleText.PadRight($contentWidth) 'Black' 'Cyan'),
+                (New-Seg '|' 'Cyan')
+            )
+        }
+        else {
+            $rows += New-SegmentRow @(
+                (New-Seg $leftText 'DarkGray'),
+                (New-Seg $visibleText.PadRight($contentWidth) 'White'),
+                (New-Seg '|' 'DarkCyan')
+            )
+        }
+    }
+    $rows += New-Row $borderText 'DarkCyan'
+
+    if (-not [string]::IsNullOrWhiteSpace($errorText)) {
+        $rows += New-Row ('  Fehler: ' + $errorText) 'Red'
+    }
+    $entryWord = if ($lines.Count -eq 1) { 'Zeile' } else { 'Zeilen' }
+    $rows += New-Row ("  $($lines.Count) $entryWord · Cursor: Zeile $($cursorLine + 1), Spalte $($cursorColumn + 1)") 'DarkGray'
+    $rows += New-Row '  Enter = neue Zeile   Rücktaste/Entf = löschen   Strg+V = aus Zwischenablage einfügen' 'DarkGray'
+    $rows += New-Row '  F2 = übernehmen   Esc = verwerfen   Pfeile/Pos1/Ende = Cursor' 'Yellow'
+    return @($rows | ForEach-Object { Limit-TuiRow -Segments $_.segments -MaxLength $maxLength })
+}
+
 function ConvertTo-TuiScreen {
     <#
     .SYNOPSIS
@@ -505,6 +601,10 @@ function ConvertTo-TuiScreen {
     $w = [Math]::Max(20, $Width)
     $bar = '=' * ([Math]::Max(10, $w - 1))
     $maxLength = $w - 1
+
+    if ($null -ne $State.editor) {
+        return (ConvertTo-TuiDirectoryEditorScreen -State $State -Width $w -Height $Height -Title $Title)
+    }
 
     if ($null -eq $JsonLines -and [string]$State.page -eq 'detail') {
         return (ConvertTo-TuiDetailScreen -State $State -Width $w -Height $Height -Title $Title `

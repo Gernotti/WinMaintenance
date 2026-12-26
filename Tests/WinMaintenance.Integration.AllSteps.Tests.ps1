@@ -30,10 +30,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 26
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
-            # 25 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 28
+            # 26 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 29
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -61,6 +61,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'BleachBit winapp2.ini',
                 'OCCT',
                 'Datentraegerbereinigung',
+                'Benutzerdefinierte Verzeichnisse',
                 'Entwickler-Caches leeren',
                 'DISM WinSxS-Bereinigung',
                 'Defragmentierung',
@@ -94,6 +95,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'CLI-Tools aktualisieren',
                     'Conda Update (Python)',
                     'Conda Environment: TestEnv',
+                    'Benutzerdefinierte Verzeichnisse',
                     'Entwickler-Caches leeren',
                     'Defender Update: Signaturupdate',
                     'Defender Update: Schnellscan',

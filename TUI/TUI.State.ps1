@@ -158,6 +158,407 @@ function Get-TuiOptionDefinition {
     )
 }
 
+function Get-TuiDefaultCustomCleanupDirectory {
+    <#
+    .SYNOPSIS
+        Liefert den initialen Eintrag der benutzerdefinierten Verzeichnisse.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    return '%USERPROFILE%\Documents\temp\'
+}
+
+function Test-TuiCustomDirectoryEntry {
+    <#
+    .SYNOPSIS
+        Prueft einen Eintrag der benutzerdefinierten Verzeichnisse.
+
+    .OUTPUTS
+        PSCustomObject mit Valid, Normalized, Expanded, Key und Reason.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowEmptyString()]
+        [string]$Text = ''
+    )
+
+    $result = [pscustomobject]@{
+        Valid = $false
+        Normalized = ''
+        Expanded = ''
+        Key = ''
+        Reason = ''
+    }
+
+    $rawText = [string]$Text
+    if (-not [string]::IsNullOrWhiteSpace($rawText)) {
+        $rawText = $rawText.Trim()
+        if ($rawText.Length -ge 2 -and $rawText.StartsWith('"') -and $rawText.EndsWith('"')) {
+            $rawText = $rawText.Substring(1, $rawText.Length - 2).Trim()
+        }
+    }
+    $result.Normalized = $rawText
+    if ([string]::IsNullOrWhiteSpace($rawText)) {
+        $result.Reason = 'leerer Pfad'
+        return $result
+    }
+    if ($rawText -match '[*?]') {
+        $result.Reason = 'Platzhalter sind nicht erlaubt'
+        return $result
+    }
+    $expanded = [Environment]::ExpandEnvironmentVariables($rawText)
+    if ($expanded -match '%[^%]+%') {
+        $result.Reason = 'unbekannte Umgebungsvariable'
+        return $result
+    }
+    if ($expanded -notmatch '^[A-Za-z]:[\\/]') {
+        $result.Reason = 'kein absoluter lokaler Laufwerkspfad'
+        return $result
+    }
+    try {
+        $fullPath = [IO.Path]::GetFullPath($expanded).TrimEnd('\')
+    }
+    catch {
+        $result.Reason = 'Pfad nicht aufloesbar'
+        return $result
+    }
+    if ($fullPath -match '^[A-Za-z]:$' -or $fullPath -match '^[A-Za-z]:\\+$') {
+        $result.Reason = 'Laufwerkswurzel ist nicht erlaubt'
+        return $result
+    }
+
+    $testTarget = {
+        param([string]$Candidate, [string]$Root, [switch]$IncludeChildren)
+        if ([string]::IsNullOrWhiteSpace($Root)) { return $false }
+        $normalizedRoot = ''
+        try { $normalizedRoot = [IO.Path]::GetFullPath($Root).TrimEnd('\') } catch { return $false }
+        if ([string]::IsNullOrWhiteSpace($normalizedRoot)) { return $false }
+        if ([string]::Equals($Candidate, $normalizedRoot, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        $candidatePrefix = $Candidate + '\'
+        $rootPrefix = $normalizedRoot + '\'
+        if ($Candidate.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            if ($IncludeChildren) { return $true }
+            return $false
+        }
+        if ($normalizedRoot.StartsWith($candidatePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+        return $false
+    }
+
+    $criticalRoots = @(
+        $env:SystemRoot,
+        $env:ProgramFiles,
+        ${env:ProgramFiles(x86)},
+        $env:ProgramData
+    )
+    foreach ($root in $criticalRoots) {
+        if (& $testTarget $fullPath $root -IncludeChildren) {
+            $result.Reason = 'geschuetzter System- oder Programmbereich'
+            return $result
+        }
+    }
+
+    $sensitiveRoots = @(
+        $env:USERPROFILE,
+        [Environment]::GetFolderPath('MyDocuments'),
+        [Environment]::GetFolderPath('Desktop'),
+        [Environment]::GetFolderPath('UserProfile'),
+        (Join-Path $env:USERPROFILE 'Downloads'),
+        (Join-Path $env:USERPROFILE 'Documents'),
+        (Join-Path $env:USERPROFILE 'Desktop'),
+        $env:APPDATA,
+        $env:LOCALAPPDATA,
+        $env:TEMP,
+        $env:TMP
+    )
+    try {
+        $currentDirectory = (Get-Location).ProviderPath
+        if (-not [string]::IsNullOrWhiteSpace($currentDirectory)) { $sensitiveRoots += $currentDirectory }
+    }
+    catch {
+        Write-Verbose "Aktuelles Verzeichnis nicht ermittelbar: $($_.Exception.Message)"
+    }
+    foreach ($root in $sensitiveRoots) {
+        if (& $testTarget $fullPath $root) {
+            $result.Reason = 'geschuetzter Benutzer- oder Arbeitsbereich'
+            return $result
+        }
+    }
+
+    $result.Valid = $true
+    $result.Expanded = $fullPath
+    $result.Key = $fullPath.ToLowerInvariant()
+    return $result
+}
+
+function ConvertTo-TuiCustomDirectoryList {
+    <#
+    .SYNOPSIS
+        Bereinigt und prueft die Zeilen der Verzeichnisliste.
+
+    .OUTPUTS
+        PSCustomObject mit Valid, Paths und Error.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string[]]$Lines = @()
+    )
+
+    $paths = @()
+    $seen = @{}
+    $lineNumber = 0
+    foreach ($line in @($Lines)) {
+        $lineNumber++
+        if ([string]::IsNullOrWhiteSpace([string]$line)) { continue }
+        $check = Test-TuiCustomDirectoryEntry -Text ([string]$line)
+        if (-not $check.Valid) {
+            return [pscustomobject]@{
+                Valid = $false
+                Paths = @()
+                Error = "Zeile $lineNumber`: $($check.Reason)"
+            }
+        }
+        if ($seen.ContainsKey($check.Key)) { continue }
+        $seen[$check.Key] = $true
+        $paths += $check.Normalized
+    }
+    return [pscustomobject]@{ Valid = $true; Paths = @($paths); Error = '' }
+}
+
+function Open-TuiDirectoryEditor {
+    <#
+    .SYNOPSIS
+        Oeffnet den Editor fuer die Verzeichnisliste der aktuellen Detailseite.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId ([string]$State.detailStep) -Index ([int]$State.detailCursor)
+    if ($null -eq $descriptor -or [string]::IsNullOrWhiteSpace([string]$descriptor.Editor)) { return $false }
+    $lines = @($State[$descriptor.ListFlag] | ForEach-Object { [string]$_ })
+    if ($lines.Count -eq 0) { $lines = @('') }
+    $State.editor = @{
+        StepId = [string]$State.detailStep
+        Flag = [string]$descriptor.ListFlag
+        EnabledFlag = [string]$descriptor.Flag
+        Index = [int]$State.detailCursor
+        Lines = @($lines)
+        CursorLine = 0
+        CursorColumn = 0
+        Error = ''
+    }
+    return $true
+}
+
+function Complete-TuiDirectoryEditor {
+    <#
+    .SYNOPSIS
+        Uebernimmt die bearbeitete Verzeichnisliste in den TUI-Zustand.
+
+    .OUTPUTS
+        System.Boolean; bei Gueltigkeit wird der Editor geschlossen.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    if ($null -eq $State.editor) { return $false }
+    $editor = $State.editor
+    $converted = ConvertTo-TuiCustomDirectoryList -Lines @($editor.Lines)
+    if (-not $converted.Valid) {
+        $editor.Error = [string]$converted.Error
+        return $false
+    }
+    $wasEmpty = (@($State[$editor.Flag]).Count -eq 0)
+    $State[$editor.Flag] = @($converted.Paths)
+    if (@($converted.Paths).Count -eq 0) {
+        $State[$editor.EnabledFlag] = $false
+    }
+    elseif ($wasEmpty) {
+        $State[$editor.EnabledFlag] = $true
+    }
+    $State.editor = $null
+    Update-TuiDependency -State $State
+    return $true
+}
+
+function Invoke-TuiEditorKey {
+    <#
+    .SYNOPSIS
+        Verarbeitet eine Taste im Verzeichnislisten-Editor.
+
+    .DESCRIPTION
+        Liefert 'weiter', 'editor-apply' oder 'editor-cancel'.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [System.ConsoleKeyInfo]$Key
+    )
+
+    if ($null -eq $State.editor) { return 'weiter' }
+    $editor = $State.editor
+
+    if ($Key.Key -eq 'Escape' -or ($Key.Key -eq 'C' -and ($Key.Modifiers -band [ConsoleModifiers]::Control))) {
+        $State.editor = $null
+        return 'editor-cancel'
+    }
+    if ($Key.Key -eq 'F2') {
+        if (Complete-TuiDirectoryEditor -State $State) { return 'editor-apply' }
+        return 'weiter'
+    }
+
+    $lines = @($editor.Lines | ForEach-Object { [string]$_ })
+    if ($lines.Count -eq 0) { $lines = @('') }
+    $line = [Math]::Max(0, [Math]::Min([int]$editor.CursorLine, $lines.Count - 1))
+    $column = [Math]::Max(0, [Math]::Min([int]$editor.CursorColumn, $lines[$line].Length))
+    $mutated = $false
+
+    switch ($Key.Key) {
+        'UpArrow' {
+            if ($line -gt 0) { $line-- }
+        }
+        'DownArrow' {
+            if ($line -lt ($lines.Count - 1)) { $line++ }
+        }
+        'PageUp' {
+            $line = [Math]::Max(0, $line - 10)
+        }
+        'PageDown' {
+            $line = [Math]::Min($lines.Count - 1, $line + 10)
+        }
+        'LeftArrow' {
+            if ($column -gt 0) { $column-- }
+            elseif ($line -gt 0) { $line--; $column = $lines[$line].Length }
+        }
+        'RightArrow' {
+            if ($column -lt $lines[$line].Length) { $column++ }
+            elseif ($line -lt ($lines.Count - 1)) { $line++; $column = 0 }
+        }
+        'Home' {
+            $column = 0
+        }
+        'End' {
+            $column = $lines[$line].Length
+        }
+        'Enter' {
+            $before = $lines[$line].Substring(0, $column)
+            $after = $lines[$line].Substring($column)
+            $newLines = @()
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($i -eq $line) {
+                    $newLines += $before
+                    $newLines += $after
+                }
+                else {
+                    $newLines += $lines[$i]
+                }
+            }
+            $lines = @($newLines)
+            $line++
+            $column = 0
+            $mutated = $true
+        }
+        'Backspace' {
+            if ($column -gt 0) {
+                $lines[$line] = $lines[$line].Remove($column - 1, 1)
+                $column--
+                $mutated = $true
+            }
+            elseif ($line -gt 0) {
+                $column = $lines[$line - 1].Length
+                $lines[$line - 1] = $lines[$line - 1] + $lines[$line]
+                $newLines = @()
+                for ($i = 0; $i -lt $lines.Count; $i++) {
+                    if ($i -ne $line) { $newLines += $lines[$i] }
+                }
+                $lines = @($newLines)
+                $line--
+                $mutated = $true
+            }
+        }
+        'Delete' {
+            if ($column -lt $lines[$line].Length) {
+                $lines[$line] = $lines[$line].Remove($column, 1)
+                $mutated = $true
+            }
+            elseif ($line -lt ($lines.Count - 1)) {
+                $lines[$line] = $lines[$line] + $lines[$line + 1]
+                $newLines = @()
+                for ($i = 0; $i -lt $lines.Count; $i++) {
+                    if ($i -ne ($line + 1)) { $newLines += $lines[$i] }
+                }
+                $lines = @($newLines)
+                $mutated = $true
+            }
+        }
+        'V' {
+            if ($Key.Modifiers -band [ConsoleModifiers]::Control) {
+                $clipboard = ''
+                try { $clipboard = [string](Get-Clipboard -Raw -ErrorAction Stop) } catch { $clipboard = '' }
+                if (-not [string]::IsNullOrEmpty($clipboard)) {
+                    $clipboard = $clipboard -replace "`r`n", "`n"
+                    $clipboard = $clipboard -replace "`r", "`n"
+                    $parts = @($clipboard -split "`n")
+                    $before = $lines[$line].Substring(0, $column)
+                    $after = $lines[$line].Substring($column)
+                    $inserted = @()
+                    for ($i = 0; $i -lt $parts.Count; $i++) {
+                        $part = [string]$parts[$i]
+                        if ($i -eq 0) { $part = $before + $part }
+                        if ($i -eq ($parts.Count - 1)) { $part = $part + $after }
+                        $inserted += $part
+                    }
+                    $newLines = @()
+                    for ($i = 0; $i -lt $lines.Count; $i++) {
+                        if ($i -eq $line) { $newLines += $inserted }
+                        else { $newLines += $lines[$i] }
+                    }
+                    $lines = @($newLines)
+                    $line = $line + $parts.Count - 1
+                    if ($parts.Count -eq 1) { $column = $before.Length + ([string]$parts[0]).Length }
+                    else { $column = ([string]$parts[$parts.Count - 1]).Length }
+                    $mutated = $true
+                }
+            }
+        }
+        default {
+            if ($Key.KeyChar -and [int]$Key.KeyChar -ge 32 -and -not ($Key.Modifiers -band [ConsoleModifiers]::Control)) {
+                $lines[$line] = $lines[$line].Insert($column, [string]$Key.KeyChar)
+                $column++
+                $mutated = $true
+            }
+        }
+    }
+
+    $editor.Lines = @($lines)
+    $editor.CursorLine = $line
+    $editor.CursorColumn = [Math]::Max(0, [Math]::Min($column, $lines[$line].Length))
+    if ($mutated) { $editor.Error = '' }
+    return 'weiter'
+}
+
 function Get-TuiDetailOptionDefinition {
     <#
     .SYNOPSIS
@@ -315,6 +716,14 @@ function Get-TuiDetailOptionDefinition {
         ConfigKey = 'devCache'; Hint = 'abgeleitet (auto) · folgt Datenträgerbereinigung'
         AutoHint = 'folgt Datenträgerbereinigung; hier einzeln übersteuerbar.'
         Description = 'Leert Entwickler-Caches (pip/NuGet); folgt automatisch der Datenträgerbereinigung, hier übersteuerbar.'
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'cleanupCustomDirectoriesEnabled'; Label = 'Benutzerdefinierte Verzeichnisse'; Default = $true
+        Gated = $true; RequiresElevation = $false
+        ConfigKey = 'cleanupCustomDirectoriesEnabled'
+        ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
+        Hint = 'Enter = bearbeiten · 1 Eintrag'
+        Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten.'
     }
     $options += @{
         StepId = 'Defender'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
@@ -513,6 +922,12 @@ function Get-TuiDetailOptionDescriptor {
 
     $derived = $false
     if ($definition.ContainsKey('Derived')) { $derived = [bool]$definition.Derived }
+    $editor = ''
+    if ($definition.ContainsKey('Editor')) { $editor = [string]$definition.Editor }
+    $listFlag = ''
+    if ($definition.ContainsKey('ListFlag')) { $listFlag = [string]$definition.ListFlag }
+    $listCount = 0
+    if (-not [string]::IsNullOrWhiteSpace($listFlag)) { $listCount = @($State[$listFlag]).Count }
     $gated = $false
     if ($definition.ContainsKey('Gated')) { $gated = [bool]$definition.Gated }
     $requiresElevation = $false
@@ -559,6 +974,9 @@ function Get-TuiDetailOptionDescriptor {
     elseif ($definition.ContainsKey('Default') -and $null -ne $State[$definition.Flag]) {
         $enabled = [bool]$State[$definition.Flag]
     }
+    if (-not [string]::IsNullOrWhiteSpace($listFlag) -and $listCount -eq 0) {
+        $enabled = $false
+    }
     $effective = $enabled -and $usable
 
     $unavailableReason = ''
@@ -581,7 +999,10 @@ function Get-TuiDetailOptionDescriptor {
     }
 
     $typeLabel = 'normal'
-    if ($derived) {
+    if (-not [string]::IsNullOrWhiteSpace($listFlag)) {
+        $typeLabel = 'Verzeichnisliste'
+    }
+    elseif ($derived) {
         if ($mode -eq 'auto') { $typeLabel = 'abgeleitet (auto)' }
         elseif ($mode -eq 'on') { $typeLabel = 'manuell (ein)' }
         else { $typeLabel = 'manuell (aus)' }
@@ -595,7 +1016,18 @@ function Get-TuiDetailOptionDescriptor {
     else {
         'nein · unabhängig schaltbar'
     }
-    $statusText = if ($effective) { 'an · schaltbar' } elseif ($usable) { 'aus · schaltbar' } else { "aus · gesperrt ($unavailableReason)" }
+    $hintText = if ($definition.ContainsKey('Hint')) { [string]$definition.Hint } else { '' }
+    if (-not [string]::IsNullOrWhiteSpace($listFlag)) {
+        $entryWord = if ($listCount -eq 1) { 'Eintrag' } else { 'Einträge' }
+        $hintText = "Enter = bearbeiten · $listCount $entryWord"
+    }
+    $statusText = ''
+    if (-not [string]::IsNullOrWhiteSpace($listFlag) -and $listCount -eq 0) {
+        if ($usable) { $statusText = 'aus · Liste leer' } else { $statusText = "aus · gesperrt ($unavailableReason)" }
+    }
+    elseif ($effective) { $statusText = 'an · schaltbar' }
+    elseif ($usable) { $statusText = 'aus · schaltbar' }
+    else { $statusText = "aus · gesperrt ($unavailableReason)" }
 
     return [pscustomobject]@{
         StepId = $StepId
@@ -606,12 +1038,16 @@ function Get-TuiDetailOptionDescriptor {
         StepAvailable = $stepAvailable
         Flag = [string]$definition.Flag
         Label = [string]$definition.Label
-        Hint = if ($definition.ContainsKey('Hint')) { [string]$definition.Hint } else { '' }
+        Hint = $hintText
         Description = if ($definition.ContainsKey('Description')) { [string]$definition.Description } else { '' }
         AutoHint = if ($definition.ContainsKey('AutoHint')) { [string]$definition.AutoHint } else { '' }
         ConfigKey = if ($definition.ContainsKey('ConfigKey')) { [string]$definition.ConfigKey } else { [string]$definition.Flag }
         Derived = $derived
         Mode = $mode
+        Editor = $editor
+        ListFlag = $listFlag
+        ListCount = $listCount
+        CanToggle = ($usable -and ([string]::IsNullOrWhiteSpace($listFlag) -or $listCount -gt 0))
         TypeLabel = $typeLabel
         Gated = $gated
         RequiresElevation = $requiresElevation
@@ -674,6 +1110,7 @@ function Set-TuiDetailOptionToggle {
 
     $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $Index
     if ($null -eq $descriptor -or -not $descriptor.Usable) { return 'weiter' }
+    if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag) -and [int]$descriptor.ListCount -eq 0) { return 'weiter' }
 
     if ($descriptor.Derived) {
         $newMode = if ($descriptor.Effective) { 'off' } else { 'on' }
@@ -736,6 +1173,9 @@ function New-TuiState {
         spybotUpdate = $true
         condaAllEnvironments = $true
         cleanupOldLogs = $false
+        cleanupCustomDirectories = @(Get-TuiDefaultCustomCleanupDirectory)
+        cleanupCustomDirectoriesEnabled = $true
+        editor = $null
         sfcSecondPass = 'auto'
         devCache = 'auto'
         elevationAvailable = $ElevationAvailable
@@ -1096,6 +1536,14 @@ function Update-TuiDependency {
             $State[$definition.Flag] = $false
         }
     }
+
+    # Benutzerdefinierte Verzeichnisse: ohne Eintrag bleibt der Punkt aus.
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        if (-not $definition.ContainsKey('ListFlag')) { continue }
+        if (@($State[[string]$definition.ListFlag]).Count -eq 0) {
+            $State[$definition.Flag] = $false
+        }
+    }
 }
 
 function ConvertTo-TuiConfigObject {
@@ -1130,6 +1578,7 @@ function ConvertTo-TuiConfigObject {
             $config[$key] = [bool]$State[$definition.Flag]
         }
     }
+    $config['cleanupCustomDirectories'] = @($State.cleanupCustomDirectories | ForEach-Object { [string]$_ })
     return $config
 }
 
@@ -1187,7 +1636,7 @@ function Test-TuiConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps')
+    $expectedKeys = @('steps', 'cleanupCustomDirectories')
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $key = [string]$definition.ConfigKey
         if ($key.Contains('[')) { continue }
@@ -1232,6 +1681,12 @@ function Test-TuiConfigObject {
         else {
             if ($value -isnot [bool]) { return $false }
         }
+    }
+
+    $customDirectoryValue = $Config.PSObject.Properties['cleanupCustomDirectories'].Value
+    if ($null -eq $customDirectoryValue -or $customDirectoryValue -isnot [System.Array]) { return $false }
+    foreach ($entry in @($customDirectoryValue)) {
+        if ($entry -isnot [string] -or [string]::IsNullOrWhiteSpace($entry)) { return $false }
     }
     return $true
 }
@@ -1299,6 +1754,10 @@ function Import-TuiConfig {
         else {
             $State[$definition.Flag] = [bool]$value
         }
+    }
+    $State.cleanupCustomDirectories = @($config.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+    if (@($State.cleanupCustomDirectories).Count -eq 0) {
+        $State.cleanupCustomDirectoriesEnabled = $false
     }
 
     return [pscustomobject]@{ Loaded = $true; Invalid = $false; Message = '' }
@@ -1577,6 +2036,12 @@ function Invoke-TuiKey {
             return 'unbehandelt'
         }
         'Enter' {
+            if ($isDetailPage) {
+                $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId ([string]$State.detailStep) -Index ([int]$State.detailCursor)
+                if ($null -ne $descriptor -and -not [string]::IsNullOrWhiteSpace([string]$descriptor.Editor)) {
+                    return 'detail-edit'
+                }
+            }
             if ([bool]$State.startBlocked) { return 'start-blocked' }
             return 'start'
         }

@@ -157,7 +157,7 @@ while (-not $started -and -not $script:cancelled) {
     }
     if (-not $jsonHold) { $jsonHolding = $false }
 
-    if ($countdownActive -and $now -ge $countdownEnd) {
+    if ($countdownActive -and $null -eq $state.editor -and $now -ge $countdownEnd) {
         Export-TuiConfig -State $state -Path $ConfigPath
         $started = $true
         break
@@ -212,9 +212,9 @@ while (-not $started -and -not $script:cancelled) {
     while (-not [Console]::KeyAvailable -and $waited -lt 100) {
         Start-Sleep -Milliseconds 10
         $waited += 10
-        if ($countdownActive -and (Get-Date) -ge $countdownEnd) { break }
+        if ($countdownActive -and $null -eq $state.editor -and (Get-Date) -ge $countdownEnd) { break }
     }
-    if ($countdownActive -and (Get-Date) -ge $countdownEnd) { continue }
+    if ($countdownActive -and $null -eq $state.editor -and (Get-Date) -ge $countdownEnd) { continue }
 
     if (-not [Console]::KeyAvailable) { continue }
 
@@ -222,6 +222,20 @@ while (-not $started -and -not $script:cancelled) {
 
     $showSaved = $false
     $statusMessage = ''
+
+    if ($null -ne $state.editor) {
+        $editorAction = Invoke-TuiEditorKey -State $state -Key $key
+        if ($editorAction -eq 'editor-apply') {
+            $statusMessage = 'Verzeichnisliste übernommen - F2 speichert die Konfiguration.'
+            $statusColor = 'Green'
+        }
+        elseif ($editorAction -eq 'editor-cancel') {
+            $statusMessage = 'Bearbeitung verworfen.'
+            $statusColor = 'Yellow'
+        }
+        $showCancelled = $false
+        continue
+    }
 
     $action = Invoke-TuiKey -State $state -Key $key
 
@@ -234,6 +248,10 @@ while (-not $started -and -not $script:cancelled) {
     switch ($action) {
         'json' { $jsonLastKey = Get-Date; $showCancelled = $false }
         'detail-block' { $detailLastKey = Get-Date; $showCancelled = $false }
+        'detail-edit' {
+            $null = Open-TuiDirectoryEditor -State $state
+            $showCancelled = $false
+        }
         'detail-missing' {
             $missingStep = $state.steps[$state.cursor]
             $statusMessage = "Keine Detaileinstellungen: #$($state.cursor + 1) $($missingStep.name) hat keine Unterpunkte."

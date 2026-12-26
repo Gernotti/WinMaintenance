@@ -1,9 +1,25 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.66.0
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.67.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.67.0 - 2026-12-26
+
+### Neues Feature
+
+- **Benutzerdefinierte Verzeichnisse in der Datenträgerbereinigung:** Neue Detailzeile `Benutzerdefinierte Verzeichnisse` mit mehrzeiligem Editor in der TUI (ein Verzeichnis pro Zeile, `Enter` neue Zeile, `Strg+V` einfügen, `F2` übernehmen, `Esc` verwerfen). Initial ist `%USERPROFILE%\Documents\temp\` eingetragen; bei nicht leerer Liste ist die Option standardmäßig an, bei leerer Liste aus. Manuelles Abwählen bleibt erhalten. Neue öffentliche Funktion `Clear-CustomCleanupDirectory` samt privaten Helfern `Test-CustomCleanupPath` und `Remove-CustomCleanupTree`.
+- **Schutzregeln:** Verzeichnisse werden samt Inhalt und Verzeichnis selbst entfernt, leer oder nicht leer. Einträge, die in den letzten zehn Minuten geändert wurden, bleiben erhalten; gesperrte Dateien und Verzeichnisse werden übersprungen, Verknüpfungen nicht betreten. Pfade werden vor Speichern und Ausführung geprüft (absolute lokale Laufwerkspfade, keine Platzhalter, keine geschützten System-, Programm-, Benutzer- oder WinMaintenance-Bereiche).
+- **Einbindung:** Verborgener Unterpunkt von Schritt 12 mit Watchdog 5 Minuten; teilt Exit-Code 12 und EventID-Block 112xx. Bei `-AllSteps` läuft er nur mit `-IncludeAllOptions`.
+
+### Inkompatibel
+
+- **Konfigurationsschema:** 20 Schritte, 58 Detailoptionen und die Liste `cleanupCustomDirectories`; neue Schlüssel `cleanupCustomDirectories` und `cleanupCustomDirectoriesEnabled`. Veraltete Konfigurationsdateien werden wie bisher verworfen und durch die Standardwerte ersetzt.
+
+### Tests und Doku
+
+- Neue Tests für Pfadprüfung, Schutzregeln, Editor, leere Liste, JSON-Roundtrip und Unterpunktsteuerung; Integrationstests, `EVENTIDS.md`, `README.md` und Manifest-ReleaseNotes angepasst. Deploy-Bundle 0.67.0 neu erzeugt.
 
 ## 0.66.0 - 2026-12-26
 

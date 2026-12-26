@@ -50,6 +50,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 -AllSteps (Integration)' {
 
             # Optionale Zusatz-Unteroptionen bleiben ohne -IncludeAllOptions aus.
             ($startedSteps -contains 'Spybot: Scan') | Should -Be $false
+            ($startedSteps -contains 'Benutzerdefinierte Verzeichnisse') | Should -Be $false
 
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
             $logFiles.Count | Should -Be 1

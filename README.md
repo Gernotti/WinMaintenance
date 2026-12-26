@@ -116,12 +116,13 @@ Die TUI-Einträge sind in dieser Reihenfolge angeordnet: SFC ScanNow, Chocolatey
 Upgrade, Zusatzprogramme aktualisieren, Bloatware deinstallieren, Java-Updates,
 MiKTeX/LaTeX Update, ArtCraft-Apps aktualisieren, Spiele aktualisieren,
 VirtualBox-Update, Conda Update (Python), CLI-Tools aktualisieren,
-Datenträgerbereinigung (Unteroption: Alte WinMaintenance-Logs löschen), DISM
+Datenträgerbereinigung (Unteroptionen: Alte WinMaintenance-Logs löschen,
+Benutzerdefinierte Verzeichnisse, Entwickler-Caches), DISM
 WinSxS-Bereinigung, Ubuntu-Update (WSL), Remote Linux aktualisieren (Unteroption:
 Neustart Remote-Geräte), Defragmentierung, Defender Update + Schnellscan,
 Spybot-Update, Microsoft Store Updates, Windows Update.
-Entwickler-Caches leeren hat keinen eigenen TUI-Eintrag und läuft automatisch
-mit der Datenträgerbereinigung.
+Benutzerdefinierte Verzeichnisse und Entwickler-Caches leeren haben keinen
+eigenen TUI-Haupteintrag und laufen mit der Datenträgerbereinigung.
 Nicht verfügbare Auswahlpunkte (z. B. SFC/DISM/WinSxS bei aktivem
 Windows-Servicing, erhöhte Schritte ohne UAC-Freigabe, WSL ohne
 apt-Distribution oder gültiges Passwort) werden ausgegraut, als abgewählt
@@ -146,8 +147,10 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
   Hauptbild zurück. Auf der Detailseite springt `Bild↓` zum nächsten
   feinkonfigurierbaren Punkt (zyklisch), `↑`/`↓` wählen eine Option und die
-  Leertaste schaltet sie. `Tab` wechselt weiterhin im Hauptbild in die rechte
-  Unteroptionen-Spalte.
+  Leertaste schaltet sie. Auf der Zeile **Benutzerdefinierte Verzeichnisse**
+  öffnet `Enter` ein Eingabefenster (ein Verzeichnis pro Zeile; `F2` übernimmt,
+  `Esc` verwirft, `Strg+V` fügt mehrzeilig ein). `Tab` wechselt weiterhin im
+  Hauptbild in die rechte Unteroptionen-Spalte.
 - `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
   Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
@@ -172,7 +175,11 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   und Defender-Schnellscan (je an); #18
   Definitionen- und Programmupdate (an) sowie vollständiger System-Scan (aus).
   Wird der System-Scan eingeschaltet, aktiviert er das Definitionen-Update als
-  Vorschlag mit; beide bleiben danach unabhängig schaltbar. #20 Update-Cache
+  Vorschlag mit; beide bleiben danach unabhängig schaltbar. #12
+  Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht leer ist;
+  initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
+  Verzeichnisse samt Inhalt; Einträge der letzten zehn Minuten und gesperrte
+  Dateien bleiben erhalten. #20 Update-Cache
   (aus) ist auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird
   Windows Update abgewählt, wird der Update-Cache automatisch mit abgewählt und
   bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
@@ -180,9 +187,10 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
-  die 20 TUI-Hauptschritte und 57 Detailoptionen; DISM RestoreHealth und SFC
-  zweiter Durchlauf sind Detailoptionen zu #1, Entwickler-Caches zu #12 und
-  zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
+  die 20 TUI-Hauptschritte, 58 Detailoptionen und die Liste
+  `cleanupCustomDirectories`; DISM RestoreHealth und SFC
+  zweiter Durchlauf sind Detailoptionen zu #1, benutzerdefinierte Verzeichnisse
+  und Entwickler-Caches zu #12 und zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
   `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
   `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`, `gameEpic`,
   `gameKnossos`, `gameMetaHorizon`, `gameSideQuest`, `gameRaiPal`, `cliOpencode`,
@@ -197,7 +205,8 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
   Zusatz-Unteroptionen aus (`javaStopProcesses`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
-  `condaAllEnvironments`, `cleanupOldLogs`); `-IncludeAllOptions` schaltet
+  `condaAllEnvironments`, `cleanupOldLogs`, `cleanupCustomDirectoriesEnabled`);
+  `-IncludeAllOptions` schaltet
   diese ein. DISM RestoreHealth ist bei `-AllSteps` aktiv; die abgeleiteten
   Modi `sfcSecondPass` und `devCache` bleiben auf `auto`.
 
@@ -692,6 +701,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-ComponentStoreCleanup` | Komponentenspeicher bereinigen (`DISM /Online /Cleanup-Image /StartComponentCleanup`), standardmaessig aus |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
+| `Clear-CustomCleanupDirectory` | Benutzerdefinierte Verzeichnisse samt Inhalt entfernen; 10-Minuten-Regel, gesperrte Einträge und Verknüpfungen bleiben erhalten, Pfade werden geprüft |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
@@ -1620,7 +1630,9 @@ Log.
 Das TUI bietet unter "Datenträgerbereinigung" die Unteroption **Alte
 WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
-aktivieren. In den Detaileinstellungen von #12 steht zusätzlich
+aktivieren. In den Detaileinstellungen von #12 stehen zusätzlich
+**Benutzerdefinierte Verzeichnisse** (Liste, initial
+`%USERPROFILE%\Documents\temp\`, standardmäßig an und bei leerer Liste aus) und
 **Entwickler-Caches leeren** als `auto`/`on`/`off` (Standard `auto`: folgt der
 Datenträgerbereinigung). Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
 auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
@@ -1634,6 +1646,29 @@ Dateien und Unterordner bleiben unberührt. Das Log nennt die Anzahl der
 gelöschten LOG-, ZIP- und Aufzeichnungsdateien, die übersprungenen Dateien
 sowie die freigegebene Datenmenge. Nicht löschbare Dateien erscheinen als
 Warnung (EventID 2011), der Lauf läuft weiter.
+
+### Benutzerdefinierte Verzeichnisse (Unteroption)
+
+Unter **Datenträgerbereinigung** führt die Detailzeile **Benutzerdefinierte
+Verzeichnisse** eine Liste von Verzeichnissen, die samt Inhalt und dem
+Verzeichnis selbst entfernt werden – leer oder nicht leer. Initial ist
+`%USERPROFILE%\Documents\temp\` eingetragen; der Punkt ist bei nicht leerer
+Liste standardmäßig aktiv und bei leerer Liste aus. `Enter` öffnet den
+mehrzeiligen Editor, `Leertaste` schaltet den Punkt bei nicht leerer Liste um.
+Manuelles Abwählen bleibt erhalten; wird die Liste geleert und später wieder
+gefüllt, startet der Punkt erneut aktiviert. Gespeichert werden
+`cleanupCustomDirectories` (Liste) und `cleanupCustomDirectoriesEnabled`.
+
+Die Ausführung läuft als verborgener Unterpunkt von Schritt 12
+(`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 12
+sowie EventID-Block 112xx. Einträge, die in den letzten zehn Minuten geändert
+wurden, bleiben erhalten; bei einem frischen Verzeichnis wird der Teilbaum
+übersprungen. Gesperrte Dateien und Verzeichnisse werden nicht gewaltsam
+geöffnet oder geschlossen, sondern übersprungen; Verknüpfungen werden nicht
+betreten. Zulässig sind nur absolute lokale Laufwerkspfade ohne Platzhalter,
+die keine geschützten System-, Programm-, Benutzer- oder
+WinMaintenance-Bereiche betreffen. Ungültige oder nicht lesbare Einträge
+erzeugen eine Warnung 11205, brechen den Schritt aber nicht ab.
 
 **Aufzeichnung:** `Start-RecordedRun.ps1` startet WinMaintenance in einer nicht
 erhöhten Shell zwingend mit `-SkipElevation`, damit der UAC-Selbstneustart keine
