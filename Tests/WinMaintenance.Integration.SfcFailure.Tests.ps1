@@ -38,7 +38,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 27
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10106' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $_ -eq '10306' }) | Measure-Object).Count   | Should -Be 0
+            (($ids | Where-Object { $_ -eq '10102' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 1
 
             $summaryRow = $rows | Where-Object { (($_ -split '\|')[0]) -eq '1999' } | Select-Object -First 1

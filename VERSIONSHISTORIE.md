@@ -1,9 +1,28 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.65.0
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.66.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.66.0 - 2026-12-26
+
+### Neues Feature
+
+- **Zusatzprogramme aktualisieren (Schritt 3):** Der bisherige Schritt 5 `Weitere Programme (winget)` heißt jetzt `Zusatzprogramme aktualisieren` (Watchdog 30 Minuten) und wird von der neuen öffentlichen Funktion `Update-AdditionalProgram` ausgeführt; die alte Funktion `Update-WingetApplication` entfällt. Die winget-Auswahl umfasst jetzt 30 Programme: die bisherigen 23 aus `sinnvoll automatisierbar` sowie 7 per `Entscheidung = WAHR` freigegebene Programme der übrigen Rubriken des Programm-Inventars (MusicBrainz Picard, SDRangel, Gpg4win, Synology Image Assistant, Virtual Desktop Streamer, cyberJack Driver Package, Epson Printer Driver Security Support Tool). Bewusst ausgelassen sind `aMule`, `EliteG19s`, `Pothos SDR environment`, `Sqirlz Morph`, `DVDFab 13`, `reWASD` und `TrackIR`; `Virtual Desktop Service` wird über den Streamer aktualisiert, `Total Commander 64+32-bit` ist der zweite Registry-Eintrag derselben Installation.
+- **LibreOffice und Help Packs:** Neue öffentliche Funktion `Update-LibreOffice` aktualisiert LibreOffice ausschließlich innerhalb der vorhandenen Release-Linie (Major.Minor; LTS bleibt LTS, Fresh bleibt Fresh) über die offiziellen MSI-Dateien (`/qn /norestart`, SHA-256 im Log, Exit-Code 3010/1641 als Erfolg mit Neustarthinweis). Help Packs werden nur für bereits installierte Sprachen geladen und aktualisiert (erkannt über Verzeichnisse unter `help\`, ersatzweise über Registry-Einträge); neue Sprachen werden nicht ergänzt. Fehler, laufendes LibreOffice und fehlende Zielversionen werden als Warnung 10305 protokolliert, der Schritt läuft weiter. Fehlt winget, wird nur die winget-Liste übersprungen.
+- **SideQuest in Spiele aktualisieren:** Neue öffentliche Funktion `Update-SideQuest` und Detailoption `gameSideQuest` (`-SkipSideQuest`). SideQuest wird über das offizielle GitHub-Release `SideQuestVR/SideQuest` aktualisiert; der Setup-Installer wird gegen die Base64-SHA-512 aus `latest.yml` geprüft und still mit `/S` installiert. Laufendes SideQuest, fehlende Assets, Prüfsummen- oder Setupfehler werden als Warnung 10805 protokolliert. `Update-GameLauncher` führt sieben Anbieter aus (Steam, Ubisoft Connect, Epic, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal); der Seitenanbieter-Fehlerbit ist 64. Der Zeitplan teilt bei 29 Minuten 9 Minuten für Steam und je 3 Minuten für die sechs übrigen Anbieter zu (2 Minuten Reserve).
+- **rea-agents in CLI-Tools aktualisieren:** Neue öffentliche Funktion `Update-ReaAgents` und Detailoption `cliReaAgents` (`-SkipReaAgents`). Ist das globale npm-Paket `rea-agents` installiert, läuft `rea update`. Nur bei einer Versionsänderung gleicht `Sync-ReaAgentsOpenCode` vorhandene OpenCode-Installationen ab: den Skill unter `%USERPROFILE%\.agents\skills\reverse-engineer-anything` über `rea setup --yes --skill-client shared --skill` und eine vorhandene REA-MCP-Konfiguration über `rea setup --yes --client opencode`. Die Konfigurationsdatei wird gesichert; `disabled: true` bleibt erhalten, andernfalls wird die ursprüngliche Datei wiederhergestellt und eine Warnung 11105 gemeldet.
+
+### Inkompatibel
+
+- **Kanonische TUI-Nummerierung (20 Hauptschritte):** Interne Zählung, Exit-Codes, EventIDs, Tabellen und Logtexte folgen jetzt vollständig der TUI-Reihenfolge: 1 SFC ScanNow (mit DISM RestoreHealth und SFC zweiter Durchlauf als verborgene Unterpunkte), 2 Chocolatey Upgrade, 3 Zusatzprogramme aktualisieren, 4 Bloatware deinstallieren, 5 Java-Updates, 6 MiKTeX/LaTeX Update, 7 ArtCraft-Apps aktualisieren, 8 Spiele aktualisieren, 9 VirtualBox-Update, 10 Conda Update (Python), 11 CLI-Tools aktualisieren, 12 Datenträgerbereinigung (mit Entwickler-Caches als verborgenem Unterpunkt), 13 DISM WinSxS-Bereinigung, 14 Ubuntu-Update (WSL), 15 Remote Linux aktualisieren, 16 Defragmentierung, 17 Defender Update + Schnellscan, 18 Spybot-Update, 19 Microsoft Store Updates, 20 Windows Update; die Zusammenfassung ist Position 21 (Code 21 = nicht erreicht). Die verborgenen Unterpunkte teilen Schrittnummer, Exit-Code und EventID-Block ihres Hauptpunkts und zählen nicht als eigene Schritte. Die TUI-Schritt-ID `WingetApps` heißt jetzt `AdditionalPrograms`; alte EventID-Blöcke und Exit-Codes sind nicht mehr gültig.
+- **Konfigurationsschema:** Die JSON enthält genau die 20 TUI-Schritte und 57 Detailoptionen; `Dism`, `Sfc2` und `DevCache` sind keine eigenen Schritte mehr. `dismRestoreHealth` ist ein Top-Level-Boolean, `sfcSecondPass` und `devCache` bleiben abgeleitete Modi (`auto`/`on`/`off`). Veraltete Konfigurationsdateien werden wie bisher verworfen und mit Hinweis auf die Standardwerte zurückgesetzt. Neue Detailoptionen: `gameSideQuest`, `cliReaAgents`.
+
+### Projektpflege
+
+- **Tests:** Neue Pester-Dateien `WinMaintenance.LibreOffice.Tests.ps1`, `WinMaintenance.SideQuest.Tests.ps1` und `WinMaintenance.ReaAgents.Tests.ps1`; `WinMaintenance.WingetApps.Tests.ps1` auf 30 Definitionen, `Update-AdditionalProgram` und LibreOffice-Fehlerpfad erweitert; GameLauncher-, CliTool-, TUI-, EventID-, LastRunSummary-, StoreFailure-, ActionPrelude-, Diagnostics- und Integrationstests auf die 20 Schritte, die neuen Anbieter/Unterpunkte und die korrigierten Store-Fehlercodes angepasst. Integrationstest-Schalter `WINMAINTENANCE_TEST_NO_LIBREOFFICE_UPDATE=1` und `WINMAINTENANCE_TEST_NO_REA_UPDATE=1` ergänzt; `Get-SideQuestInstallation` liefert im Integrationstest (`WINMAINTENANCE_TEST_GAME_LAUNCHERS=1`) nichts.
+- **Doku:** EVENTIDS, README, VERSIONSHISTORIE, Reports/IDEAS und Manifest-ReleaseNotes aktualisiert; Deploy-Bundle 0.66.0 neu erzeugt.
 
 ## 0.65.0 – 2026-12-26
 

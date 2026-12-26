@@ -47,7 +47,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'ordnet die Schritte in der finalen TUI-Reihenfolge an' {
         $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
-        ($ids -join ',') | Should -Be 'Sfc1,Choco,WingetApps,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,Defrag,Defender,Spybot,Store,WinUpdate'
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,AdditionalPrograms,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,Defrag,Defender,Spybot,Store,WinUpdate'
     }
 
     It 'enthaelt 20 Schritte mit eindeutigen Ids' {
@@ -362,16 +362,17 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
     It 'koppelt Entwickler-Caches an die Datentraegerbereinigung ohne eigenen Schalter' {
         $state = New-TuiState
         $objekt = ConvertTo-TuiConfigObject -State $state
-        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeTrue
+        $objekt.devCache | Should -Be 'auto'
+        @($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).Count | Should -Be 0
         @(Get-TuiOptionDefinition | Where-Object { $_.Flag -eq 'devCache' }) | Should -BeNullOrEmpty
         @($state.steps | Where-Object { $_.id -eq 'DevCache' }).Count | Should -Be 0
 
         $state.steps[(Find-TuiStepIndex -State $state -Id 'DiskCleanup')].enabled = $false
         $objekt = ConvertTo-TuiConfigObject -State $state
-        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
+        $objekt.devCache | Should -Be 'auto'
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
-        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
+        $objekt.devCache | Should -Be 'auto'
     }
 
     It 'schaltet die Conda-Environments-Unteroption um' {
@@ -870,12 +871,15 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should -Be 23
-        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Dism'
-        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Sfc2'
-        ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'DevCache'
-        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeFalse
-        (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeTrue
+        $objekt.steps.Count | Should -Be 20
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'Dism'
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'Sfc2'
+        ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'DevCache'
+        $objekt.dismRestoreHealth | Should -BeFalse
+        $objekt.sfcSecondPass | Should -Be 'auto'
+        $objekt.devCache | Should -Be 'auto'
+        $objekt.gameSideQuest | Should -Be $true
+        $objekt.cliReaAgents | Should -Be $true
         $objekt.spybotScan | Should -Be $true
         $objekt.bloatwareJavaAutoUpdater | Should -Be $true
         $objekt.bloatwareJackettService | Should -Be $true
@@ -886,31 +890,34 @@ Describe 'TUI: Konfigurationsdatei' {
         $objekt.cleanupOldLogs | Should -Be $true
     }
 
-    It 'schreibt DISM und SFC 2 in die Konfiguration, wenn die Unteroption aktiv ist' {
+    It 'schreibt DISM als Detaileinstellung in die Konfiguration' {
         $state = New-TuiState
         $state.dismRestoreHealth = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeTrue
-        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeTrue
+        $objekt.dismRestoreHealth | Should -BeTrue
+        $objekt.sfcSecondPass | Should -Be 'auto'
+        @($objekt.steps | Where-Object { $_.id -in @('Dism', 'Sfc2') }).Count | Should -Be 0
     }
 
-    It 'schreibt bei DISM ohne SFC nur DISM und kein SFC 2' {
+    It 'behaelt DISM ohne SFC und leitet SFC 2 daraus ab' {
         $state = New-TuiState
         $state.dismRestoreHealth = $true
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].enabled = $false
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        (($objekt.steps | Where-Object { $_.id -eq 'Dism' }).enabled) | Should -BeTrue
-        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).enabled) | Should -BeFalse
+        $objekt.dismRestoreHealth | Should -BeTrue
+        $objekt.sfcSecondPass | Should -Be 'auto'
+        (Get-TuiSfcSecondPassStoredValue -State $state) | Should -BeFalse
     }
 
-    It 'uebernimmt den SFC-Timeout fuer den zweiten Durchlauf' {
+    It 'haelt den SFC-Timeout fuer den zweiten Durchlauf im Hauptpunkt' {
         $state = New-TuiState
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Sfc1')].timeout = 9
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        (($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).timeout) | Should -Be 9
+        (($objekt.steps | Where-Object { $_.id -eq 'Sfc1' }).timeout) | Should -Be 9
+        @($objekt.steps | Where-Object { $_.id -eq 'Sfc2' }).Count | Should -Be 0
     }
 
     It 'behaelt DISM ohne SFC beim Konfigurations-Roundtrip' {
@@ -944,8 +951,9 @@ Describe 'TUI: Konfigurationsdatei' {
 
             $gelesen.steps[(Find-TuiStepIndex -State $gelesen -Id 'DiskCleanup')].enabled | Should -BeFalse
             $objekt = ConvertTo-TuiConfigObject -State $gelesen
-            (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).enabled) | Should -BeFalse
-            (($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).timeout) | Should -Be 2
+            $objekt.devCache | Should -Be 'auto'
+            @($objekt.steps | Where-Object { $_.id -eq 'DevCache' }).Count | Should -Be 0
+            (Get-TuiDevCacheStoredValue -State $gelesen) | Should -BeFalse
         }
         finally {
             Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -963,7 +971,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 55
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 57
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
@@ -975,13 +983,15 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $bloat[1].Hint | Should -Be 'Autostart · Autostart aus'
         @($bloat.Label) | Should -Not -Contain 'Bloatware-Autostarts deaktivieren'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'MikTex').Label | Should -Contain 'LyX-Update'
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Count | Should -Be 6
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Count | Should -Be 7
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Games').Label | Should -Contain 'SideQuest'
         $cli = @(Get-TuiDetailOptionList -State (New-TuiState) -StepId 'CliTools')
-        $cli.Count | Should -Be 11
+        $cli.Count | Should -Be 12
         ($cli.Label -join '|') | Should -Match 'opencode'
         ($cli.Label -join '|') | Should -Match 'OpenSpec'
         ($cli.Label -join '|') | Should -Match 'PSScriptAnalyzer'
         ($cli.Label -join '|') | Should -Match 'OCCT'
+        ($cli.Label -join '|') | Should -Match 'rea-agents'
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 4
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen', 'Neustart Remote-Geräte')
         (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Defender').Label | Should -Be @('Definitions-Update', 'Defender-Schnellscan')

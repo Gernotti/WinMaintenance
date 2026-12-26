@@ -108,7 +108,7 @@ function Get-TuiStepDefinition {
     return @(
         @{ id = 'Sfc1'; name = 'SFC ScanNow'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 6 },
         @{ id = 'Choco'; name = 'Chocolatey Upgrade'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 11 },
-        @{ id = 'WingetApps'; name = 'Weitere Programme (winget)'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 20 },
+        @{ id = 'AdditionalPrograms'; name = 'Zusatzprogramme aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 30 },
         @{ id = 'Bloatware'; name = 'Bloatware deinstallieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 0 },
         @{ id = 'Java'; name = 'Java-Updates'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 7 },
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 15 },
@@ -182,7 +182,7 @@ function Get-TuiDetailOptionDefinition {
     $options += @{
         StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Default = $false
         Gated = $false; RequiresElevation = $true; RequiresAvailable = $true
-        ConfigKey = 'steps[Dism].enabled'; Hint = 'Timeout 25m · schaltet SFC mit ein'
+        ConfigKey = 'dismRestoreHealth'; Hint = 'Timeout 25m · schaltet SFC mit ein'
         Description = 'Startet DISM RestoreHealth im Umfeld von SFC ScanNow und schaltet SFC automatisch mit ein.'
     }
     $options += @{
@@ -266,6 +266,7 @@ function Get-TuiDetailOptionDefinition {
         @('gameEpic', 'Epic Games Launcher', 'Launcher, Engines und Apps', 'Aktualisiert Epic Games Launcher, Engines und installierte Apps.'),
         @('gameKnossos', 'Knossos.NET', 'Launcher, Kampagnen und FSO-Engine', 'Aktualisiert Knossos.NET, installierte Kampagnen und die FSO-Engine.'),
         @('gameMetaHorizon', 'Meta Horizon Link', 'Client, Kernpaket und Spielebibliothek', 'Aktualisiert Meta Horizon Link, Kernpaket und installierte Spielebibliothek.'),
+        @('gameSideQuest', 'SideQuest', 'offizielles GitHub-Release · NSIS still', 'Aktualisiert SideQuest über das offizielle GitHub-Release mit Prüfsumme; laufendes SideQuest wird übersprungen.'),
         @('gameRaiPal', 'Rai Pal', 'Programm-Update vorab, danach Spielescan', 'Aktualisiert Rai Pal vorab und startet danach den Spielescan; läuft bewusst zuletzt.')
     )
     foreach ($item in $gameItems) {
@@ -292,7 +293,8 @@ function Get-TuiDetailOptionDefinition {
         @('cliPSScriptAnalyzer', 'PSScriptAnalyzer', 'PowerShell 5.1 + 7 · nur vorhandene Installationen', 'Aktualisiert PSScriptAnalyzer in PowerShell 5.1 und 7 über die PowerShell Gallery, sofern er dort bereits installiert ist.', $false),
         @('cliJDownloader', 'JDownloader 2', 'JDownloader 2 · headless -forceupdate', 'Aktualisiert JDownloader 2 headless im Benutzerkontext; Downloads sind für den Lauf deaktiviert.', $false),
         @('cliBleachBit', 'BleachBit (winapp2.ini)', 'bleachbit_console.exe --update-winapp2', 'Aktualisiert die BleachBit-winapp2.ini per bleachbit_console.exe --update-winapp2.', $false),
-        @('cliOcct', 'OCCT (portable)', 'OCCT Personal · Manifest + Signatur', 'Prüft das neueste OCCT-Personal-Manifest, verifiziert SHA-256 und Signatur und ersetzt die portable OCCT.exe.', $true)
+        @('cliOcct', 'OCCT (portable)', 'OCCT Personal · Manifest + Signatur', 'Prüft das neueste OCCT-Personal-Manifest, verifiziert SHA-256 und Signatur und ersetzt die portable OCCT.exe.', $true),
+        @('cliReaAgents', 'rea-agents', 'rea update · OpenCode-Skill/Einstellungen', 'Aktualisiert rea-agents über rea update und gleicht den OpenCode-Skill sowie vorhandene REA-Einstellungen ab (disabled: true bleibt erhalten).', $false)
     )
     foreach ($item in $cliItems) {
         $options += @{
@@ -439,9 +441,9 @@ function Get-TuiDetailStepNote {
         'Bloatware' { return 'Hinweis: Jedes der 16 Programme kann einzeln von der Entfernung ausgenommen werden. Die zwei Autostart-Unterpunkte (Java Auto Updater, JackettService) deaktivieren ihre Autostart-Einträge bzw. den Jackett-Dienst; nicht installierte Einträge werden übersprungen. „Bloatware-Autostarts deaktivieren“ schaltet alle Autostart-Unterpunkte zusammen.' }
         'Java' { return 'Hinweis: „Java zum Updaten forciert beenden“ beendet laufende JRE-8-Prozesse vor dem Update; nur bei aktivem Hauptpunkt wirksam.' }
         'MikTex' { return 'Hinweis: MiKTeX-Befehle und LyX-Update sind einzeln abwählbar. LyX wird über den offiziellen Installer aktualisiert; ein laufendes LyX wird übersprungen.' }
-        'Games' { return 'Hinweis: Die sechs Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht.' }
+        'Games' { return 'Hinweis: Die sieben Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht. SideQuest wird über das offizielle GitHub-Release aktualisiert.' }
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
-        'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist.' }
+        'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
         'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
@@ -1113,33 +1115,6 @@ function ConvertTo-TuiConfigObject {
     $steps = @()
     foreach ($step in $State.steps) {
         $steps += [ordered]@{ id = $step.id; name = $step.name; group = $step.group; enabled = $step.enabled; timeout = $step.timeout }
-        if ($step.id -eq 'Sfc1') {
-            # DISM und der zweite SFC-Durchlauf haben keine eigene TUI-Zeile.
-            # Sie bleiben als eigene Ausfuehrungsschritte in der Konfiguration;
-            # SFC 2 folgt standardmaessig automatisch DISM+SFC und kann in den
-            # Detaileinstellungen uebersteuert werden.
-            $dismEnabled = [bool]$State.dismRestoreHealth
-            $sfc2Enabled = Get-TuiSfcSecondPassStoredValue -State $State
-            $steps += [ordered]@{
-                id = 'Dism'; name = 'DISM RestoreHealth'; group = 'Reparatur'
-                enabled = $dismEnabled; timeout = [int]$State.dismTimeout
-            }
-            $steps += [ordered]@{
-                id = 'Sfc2'; name = 'SFC (zweiter Durchlauf)'; group = 'Reparatur'
-                enabled = $sfc2Enabled; timeout = [int]$step.timeout
-            }
-        }
-        if ($step.id -eq 'DiskCleanup') {
-            # Entwickler-Caches sind eine Unteroption der Datentraeger-
-            # bereinigung ohne eigenen TUI-Eintrag. Sie bleiben als eigener
-            # Ausfuehrungsschritt in der Konfiguration und laufen
-            # standardmaessig automatisch mit, in den Detaileinstellungen
-            # aber einzeln uebersteuerbar.
-            $steps += [ordered]@{
-                id = 'DevCache'; name = 'Entwickler-Caches leeren'; group = 'Bereinigung'
-                enabled = (Get-TuiDevCacheStoredValue -State $State); timeout = 2
-            }
-        }
     }
 
     $config = [ordered]@{
@@ -1226,7 +1201,7 @@ function Test-TuiConfigObject {
 
     if ($null -eq $Config.steps -or $Config.steps -isnot [System.Array]) { return $false }
     $entries = @($Config.steps)
-    $expectedStepIds = @(Get-TuiStepDefinition | ForEach-Object { [string]$_.id }) + @('Dism', 'Sfc2', 'DevCache')
+    $expectedStepIds = @(Get-TuiStepDefinition | ForEach-Object { [string]$_.id })
     if ($entries.Count -ne $expectedStepIds.Count) { return $false }
     $seenIds = @{}
     foreach ($entry in $entries) {
@@ -1314,10 +1289,6 @@ function Import-TuiConfig {
         $step.enabled = [bool]$entry.enabled
         $step.timeout = [int]$entry.timeout
     }
-    $dismEntry = $byId['Dism']
-    $State.dismRestoreHealth = [bool]$dismEntry.enabled
-    $State.dismTimeout = [int]$dismEntry.timeout
-
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $configKey = [string]$definition.ConfigKey
         if ($configKey.Contains('[')) { continue }

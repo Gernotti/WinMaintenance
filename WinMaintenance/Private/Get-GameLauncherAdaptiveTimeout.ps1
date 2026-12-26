@@ -63,7 +63,7 @@
     }
 
     # Get-GameLauncherTimeoutPlan haelt ausserhalb von Steam mindestens 20
-    # Minuten fuer die fuenf Neben-Anbieter und die Reserve vor (15 + 5).
+    # Minuten fuer die sechs Neben-Anbieter und die Reserve vor (18 + 2).
     $effectiveTimeout = [Math]::Max($TimeoutMinutes, $steamMinutes + 20)
     $effectivePlan = Get-GameLauncherTimeoutPlan -TimeoutMinutes $effectiveTimeout
 

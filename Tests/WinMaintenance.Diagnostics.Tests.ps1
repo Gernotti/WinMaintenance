@@ -60,7 +60,7 @@ Describe 'New-MaintenanceDiagnosticSection' {
 
             try {
                 $section = New-MaintenanceDiagnosticSection -StepName 'SFC (Test)' -Status 'gescheitert' `
-                    -StepExitCode 2 -ProcessExitCode 7 -Message 'Testfehler' -Output 'Schrittausgabe' `
+                    -StepExitCode 1 -ProcessExitCode 7 -Message 'Testfehler' -Output 'Schrittausgabe' `
                     -ActionText 'Invoke-SfcScan' -DurationSeconds 12.5 -LogPath $logPath -StagingRoot $staging
 
                 (Test-Path -LiteralPath $section) | Should -Be $true
@@ -77,7 +77,7 @@ Describe 'New-MaintenanceDiagnosticSection' {
 
                 $summaryText = Get-Content -LiteralPath (Join-Path $section 'zusammenfassung.txt') -Raw
                 $summaryText | Should -Match 'Schritt\s+: SFC \(Test\)'
-                $summaryText | Should -Match 'Schritt-Code\s+: 2'
+                $summaryText | Should -Match 'Schritt-Code\s+: 1'
                 $summaryText | Should -Match 'Kind-Code\s+: 7'
                 $summaryText | Should -Match 'Testfehler'
 

@@ -47,10 +47,11 @@ voraus.
   mit Benutzerrechten.
 - Task-Scheduler-Dienst (für `Update-CondaPackage`, `Clear-DevCache` und
   `Update-CliTool` im Benutzerkontext)
-- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget (Java),
-  `store.exe` aus einer aktuellen Microsoft-Store-Version (Store-App-Updates).
+- Optional: `PSWindowsUpdate` (für `Get-WindowsUpdate`), Chocolatey, Conda, winget
+  (Zusatzprogramme, Java, VirtualBox), `store.exe` aus einer aktuellen
+  Microsoft-Store-Version (Store-App-Updates).
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den
-  Unterpunkt Windows-Updates mit einer Warnung (EventID 12205); die
+  Unterpunkt Windows-Updates mit einer Warnung (EventID 12005); die
   Abschlusszeile des übergeordneten Schritts nennt die Teilüberspringung.
   Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
@@ -112,7 +113,7 @@ Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
 über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
 vor dem Auswahlbild, nicht erst im laufenden Skript.
 Die TUI-Einträge sind in dieser Reihenfolge angeordnet: SFC ScanNow, Chocolatey
-Upgrade, Weitere Programme (winget), Bloatware deinstallieren, Java-Updates,
+Upgrade, Zusatzprogramme aktualisieren, Bloatware deinstallieren, Java-Updates,
 MiKTeX/LaTeX Update, ArtCraft-Apps aktualisieren, Spiele aktualisieren,
 VirtualBox-Update, Conda Update (Python), CLI-Tools aktualisieren,
 Datenträgerbereinigung (Unteroption: Alte WinMaintenance-Logs löschen), DISM
@@ -152,16 +153,19 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
   Schlüssel, Status, Abhängigkeit, Typ, ggf. Regel und Wirkung. Die Hinweise
   unter der Liste nutzen die volle Bildschirmbreite.
-- Aufgefächerte Optionen (Standardwerte in Klammern): #4 16 Bloatware-Programme
+- Aufgefächerte Optionen (Standardwerte in Klammern): #1 DISM RestoreHealth
+  (aus) und SFC zweiter Durchlauf (`auto`); #4 16 Bloatware-Programme
   einzeln (an) sowie die zwei Autostart-Unterpunkte Java Auto Updater (jusched)
   und JackettService (je an; Hinweis `Autostart · Autostart aus`); die
   summierende Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild
   zeigt bei Teilbelegung `[·]` und schaltet mit der Leertaste zuerst alle aus
   (`[·]` → `[ ]` → `[x]` → `[ ]`); #6 MiKTeX-Paketdatenbank,
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #8 Steam, Ubisoft Connect,
-  Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal (je an); #11
+  Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest und Rai Pal
+  (je an); #11
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
-  PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini) und OCCT (je an); #15
+  PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini), OCCT und rea-agents
+  (je an); #15
   Remote-Linux-Geräte (beide an), „Neustart bei Bedarf ausführen“
   (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
   Unteroption auf dem Hauptbild in der rechten Spalte); #17 Definitions-Update
@@ -175,13 +179,16 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
 - Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
-  Datentraegerbereinigung; manuell ein-/ausschaltbar). Weitere neue
-  JSON-Felder: `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
+  Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
+  die 20 TUI-Hauptschritte und 57 Detailoptionen; DISM RestoreHealth und SFC
+  zweiter Durchlauf sind Detailoptionen zu #1, Entwickler-Caches zu #12 und
+  zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
+  `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
   `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`, `gameEpic`,
-  `gameKnossos`, `gameMetaHorizon`, `gameRaiPal`, `cliOpencode`,
+  `gameKnossos`, `gameMetaHorizon`, `gameSideQuest`, `gameRaiPal`, `cliOpencode`,
   `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
   `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
-  `defenderSignatures`, `defenderQuickScan`, `remoteLinuxReboot`,
+  `cliReaAgents`, `defenderSignatures`, `defenderQuickScan`, `remoteLinuxReboot`,
   `remoteLinuxRebootForce`, die gerätespezifischen Auswahlschlüssel sowie die 18 booleschen
   `bloatwareNvidiaApp` … `bloatwarePowerShell2`, `bloatwareJavaAutoUpdater` und `bloatwareJackettService`. Die JSON wird ausschließlich im
   aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
@@ -191,8 +198,8 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Zusatz-Unteroptionen aus (`javaStopProcesses`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
   `condaAllEnvironments`, `cleanupOldLogs`); `-IncludeAllOptions` schaltet
-  diese ein. Die abgeleiteten Modi `sfcSecondPass` und `devCache` bleiben auf
-  `auto`.
+  diese ein. DISM RestoreHealth ist bei `-AllSteps` aktiv; die abgeleiteten
+  Modi `sfcSecondPass` und `devCache` bleiben auf `auto`.
 
 **Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
 ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
@@ -326,7 +333,7 @@ Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
 Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
 unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
-Error-Code 24 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+Error-Code 21 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
 und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
@@ -335,7 +342,7 @@ unvollständige Tagesdatei bewertet.
 
 Scheitert ein Schrittprozess mit einem Exit-Code ungleich 0, schreibt der
 Elternprozess das Gescheitert-Ereignis des Schritts (Versatz 3, z. B.
-11103 für Spiele aktualisieren) ins EventLog.
+10803 für Spiele aktualisieren) ins EventLog.
 
 Fehlerausgaben externer Werkzeuge (stderr) werden als Text ins Log übernommen
 und beenden den Schritt nicht; maßgeblich ist der Exit-Code. Die privaten
@@ -452,7 +459,7 @@ sich nur auf die in der TUI aktiven Schritte; die Statuszeile zeigt z. B.
 
 Der erste Balken heißt `Windows-Wartung`, der zweite `Hauptschritt #<n>`.
 Beide sind gleich lang und beginnen an derselben Spalte. Im Balken steht links
-der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/19:` bzw.
+der Prozentwert und die Nummer (`ca. 31%  |  Schritt 6/20:` bzw.
 `ca. 13%  |  Unterpunkt 2/7:`), rechtsbündig folgt der Name des Schritts bzw.
 des aktuellen Unterpunkts. Sonderzustände erscheinen zusätzlich als Marker in
 geschweiften Klammern rechtsbündig im Balken mit einem Leerzeichen zum rechten
@@ -479,7 +486,7 @@ mit `nach <Dauer>`. Ein übersprungener oder gescheiterter Unterpunkt zählt
 damit ebenso als abgeschlossen wie ein erfolgreicher. Endet der Hauptschritt,
 gelten noch offene Unterpunkte als beendet; der Balken bleibt nicht auf einem
 offenen Eintrag stehen. Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb
-von Schritt 15, und Schritt 14 wird erst nach JDownloader, BleachBit und OCCT
+von Schritt 12, und Schritt 11 wird erst nach JDownloader, BleachBit und OCCT
 abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben
 ihren Abschlussmarker wieder ins Log.
 
@@ -563,8 +570,8 @@ nicht verfügbar.
 
 ### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–22; Position
-23 ist die Zusammenfassung). **23** bedeutet: Der Lauf endete vor der
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–20; Position
+21 ist die Zusammenfassung). **21** bedeutet: Der Lauf endete vor der
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
@@ -586,8 +593,8 @@ gescheitert, Info, Warnung, Fehler).
 | Bereich | Bedeutung |
 |---:|---|
 | 0 | Erfolg |
-| 1–22 | Position des Schritts im Ablauf |
-| 23 | Zusammenfassung nicht erreicht (harter Abbruch) |
+| 1–20 | Position des Schritts im Ablauf |
+| 21 | Zusammenfassung nicht erreicht (harter Abbruch) |
 | 95 | Paralleler Lauf aktiv; neuer Wartungslauf abgelehnt (interaktiv nur Konfigurationsmodus) |
 | 90-97 | reserviert; 97 = Benutzerabbruch während des Laufs, 96 = Parameter- oder Konfigurationsfehler, 95 = aktiver Parallellauf |
 | 98 | Finalisierung der Logdateien fehlgeschlagen |
@@ -688,12 +695,14 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
-| `Update-WingetApplication`    | Ausgewählte Programme aus dem Programm-Inventar (Entscheidung WAHR, Rubrik `sinnvoll automatisierbar`) über winget aktualisieren; laufende Programme werden übersprungen, Fehler je Programm als Warnung protokolliert |
+| `Update-AdditionalProgram`    | Schritt "Zusatzprogramme aktualisieren": 30 Programme aus dem Programm-Inventar (23 `sinnvoll automatisierbar` plus 7 freigegebene aus den übrigen Rubriken) über winget sowie LibreOffice mit Help Packs über die offiziellen MSI-Installer aktualisieren (erhöht); laufende Programme werden übersprungen, Fehler je Programm als Warnung protokolliert |
+| `Update-LibreOffice`          | LibreOffice innerhalb der vorhandenen Release-Linie (Major.Minor; LTS bleibt LTS, Fresh bleibt Fresh) aktualisieren; Help Packs nur für bereits installierte Sprachen, offizielle MSI mit `/qn /norestart` |
 | `Remove-Bloatware`            | Unerwünschte Programme entfernen (Registry/Appx/Dienste, erhöht); `-ExcludeName` nimmt einzelne Programme aus |
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen); Skip-Schalter `-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX` |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich rea-agents, JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug (`-SkipReaAgents` usw.) |
+| `Update-ReaAgents`            | Globales npm-Paket `rea-agents` über `rea update` aktualisieren; vorhandenen OpenCode-Skill und REA-MCP-Konfiguration abgleichen, `disabled: true` bleibt erhalten (Benutzerkontext) |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -703,14 +712,15 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan`; wartet auf eine laufende Schnellpruefung (`-ExistingScanWaitMinutes`, Standard 4) |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
-| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert; Skip-Schalter je Anbieter |
+| `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert; Skip-Schalter je Anbieter |
+| `Update-SideQuest`            | SideQuest über das offizielle GitHub-Release aktualisieren: `latest.yml`-SHA-512 prüfen, Setup still mit `/S` installieren; laufendes SideQuest wird übersprungen |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, aktiviert pausierte/zurueckgestellte Manifeste, `steam://validate/<AppID>`, danach `-shutdown`) |
-| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 14 (CLI-Tools) |
-| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 14 (CLI-Tools) |
-| `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 14 (CLI-Tools) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 11 (CLI-Tools) |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 11 (CLI-Tools) |
+| `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 11 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 23: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 19: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 `Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
@@ -733,32 +743,59 @@ Neustart-Signal. Ein tatsächlich ausstehender Neustart wird separat über
 im Tageslog und in der Zusammenfassung stehen zusätzlich die auslösenden
 Einträge, im EventLog die Warnung 2017.
 
-`Update-WingetApplication` ist Schritt 5 direkt nach Chocolatey Upgrade und in
-der TUI standardmäßig aktiv (Gruppe `Updates`, Position #3, Watchdog 20
-Minuten). Die feste Auswahl in `Private/Get-WingetUpdateDefinition.ps1`
-enthält die 23 Programme, die im Programm-Inventar vom 22.12.2026 sowohl mit
-`Entscheidung = WAHR` als auch mit der Rubrik `sinnvoll automatisierbar`
-markiert sind: 7-Zip, AllDup, Anki, Arduino IDE, calibre, Everything, FreeTube,
-Futuremark SystemInfo, IrfanView, KVIrc, Mp3tag, qFlipper, Raspberry Pi Imager,
-Registry Finder, Resource Hacker, StepMania 5, SumatraPDF, Total Commander,
-Universal Radio Hacker, Winaero Tweaker, Winamp, WinRAR und XnView MP. Weitere
-Programme werden erst nach ausdrücklicher Freigabe ergänzt.
+`Update-AdditionalProgram` ist Schritt 3 (`Zusatzprogramme aktualisieren`,
+TUI-Position #3, Gruppe `Updates`, standardmäßig aktiv, Watchdog 30 Minuten).
+Der Schritt umfasst die feste winget-Auswahl in
+`Private/Get-WingetUpdateDefinition.ps1` mit 30 Programmen aus dem
+Programm-Inventar vom 22.12.2026: 23 aus der Rubrik `sinnvoll automatisierbar`
+(7-Zip, AllDup, Anki, Arduino IDE, calibre, Everything, FreeTube, Futuremark
+SystemInfo, IrfanView, KVIrc, Mp3tag, qFlipper, Raspberry Pi Imager, Registry
+Finder, Resource Hacker, StepMania 5, SumatraPDF, Total Commander, Universal
+Radio Hacker, Winaero Tweaker, Winamp, WinRAR, XnView MP) sowie 7 per
+`Entscheidung = WAHR` freigegebene Programme der übrigen Rubriken
+(MusicBrainz Picard, SDRangel, Gpg4win, Synology Image Assistant, Virtual
+Desktop Streamer, cyberJack Driver Package, Epson Printer Driver Security
+Support Tool). Bewusst nicht aufgenommen sind `aMule`, `EliteG19s`,
+`Pothos SDR environment`, `Sqirlz Morph`, `DVDFab 13`, `reWASD` und `TrackIR`;
+`Virtual Desktop Service` wird über den Streamer aktualisiert,
+`Total Commander 64+32-bit` ist nur der zweite Registry-Eintrag derselben
+Installation.
 
 Der Schritt läuft im erhöhten Hauptprozess; ohne Erhöhung wird er mit Warnung
-übersprungen (keine UAC-Abfrage). Je Programm prüft er zuerst, ob ein in der
-Definition genannter Prozess läuft: Dann wird das Update übersprungen und
-gemeldet, es werden keine laufenden Programme beendet. Die Prüfung auf
-Installation und die Versionsnachkontrolle nutzen `winget list --id <ID>
---exact --source winget`; ein nicht installiertes Programm wird ohne Warnung
-übersprungen. Das Update selbst läuft als `winget upgrade --id <ID> --exact
---source winget --silent --disable-interactivity --accept-package-agreements
---accept-source-agreements`. Exit-Code `0` sowie `3010`/`1641` gelten als
-Erfolg (bei `3010`/`1641` mit Neustarthinweis), `-1978335189` als „bereits
-aktuell“. Andere Exit-Codes und unerwartete Fehler werden je Programm als
-Warnung protokolliert; die übrigen Programme laufen weiter, der Schritt endet
+10302 übersprungen (keine UAC-Abfrage). Je winget-Programm prüft er zuerst, ob
+ein in der Definition genannter Prozess läuft: Dann wird das Update
+übersprungen und gemeldet, es werden keine laufenden Programme beendet. Die
+Prüfung auf Installation und die Versionsnachkontrolle nutzen `winget list
+--id <ID> --exact --source winget`; ein nicht installiertes Programm wird ohne
+Warnung übersprungen. Das Update selbst läuft als `winget upgrade --id <ID>
+--exact --source winget --silent --disable-interactivity
+--accept-package-agreements --accept-source-agreements`. Exit-Code `0` sowie
+`3010`/`1641` gelten als Erfolg (bei `3010`/`1641` mit Neustarthinweis),
+`-1978335189` als „bereits aktuell“. Andere Exit-Codes und unerwartete Fehler
+werden je Programm als Warnung 10305 protokolliert; die übrigen Programme
+laufen weiter. Fehlt `winget`, wird nur die winget-Liste mit Warnung 10305
+übersprungen; die LibreOffice-Aktualisierung läuft trotzdem. Der Schritt endet
 am Ende als `erledigt` mit einer Bilanzzeile (geprüft, aktualisiert, aktuell,
-übersprungen, fehlgeschlagen). Fehlt `winget`, wird der Schritt mit Warnung
-übersprungen (EventID 10502).
+übersprungen, fehlgeschlagen).
+
+`Update-LibreOffice` läuft im selben Schritt (EventID-Block 103xx) und bleibt
+innerhalb der installierten Release-Linie (Major.Minor): Eine LTS-Installation
+bleibt auf ihrer LTS-Linie, eine Fresh-/Bleeding-Edge-Installation auf ihrer
+Fresh-Linie. Die Zielversion stammt aus der offiziellen Stable-Übersicht
+(`https://download.documentfoundation.org/libreoffice/stable/`); Hauptpaket
+und Help Packs werden als offizielle MSI-Dateien geladen, die SHA-256 wird
+geloggt und die Installation erfolgt still mit `msiexec /i ... /qn /norestart`
+(Exit-Code `3010`/`1641` gilt als Erfolg mit Neustarthinweis). Help Packs
+werden nur für bereits installierte Sprachen aktualisiert (erkannt über
+vorhandene Verzeichnisse unter `help\`, ersatzweise über die
+Help-Pack-Einträge der Registry); neue Sprachen werden nicht ergänzt. Läuft
+LibreOffice (`soffice`/`soffice.bin`), wird das Update mit Warnung 10305
+übersprungen; Download-, MSI- und Help-Pack-Fehler werden je Sprache als
+Warnung 10305 protokolliert, die übrigen Help Packs laufen weiter. Die
+Integrationstest-Schalter `WINMAINTENANCE_TEST_WINGET_APPS=1`,
+`WINMAINTENANCE_TEST_NO_LIBREOFFICE_UPDATE=1` und
+`WINMAINTENANCE_TEST_NO_REA_UPDATE=1` halten den Sandkasten frei von echten
+Aktualisierungen.
 
 `PendingFileRenameOperations` wird paarweise ausgewertet: Nur eine echte
 Umbenennung (Quelle und Ziel) gilt als Neustart-Signal. Ein leeres Ziel ist
@@ -788,9 +825,9 @@ Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 22, EventID 12205) und überspringt den Unterpunkt
+(Warnung des Schritts 20, EventID 12005) und überspringt den Unterpunkt
 Windows-Updates; der restliche Wartungslauf bleibt unberührt. Die
-Abschlusszeile des Schritts 22 lautet dann
+Abschlusszeile des Schritts 20 lautet dann
 `Windows Update in <Dauer> Sekunden abgeschlossen, Exit-Code = 0
 (Windows-Updates uebersprungen: PSWindowsUpdate fehlt)` und erscheint gelb
 statt grün; die Teilüberspringung wird über die Markerdatei des Schritts an
@@ -828,7 +865,7 @@ auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`) oder dass die
 Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist (`0x89000010`),
 wiederholt der Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler
 bestehen, gilt genau dieses Laufwerk als `uebersprungen` (Grund in der
-Logdatei, Warnung 11905 im EventLog, Meldung `Defragmentierung: <Laufwerk>
+Logdatei, Warnung 11605 im EventLog, Meldung `Defragmentierung: <Laufwerk>
 nicht bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet
 als `erledigt`. Anlass waren die Läufe am 26.11.2026 (Retrim auf `E:` wegen
 eines laufenden Vorgangs nicht ausgeführt, aber als erledigt gewertet) und am
@@ -865,7 +902,8 @@ Kandidaten `python`, `python3` und `py` sowie `dotnet nuget locals all
 --clear`). Der Schritt hat keinen eigenen TUI-Eintrag und ist als Unteroption
 der Datenträgerbereinigung implementiert: Im Modus `auto` (Standard) läuft
 `Clear-DevCache` automatisch mit, sobald die Datenträgerbereinigung aktiviert
-ist (als eigener Ausführungsschritt 15 in der Konfiguration). In den
+ist (als verborgener Unterpunkt von Schritt 12; er teilt Exit-Code und
+EventID-Block der Datenträgerbereinigung und zählt nicht als eigener Schritt). In den
 Detaileinstellungen von #12 lässt sich `devCache` auf `on` oder `off`
 übersteuern. Die Bereinigung selbst läuft im Benutzerkontext. Eine weitere
 Cache-Bereinigung ergänzt man durch einen zusätzlichen Eintrag in dieser
@@ -900,7 +938,7 @@ Windows PowerShell 5.1 ein `pip cache purge` mit leerem Cache als
 `NativeCommandError` abbrechen, obwohl pip mit Exit-Code 0 endet.
 
 `Update-MikTexPackage` aktualisiert die gefundene MiKTeX-Installation in drei
-Schritten: Paketdatenbank, Pakete und FNDB. In den Detaileinstellungen von #5
+Schritten: Paketdatenbank, Pakete und FNDB. In den Detaileinstellungen von #6
 lassen sich diese drei Schritte und das LyX-Update einzeln abwählen
 (`-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX`); sind alle
 vier abgewählt, überspringt das Skript den Schritt. `Test-MikTexSharedSetup` wertet
@@ -913,11 +951,11 @@ Kindprozess, eine UAC-Abfrage für alle drei Befehle). Ein Benutzer-Setup läuft
 im Benutzerkontext; ist der Aufrufer erhöht, wird der Ablauf de-eleviert.
 Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage, und MiKTeX
 meldet nicht "security risk: running with elevated privileges". Fehlt MiKTeX,
-wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 10).
+wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 6).
 Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
-Timeout was reached"), wird er als Warnung protokolliert (EventID 10805) und
+Timeout was reached"), wird er als Warnung protokolliert (EventID 10605) und
 der Schritt läuft weiter. Andere Befehlsfehler lassen die übrigen Befehle
-weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 10). Der
+weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 6). Der
 Abschluss steht als Zeile `MiKTeX/LaTeX: X von 3 Befehlen erfolgreich, Y
 fehlgeschlagen, Z übersprungen, N Netzwerkwarnungen.` im Log. Als letzter
 Unterpunkt **LyX** folgt, sofern unter `C:\LaTeX\LyX` oder über den
@@ -930,9 +968,9 @@ Prüfung `NotSigned` (LyX signiert per GPG); die Datei wird vor der Ausführung
 auf Größe geprüft. Liegt die Installation außerhalb des Benutzerprofils und
 läuft der Aufrufer im eingeschränkten Modus (`Update-MikTexPackage
 -RestrictedMode`), wird ein verfügbares Update vor dem Download übersprungen
-und als Warnung (EventID 10805) gemeldet. Läuft LyX bereits, ist eine Abfrage
+und als Warnung (EventID 10605) gemeldet. Läuft LyX bereits, ist eine Abfrage
 nicht möglich oder schlägt der Download fehl, gilt der Unterpunkt als
-übersprungen (Warnung mit EventID 10805); ein Setupfehler scheitert mit
+übersprungen (Warnung mit EventID 10605); ein Setupfehler scheitert mit
 Bit 8. Der Schritt läuft mit einem Watchdog von 15 Minuten, damit Downloads
 und Installation abgeschlossen werden können.
 
@@ -946,7 +984,7 @@ wird nur, wenn die Oracle-Baseline
 (`https://javadl-esd-secure.oracle.com/update/baseline.version`) eine höhere
 Build-Nummer meldet. Meldet winget `-1978335189` (0x8A15002B) trotz höherer
 Baseline, fehlt das Manifest bei winget noch; das wird als Warnung des
-Schritts 10 und als `ohne Update` protokolliert - nicht als `bereits aktuell` -
+Schritts 5 und als `ohne Update` protokolliert - nicht als `bereits aktuell` -
 und bleibt manuell zu prüfen.
 
 Der Oracle-Installer entfernt vor der Installation alle älteren JRE-8-Versionen,
@@ -955,7 +993,7 @@ auch die der jeweils anderen Architektur (Live-Fall 18.11.2026: das x64-Update
 geprüft, ob eine zuvor installierte Architektur verschwunden ist. Fehlt sie,
 stellt `winget install --id Oracle.JavaRuntimeEnvironment --architecture <...> --force`
 sie in der Baseline-Version wieder her; schlägt das fehl, gilt der Schritt als
-gescheitert (Fehler des Schritts 10). Eine vorhandene Plattform verschwindet
+gescheitert (Fehler des Schritts 5). Eine vorhandene Plattform verschwindet
 damit nie stillschweigend. `--force` ist nötig, weil winget das Paket
 architekturübergreifend als installiert ansieht und sonst nur "kein Upgrade"
 meldet.
@@ -971,7 +1009,7 @@ aktualisierte JRE-8-Installation zeigt; zeigt es auf ein anderes JDK
 R wiederhergestellt, F fehlgeschlagen.` im Log; bei laufenden Java-Prozessen
 lautet der Zähler `Y übersprungen (laufende Java-Prozesse)`. Fehler
 und übersprungene Läufe werden mit den Warnungs- und Fehler-EventIDs des
-Schritts 10 protokolliert. Der
+Schritts 5 protokolliert. Der
 Schritt läuft mit einem Watchdog von 7 Minuten. Ein vom Oracle-Installer
 eventuell neu angelegter Autostart-Eintrag (`SunJavaUpdateSched`) wird beim
 nächsten Wartungslauf vom Bloatware-Schritt entfernt; dieser läuft bewusst vor
@@ -980,24 +1018,37 @@ dem Java-Update.
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
 `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
-`pi update --extensions`). Mit `-IncludeCompanionTools` folgen JDownloader,
-BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten Vollauf
-werden die Benutzerwerkzeuge im de-elevierten Kindprozess ausgeführt, während
-OCCT erhöht im Elternprozess läuft. In den Detaileinstellungen von #11 lassen
-sich die elf Werkzeuge (opencode, opencode-Plugins, OpenSpec, llmfit, pi,
-pi-Erweiterungen, Pester, PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini),
-OCCT) einzeln abwählen (`-SkipOpencode` usw., `-SkipPester`,
-`-SkipPSScriptAnalyzer`, `-SkipJDownloader`, `-SkipBleachBit`, `-SkipOcct`);
-sind alle abgewählt, wird der Schritt übersprungen. Der Kindprozess übergibt seine Zähler an
-den Elternprozess; OCCT zählt mit seinem Ergebnis (aktualisiert, bereits aktuell
-oder übersprungen) in derselben Gesamtsumme mit. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
+`pi update --extensions`). Mit `-IncludeCompanionTools` folgen `rea-agents`,
+JDownloader, BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten
+Vollauf werden die Benutzerwerkzeuge inklusive `rea-agents`, JDownloader und
+BleachBit im de-elevierten Kindprozess ausgeführt, während OCCT erhöht im
+Elternprozess läuft. In den Detaileinstellungen von #11 lassen sich die zwölf
+Werkzeuge (opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen,
+Pester, PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini), OCCT und
+rea-agents) einzeln abwählen (`-SkipOpencode` usw., `-SkipPester`,
+`-SkipPSScriptAnalyzer`, `-SkipJDownloader`, `-SkipBleachBit`, `-SkipOcct`,
+`-SkipReaAgents`); sind alle abgewählt, wird der Schritt übersprungen. Der
+Kindprozess übergibt seine Zähler an den Elternprozess; OCCT zählt mit seinem
+Ergebnis (aktualisiert, bereits aktuell oder übersprungen) in derselben
+Gesamtsumme mit. Auch hier genügt für ein weiteres Werkzeug ein zusätzlicher
 Eintrag in `Private/Get-CliToolDefinition.ps1` mit demselben Schema (`Name`,
 `Command`, `Arguments`, `Description`, `UpToDatePattern`, optional
-`VersionCheck`). Fehlt ein Werkzeug, wird es
-übersprungen; Fehler werden gesammelt und der Schritt schlägt am Ende fehl.
-Der Abschluss steht als Zeile
-`CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen` im Log;
-sie erscheint nach OCCT und umfasst auch dessen Ergebnis.
+`VersionCheck`). Fehlt ein Werkzeug, wird es übersprungen; Fehler werden
+gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als Zeile
+`CLI-Tools: X aktualisiert, Y bereits aktuell, Z übersprungen, W fehlgeschlagen`
+im Log; sie erscheint nach OCCT und umfasst auch dessen Ergebnis.
+
+`Update-ReaAgents` aktualisiert das global installierte npm-Paket `rea-agents`
+im Benutzerkontext über `rea update`. Ändert sich die Version, gleicht
+`Sync-ReaAgentsOpenCode` vorhandene OpenCode-Installationen ab: Den Skill unter
+`%USERPROFILE%\.agents\skills\reverse-engineer-anything` über `rea setup
+--yes --skill-client shared --skill` und eine vorhandene REA-MCP-Konfiguration
+in `%USERPROFILE%\.config\opencode` über `rea setup --yes --client opencode`.
+Die Konfigurationsdatei wird vorher gesichert; war der REA-Eintrag deaktiviert
+(`disabled: true`), darf das Setup die Deaktivierung nicht entfernen, sonst
+wird die ursprüngliche Datei wiederhergestellt und eine Warnung 11105
+gemeldet. Fehlt das `rea`-Kommando oder schlägt `rea update` fehl, wird das
+Werkzeug mit Warnung 11105 übersprungen bzw. als fehlgeschlagen gezählt.
 
 Zusätzlich zu den Definitionseinträgen aktualisiert `Update-CliTool` ohne
 `-Name` je PowerShell-Engine (Windows PowerShell 5.1 und PowerShell 7) die dort
@@ -1033,7 +1084,7 @@ Prüfung fehl (offline, npm-Fehler), läuft die Installation wie bisher und das
 Log vermerkt `Versionsprüfung nicht möglich`.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
-Schritt 4 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
+Schritt 2 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
 `llmfit update` auf und frischt nur die Modelldatenbank aus HuggingFace auf
 (`%APPDATA%\llmfit\hf_models_cache.json`).
 
@@ -1076,7 +1127,7 @@ das Paket ebenfalls als übersprungen, nicht als fehlgeschlagen; der nächste La
 versucht es erneut. Vorübergehende Netzwerkfehler bei der Release-Abfrage oder
 beim Download (Zeitüberschreitung, nicht auflösbarer Host, abgelehnte
 Verbindung) zählen nicht als Anwendungsfehler: Sie werden als Warnung
-(EventID 11005) protokolliert, das betroffene Programm wird übersprungen und
+(EventID 10705) protokolliert, das betroffene Programm wird übersprungen und
 der Schritt läuft weiter. Ein HTTP-Status 4xx (außer 408/429) bleibt dagegen ein
 echter Fehler. Der Download hat ein hartes Zeitlimit von fünf Minuten; ein
 hängender Download endet dadurch als Warnung und nicht erst nach dem
@@ -1089,28 +1140,31 @@ Launcher-Fenster und mit genau einer UAC-Abfrage durch; die Ergebnisdatei neben
 dem Manifest meldete Exit-Code 0. Das unsignierte SolidCraft-MSI lehnt der
 Launcher im Sammelmodus ab, deshalb der direkte Weg.
 
-### Spiele aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal)
+### Spiele aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal)
 
-Der Schritt "Spiele aktualisieren" (`Update-GameLauncher`) fasst sechs Anbieter
-in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser Reihenfolge ab:
+Der Schritt "Spiele aktualisieren" (`Update-GameLauncher`) fasst sieben
+Anbieter in einem TUI-Auswahlpunkt zusammen und arbeitet sie in dieser
+Reihenfolge ab:
 
 1. **Steam** - Client und ausstehende Spiel-Downloads.
 2. **Ubisoft Connect** - Launcher und die darüber verwalteten Spiele.
 3. **Epic Games Launcher** - Launcher, Engines und installierte Apps.
 4. **Knossos.NET** - Launcher, installierte Kampagnen und die FSO-Engine.
 5. **Meta Horizon Link** - Client, Kernpaket und installierte Spielebibliothek.
-6. **Rai Pal** - Programmaktualisierung und anschließender Spielescan.
+6. **SideQuest** - offizielles GitHub-Release mit SHA-512-Prüfung und stillem NSIS-Setup.
+7. **Rai Pal** - Programmaktualisierung und anschließender Spielescan.
 
-In den Detaileinstellungen von #8 lassen sich die sechs Anbieter einzeln
+In den Detaileinstellungen von #8 lassen sich die sieben Anbieter einzeln
 abwählen (`-SkipSteam`, `-SkipUbisoft`, `-SkipEpic`, `-SkipKnossos`,
-`-SkipMetaHorizon`, `-SkipRaiPal`); sind alle abgewählt, wird der Schritt
-übersprungen. Der erhöhte Kindprozess erhält dieselben Abwahlschalter.
+`-SkipMetaHorizon`, `-SkipSideQuest`, `-SkipRaiPal`); sind alle abgewählt, wird
+der Schritt übersprungen. Der erhöhte Kindprozess erhält dieselben
+Abwahlschalter.
 
 Rai Pal läuft bewusst zuletzt, damit sein Scan die von Steam, Ubisoft, Epic und
 Meta Horizon Link aktualisierten Stände sieht. Der Standard-Watchdog beträgt
 **29 Minuten**; daraus werden Steam 9 Minuten und Ubisoft, Epic, Knossos.NET,
-Meta Horizon Link sowie Rai Pal je 3 Minuten zugeteilt, 5 Minuten bleiben als
-Reserve.
+Meta Horizon Link, SideQuest sowie Rai Pal je 3 Minuten zugeteilt, 2 Minuten
+bleiben als Reserve.
 
 Vor dem Start des Schritts prüft `Get-GameLauncherAdaptiveTimeout` die
 ausstehenden Steam-Updates. Aus `BytesToDownload − BytesDownloaded` aller Apps,
@@ -1226,7 +1280,7 @@ weil ohnehin ein Update ansteht.
 
 Bleibt ein Update trotz des Anstoßes erneut zurückgestellt – geplanter
 Zeitpunkt wieder hinter dem Ende des Wartungsfensters und noch kein Byte
-geladen –, gilt die App als übersprungen und wird als Warnung des Schritts 11
+geladen –, gilt die App als übersprungen und wird als Warnung des Schritts 8
 gemeldet; der Schritt wartet nicht darauf und schlägt nicht fehl. Beispiel
 16.11.2026: SpaceEngine, `Update delayed for 810719 secs` (9,4 Tage),
 `BytesDownloaded` 0.
@@ -1245,7 +1299,7 @@ aktiviert und danach wieder auf den ursprünglichen Wert gesetzt; alle übrigen
 Zeilen der Datei bleiben unverändert. Ubisoft Connect meldet kein Ergebnis je
 Spiel zurück, deshalb nennt das Log Laufzeit und Erkenntnisstand
 (`Ergebnis je Spiel nicht ermittelbar`). Ein Zeitlimit wird im Tageslog und
-als Warnung (EventID 11105) protokolliert. Nur die von diesem Lauf gestarteten
+als Warnung (EventID 10805) protokolliert. Nur die von diesem Lauf gestarteten
 Prozesse werden wieder beendet.
 
 **Epic Games Launcher:** Der Launcher wird über den Deinstallationseintrag
@@ -1293,7 +1347,7 @@ Librarian-Fenster während der Wartezeit aus, beobachtet zusätzlich
 `%LOCALAPPDATA%\Oculus\OVRLibrarian.log` und `OVRLibraryService.log` und
 ignoriert kleine E/A-Änderungen des weiterlaufenden Clients als
 Hintergrundrauschen (`-IoNoiseThresholdBytes 65536`). Ein Zeitlimit wird als
-Warnung (EventID 11105) protokolliert.
+Warnung (EventID 10805) protokolliert.
 Vorher und nachher liest der Anbieter das Kern-Manifest
 `Manifests\oculus-client.json` (Rückfall `Support\oculus-client\version`) und
 alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
@@ -1302,6 +1356,19 @@ alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
 die Abschlusszeile nennt `Kern aktualisiert/unveraendert; Bibliothek: X von Y
 Anwendungen aktualisiert`. Beendet werden nur die von diesem Lauf gestarteten
 Prozesse `Client`, `OVRLibrarian` und `OVRServer_x64`.
+
+**SideQuest:** Die Installation wird über den Deinstallationseintrag
+(`DisplayName` beginnt mit `SideQuest`) oder den Standardpfad
+`Program Files\Hardware\VR\SideQuest` erkannt; die Dateiversion von
+`SideQuest.exe` hat Vorrang. Lässt sich SideQuest nicht ermitteln, wird der
+Anbieter ohne Warnung übersprungen. Läuft SideQuest, wird das Update mit
+Warnung 10805 übersprungen. Sonst liest `Update-SideQuest` das neueste Release
+`SideQuestVR/SideQuest` über die GitHub-API, vergleicht den Tag mit der
+installierten Version und lädt den Windows-Setup-Installer
+(`SideQuest-Setup-*-x64-win.exe`) sowie `latest.yml`. Die Base64-SHA-512 aus
+`latest.yml` wird gegen die heruntergeladene Datei geprüft; stimmt sie nicht
+oder fehlt `latest.yml`, wird kein Setup ausgeführt. Die Installation läuft
+still mit `/S`; anschließend wird die neue Version nachgeprüft.
 
 **Rai Pal:** Die installierte Version wird über den Deinstallationseintrag und
 die Dateiversion von `Rai-Pal.exe` ermittelt (im Referenzsystem
@@ -1316,7 +1383,7 @@ bricht der Anbieter ab und startet kein Setup. Liegt die Installation unter
 erhält dafür `-SuppressElevationPrompt` und stellt nie eine UAC-Abfrage. Im
 eingeschränkten Modus (`Update-GameLauncher -RestrictedMode`) wird ein Update,
 das Administratorrechte verlangt, nicht heruntergeladen und nicht installiert:
-Es erscheint eine Warnung (EventID 11105) mit der verfügbaren Version, und
+Es erscheint eine Warnung (EventID 10805) mit der verfügbaren Version, und
 Rai Pal startet danach mit der installierten Version für Datenbasis und
 Spielescan. Nur ein manuell ohne Erhöhung gestarteter Aufruf ohne
 `-RestrictedMode` fragt die Erhöhung noch ab. Danach
@@ -1328,12 +1395,13 @@ gilt der Anbieter als übersprungen, nicht als fehlgeschlagen. Läuft Rai Pal
 bereits, wird nichts angefasst. Das Setup ist laut Protokoll `NotSigned`; die
 Signatur wird protokolliert, die Inhaltsbindung leistet die SHA-256-Prüfung.
 
-Alle Anbieter verwenden die EventIDs des Schritts 11: Warnungen und
-Übersprünge erscheinen als `11102` bzw. `11105`, Fehler als `11106`; die
+Alle Anbieter verwenden die EventIDs des Schritts 8: Warnungen und
+Übersprünge erscheinen als `10802` bzw. `10805`, Fehler als `10806`; die
 Meldung nennt den Anbieter (Steam, Ubisoft Connect, Epic Games Launcher,
-Knossos.NET, Meta Horizon Link, Rai Pal). Die Teil-Exit-Codes sind
+Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal). Die Teil-Exit-Codes sind
 1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher, 8 = Knossos.NET,
-16 = Meta Horizon Link und 32 = Rai Pal. Die vollständige Zuordnung steht in
+16 = Meta Horizon Link, 32 = Rai Pal und 64 = SideQuest. Die vollständige
+Zuordnung steht in
 [`EVENTIDS.md`](EVENTIDS.md).
 
 Geprüft am 15.11.2026 (Steam): `-silent` allein blieb im Anmeldefenster; mit
@@ -1408,8 +1476,8 @@ Bloatware: 1 von 18 unerwuenschten Programmen installiert, 1 deinstalliert.
 Bei deaktivierten Diensten, Autostart-Einträgen bzw. Fehlern ergänzt die
 Zeile die entsprechenden Zähler. Ist keiner der Einträge installiert, erscheint die Bewertungszeile
 trotzdem (`0/<Anzahl> …`) und der Schritt wird mit Warnung (Warnung des
-Schritts 8) übersprungen; Fehler beim Entfernen eines installierten Eintrags
-werden mit der Fehler-EventID des Schritts 8 protokolliert. Der Schritt läuft
+Schritts 4) übersprungen; Fehler beim Entfernen eines installierten Eintrags
+werden mit der Fehler-EventID des Schritts 4 protokolliert. Der Schritt läuft
 mit erhöhten Rechten und mit
 deaktiviertem Watchdog, damit laufende Deinstallationen nicht gewaltsam
 abgebrochen werden.
@@ -1523,8 +1591,8 @@ geleert. Weitere Verzeichnisse ergänzt man über einen zusätzlichen Eintrag in
 
 Das Löschen erfordert erhöhte Rechte (Dienstekonten, Windows-Update-Cache);
 ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
-Vollwartung läuft die Bereinigung als Teil von Schritt 15
-(Datenträgerbereinigung) und teilt sich dessen Exit-Code 15. Zuerst werden die
+Vollwartung läuft die Bereinigung als Teil von Schritt 12
+(Datenträgerbereinigung) und teilt sich dessen Exit-Code 12. Zuerst werden die
 temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
 Aufrufe teilen sich ein Watchdog-Zeitbudget von **11 Minuten**. Bei
 Zeitüberschreitung wird der Prozessbaum sofort beendet
@@ -1606,13 +1674,13 @@ und `dosvc` (Delivery Optimization), löscht den Inhalt von
 `%SystemRoot%\SoftwareDistribution\Download` und startet zuvor laufende
 Dienste wieder. Gesperrte Dateien – etwa weil Windows Update gerade aktiv ist
 oder ein Neustart aussteht – werden übersprungen; der Schritt gilt dennoch als
-erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **16**
+erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **20**
 (Windows-Update-Schritt).
 
 ### JDownloader 2
 
 `Update-JDownloader` läuft mit dem TUI-Schalter **CLI-Tools aktualisieren**
-(Schritt 14), nach dem Conda-Update; einen
+(Schritt 11), nach dem Conda-Update; einen
 eigenen TUI-Eintrag gibt es nicht. Es erkennt die Installation an
 `JDownloader.jar` und
 `build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
@@ -1630,27 +1698,27 @@ nennt Revision und Build-Datum vorher/nachher sowie die Dauer. Ein
 Revisionswechsel gilt als Update. Der Updater wiederholt abgelehnte Anfragen
 (HTTP 400/403/5xx) je nach Fehler über einen anderen Endpunkt; erst wenn keine
 abgeschlossene Prüfung folgt, meldet der Schritt die Ablehnung als Warnung
-(Warnung des Schritts 14). Eine erfolgreiche Prüfung ohne neue Revision gilt
+(Warnung des Schritts 11). Eine erfolgreiche Prüfung ohne neue Revision gilt
 als „bereits aktuell“ und erzeugt keine Warnung. Der Schritt läuft im
 Benutzerkontext; ein erhöhter Aufrufer wird de-eleviert.
 
 ### BleachBit winapp2.ini
 
 `Update-BleachBitWinapp2` läuft ebenfalls mit dem Schalter **CLI-Tools
-aktualisieren** (Schritt 14). Es ruft `bleachbit_console.exe
+aktualisieren** (Schritt 11). Es ruft `bleachbit_console.exe
 --update-winapp2` auf.
 BleachBit legt die Datei im Benutzerprofil unter
 `%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
 der Schritt muss deshalb im Benutzerkontext laufen und wird bei erhöhtem
 Aufrufer de-eleviert. Das Log nennt Exit-Code, Dauer sowie Größe und Stand der
 Datei vorher/nachher; ist sie unverändert, steht dort `winapp2.ini
-unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 14
+unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 11
 übersprungen.
 
 ### OCCT
 
 `Update-Occt` läuft ebenfalls mit dem Schalter **CLI-Tools aktualisieren**
-(Schritt 14) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
+(Schritt 11) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
 Es liefert ein Ergebnisobjekt mit Status `aktualisiert`, `bereits aktuell`,
 `uebersprungen` oder `abgebrochen`, das `Update-CliTool` in die Abschlusszeile
 `CLI-Tools: ...` einrechnet.
@@ -1671,9 +1739,9 @@ wird die neue Datei im Zielordner zwischengespeichert, die bisherige EXE
 gesichert und bei einem Fehler zurückgeschrieben. Laufen Prozesse `OCCT` oder
 `OCCTGUI` (oder werden sie während des Downloads gestartet), gilt der Schritt
 als übersprungen, damit kein Stresstest gestört wird. Fehlt OCCT, schlagen
-Release-Abruf oder Download fehl, wird mit Warnung des Schritts 14
-(EventID 11405) übersprungen; abweichende Prüfsummen oder Signaturen sind
-Fehler (EventID 11406). Das Ersetzen unter `Program Files` benötigt
+Release-Abruf oder Download fehl, wird mit Warnung des Schritts 11
+(EventID 11105) übersprungen; abweichende Prüfsummen oder Signaturen sind
+Fehler (EventID 11106). Das Ersetzen unter `Program Files` benötigt
 Administratorrechte: Im erhöhten Vollauf läuft nur OCCT im Elternprozess,
 während die übrigen CLI-Werkzeuge, JDownloader und BleachBit de-eleviert
 bleiben. Ein direkter, nicht erhöhter Aufruf erhöht einmalig über
@@ -1688,7 +1756,7 @@ winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
 ist kein vollständiger Ersatz für die Update-Suche der Store-App.
 Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
-Warnung des Schritts 23 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+Warnung des Schritts 19 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
 Der Schritt läuft nur, wenn er im TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
@@ -1735,11 +1803,11 @@ Benutzerkontext-Kindprozess einschließlich Zusammenfassung 13 Minuten. Die
 Budgetgrenzen gelten weiterhin endlich.
 
 Ist kein Update installierbar (nur „External application updates“),
-wird nichts installiert, die Liste mit Warnung des Schritts 23 gemeldet und der
+wird nichts installiert, die Liste mit Warnung des Schritts 19 gemeldet und der
 Schritt als `uebersprungen` abgeschlossen.
 
 Wurde eine Installation angestoßen, aber kein Appx-Versionsanstieg nachgewiesen,
-schließt der Schritt als `erledigt` mit Warnung 12305 ab; die Warnung nennt die
+schließt der Schritt als `erledigt` mit Warnung 11905 ab; die Warnung nennt die
 manuell zu prüfenden Apps. Ohne verfügbare Updates endet der Schritt wie
 Windows Update als `erledigt` (Grundzeile mit explizit null Aktualisierungen).
 `uebersprungen` bleibt den Fällen vorbehalten, in denen nichts installiert
@@ -1765,11 +1833,11 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    aus, wertet den Abschnitt „External application updates“ aus und speichert
    nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
 2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
-   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 23 übersprungen.
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 19 übersprungen.
 3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
    Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
    Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
-   und werden mit Warnung des Schritts 23 gemeldet.
+   und werden mit Warnung des Schritts 19 gemeldet.
 4. Der Installationsort wird aus der Uninstall-Registrierung gelesen. Das
    Update läuft nur, wenn er genau einmal vorkommt und unterhalb von
    `Program Files` bzw. `Program Files (x86)` liegt. Andere Orte (etwa
@@ -1780,23 +1848,23 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    Paket“ und wird ohne Warnung behandelt.
 6. Nach dem Update werden Version und Installationsort erneut geprüft. Eine
    Änderung des Installationsorts oder eine ausbleibende Versionsänderung wird
-   mit Warnung des Schritts 23 gemeldet.
+   mit Warnung des Schritts 19 gemeldet.
 
 Die Zusammenfassung wird erst nach diesem Schritt geschrieben, damit die
 Ausgaben der Store-fremden Anwendungen davor im Log stehen. Fehler in diesem
 Ablauf verändern den Exit-Code des Store-Schritts nicht; sie werden als
-Warnung des Schritts 23 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
+Warnung des Schritts 19 protokolliert. Die Store-Suche im Benutzerkontext erhält dafür
 zwei Minuten zusätzlich zum Watchdog.
 
 Ausgabe und native Exit-Codes werden für jede Phase protokolliert.
 **Kein Update gefunden** ergibt `erledigt` mit Grundzeile und explizit null
 Aktualisierungen. **Nichtnull-Exit-Codes, Zeitüberschreitungen, weiterhin
 installierbare Updates oder eine nicht eindeutige Nachkontrolle** ergeben
-Fehlerereignis des Schritts 23; der Schritt- und Gesamtcode ist **23**.
+Fehlerereignis des Schritts 19; der Schritt- und Gesamtcode ist **19**.
 Ausnahme: Listet die Nachkontrolle ausschließlich Angebote, deren Version
 gleich oder älter als die installierte Appx-Version ist (Stale-Cache der
 Store-CLI, z. B. Angebot 7.6.9.0 bei installiertem 7.7.0.0), gilt das nicht
-als Fehler, sondern wird mit Warnung des Schritts 23 protokolliert. Da die Store-CLI
+als Fehler, sondern wird mit Warnung des Schritts 19 protokolliert. Da die Store-CLI
 nur den lokalisierten Anzeigenamen nennt (`AVC Encoder-Videoerweiterung`) und
 `Get-AppxPackage` den Paketnamen (`Microsoft.AVCEncoderVideoExtension`), ordnet
 `Test-StoreUpdateOfferStale` zusätzlich über zusammenhängende Wortfolgen ab zwei
@@ -1805,11 +1873,11 @@ beim vollständigen Namen werden alle Varianten gemeinsam geprüft (etwa
 `Windows Terminal` neben `Windows Terminal Preview`). Bleibt die Zuordnung
 mehrdeutig, gilt das Angebot konservativ als echt. Beispiel: `AVC Encoder`
 passt auf `Microsoft.AVCEncoderVideoExtension` – Angebot 1.1.47.0, installiert
-1.1.57.0, also Warnung statt Exit-Code 23.
+1.1.57.0, also Warnung statt Exit-Code 19.
 Nachgewiesene Appx-Versionsanstiege werden mit Paketname und alter/neuer
 Version geloggt. Hinweis: Im „Updates available“-Kopf verbleiben nach der
 Installation externe Anwendungen (die die CLI nicht installieren kann);
-das wird mit Warnung des Schritts 23 gemeldet und als `erledigt` abgeschlossen.
+das wird mit Warnung des Schritts 19 gemeldet und als `erledigt` abgeschlossen.
 Diese Anwendungen müssen manuell aktualisiert werden.
 
 **Einschränkung der Store-CLI:** Vor der Suche wird der geplante Task
@@ -1825,7 +1893,7 @@ werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
-nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 23 übersprungen,
+nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 19 übersprungen,
 statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
 Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
@@ -1841,10 +1909,10 @@ doppelt gestartet: Bei einer laufenden **Schnellprüfung** wartet der Schritt
 standardmäßig bis zu 4 Minuten (`-ExistingScanWaitMinutes`, 0 schaltet das
 Warten ab), bis sie abgeschlossen ist, und übernimmt das Ergebnis; bei einer
 laufenden **Vollprüfung** gilt der Schnellscan als abgedeckt und wird mit
-Warnung (EventID 12005) übersprungen. Läuft die vorhandene Prüfung auch nach
+Warnung (EventID 11705) übersprungen. Läuft die vorhandene Prüfung auch nach
 der Wartefrist noch, gilt der Schnellscan als übersprungen (Warnung des
-Schritts 20), der Schritt scheitert nicht. Das verhindert den Fehler „Auf dem
-Gerät wird bereits eine Überprüfung ausgeführt“ (EventID 12006/12003), wenn
+Schritts 17), der Schritt scheitert nicht. Das verhindert den Fehler „Auf dem
+Gerät wird bereits eine Überprüfung ausgeführt“ (EventID 11706/11703), wenn
 der tägliche Defender-Scan zeitgleich startet. Der Modus wird über Start- und
 Endzeitpunkt der Schnell-/Vollprüfung aus `Get-MpComputerStatus` erkannt, weil
 dieses Cmdlet kein eigenes Feld für eine laufende Überprüfung liefert.
@@ -1874,7 +1942,7 @@ dieser Download scheitert, gilt das Extension Pack als übersprungen.
 Sonderfälle:
 
 - **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (Warnung des
-  Schritts 13) übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
+  Schritts 9) übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
   möglich.
 - **Dienst `VBoxSDS` deaktiviert:** Der Schritt stellt den Dienst auf
   „Manuell“, startet ihn und stellt ihn am Ende wieder auf „Deaktiviert“
@@ -1882,17 +1950,17 @@ Sonderfälle:
   Sekunden Pause, weil der Dienst unmittelbar nach dem Start vereinzelt noch
   nicht antwortet. Bleibt es dennoch wirkungslos, steht die Originalausgabe
   von VBoxManage samt Exit-Code im Log; das Extension Pack wird mit Warnung
-  (Warnung des Schritts 13) übersprungen.
+  (Warnung des Schritts 9) übersprungen.
 - **Dienst lief bereits:** bleibt unangetastet, er wird also nicht gestoppt.
 - **Keine laufende Maschine:** `VBoxManage list runningvms` liefert eine leere
   Liste; der Schritt gilt als geprüft und aktualisiert weiter. Ein leeres
   Ergebnis wird nicht mehr mit „antwortet nicht“ verwechselt.
 - **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
-  sondern Warnung des Schritts 13 mit Klartextgrund im Log.
+  sondern Warnung des Schritts 9 mit Klartextgrund im Log.
 - **Neustartbedarf** (MSI-Exit-Code 3010/1641) wird im Log vermerkt.
 
 Mit `-SkipExtensionPack` lässt sich nur die Basisinstallation aktualisieren.
-Fehler protokolliert der Schritt mit der Fehler-EventID des Schritts 13.
+Fehler protokolliert der Schritt mit der Fehler-EventID des Schritts 9.
 
 ### Spybot-Update
 
@@ -1949,7 +2017,7 @@ Auf der Referenzversion 2.9.85.200 stürzt `SDScan.exe` **nach** dem Bereinigen 
 „Runtime error 203“). Die Bereinigung ist zu diesem Zeitpunkt bereits
 geschrieben, der Exit-Code lautet trotzdem 0. Das ist ein Fehler von Spybot; der
 Schritt wertet ihn nicht als Fehlschlag, solange die neue Bereinigungsdatei
-vorliegt (Warnung des Schritts 21 nur bei abweichendem Exit-Code).
+vorliegt (Warnung des Schritts 18 nur bei abweichendem Exit-Code).
 
 `SDScanCmd.exe` und die Auftragsdatei `cleaningInstructions.xml` werden deshalb
 nicht mehr verwendet; `Get-SpybotInstallation` verlangt nur noch
@@ -1963,7 +2031,7 @@ Die Bereinigung wird **nicht** am Exit-Code festgemacht: `SDScan.exe` meldet
 auch dann 0, wenn nichts gelöst wurde. Beleg ist allein eine neue
 Bereinigungsdatei aus diesem Lauf. Fehlt sie bei vorhandenen Funden, schreibt
 der Schritt „Bereinigung ohne Wirkung“ ins Log und eine Warnung (Warnung des
-Schritts 21);
+Schritts 18);
 in der Abschlusszeile steht dann `Bereinigung ohne Wirkung` statt
 `Bereinigung ausgeführt`. Ohne Funde lautet der Zusatz `keine Funde zu lösen`.
 
@@ -2000,10 +2068,10 @@ als „nicht bereinigt“ und die Abschlusszeile meldet „Bereinigung ohne Wirk
 
 Ein fehlgeschlagenes Signaturupdate ist kein Abbruchgrund: der Scan läuft mit
 den vorhandenen Signaturen weiter, die Abschlusszeile weist das Update jedoch
-als fehlgeschlagen aus (Warnung des Schritts 21). Ein Scan-Exit-Code außerhalb von
+als fehlgeschlagen aus (Warnung des Schritts 18). Ein Scan-Exit-Code außerhalb von
 0/2/4/6 (Spybot-Codes für Funde) oder ein Watchdog-Abbruch lässt den Schritt
-scheitern (Fehler des Schritts 21). Fehlt Spybot,
-wird der Schritt mit der Warnung des Schritts 21 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
+scheitern (Fehler des Schritts 18). Fehlt Spybot,
+wird der Schritt mit der Warnung des Schritts 18 übersprungen. Mit `-SkipSignatureUpdate` entfällt das
 Update; `-ScanTimeoutMinutes` (Standard 30) begrenzt den Scan samt
 Bereinigung.
 
@@ -2024,7 +2092,7 @@ ließe sich der Aufruf später ergänzen.
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
 Standarddistribution (bzw. `-Distribution <Name>`) `apt-get` bereitstellt.
-Andernfalls wird der Schritt mit Warnung (Warnung des Schritts 17) übersprungen. Die
+Andernfalls wird der Schritt mit Warnung (Warnung des Schritts 14) übersprungen. Die
 WSL-Sitzung selbst läuft im Benutzerkontext; nur die Update-Befehle werden per
 `sudo` ausgeführt:
 
@@ -2065,14 +2133,14 @@ nicht verfügbar.“
 
 ### Remote Linux aktualisieren
 
-Der Schritt 18 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
+Der Schritt 15 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
 `Ubuntu-Update (WSL)`) aktualisiert die in
 `Get-RemoteLinuxDeviceDefinition` hinterlegten Geräte über ihre SSH-Aliase. Die
 SSH-Verbindung nutzt `ssh.exe` ausschließlich per Key (`BatchMode=yes`,
 `ConnectTimeout=8`, `StrictHostKeyChecking=accept-new`). Nicht erreichbare
 Geräte und eine belegte Paketverwaltung werden mit Warnung übersprungen; die
 übrigen Geräte laufen weiter. Fehler bei Installation, Header-Prüfung oder
-`apt-get` führen zum Scheitern des Schritts (Exit-Code 18).
+`apt-get` führen zum Scheitern des Schritts (Exit-Code 15).
 
 Je Gerät läuft folgendes Remote-Bash-Skript als root. Mit gespeichertem
 sudo-Passwort wird `sudo -k -S -p "" bash -s` verwendet; sudo liest die
@@ -2113,7 +2181,7 @@ apt-get -y autoclean
   Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung
   unabhängig vom Neustartbedarf neu (`-ForceReboot`). Sind beide Optionen aktiv,
   erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
-  ein Bedarf nur protokolliert (EventID 11804).
+  ein Bedarf nur protokolliert (EventID 11504).
 - **sudo-Zugang:** NOPASSWD wird automatisch erkannt. Andernfalls liegt das
   Passwort DPAPI-verschlüsselt als gerätespezifischer Eintrag
   (`remote-linux-rpi3` bzw. `remote-linux-rpi5`) in der gemeinsamen
@@ -2142,7 +2210,7 @@ apt-get -y autoclean
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 23 und den Abschluss in einem
+  Benutzerkontext. Das Skript führt Schritt 19 (Store) und Schritt 21 (Zusammenfassung) in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

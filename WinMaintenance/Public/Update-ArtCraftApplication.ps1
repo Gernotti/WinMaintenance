@@ -85,7 +85,7 @@
         'ArtCraft: 0 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -156,7 +156,7 @@
     $checkProgressWatch = $null
     $installProgressWatch = $null
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 7 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         $checkProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
         Write-MaintenanceLogSection -Name 'ArtCraft: Pruefung' -LogPath $LogPath | Out-Null
@@ -199,7 +199,7 @@
                     $networkWarnings += $installation.Name
                     $networkMessage = "$($installation.Name): Release-Abfrage wegen Netzwerkfehler uebersprungen: $($_.Exception.Message)"
                     $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
                     continue
                 }
 
@@ -291,7 +291,7 @@
                             $networkWarnings += $target.Name
                             $networkMessage = "$($target.Name): Download wegen Netzwerkfehler uebersprungen: $($_.Exception.Message)"
                             $networkMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                            Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                            Write-MaintenanceEvent -Message $networkMessage -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Warning) -Type Warning
                             continue
                         }
 
@@ -446,14 +446,14 @@
             throw (New-MaintenanceFailureException -Message "ArtCraft-Aktualisierung fuer folgende Anwendungen fehlgeschlagen: $($failed -join ', ')" -Part @($installations.Name) -FailedPart $failed)
         }
 
-        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 7 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         if ($null -ne $installProgressWatch) {
             Write-MaintenanceStepOutcome -Name 'ArtCraft: Installation' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $installProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "ArtCraft-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Error) -Type Error
         throw
     }
 }

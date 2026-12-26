@@ -147,6 +147,41 @@
             Name = 'XnView MP (x64)'
             WingetId = 'XnSoft.XnViewMP'
             ProcessNames = @('xnviewmp')
+        },
+        [pscustomobject]@{
+            Name = 'MusicBrainz Picard'
+            WingetId = 'MusicBrainz.Picard'
+            ProcessNames = @('picard')
+        },
+        [pscustomobject]@{
+            Name = 'SDRangel'
+            WingetId = 'f4exb.sdrangel'
+            ProcessNames = @('SDRangel')
+        },
+        [pscustomobject]@{
+            Name = 'Gpg4win (5.1.2)'
+            WingetId = 'GnuPG.Gpg4win'
+            ProcessNames = @('kleopatra', 'gpg-agent', 'dirmngr')
+        },
+        [pscustomobject]@{
+            Name = 'Synology Image Assistant 1.0.3-76'
+            WingetId = 'Synology.ImageAssistant'
+            ProcessNames = @('Synology Image Assistant')
+        },
+        [pscustomobject]@{
+            Name = 'Virtual Desktop Streamer'
+            WingetId = 'VirtualDesktop.Streamer'
+            ProcessNames = @('VirtualDesktop.Streamer')
+        },
+        [pscustomobject]@{
+            Name = 'cyberJack DriverPackage Version 1.6.2'
+            WingetId = 'REINERSCT.cyberJackDriverPackage'
+            ProcessNames = @('cyberJack')
+        },
+        [pscustomobject]@{
+            Name = 'Epson Printer Driver Security Support Tool'
+            WingetId = 'EPSON.PrinterDriverSecuritySupportTool'
+            ProcessNames = @('EpsonPrinterDriverSecuritySupportTool')
         }
     )
 }

@@ -32,7 +32,7 @@
         Error.
 
     .EXAMPLE
-        Get-MaintenanceStepEventId -StepId 14 -Kind Warning
+        Get-MaintenanceStepEventId -StepId 11 -Kind Warning
         # liefert 11405
 
     .OUTPUTS

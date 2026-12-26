@@ -25,8 +25,8 @@ Describe 'SFC-Reparaturfolge (Integration)' {
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapperPath -MockSfcRepair *> $stdoutFile
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
-            $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
-            ($ids | Where-Object { $_ -eq '10300' } | Measure-Object).Count | Should -Be 1
+            $startMessages = @($rows | Where-Object { (($_ -split '\|')[0]) -eq '10100' } | ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((($_ -split '\|')[2]))) })
+            ($startMessages -contains 'SFC (zweiter Durchlauf) gestartet.') | Should -Be $true
 
             $logFile = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)[0]
             $logContent = Get-Content -LiteralPath $logFile.FullName -Raw

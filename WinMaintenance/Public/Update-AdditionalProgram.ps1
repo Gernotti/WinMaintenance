@@ -1,12 +1,16 @@
-﻿function Update-WingetApplication {
+﻿function Update-AdditionalProgram {
     <#
     .SYNOPSIS
-        Aktualisiert ausgewaehlte Programme ueber winget.
+        Aktualisiert ausgewaehlte Zusatzprogramme ueber ihre stabilen
+        Hersteller- und Paketwege.
 
     .DESCRIPTION
-        Fuehrt die in 'Get-WingetUpdateDefinition' hinterlegten Updates aus.
-        Die Liste entspricht der Auswahl aus dem Programm-Inventar
-        (Entscheidung WAHR, Rubrik 'sinnvoll automatisierbar').
+        Fasst die Zusatzprogramme aus dem Programm-Inventar zusammen:
+        - die winget-Liste aus 'Get-WingetUpdateDefinition' (Auswahl
+          Entscheidung WAHR, sofern ein stabiler winget-Weg vorliegt),
+        - LibreOffice samt Help Packs der installierten Sprachen ueber die
+          offiziellen MSI-Installer (nur innerhalb der vorhandenen
+          Release-Linie).
 
         Der Schritt laeuft im erhoehten Hauptprozess. Ist der Prozess nicht
         erhoeht, wird er mit Warnung uebersprungen; es wird bewusst keine
@@ -30,30 +34,30 @@
         Zieldatei fuer die Ausgabe. Ohne Angabe wird die Logdatei verwendet.
 
     .EXAMPLE
-        Update-WingetApplication
+        Update-AdditionalProgram
 
     .EXAMPLE
-        Update-WingetApplication -WhatIf
+        Update-AdditionalProgram -WhatIf
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
-    $stepId = 5
-    $stepName = 'Weitere Programme (winget)'
+    $stepId = 3
+    $stepName = 'Zusatzprogramme aktualisieren'
     $definitions = @(Get-WingetUpdateDefinition)
     $wingetNoUpdateExitCode = -1978335189
     $wingetNoInstalledExitCode = -1978335212
 
-    if (-not $PSCmdlet.ShouldProcess('Weitere Programme', 'ueber winget aktualisieren')) {
+    if (-not $PSCmdlet.ShouldProcess('Zusatzprogramme', 'ueber die jeweiligen Paket- und Herstellerwege aktualisieren')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return
     }
 
     if (-not ($script:MaintenanceForceCurrentContext -or (Test-IsElevated))) {
-        $message = 'Weitere Programme (winget) uebersprungen: Der Lauf ist nicht erhoeht. Es wird bewusst keine UAC-Abfrage gestellt.'
+        $message = 'Zusatzprogramme uebersprungen: Der Lauf ist nicht erhoeht. Es wird bewusst keine UAC-Abfrage gestellt.'
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
@@ -63,15 +67,8 @@
     }
 
     $wingetCommand = Get-WingetCommand
-    if (-not $wingetCommand) {
-        $message = 'winget nicht gefunden - Weitere Programme (winget) uebersprungen.'
-        Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Skipped) -Type Warning
-        Write-Warning $message
-        return
-    }
+    $wingetMissing = -not [bool]$wingetCommand
+    if ($wingetMissing) { $definitions = @() }
 
     function Write-WingetWarning {
         param([string]$Message)
@@ -182,12 +179,31 @@
             }
         }
 
-        $reason = "$checkedCount Programme geprueft, $updatedCount aktualisiert, $currentCount aktuell, $skippedCount uebersprungen, $failedCount fehlgeschlagen."
-        "Weitere Programme (winget): $reason" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        $reasonParts = @()
+        if ($wingetMissing) {
+            Write-WingetWarning 'winget nicht gefunden - winget-Programme uebersprungen.'
+            $reasonParts += 'winget nicht gefunden'
+        }
+        else {
+            $reason = "$checkedCount Programme geprueft, $updatedCount aktualisiert, $currentCount aktuell, $skippedCount uebersprungen, $failedCount fehlgeschlagen."
+            "Zusatzprogramme (winget): $reason" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            $reasonParts += "winget: $reason"
+        }
+        try {
+            $libreOfficeResult = Update-LibreOffice -LogPath $LogPath
+            if ($null -ne $libreOfficeResult) {
+                $reasonParts += "LibreOffice: $($libreOfficeResult.Status) ($($libreOfficeResult.Reason))"
+            }
+        }
+        catch {
+            Write-WingetWarning "LibreOffice-Aktualisierung fehlgeschlagen - $($_.Exception.Message)"
+            $reasonParts += 'LibreOffice: fehlgeschlagen'
+        }
+        $reason = $reasonParts -join ' | '
         Complete-MaintenanceStep -StepId $stepId -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath -Status 'erledigt' -Reason $reason
     }
     catch {
-        Write-MaintenanceEvent -Message "Weitere Programme (winget) Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Zusatzprogramme Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId $stepId -Kind Error) -Type Error
         if ($null -ne $stopwatch) {
             Complete-MaintenanceStep -StepId $stepId -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath -Status 'gescheitert' -Reason $_.Exception.Message
         }

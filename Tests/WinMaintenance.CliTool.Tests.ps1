@@ -125,12 +125,74 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                Update-CliTool -IncludeCompanionTools
+                Update-CliTool -IncludeCompanionTools -SkipReaAgents
 
                 ($script:companionCalls -join ',') | Should -Be 'JDownloader,BleachBit,OCCT'
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match '=== CLI-Tools aktualisieren erledigt nach'
                 $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt rea-agents mit den Begleitwerkzeugen aus und zaehlt es in der Gesamtsumme mit' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition { @() }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-JDownloader { }
+            Mock Update-BleachBitWinapp2 { }
+            Mock Update-Occt { [pscustomobject]@{ Name = 'OCCT'; Status = 'bereits aktuell'; Reason = $null } }
+            Mock Update-ReaAgents {
+                $script:reaCalled = $true
+                [pscustomobject]@{ Status = 'aktualisiert'; Version = '7.2.0'; Reason = '7.1.0 -> 7.2.0 aktualisiert; Skill aktualisiert' }
+            }
+            $script:reaCalled = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool -IncludeCompanionTools
+
+                $script:reaCalled | Should -Be $true
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'rea-agents: 7\.1\.0 -> 7\.2\.0 aktualisiert'
+                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'protokolliert einen rea-agents-Fehler als fehlgeschlagenes Werkzeug' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition { @() }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+            Mock Update-JDownloader { }
+            Mock Update-BleachBitWinapp2 { }
+            Mock Update-Occt { [pscustomobject]@{ Name = 'OCCT'; Status = 'bereits aktuell'; Reason = $null } }
+            Mock Update-ReaAgents { throw 'rea kaputt' }
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                $thrown = ''
+                $failureCode = -1
+                try { Update-CliTool -IncludeCompanionTools } catch {
+                    $thrown = $_.Exception.Message
+                    $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
+                }
+
+                $thrown | Should -Match 'rea-agents'
+                $failureCode | Should -Be 1
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'rea-agents fehlgeschlagen: rea kaputt'
+                $log | Should -Match 'CLI-Tools: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen\.'
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -154,7 +216,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                Update-CliTool -IncludeCompanionTools
+                Update-CliTool -IncludeCompanionTools -SkipReaAgents
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'CLI-Tools: 1 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen\.'
@@ -183,7 +245,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                Update-CliTool -IncludeCompanionTools -SkipStepLifecycle -CountsPath $countsFile
+                Update-CliTool -IncludeCompanionTools -SkipReaAgents -SkipStepLifecycle -CountsPath $countsFile
 
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Not -Match 'CLI-Tools: \d+ aktualisiert'
@@ -220,7 +282,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                Update-CliTool -IncludeCompanionTools
+                Update-CliTool -IncludeCompanionTools -SkipReaAgents
 
                 $script:occtCalls | Should -Be 1
                 $script:childText | Should -Match 'SkipStepLifecycle'
@@ -592,7 +654,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 $log | Should -Match 'Mock-llama-update'
                 $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 1 fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
+                    $EventId -eq 11106 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen*'
                 }
             }
@@ -601,7 +663,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11405, wenn keines vorhanden ist' {
+        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11105, wenn keines vorhanden ist' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
@@ -619,7 +681,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match "llama: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11405 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

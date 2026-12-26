@@ -41,7 +41,7 @@ Describe 'Invoke-ComponentStoreCleanup' {
             { Invoke-ComponentStoreCleanup } | Should -Throw
 
             Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter {
-                $EventID -eq 10706
+                $EventID -eq 11306
             }
             Should -Invoke Complete-MaintenanceStep -Times 0 -Exactly
         }

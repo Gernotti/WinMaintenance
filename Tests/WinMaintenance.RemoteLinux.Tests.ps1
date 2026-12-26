@@ -253,7 +253,7 @@ Describe 'Update-RemoteLinuxSystem' {
                 # Reihenfolge: Header-Installation/Pruefung vor dem Purge, Purge vor full-upgrade.
                 $script:capturedScript.IndexOf('apt-get purge -y') | Should -BeGreaterThan $script:capturedScript.IndexOf('Header-Build-Verweis /lib/modules/${KVER}/build/Makefile fehlt.')
                 $script:capturedScript.IndexOf('apt-get purge -y') | Should -BeLessThan $script:capturedScript.IndexOf('apt-get -y -o Dpkg::Options::=--force-confdef')
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11801 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11501 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -274,8 +274,8 @@ Describe 'Update-RemoteLinuxSystem' {
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should -Match 'uebersprungen'
                 $content | Should -Match 'nicht erreichbar'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11805 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning }
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11802 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11502 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -297,14 +297,14 @@ Describe 'Update-RemoteLinuxSystem' {
                 Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Paketverwaltung \(apt/dpkg\) ist belegt'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11805 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11505 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
             }
         }
 
-        It 'meldet einen apt-Fehler als Schrittfehler mit EventID 11806' {
+        It 'meldet einen apt-Fehler als Schrittfehler mit EventID 11506' {
             Mock Write-EventLog { }
             Mock Confirm-RemoteLinuxSudoCredential {
                 [pscustomobject]@{ Success = $true; Source = 'Passwordless'; DeviceId = 'RPi3'; Device = 'Raspberry Pi 3B (pi3)'; SshAlias = 'pi3'; Message = 'sudo ohne Passwort moeglich.' }
@@ -320,7 +320,7 @@ Describe 'Update-RemoteLinuxSystem' {
                 try { Update-RemoteLinuxSystem -DeviceId 'RPi3' -NoPasswordPrompt -LogPath $logFile } catch { $thrown = $_.Exception.Message }
                 $thrown | Should -Match 'fehlgeschlagen'
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'E: Paketfehler'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11806 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -344,7 +344,7 @@ Describe 'Update-RemoteLinuxSystem' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'Neustart erforderlich'
                 Should -Invoke Invoke-RemoteLinuxReboot -Times 0 -Exactly -Scope It
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11804 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11504 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -405,7 +405,7 @@ Describe 'Update-RemoteLinuxSystem' {
                 Should -Invoke Invoke-RemoteLinuxReboot -Times 1 -Exactly -Scope It -ParameterFilter {
                     $SshAlias -eq 'pi3' -and $PreviousBootId -eq 'abc123'
                 }
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11804 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11504 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
@@ -440,14 +440,14 @@ Describe 'Update-RemoteLinuxSystem' {
 }
 
 Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
-    It 'fuehrt Remote Linux direkt nach WSL als Schritt 18 aus und verschiebt die Folgeschritte' {
+    It 'fuehrt Remote Linux direkt nach WSL als Schritt 15 aus und verschiebt die Folgeschritte' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
 
-        $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 18") | Should -Be $true
-        $text.IndexOf("# 18. Remote Linux aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 17. Ubuntu-Update (WSL)')
-        $text.IndexOf("# 18. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 19. Defragmentierung')
+        $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 15") | Should -Be $true
+        $text.IndexOf("# 15. Remote Linux aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 14. Ubuntu-Update (WSL)')
+        $text.IndexOf("# 15. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 16. Defragmentierung')
         $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
         $text.Contains('-ForceReboot:$script:remoteLinuxRebootForce') | Should -Be $true
         $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true

@@ -52,12 +52,12 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
         It 'Start-MaintenanceStep liefert eine laufende Stopwatch und loggt die Start-EventID des Schritts' {
             Mock Write-EventLog { }
 
-            $sw = Start-MaintenanceStep -Name 'SFC' -StepId 2
+            $sw = Start-MaintenanceStep -Name 'SFC' -StepId 1
 
             ($sw -is [System.Diagnostics.Stopwatch]) | Should -Be $true
             $sw.IsRunning | Should -Be $true
             Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                $EventId -eq 10200 -and $Message -eq 'SFC gestartet.'
+                $EventId -eq 10100 -and $Message -eq 'SFC gestartet.'
             }
         }
 
@@ -70,11 +70,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             try {
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                Complete-MaintenanceStep -Name 'Defragmentierung' -StepId 6 -Stopwatch $sw
+                Complete-MaintenanceStep -Name 'Defragmentierung' -StepId 4 -Stopwatch $sw
 
                 $sw.IsRunning | Should -Be $false
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10601 -and $Message -like 'Defragmentierung abgeschlossen in *'
+                    $EventId -eq 10401 -and $Message -like 'Defragmentierung abgeschlossen in *'
                 }
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match '=== Defragmentierung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             }
@@ -93,11 +93,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             try {
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                Complete-MaintenanceStep -Name 'SFC' -StepId 2 -Stopwatch $sw -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen.'
+                Complete-MaintenanceStep -Name 'SFC' -StepId 1 -Stopwatch $sw -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen.'
 
                 $sw.IsRunning | Should -Be $false
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10202 -and $Message -eq 'SFC abgebrochen.'
+                    $EventId -eq 10102 -and $Message -eq 'SFC abgebrochen.'
                 }
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should -Match 'Grund: Vom Benutzer abgebrochen\.'
@@ -486,8 +486,8 @@ bei <ScriptBlock>, C:\Temp\WinMaintenanceStep_1234.ps1: Zeile 8
             $script:MaintenanceLogFile = $logFile
 
             try {
-                $stopwatch = Start-MaintenanceStep -StepId 2 -Name 'SFC'
-                Complete-MaintenanceStep -StepId 2 -Name 'SFC' -Stopwatch $stopwatch
+                $stopwatch = Start-MaintenanceStep -StepId 1 -Name 'SFC'
+                Complete-MaintenanceStep -StepId 1 -Name 'SFC' -Stopwatch $stopwatch
 
                 (Test-MaintenanceStepCompletionMarker -Path $path -Name 'SFC') | Should -Be $true
             }

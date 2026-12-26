@@ -1,6 +1,6 @@
 ﻿# Unit-Tests fuer die ausgewaehlten winget-Programmupdates
 # (Get-WingetUpdateDefinition, Get-WingetInstalledVersion,
-# Update-WingetApplication), kompatibel mit Pester 6 unter Windows
+# Update-AdditionalProgram), kompatibel mit Pester 6 unter Windows
 # PowerShell 5.1 und PowerShell 7. winget, Prozesse, Erhoehung und
 # Ereignisprotokoll werden simuliert.
 
@@ -18,14 +18,14 @@ BeforeAll {
 
 Describe 'Get-WingetUpdateDefinition' {
     InModuleScope WinMaintenance {
-        It 'liefert die 23 ausgewaehlten Programme aus dem Programm-Inventar' {
+        It 'liefert die 30 ausgewaehlten Programme aus dem Programm-Inventar' {
             $oldTestFlag = $env:WINMAINTENANCE_TEST_WINGET_APPS
             try {
                 Remove-Item Env:\WINMAINTENANCE_TEST_WINGET_APPS -ErrorAction SilentlyContinue
                 $definitions = @(Get-WingetUpdateDefinition)
-                $definitions.Count | Should -Be 23
+                $definitions.Count | Should -Be 30
                 $ids = @($definitions | ForEach-Object { $_.WingetId })
-                @($ids | Select-Object -Unique).Count | Should -Be 23
+                @($ids | Select-Object -Unique).Count | Should -Be 30
                 ($ids -contains '7zip.7zip') | Should -Be $true
                 ($ids -contains 'MTSD.AllDup') | Should -Be $true
                 ($ids -contains 'Anki.Anki') | Should -Be $true
@@ -49,6 +49,13 @@ Describe 'Get-WingetUpdateDefinition' {
                 ($ids -contains 'Winamp.Winamp') | Should -Be $true
                 ($ids -contains 'RARLab.WinRAR') | Should -Be $true
                 ($ids -contains 'XnSoft.XnViewMP') | Should -Be $true
+                ($ids -contains 'MusicBrainz.Picard') | Should -Be $true
+                ($ids -contains 'f4exb.sdrangel') | Should -Be $true
+                ($ids -contains 'GnuPG.Gpg4win') | Should -Be $true
+                ($ids -contains 'Synology.ImageAssistant') | Should -Be $true
+                ($ids -contains 'VirtualDesktop.Streamer') | Should -Be $true
+                ($ids -contains 'REINERSCT.cyberJackDriverPackage') | Should -Be $true
+                ($ids -contains 'EPSON.PrinterDriverSecuritySupportTool') | Should -Be $true
                 foreach ($definition in $definitions) {
                     [string]::IsNullOrWhiteSpace($definition.Name) | Should -Be $false
                     @($definition.ProcessNames).Count | Should -BeGreaterThan 0
@@ -116,7 +123,7 @@ Describe 'Get-WingetInstalledVersion' {
     }
 }
 
-Describe 'Update-WingetApplication' {
+Describe 'Update-AdditionalProgram' {
     AfterEach {
         InModuleScope WinMaintenance {
             if ($null -ne $script:WingetTestLog) {
@@ -166,6 +173,7 @@ Describe 'Update-WingetApplication' {
                 $script:WingetStateIndex++
                 return $script:WingetStates[$index]
             }
+            Mock Update-LibreOffice { [pscustomobject]@{ Status = 'aktuell'; Updated = $false; Reason = 'aktuell' } }
             Mock Write-MaintenanceEvent {
                 param($Message, $EventID, $Type)
                 $script:WingetEvents.Add([pscustomobject]@{ Message = $Message; EventID = $EventID; Type = $Type }) | Out-Null
@@ -174,12 +182,12 @@ Describe 'Update-WingetApplication' {
         }
 
         It 'aktualisiert ein installiertes Programm und prueft die Version nach' {
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 1
             $argsText = (@($script:WingetCalls[0]) -join ' ')
             $argsText | Should -Match 'upgrade --id Test\.App --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements'
-            @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 }).Count | Should -Be 0
+            @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 }).Count | Should -Be 0
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
             $log | Should -Match 'TestApp: aktualisiert \(vorher 1\.0\)'
             $log | Should -Match '1 Programme geprueft, 1 aktualisiert, 0 aktuell, 0 uebersprungen, 0 fehlgeschlagen'
@@ -187,10 +195,10 @@ Describe 'Update-WingetApplication' {
 
         It 'behandelt "kein neueres Paket" (-1978335189) ohne Warnung' {
             $script:WingetExitCode = -1978335189
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 1
-            @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 }).Count | Should -Be 0
+            @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 }).Count | Should -Be 0
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
             $log | Should -Match 'bereits aktuell'
             $log | Should -Match '0 aktualisiert, 1 aktuell'
@@ -214,10 +222,10 @@ Describe 'Update-WingetApplication' {
                 $global:LASTEXITCODE = $script:WingetExitCodes[$script:WingetCallNumber - 1]
             }
 
-            { Update-WingetApplication -LogPath $script:WingetTestLog } | Should -Not -Throw
+            { Update-AdditionalProgram -LogPath $script:WingetTestLog } | Should -Not -Throw
 
             $script:WingetCalls.Count | Should -Be 2
-            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 })
+            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 })
             $warnings.Count | Should -Be 1
             $warnings[0].Message | Should -Match 'ErsteApp.*Exit-Code 1'
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
@@ -226,10 +234,10 @@ Describe 'Update-WingetApplication' {
 
         It 'ueberspringt ein laufendes Programm ohne es zu beenden' {
             $script:WingetRunning = $true
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 0
-            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 })
+            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 })
             $warnings.Count | Should -Be 1
             $warnings[0].Message | Should -Match 'TestApp.*laeuft.*TestApp.*nicht beendet'
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
@@ -240,42 +248,52 @@ Describe 'Update-WingetApplication' {
             $script:WingetStates = @(
                 [pscustomobject]@{ Installed = $false; Version = ''; ExitCode = -1978335212; Error = '' }
             )
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 0
-            @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 }).Count | Should -Be 0
+            @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 }).Count | Should -Be 0
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
             $log | Should -Match 'nicht installiert - uebersprungen'
             $log | Should -Match '1 uebersprungen'
         }
 
-        It 'ueberspringt den Schritt mit Warnung 10502, wenn winget fehlt' {
+        It 'ueberspringt nur die winget-Liste mit Warnung 10305, wenn winget fehlt' {
             Mock Get-WingetCommand { $null }
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 0
-            $skips = @($script:WingetEvents | Where-Object { $_.EventID -eq 10502 })
-            $skips.Count | Should -Be 1
-            $skips[0].Message | Should -Match 'winget nicht gefunden'
-            (Get-Content -LiteralPath $script:WingetTestLog -Raw) | Should -Match 'uebersprungen'
+            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 })
+            $warnings.Count | Should -Be 1
+            $warnings[0].Message | Should -Match 'winget nicht gefunden'
+            (Get-Content -LiteralPath $script:WingetTestLog -Raw) | Should -Match 'winget nicht gefunden'
+            Should -Invoke Update-LibreOffice -Times 1 -Exactly
         }
 
-        It 'ueberspringt den Schritt ohne Erhoehung mit Warnung 10502' {
+        It 'warnt bei einem LibreOffice-Fehler und schliesst den Schritt erledigt ab' {
+            Mock Update-LibreOffice { throw 'LibreOffice kaputt' }
+            { Update-AdditionalProgram -LogPath $script:WingetTestLog } | Should -Not -Throw
+
+            @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 -and $_.Message -match 'LibreOffice-Aktualisierung fehlgeschlagen' }).Count | Should -Be 1
+            $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
+            $log | Should -Match 'LibreOffice-Aktualisierung fehlgeschlagen - LibreOffice kaputt'
+        }
+
+        It 'ueberspringt den Schritt ohne Erhoehung mit Warnung 10302' {
             Mock Test-IsElevated { $false }
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 0
-            $skips = @($script:WingetEvents | Where-Object { $_.EventID -eq 10502 })
+            $skips = @($script:WingetEvents | Where-Object { $_.EventID -eq 10302 })
             $skips.Count | Should -Be 1
             $skips[0].Message | Should -Match 'nicht erhoeht'
         }
 
         It 'behandelt 3010 als Erfolg mit Neustarthinweis' {
             $script:WingetExitCode = 3010
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
             $script:WingetCalls.Count | Should -Be 1
-            @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 }).Count | Should -Be 0
+            @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 }).Count | Should -Be 0
             $log = Get-Content -LiteralPath $script:WingetTestLog -Raw
             $log | Should -Match 'Neustart erforderlich \(Exit-Code 3010\)'
             $log | Should -Match '1 aktualisiert'
@@ -286,9 +304,9 @@ Describe 'Update-WingetApplication' {
                 [pscustomobject]@{ Installed = $true; Version = '1.0'; ExitCode = 0; Error = '' },
                 [pscustomobject]@{ Installed = $true; Version = '1.0'; ExitCode = 0; Error = '' }
             )
-            Update-WingetApplication -LogPath $script:WingetTestLog
+            Update-AdditionalProgram -LogPath $script:WingetTestLog
 
-            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10505 })
+            $warnings = @($script:WingetEvents | Where-Object { $_.EventID -eq 10305 })
             $warnings.Count | Should -Be 1
             $warnings[0].Message | Should -Match 'keine Versionsaenderung nachgewiesen'
         }

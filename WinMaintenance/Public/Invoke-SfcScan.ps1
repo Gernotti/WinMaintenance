@@ -25,7 +25,7 @@
         Invoke-SfcScan -StepName 'SFC'
 
     .EXAMPLE
-        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 3
+        Invoke-SfcScan -StepName 'SFC (zweiter Durchlauf)' -StepId 1
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(

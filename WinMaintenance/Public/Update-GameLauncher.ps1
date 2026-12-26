@@ -12,7 +12,8 @@
           3. Epic Games Launcher (Launcher, Engines und Apps)
           4. Knossos.NET (Launcher, Kampagnen und FSO-Engine)
           5. Meta Horizon Link (Client, Kern und Spielebibliothek)
-          6. Rai Pal (Programm und Spielescan)
+          6. SideQuest (offizielles GitHub-Release)
+          7. Rai Pal (Programm und Spielescan)
 
         Die Reihenfolge ist bewusst gewaehlt: Rai Pal scannt zuletzt und sieht
         damit die von Steam, Ubisoft, Epic und Meta Horizon Link
@@ -23,7 +24,7 @@
 
         Der Exit-Code des Kindprozesses ist eine Anbieter-Bitmaske:
         1 = Steam, 2 = Ubisoft Connect, 4 = Epic Games Launcher,
-        8 = Knossos.NET, 16 = Meta Horizon Link, 32 = Rai Pal.
+        8 = Knossos.NET, 16 = Meta Horizon Link, 32 = Rai Pal, 64 = SideQuest.
         Mehrere Fehler werden bitorientiert zusammengefasst (z. B. 5 = Steam
         und Epic). Das Gesamtskript zeigt die Meldung in der Konsole.
 
@@ -91,6 +92,8 @@
 
         [switch]$SkipMetaHorizon,
 
+        [switch]$SkipSideQuest,
+
         [switch]$SkipRaiPal
     )
 
@@ -102,10 +105,10 @@
     }
     $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes $effectiveTimeout
 
-    if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, Rai Pal)')) {
+    if (-not $PSCmdlet.ShouldProcess('Spiel-Launcher', 'aktualisieren (Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal)')) {
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
-        Write-MaintenanceEvent -Message 'Spiele aktualisieren abgebrochen (ShouldProcess/WhatIf).' -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Skipped) -Type Warning
+        Write-MaintenanceEvent -Message 'Spiele aktualisieren abgebrochen (ShouldProcess/WhatIf).' -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Skipped) -Type Warning
         return
     }
 
@@ -152,7 +155,7 @@
                     }
                 }
                 catch {
-                    Write-MaintenanceEvent -Message "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
+                    Write-MaintenanceEvent -Message "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
                     Write-Warning "Rai-Pal-Update vorab fehlgeschlagen: $($_.Exception.Message)"
                 }
             }
@@ -176,6 +179,7 @@
         if ($SkipEpic) { $childParameters.SkipEpic = $true }
         if ($SkipKnossos) { $childParameters.SkipKnossos = $true }
         if ($SkipMetaHorizon) { $childParameters.SkipMetaHorizon = $true }
+        if ($SkipSideQuest) { $childParameters.SkipSideQuest = $true }
         if ($SkipRaiPal) { $childParameters.SkipRaiPal = $true }
 
         $childText = Get-MaintenanceChildScriptText -ManifestPath $moduleManifest -CommandName 'Update-GameLauncher' -Parameters $childParameters -LogPath $LogPath
@@ -197,15 +201,15 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 8 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $failures = @()
 
     try {
-        "Reihenfolge: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, Rai Pal." |
+        "Reihenfolge: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        "Zeitanteile: Steam $($plan.Steam) min, Ubisoft/Epic/Knossos/Meta Horizon/Rai Pal je $($plan.Auxiliary) min, Reserve $($plan.Reserved) min." |
+        "Zeitanteile: Steam $($plan.Steam) min, Ubisoft/Epic/Knossos/Meta Horizon/SideQuest/Rai Pal je $($plan.Auxiliary) min, Reserve $($plan.Reserved) min." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if (Test-MaintenanceAbortRequested) {
@@ -325,6 +329,29 @@
             return
         }
 
+        if (Test-MaintenanceAbortRequested) {
+            'Spiele: restliche Anbieter wegen Benutzerabbruch uebersprungen.' |
+                Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceStepOutcome -Name $stepName -Status 'abgebrochen' -Reason 'Benutzerabbruch: restliche Anbieter uebersprungen.' -LogPath $LogPath
+            return
+        }
+
+        if (-not $SkipSideQuest) {
+            try {
+                $sideQuestResult = Update-SideQuest -LogPath $LogPath
+                "SideQuest: $($sideQuestResult.Status) - $($sideQuestResult.Reason)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            catch {
+                $failures += 'SideQuest'
+                "SideQuest fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+        }
+        else {
+            'SideQuest: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
+
         if (-not $SkipRaiPal) {
             try {
                 Invoke-RaiPalUpdate -TimeoutMinutes $plan.Auxiliary -SuppressElevationPrompt:($SuppressElevationPrompt -or $RestrictedMode) -RestrictedMode:$RestrictedMode -LogPath $LogPath
@@ -340,20 +367,20 @@
             'Rai Pal: abgewaehlt (Detaileinstellungen).' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        "Spiele: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal abgearbeitet; $($failures.Count) fehlgeschlagen." |
+        "Spiele: Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest und Rai Pal abgearbeitet; $($failures.Count) fehlgeschlagen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($failures.Count -gt 0) {
             # Teil-Codes: 1 Steam, 2 Ubisoft Connect, 4 Epic, 8 Knossos.NET,
-            # 16 Meta Horizon Link, 32 Rai Pal.
-            throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal') -FailedPart $failures)
+            # 16 Meta Horizon Link, 32 Rai Pal, 64 SideQuest.
+            throw (New-MaintenanceFailureException -Message "Spiele-Aktualisierung fuer folgende Anbieter fehlgeschlagen: $($failures -join ', ')" -Part @('Steam', 'Ubisoft Connect', 'Epic Games Launcher', 'Knossos.NET', 'Meta Horizon Link', 'Rai Pal', 'SideQuest') -FailedPart $failures)
         }
 
-        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 8 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Spiele-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Spiele-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 8 -Kind Error) -Type Error
         throw
     }
 }

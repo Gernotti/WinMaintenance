@@ -21,7 +21,7 @@
     param()
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 7 -Name 'DISM WinSxS-Bereinigung'
+        $stopwatch = Start-MaintenanceStep -StepId 13 -Name 'DISM WinSxS-Bereinigung'
 
         $proceed = $PSCmdlet.ShouldProcess('Komponentenspeicher', 'DISM /Online /Cleanup-Image /StartComponentCleanup')
         if ($proceed) {
@@ -46,15 +46,15 @@
         }
 
         if ($proceed) {
-            Complete-MaintenanceStep -StepId 7 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch
+            Complete-MaintenanceStep -StepId 13 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch
         }
         else {
-            Complete-MaintenanceStep -StepId 7 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
+            Complete-MaintenanceStep -StepId 13 -Name 'DISM WinSxS-Bereinigung' -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'DISM WinSxS-Bereinigung' -Status 'gescheitert' -Reason $_.Exception.Message
-        Write-MaintenanceEvent -Message "DISM WinSxS-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 7 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "DISM WinSxS-Bereinigung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 13 -Kind Error) -Type Error
         throw
     }
 }

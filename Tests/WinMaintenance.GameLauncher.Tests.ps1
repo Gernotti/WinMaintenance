@@ -23,22 +23,22 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
     InModuleScope WinMaintenance {
 
-        It 'teilt die Standardwerte 29 Minuten in 9 plus fuenfmal 3 mit Reserve' {
+        It 'teilt die Standardwerte 29 Minuten in 9 plus sechsmal 3 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan
 
             $plan.Steam | Should -Be 9
             $plan.Auxiliary | Should -Be 3
-            $plan.Reserved | Should -Be 5
-            ($plan.Steam + 5 * $plan.Auxiliary + $plan.Reserved) | Should -Be 29
+            $plan.Reserved | Should -Be 2
+            ($plan.Steam + 6 * $plan.Auxiliary + $plan.Reserved) | Should -Be 29
         }
 
-        It 'teilt 40 Minuten in 20 plus fuenfmal 3 mit Reserve' {
+        It 'teilt 40 Minuten in 20 plus sechsmal 3 mit Reserve' {
             $plan = Get-GameLauncherTimeoutPlan -TimeoutMinutes 40
 
             $plan.Steam | Should -Be 20
             $plan.Auxiliary | Should -Be 3
-            $plan.Reserved | Should -Be 5
-            ($plan.Steam + 5 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
+            $plan.Reserved | Should -Be 2
+            ($plan.Steam + 6 * $plan.Auxiliary + $plan.Reserved) | Should -Be 40
         }
 
         It 'verkleinert die Anteile bei kurzen Gesamtzeiten' {
@@ -46,7 +46,7 @@ Describe 'Get-GameLauncherTimeoutPlan' {
 
             $plan.Steam | Should -Be 5
             $plan.Auxiliary | Should -Be 2
-            ($plan.Steam + 5 * $plan.Auxiliary) | Should -BeLessThan 21
+            ($plan.Steam + 6 * $plan.Auxiliary) | Should -BeLessThan 21
         }
     }
 }
@@ -364,7 +364,7 @@ Describe 'Update-GameLauncher' {
 
     InModuleScope WinMaintenance {
 
-        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Knossos, Meta Horizon Link, Rai Pal aus' {
+        It 'fuehrt die Anbieter in der Reihenfolge Steam, Ubisoft, Epic, Knossos, Meta Horizon Link, SideQuest, Rai Pal aus' {
             $script:order = @()
             Mock Test-IsElevated { $false }
             Mock Update-SteamClient { $script:order += 'Steam' }
@@ -372,6 +372,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
             Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
             Mock Invoke-MetaHorizonUpdate { $script:order += 'Meta' }
+            Mock Update-SideQuest { $script:order += 'SideQuest'; [pscustomobject]@{ Status = 'aktuell'; Reason = 'aktuell' } }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -383,7 +384,7 @@ Describe 'Update-GameLauncher' {
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
             try {
                 Update-GameLauncher -TimeoutMinutes 40 -LogPath $log
-                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
+                ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,SideQuest,RaiPal'
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
             }
             finally {
@@ -399,6 +400,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-EpicGamesLauncherUpdate { param($TimeoutMinutes) $script:timeouts += "Epic=$TimeoutMinutes" }
             Mock Invoke-KnossosUpdate { param($TimeoutMinutes) $script:timeouts += "Knossos=$TimeoutMinutes" }
             Mock Invoke-MetaHorizonUpdate { param($TimeoutMinutes) $script:timeouts += "Meta=$TimeoutMinutes" }
+            Mock Update-SideQuest { [pscustomobject]@{ Status = 'aktuell'; Reason = 'aktuell' } }
             Mock Invoke-RaiPalUpdate { param($TimeoutMinutes) $script:timeouts += "RaiPal=$TimeoutMinutes" }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -420,6 +422,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-EpicGamesLauncherUpdate { $script:order += 'Epic' }
             Mock Invoke-KnossosUpdate { $script:order += 'Knossos' }
             Mock Invoke-MetaHorizonUpdate { $script:order += 'Meta' }
+            Mock Update-SideQuest { $script:order += 'SideQuest'; [pscustomobject]@{ Status = 'aktuell'; Reason = 'aktuell' } }
             Mock Invoke-RaiPalUpdate { $script:order += 'RaiPal' }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -438,10 +441,10 @@ Describe 'Update-GameLauncher' {
                 $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
             }
 
-            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
+            ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,SideQuest,RaiPal'
             $message | Should -Match 'Ubisoft Connect'
             $failureCode | Should -Be 2
-            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 10806 } -Times 1 -Exactly
         }
 
         It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {
@@ -543,6 +546,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-EpicGamesLauncherUpdate { }
             Mock Invoke-KnossosUpdate { }
             Mock Invoke-MetaHorizonUpdate { }
+            Mock Update-SideQuest { [pscustomobject]@{ Status = 'aktuell'; Reason = 'aktuell' } }
             Mock Invoke-RaiPalUpdate { }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -563,6 +567,7 @@ Describe 'Update-GameLauncher' {
             Mock Invoke-EpicGamesLauncherUpdate { }
             Mock Invoke-KnossosUpdate { }
             Mock Invoke-MetaHorizonUpdate { }
+            Mock Update-SideQuest { [pscustomobject]@{ Status = 'aktuell'; Reason = 'aktuell' } }
             Mock Invoke-RaiPalUpdate { }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }
@@ -575,6 +580,82 @@ Describe 'Update-GameLauncher' {
 
             Should -Invoke Invoke-RaiPalUpdate -Times 1 -Exactly -ParameterFilter {
                 $SuppressElevationPrompt -eq $true -and $RestrictedMode -eq $true
+            }
+        }
+
+        It 'meldet einen SideQuest-Fehler mit dem Anbieter-Bit 64' {
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { }
+            Mock Invoke-UbisoftConnectUpdate { }
+            Mock Invoke-EpicGamesLauncherUpdate { }
+            Mock Invoke-KnossosUpdate { }
+            Mock Invoke-MetaHorizonUpdate { }
+            Mock Update-SideQuest { throw 'SideQuest kaputt' }
+            Mock Invoke-RaiPalUpdate { }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            $message = ''
+            $failureCode = -1
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -LogPath ([IO.Path]::GetTempPath())
+            }
+            catch {
+                $message = $_.Exception.Message
+                $failureCode = [int]$_.Exception.Data['MaintenanceExitCode']
+            }
+
+            $message | Should -Match 'SideQuest'
+            $failureCode | Should -Be 64
+            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 10806 } -Times 1 -Exactly
+        }
+
+        It 'ueberspringt SideQuest mit -SkipSideQuest' {
+            Mock Test-IsElevated { $false }
+            Mock Update-SteamClient { }
+            Mock Invoke-UbisoftConnectUpdate { }
+            Mock Invoke-EpicGamesLauncherUpdate { }
+            Mock Invoke-KnossosUpdate { }
+            Mock Invoke-MetaHorizonUpdate { }
+            Mock Update-SideQuest { throw 'darf nicht laufen' }
+            Mock Invoke-RaiPalUpdate { }
+            Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock Write-MaintenanceEvent { }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceStepOutcome { }
+
+            Update-GameLauncher -TimeoutMinutes 40 -SkipSideQuest -LogPath ([IO.Path]::GetTempPath())
+
+            Should -Invoke Update-SideQuest -Times 0 -Exactly
+            Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
+        }
+
+        It 'reicht -SkipSideQuest im erhoehten Lauf an den Kindprozess weiter' {
+            Mock Test-IsElevated { $true }
+            Mock Get-RaiPalInstallation { $null }
+            Mock Invoke-UnelevatedScript { $script:childText = Get-Content -LiteralPath $ScriptPath -Raw; 0 }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceEvent { }
+            Mock Write-MaintenanceStepOutcome { }
+            Mock Write-MaintenanceLogOutput { }
+            $script:childText = ''
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+
+            $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_games_' + [guid]::NewGuid().ToString('N') + '.log')
+            try {
+                Update-GameLauncher -TimeoutMinutes 40 -SkipSideQuest -LogPath $log
+                $script:childText.Contains('SkipSideQuest') | Should -Be $true
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -818,7 +899,7 @@ Describe 'Invoke-UbisoftConnectUpdate' {
             }
         }
 
-        It 'meldet ein Zeitlimit als Warnung EventID 11105 und im Tageslog' {
+        It 'meldet ein Zeitlimit als Warnung EventID 10805 und im Tageslog' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             $launcher = Join-Path $root 'UbisoftConnect.exe'
@@ -851,7 +932,7 @@ Describe 'Invoke-UbisoftConnectUpdate' {
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht; Ergebnis nicht ermittelbar, Downloads werden beim naechsten Lauf fortgesetzt\.'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 11105 -and
+                    $EventId -eq 10805 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
                     $Message -like 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht*'
                 }
@@ -1155,7 +1236,7 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
                 }
                 Should -Invoke Start-Process -Times 1 -Exactly
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly
-                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11105 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 10805 }
                 Should -Invoke Write-Warning -Times 1 -Exactly
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
                 Should -Invoke Write-MaintenanceStepOutcome -Times 0 -Exactly

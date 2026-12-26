@@ -38,10 +38,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Abbruch)' {
             $logContent | Should -Not -Match '=== SFC erledigt'
             $logContent | Should -Match '=== Microsoft Store Updates uebersprungen \|'
             $logContent | Should -Not -Match '=== Microsoft Store Updates erledigt'
-            $logContent | Should -Match 'Ausgefuehrt: 0, uebersprungen: 23\.'
+            $logContent | Should -Match 'Ausgefuehrt: 0, uebersprungen: 20\.'
 
             $eventRows = @(Get-Content -LiteralPath $eventLogFile -ErrorAction SilentlyContinue)
-            @($eventRows | Where-Object { $_ -like '12302|Warning|*' }).Count | Should -Be 1
+            @($eventRows | Where-Object { $_ -like '11902|Warning|*' }).Count | Should -Be 1
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

@@ -262,7 +262,7 @@ Describe 'Update-CliTool (Detaileinstellungen)' {
             $script:MaintenanceLogFile = $logFile
 
             try {
-                { Update-CliTool -IncludeCompanionTools -SkipPester -SkipJDownloader -SkipBleachBit -SkipOcct -LogPath $logFile } | Should -Not -Throw
+                { Update-CliTool -IncludeCompanionTools -SkipPester -SkipJDownloader -SkipBleachBit -SkipOcct -SkipReaAgents -LogPath $logFile } | Should -Not -Throw
                 Should -Invoke Update-JDownloader -Times 0 -Exactly -Scope It
                 Should -Invoke Update-BleachBitWinapp2 -Times 0 -Exactly -Scope It
                 Should -Invoke Update-Occt -Times 0 -Exactly -Scope It

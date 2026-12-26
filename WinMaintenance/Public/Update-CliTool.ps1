@@ -133,7 +133,9 @@
 
         [switch]$SkipBleachBit,
 
-        [switch]$SkipOcct
+        [switch]$SkipOcct,
+
+        [switch]$SkipReaAgents
     )
 
     $definitions = @(Get-CliToolDefinition)
@@ -205,6 +207,7 @@
         if ($SkipJDownloader) { $childParameters.SkipJDownloader = $true }
         if ($SkipBleachBit) { $childParameters.SkipBleachBit = $true }
         if ($SkipOcct) { $childParameters.SkipOcct = $true }
+        if ($SkipReaAgents) { $childParameters.SkipReaAgents = $true }
         if ($ownsStepLifecycle) {
             $childParameters.SkipStepLifecycle = $true
             $countsPath = Join-Path $tempDirectory 'cli-tool-counts.json'
@@ -216,7 +219,7 @@
 
         $elevatedStopwatch = $null
         if ($ownsStepLifecycle) {
-            $elevatedStopwatch = Start-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren'
+            $elevatedStopwatch = Start-MaintenanceStep -StepId 11 -Name 'CLI-Tools aktualisieren'
             Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
         }
 
@@ -286,7 +289,7 @@
 
                 if ($null -ne $occtError) {
                     Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $occtError.Exception.Message -LogPath $LogPath
-                    Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($occtError.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
+                    Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($occtError.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
                     throw $occtError
                 }
 
@@ -294,12 +297,12 @@
                 $stepReason = $null
                 if ($totalCount -gt 0 -and $skippedCount -eq $totalCount) {
                     $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
-                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
                     Write-Warning $message
                     $stepStatus = 'uebersprungen'
                     $stepReason = $message
                 }
-                Complete-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren' -Stopwatch $elevatedStopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+                Complete-MaintenanceStep -StepId 11 -Name 'CLI-Tools aktualisieren' -Stopwatch $elevatedStopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
             }
         }
         finally {
@@ -315,7 +318,7 @@
     try {
         $stopwatch = $null
         if (-not $SkipStepLifecycle) {
-            $stopwatch = Start-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren'
+            $stopwatch = Start-MaintenanceStep -StepId 11 -Name 'CLI-Tools aktualisieren'
             Write-MaintenanceLogSection -Name 'CLI-Tools aktualisieren' -LogPath $LogPath | Out-Null
         }
 
@@ -508,7 +511,7 @@
                 "Pester ($($pesterResult.Engine)): $statusText$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 if ($pesterResult.Status -in 'nicht installiert', 'zurueckgerollt', 'fehlgeschlagen') {
                     $message = "Pester-Aktualisierung ($($pesterResult.Engine)): $($pesterResult.Reason)"
-                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
                     Write-Warning $message
                 }
             }
@@ -544,11 +547,55 @@
                 "PSScriptAnalyzer ($($analyzerResult.Engine)): $statusText$detail" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 if ($analyzerResult.Status -in 'zurueckgerollt', 'fehlgeschlagen') {
                     $message = "PSScriptAnalyzer-Aktualisierung ($($analyzerResult.Engine)): $($analyzerResult.Reason)"
-                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
+                    Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
                     Write-Warning $message
                 }
             }
             Write-MaintenanceStepOutcome -Name 'PSScriptAnalyzer' -Status 'erledigt' -ElapsedSeconds $analyzerProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+        }
+
+        if ($IncludeCompanionTools -and -not $Name -and -not $SkipReaAgents) {
+            $reaProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            Write-MaintenanceLogSection -Name 'rea-agents' -LogPath $LogPath | Out-Null
+            $reaResult = $null
+            try {
+                $reaResult = Update-ReaAgents -LogPath $LogPath
+            }
+            catch {
+                $failedTools += 'rea-agents'
+                $reaResult = [pscustomobject]@{ Status = 'fehlgeschlagen'; Version = ''; Reason = $_.Exception.Message }
+                "rea-agents fehlgeschlagen: $($_.Exception.Message)" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            }
+            if ($null -ne $reaResult) {
+                $reaStatus = [string]$reaResult.Status
+                switch ($reaStatus) {
+                    'aktualisiert' {
+                        $updatedCount++
+                        "rea-agents: $($reaResult.Reason)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name 'rea-agents' -Status 'erledigt' -ElapsedSeconds $reaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    }
+                    'bereits aktuell' {
+                        $currentCount++
+                        "rea-agents: bereits aktuell ($($reaResult.Version))." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name 'rea-agents' -Status 'erledigt' -ElapsedSeconds $reaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    }
+                    'uebersprungen' {
+                        $skippedCount++
+                        "rea-agents: uebersprungen - $($reaResult.Reason)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name 'rea-agents' -Status 'uebersprungen' -Reason ([string]$reaResult.Reason) -ElapsedSeconds $reaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    }
+                    'abgebrochen' {
+                        $skippedCount++
+                        Write-MaintenanceStepOutcome -Name 'rea-agents' -Status 'abgebrochen' -Reason 'ShouldProcess/WhatIf' -ElapsedSeconds $reaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    }
+                    default {
+                        if ($failedTools -notcontains 'rea-agents') { $failedTools += 'rea-agents' }
+                        "rea-agents fehlgeschlagen: $($reaResult.Reason)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                        Write-MaintenanceStepOutcome -Name 'rea-agents' -Status 'gescheitert' -Reason ([string]$reaResult.Reason) -ElapsedSeconds $reaProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    }
+                }
+            }
         }
 
         # JDownloader, BleachBit und OCCT gehoeren zum selben Schritt. Sie
@@ -588,7 +635,7 @@
                 current = $currentCount
                 skipped = $skippedCount
                 failed = @($failedTools)
-                counted = $definitions.Count
+                counted = $definitions.Count + $(if ($IncludeCompanionTools -and -not $Name -and -not $SkipReaAgents) { 1 } else { 0 })
             } | ConvertTo-Json -Depth 3
             [IO.File]::WriteAllText($CountsPath, $countsPayload, (New-Object Text.UTF8Encoding $false))
         }
@@ -597,6 +644,7 @@
         }
 
         $countedToolCount = $definitions.Count
+        if ($IncludeCompanionTools -and -not $Name -and -not $SkipReaAgents) { $countedToolCount++ }
         if ($IncludeCompanionTools) {
             if (-not $SkipOcct) { $countedToolCount++ }
         }
@@ -604,7 +652,7 @@
         $stepReason = $null
         if ($countedToolCount -gt 0 -and $skippedCount -eq $countedToolCount) {
             $message = 'Keines der konfigurierten CLI-Tools wurde gefunden - Schritt uebersprungen.'
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
             Write-Warning $message
             $stepStatus = 'uebersprungen'
             $stepReason = $message
@@ -615,16 +663,17 @@
         }
 
         if ($failedTools.Count -gt 0) {
-            throw (New-MaintenanceFailureException -Message "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')" -Part @($definitions.Name) -FailedPart $failedTools)
+            $failureParts = @(@($definitions | ForEach-Object { [string]$_.Name }) + @('rea-agents'))
+            throw (New-MaintenanceFailureException -Message "CLI-Tool-Aktualisierung fuer folgende Eintraege fehlgeschlagen: $($failedTools -join ', ')" -Part $failureParts -FailedPart $failedTools)
         }
 
         if (-not $SkipStepLifecycle) {
-            Complete-MaintenanceStep -StepId 14 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 11 -Name 'CLI-Tools aktualisieren' -Stopwatch $stopwatch -Status $stepStatus -Reason $stepReason -LogPath $LogPath
         }
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'CLI-Tools aktualisieren' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 14 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "CLI-Tool-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
     finally {

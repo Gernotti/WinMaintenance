@@ -43,7 +43,7 @@
         Complete-MaintenanceStep -Name 'SFC' -StepId 1 -Stopwatch $sw
 
     .EXAMPLE
-        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -StepId 17 -Stopwatch $sw -Status uebersprungen
+        Complete-MaintenanceStep -Name 'Ubuntu-Update (WSL)' -StepId 14 -Stopwatch $sw -Status uebersprungen
 
     .EXAMPLE
         Complete-MaintenanceStep -Name 'SFC' -StepId 1 -Stopwatch $sw -Status abgebrochen -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).'

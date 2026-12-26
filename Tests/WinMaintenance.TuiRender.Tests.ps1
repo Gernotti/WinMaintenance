@@ -67,7 +67,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $stepRows.Count | Should -Be 20
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | SFC ScanNow') | Should -Be $true
         (Get-RowText $stepRows[0]).Contains('6m') | Should -Be $true
-        (Get-RowText $stepRows[2]).Contains(' 3 |  [x]  | Weitere Programme (winget)') | Should -Be $true
+        (Get-RowText $stepRows[2]).Contains(' 3 |  [x]  | Zusatzprogramme aktualisieren') | Should -Be $true
         (Get-RowText $stepRows[4]).Contains(' 5 |  [x]  | Java-Updates') | Should -Be $true
         (Get-RowText $stepRows[5]).Contains(' 6 |  [x]  | MiKTeX/LaTeX Update') | Should -Be $true
         (Get-RowText $stepRows[8]).Contains('VirtualBox-Update') | Should -Be $true

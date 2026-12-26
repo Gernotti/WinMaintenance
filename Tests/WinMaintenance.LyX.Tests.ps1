@@ -280,7 +280,7 @@ Describe 'Update-MikTexPackage mit LyX' {
                 $code | Should -Be 8
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match '=== LyX \|'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10806 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10606 }
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -312,7 +312,7 @@ Describe 'Update-MikTexPackage mit LyX' {
                 $log | Should -Match '=== LyX \|'
                 $log | Should -Match 'LyX ist bereits aktuell'
                 Should -Invoke Invoke-LyXUpdate -Times 1 -Exactly
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10801 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10601 }
             }
             finally {
                 $script:MaintenanceForceCurrentContext = $previousForce
@@ -350,7 +350,7 @@ Describe 'Update-MikTexPackage mit LyX' {
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'erfordert Administratorrechte'
                 Should -Invoke Invoke-LyXUpdate -Times 1 -Exactly -ParameterFilter { $RestrictedMode -eq $true }
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10805 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 10605 }
                 Should -Invoke Write-Warning -Times 1 -Exactly
             }
             finally {

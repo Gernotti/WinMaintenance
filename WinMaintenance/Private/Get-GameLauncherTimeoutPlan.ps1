@@ -6,8 +6,8 @@
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. Der Schritt hat einen gemeinsamen
         Watchdog (Standard 29 Minuten). Steam benoetigt wegen Anmeldung und
-        Client-Update-Check 9 Minuten Standardanteil; die fuenf weiteren
-        Launcher bekommen einen kleinen, festen Anteil. Der Rest bleibt als
+        Client-Update-Check 9 Minuten Standardanteil; die sechs weiteren
+        Anbieter bekommen einen kleinen, festen Anteil. Der Rest bleibt als
         Reserve fuer Start, Protokollierung und das Beenden der Prozesse.
 
         Die Aufteilung ist bewusst konservativ: Steam erhaelt hoechstens
@@ -33,12 +33,13 @@
     $total = [Math]::Max(5, $TimeoutMinutes)
     $steam = [Math]::Max(5, $total - 20)
 
-    # Fuenf Anbieter teilen sich den Rest. Ein Minimum von einer Minute je
-    # Anbieter ist besser als ein sofortiger Abbruch; bei der Vorgabe von
-    # 29 Minuten bleiben drei Minuten je Anbieter und fuenf Minuten Reserve.
-    $auxiliaryCount = 5
+    # Sechs Anbieter (Ubisoft, Epic, Knossos, Meta Horizon, SideQuest, Rai Pal)
+    # teilen sich den Rest. Ein Minimum von einer Minute je Anbieter ist
+    # besser als ein sofortiger Abbruch; bei der Vorgabe von 29 Minuten
+    # bleiben drei Minuten je Anbieter und zwei Minuten Reserve.
+    $auxiliaryCount = 6
     $remaining = [Math]::Max($auxiliaryCount, $total - $steam)
-    $auxiliary = [int][Math]::Floor($remaining / $auxiliaryCount) - 1
+    $auxiliary = [int][Math]::Floor($remaining / $auxiliaryCount)
     if ($auxiliary -lt 1) { $auxiliary = 1 }
     if ($auxiliary -gt 6) { $auxiliary = 6 }
 
