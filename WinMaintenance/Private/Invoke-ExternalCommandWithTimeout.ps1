@@ -43,6 +43,9 @@
         ohne Umleitung beendet es sich, mit Umleitung lief es ohne Ergebnis
         ueber 30 Minuten).
 
+    .PARAMETER WorkingDirectory
+        Arbeitsverzeichnis des Prozesses. Ohne Angabe das Benutzerprofil.
+
     .OUTPUTS
         PSCustomObject mit Completed, TimedOut, Killed, ExitCode und
         ElapsedSeconds.
@@ -65,6 +68,8 @@
         [string]$StepName = '',
 
         [string]$LogPath = $script:MaintenanceLogFile,
+
+        [string]$WorkingDirectory = $env:USERPROFILE,
 
         [switch]$DirectOutput
     )
@@ -116,7 +121,7 @@
     $startInfo.RedirectStandardError = $true
     $startInfo.RedirectStandardInput = $true
     $startInfo.CreateNoWindow = $true
-    $startInfo.WorkingDirectory = $env:USERPROFILE
+    $startInfo.WorkingDirectory = $WorkingDirectory
 
     if ($DirectOutput) {
         # Eigenes (verstecktes) Konsolenfenster statt umgeleiteter Ausgabe.

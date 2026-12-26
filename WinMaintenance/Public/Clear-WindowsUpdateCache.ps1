@@ -38,14 +38,14 @@
     $previousStates = @{}
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 20 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 21 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         $cacheProgressWatch = [System.Diagnostics.Stopwatch]::StartNew()
         Write-MaintenanceLogSection -Name 'Update-Cache' -LogPath $LogPath | Out-Null
 
         if (-not $PSCmdlet.ShouldProcess('Windows-Update-Cache', 'sicher leeren')) {
             Write-MaintenanceStepOutcome -Name 'Update-Cache' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 21 -Name $stepName -Stopwatch $stopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
             return
         }
 
@@ -103,17 +103,17 @@
             }
             catch {
                 "Dienst '$serviceName' konnte nicht gestartet werden: $($_.Exception.Message)" | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message "Windows-Update-Cache: Dienst '$serviceName' konnte nicht gestartet werden." -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message "Windows-Update-Cache: Dienst '$serviceName' konnte nicht gestartet werden." -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Warning) -Type Warning
             }
         }
 
         Write-MaintenanceStepOutcome -Name 'Update-Cache' -Status 'erledigt' -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -StepId 20 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 21 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Update-Cache' -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $cacheProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Windows-Update-Cache Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 20 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Windows-Update-Cache Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 21 -Kind Error) -Type Error
         throw
     }
 }

@@ -226,7 +226,7 @@ while (-not $started -and -not $script:cancelled) {
     if ($null -ne $state.editor) {
         $editorAction = Invoke-TuiEditorKey -State $state -Key $key
         if ($editorAction -eq 'editor-apply') {
-            $statusMessage = 'Verzeichnisliste übernommen - F2 speichert die Konfiguration.'
+            $statusMessage = 'Liste übernommen - F2 speichert die Konfiguration.'
             $statusColor = 'Green'
         }
         elseif ($editorAction -eq 'editor-cancel') {

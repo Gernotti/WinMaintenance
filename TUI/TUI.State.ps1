@@ -121,6 +121,7 @@ function Get-TuiStepDefinition {
         @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
         @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
         @{ id = 'RemoteLinux'; name = 'Remote Linux aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 20 },
+        @{ id = 'UserScripts'; name = 'Benutzereigene Skripts'; group = 'Bereinigung'; enabled = $false; requiresElevation = $false; timeout = 0 },
         @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
         @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
@@ -168,6 +169,52 @@ function Get-TuiDefaultCustomCleanupDirectory {
     param()
 
     return '%USERPROFILE%\Documents\temp\'
+}
+
+function New-TuiUserScriptEntry {
+    <#
+    .SYNOPSIS
+        Erzeugt einen Eintrag der benutzereigenen Skriptliste.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Erzeugt nur ein Datenobjekt im Speicher.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Name = '',
+
+        [string]$Path = '',
+
+        [bool]$Admin = $false,
+
+        [bool]$Enabled = $true,
+
+        [string]$Parameters = ''
+    )
+
+    return [pscustomobject]@{
+        name = $Name
+        path = $Path
+        admin = $Admin
+        enabled = $Enabled
+        parameters = $Parameters
+    }
+}
+
+function Get-TuiDefaultUserScriptList {
+    <#
+    .SYNOPSIS
+        Liefert die initiale Liste der benutzereigenen Skripte.
+    #>
+    [CmdletBinding()]
+    [OutputType([object[]])]
+    param()
+
+    return @(
+        New-TuiUserScriptEntry -Name 'StartMenüCleaner' `
+            -Path '%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1' `
+            -Admin $true -Enabled $true -Parameters '-Repair -Backup'
+    )
 }
 
 function Test-TuiCustomDirectoryEntry {
@@ -330,6 +377,277 @@ function ConvertTo-TuiCustomDirectoryList {
     return [pscustomobject]@{ Valid = $true; Paths = @($paths); Error = '' }
 }
 
+function Format-TuiUserScriptLine {
+    <#
+    .SYNOPSIS
+        Formatiert einen Skripteintrag fuer den Listeneditor.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $Script
+    )
+
+    $adminText = if ([bool]$Script.admin) { 'ja' } else { 'nein' }
+    $parameterText = ''
+    if ($Script.PSObject.Properties.Name -contains 'parameters') { $parameterText = [string]$Script.parameters }
+    return ("{0} | {1} | {2} | {3}" -f [string]$Script.name, [string]$Script.path, $adminText, $parameterText)
+}
+
+function ConvertTo-TuiUserScriptParameterList {
+    <#
+    .SYNOPSIS
+        Zerlegt und prueft die Parameterzeichenkette eines Skripts.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowEmptyString()]
+        [string]$Text = ''
+    )
+
+    $result = [pscustomobject]@{ Valid = $true; Arguments = @(); Error = '' }
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $result }
+
+    $arguments = New-Object System.Collections.Generic.List[string]
+    $current = New-Object System.Text.StringBuilder
+    $inQuotes = $false
+    $hasToken = $false
+    $backslashes = 0
+    for ($i = 0; $i -lt $Text.Length; $i++) {
+        $character = $Text[$i]
+        if ($character -eq '\') { $backslashes++; continue }
+        if ($character -eq '"') {
+            if ($backslashes -gt 0) {
+                $null = $current.Append('\' * [Math]::Floor($backslashes / 2))
+                if (($backslashes % 2) -eq 1) { $null = $current.Append('"') } else { $inQuotes = -not $inQuotes }
+            }
+            else { $inQuotes = -not $inQuotes }
+            $backslashes = 0
+            $hasToken = $true
+            continue
+        }
+        if ([char]::IsWhiteSpace($character) -and -not $inQuotes) {
+            if ($backslashes -gt 0) { $null = $current.Append('\' * $backslashes); $backslashes = 0 }
+            if ($hasToken) {
+                $arguments.Add($current.ToString())
+                $null = $current.Clear()
+                $hasToken = $false
+            }
+            continue
+        }
+        if ($backslashes -gt 0) { $null = $current.Append('\' * $backslashes); $backslashes = 0 }
+        $null = $current.Append($character)
+        $hasToken = $true
+    }
+    if ($inQuotes) {
+        $result.Valid = $false
+        $result.Error = 'Anfuehrungszeichen in den Parametern nicht geschlossen'
+        return $result
+    }
+    if ($backslashes -gt 0) { $null = $current.Append('\' * $backslashes); $hasToken = $true }
+    if ($hasToken) { $arguments.Add($current.ToString()) }
+    $result.Arguments = @($arguments.ToArray())
+    return $result
+}
+
+function ConvertTo-TuiUserScriptList {
+    <#
+    .SYNOPSIS
+        Prueft die Zeilen des Skriptlisteneditors.
+
+    .OUTPUTS
+        PSCustomObject mit Valid, Scripts und Error.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string[]]$Lines = @(),
+
+        [object[]]$ExistingScripts = @()
+    )
+
+    $existingEnabled = @{}
+    foreach ($existing in @($ExistingScripts)) {
+        if ($null -eq $existing) { continue }
+        $checkExisting = Test-TuiUserScriptPath -Path ([string]$existing.path) -AllowMissing
+        if ($checkExisting.Valid) {
+            $existingEnabled[$checkExisting.Key] = [bool]$existing.enabled
+        }
+    }
+
+    $scripts = @()
+    $seen = @{}
+    $lineNumber = 0
+    foreach ($line in @($Lines)) {
+        $lineNumber++
+        if ([string]::IsNullOrWhiteSpace([string]$line)) { continue }
+        $parts = @(([string]$line) -split '\|', 4)
+        if ($parts.Count -lt 3) {
+            return [pscustomobject]@{ Valid = $false; Scripts = @(); Error = "Zeile $lineNumber`: Format Name | Pfad | Admin (ja/nein) | Parameter erwartet" }
+        }
+        $name = ([string]$parts[0]).Trim()
+        $pathText = ([string]$parts[1]).Trim()
+        $adminText = ([string]$parts[2]).Trim()
+        $parameterText = ''
+        if ($parts.Count -ge 4) { $parameterText = ([string]$parts[3]).Trim() }
+        if ([string]::IsNullOrWhiteSpace($name)) {
+            return [pscustomobject]@{ Valid = $false; Scripts = @(); Error = "Zeile $lineNumber`: Name fehlt" }
+        }
+        $admin = $false
+        if ($adminText -ieq 'ja') { $admin = $true }
+        elseif ($adminText -ine 'nein') {
+            return [pscustomobject]@{ Valid = $false; Scripts = @(); Error = "Zeile $lineNumber`: Admin muss ja oder nein sein" }
+        }
+        $parameterCheck = ConvertTo-TuiUserScriptParameterList -Text $parameterText
+        if (-not $parameterCheck.Valid) {
+            return [pscustomobject]@{ Valid = $false; Scripts = @(); Error = "Zeile $lineNumber`: $($parameterCheck.Error)" }
+        }
+        $check = Test-TuiUserScriptPath -Path $pathText
+        if (-not $check.Valid) {
+            return [pscustomobject]@{ Valid = $false; Scripts = @(); Error = "Zeile $lineNumber`: $($check.Reason)" }
+        }
+        if ($seen.ContainsKey($check.Key)) { continue }
+        $seen[$check.Key] = $true
+        $enabled = $true
+        if ($existingEnabled.ContainsKey($check.Key)) { $enabled = [bool]$existingEnabled[$check.Key] }
+        $scripts += New-TuiUserScriptEntry -Name $name -Path $check.Normalized -Admin $admin -Enabled $enabled -Parameters $parameterText
+    }
+    return [pscustomobject]@{ Valid = $true; Scripts = @($scripts); Error = '' }
+}
+
+function Test-TuiUserScriptPath {
+    <#
+    .SYNOPSIS
+        Prueft einen Skriptpfad fuer die TUI-Konfiguration.
+
+    .OUTPUTS
+        PSCustomObject mit Valid, Normalized, Key und Reason.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [AllowEmptyString()]
+        [string]$Path = '',
+
+        [switch]$AllowMissing
+    )
+
+    $result = [pscustomobject]@{ Valid = $false; Normalized = ''; Key = ''; Reason = '' }
+    $rawText = [string]$Path
+    if (-not [string]::IsNullOrWhiteSpace($rawText)) {
+        $rawText = $rawText.Trim()
+        if ($rawText.Length -ge 2 -and $rawText.StartsWith('"') -and $rawText.EndsWith('"')) {
+            $rawText = $rawText.Substring(1, $rawText.Length - 2).Trim()
+        }
+    }
+    $result.Normalized = $rawText
+    if ([string]::IsNullOrWhiteSpace($rawText)) {
+        $result.Reason = 'Pfad fehlt'
+        return $result
+    }
+    if ($rawText -match '[*?]') {
+        $result.Reason = 'Platzhalter sind nicht erlaubt'
+        return $result
+    }
+    $expanded = [Environment]::ExpandEnvironmentVariables($rawText)
+    if ($expanded -match '%[^%]+%') {
+        $result.Reason = 'unbekannte Umgebungsvariable'
+        return $result
+    }
+    if ($expanded -notmatch '^[A-Za-z]:[\\/]') {
+        $result.Reason = 'kein absoluter lokaler Laufwerkspfad'
+        return $result
+    }
+    try {
+        $fullPath = [IO.Path]::GetFullPath($expanded)
+    }
+    catch {
+        $result.Reason = 'Pfad nicht aufloesbar'
+        return $result
+    }
+    $extension = [IO.Path]::GetExtension($fullPath).ToLowerInvariant()
+    if ($extension -notin @('.ps1', '.cmd', '.bat', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh')) {
+        $result.Reason = "nicht unterstuetzte Dateiendung '$extension'"
+        return $result
+    }
+    if (-not $AllowMissing) {
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+            $result.Reason = 'Datei nicht vorhanden'
+            return $result
+        }
+        $item = Get-Item -LiteralPath $fullPath -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item -or $item -isnot [IO.FileInfo]) {
+            $result.Reason = 'keine regulaere Datei'
+            return $result
+        }
+        if ([bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            $result.Reason = 'Verknuepfung ist nicht erlaubt'
+            return $result
+        }
+    }
+    $result.Valid = $true
+    $result.Key = $fullPath.ToLowerInvariant()
+    return $result
+}
+
+function Open-TuiUserScriptEditor {
+    <#
+    .SYNOPSIS
+        Oeffnet den Editor fuer die Liste der benutzereigenen Skripte.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    $lines = @()
+    foreach ($script in @($State.userScripts)) {
+        if ($null -ne $script) { $lines += Format-TuiUserScriptLine -Script $script }
+    }
+    if ($lines.Count -eq 0) { $lines = @('') }
+    $State.editor = @{
+        Kind = 'UserScriptList'
+        StepId = [string]$State.detailStep
+        Lines = @($lines)
+        CursorLine = 0
+        CursorColumn = 0
+        Error = ''
+    }
+    return $true
+}
+
+function Complete-TuiUserScriptEditor {
+    <#
+    .SYNOPSIS
+        Uebernimmt die bearbeitete Skriptliste in den TUI-Zustand.
+    #>
+    # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State
+    )
+
+    if ($null -eq $State.editor) { return $false }
+    $editor = $State.editor
+    $converted = ConvertTo-TuiUserScriptList -Lines @($editor.Lines) -ExistingScripts @($State.userScripts)
+    if (-not $converted.Valid) {
+        $editor.Error = [string]$converted.Error
+        return $false
+    }
+    $State.userScripts = @($converted.Scripts)
+    $State.editor = $null
+    Update-TuiDependency -State $State
+    return $true
+}
+
 function Open-TuiDirectoryEditor {
     <#
     .SYNOPSIS
@@ -345,9 +663,13 @@ function Open-TuiDirectoryEditor {
 
     $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId ([string]$State.detailStep) -Index ([int]$State.detailCursor)
     if ($null -eq $descriptor -or [string]::IsNullOrWhiteSpace([string]$descriptor.Editor)) { return $false }
+    if ([string]$descriptor.Editor -eq 'UserScriptList') {
+        return (Open-TuiUserScriptEditor -State $State)
+    }
     $lines = @($State[$descriptor.ListFlag] | ForEach-Object { [string]$_ })
     if ($lines.Count -eq 0) { $lines = @('') }
     $State.editor = @{
+        Kind = 'DirectoryList'
         StepId = [string]$State.detailStep
         Flag = [string]$descriptor.ListFlag
         EnabledFlag = [string]$descriptor.Flag
@@ -379,6 +701,9 @@ function Complete-TuiDirectoryEditor {
 
     if ($null -eq $State.editor) { return $false }
     $editor = $State.editor
+    if ([string]$editor.Kind -eq 'UserScriptList') {
+        return (Complete-TuiUserScriptEditor -State $State)
+    }
     $converted = ConvertTo-TuiCustomDirectoryList -Lines @($editor.Lines)
     if (-not $converted.Valid) {
         $editor.Error = [string]$converted.Error
@@ -798,6 +1123,7 @@ function Get-TuiDetailStepList {
     param()
 
     $defined = @(Get-TuiDetailOptionDefinition | ForEach-Object { [string]$_.StepId } | Select-Object -Unique)
+    if ($defined -notcontains 'UserScripts') { $defined += 'UserScripts' }
     $ids = @()
     foreach ($step in (Get-TuiStepDefinition)) {
         if ($defined -contains $step.id) { $ids += [string]$step.id }
@@ -815,6 +1141,7 @@ function Test-TuiDetailStep {
     param(
         [string]$StepId
     )
+    if ($StepId -eq 'UserScripts') { return $true }
     return (@(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId }).Count -gt 0)
 }
 
@@ -854,6 +1181,7 @@ function Get-TuiDetailStepNote {
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
+        'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. Enter öffnet die Liste (Name | Pfad | Admin ja/nein); Leertaste schaltet das markierte Skript. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
         'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
         'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
@@ -899,6 +1227,73 @@ function Get-TuiDevCacheStoredValue {
     return ($diskIndex -ge 0 -and [bool]$State.steps[$diskIndex].enabled)
 }
 
+function Get-TuiUserScriptDetailDescriptor {
+    <#
+    .SYNOPSIS
+        Liefert eine dynamische Detailzeile fuer benutzereigene Skripte.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [int]$Index
+    )
+
+    $stepIndex = Find-TuiStepIndex -State $State -Id 'UserScripts'
+    if ($stepIndex -lt 0) { return $null }
+    $step = $State.steps[$stepIndex]
+    $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
+    $stepEnabled = [bool]$step.enabled
+    $scripts = @($State.userScripts | Where-Object { $null -ne $_ })
+    if ($Index -lt 0 -or $Index -ge $scripts.Count) { return $null }
+    $script = $scripts[$Index]
+    $isAdmin = [bool]$script.admin
+    $adminText = if ($isAdmin) { 'Admin' } else { 'Benutzer' }
+    $usable = $stepAvailable -and $stepEnabled
+    $effective = [bool]$script.enabled -and $usable
+    $unavailableReason = ''
+    if (-not $stepAvailable) { $unavailableReason = 'Hauptpunkt nicht verfuegbar' }
+    elseif (-not $stepEnabled) { $unavailableReason = 'Hauptpunkt ist aus' }
+    $statusText = "$adminText · " + $(if ($effective) { 'an' } elseif ($usable) { 'aus' } else { "aus · gesperrt ($unavailableReason)" })
+    if ($isAdmin -and -not [bool]$State.elevationAvailable) { $statusText += ' · UAC fehlt' }
+
+    return [pscustomobject]@{
+        StepId = 'UserScripts'
+        StepNumber = $stepIndex + 1
+        StepName = [string]$step.name
+        StepGroup = [string]$step.group
+        StepEnabled = $stepEnabled
+        StepAvailable = $stepAvailable
+        Flag = "userScripts[$Index].enabled"
+        Label = [string]$script.name
+        Hint = "$adminText · $([string]$script.path)"
+        Description = "Skript $([string]$script.path) · Admin-Rechte: $(if ($isAdmin) { 'ja' } else { 'nein' }) · Parameter: $(if ($script.PSObject.Properties.Name -contains 'parameters' -and -not [string]::IsNullOrWhiteSpace([string]$script.parameters)) { [string]$script.parameters } else { 'keine' })"
+        AutoHint = ''
+        ConfigKey = 'userScripts'
+        Derived = $false
+        Mode = ''
+        Editor = 'UserScriptList'
+        ListFlag = ''
+        ListCount = 0
+        CanToggle = $usable
+        ScriptIndex = $Index
+        ScriptAdmin = $isAdmin
+        TypeLabel = 'Skript'
+        Gated = $true
+        RequiresElevation = $isAdmin
+        RequiresAvailable = $false
+        Enabled = [bool]$script.enabled
+        Usable = $usable
+        Effective = $effective
+        UnavailableReason = $unavailableReason
+        DependencyText = 'ja · nur bei aktivem Hauptpunkt'
+        StatusText = $statusText
+        TimeoutText = if ([int]$step.timeout -ne 0) { "$([int]$step.timeout)m" } else { 'kein' }
+    }
+}
+
 function Get-TuiDetailOptionDescriptor {
     <#
     .SYNOPSIS
@@ -915,6 +1310,50 @@ function Get-TuiDetailOptionDescriptor {
         [Parameter(Mandatory = $true)]
         [int]$Index
     )
+
+    if ($StepId -eq 'UserScripts') {
+        $scriptCount = @($State.userScripts | Where-Object { $null -ne $_ }).Count
+        if ($scriptCount -gt 0) {
+            return (Get-TuiUserScriptDetailDescriptor -State $State -Index $Index)
+        }
+        if ($Index -ne 0) { return $null }
+        $stepIndex = Find-TuiStepIndex -State $State -Id 'UserScripts'
+        $step = $State.steps[$stepIndex]
+        $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
+        return [pscustomobject]@{
+            StepId = 'UserScripts'
+            StepNumber = $stepIndex + 1
+            StepName = [string]$step.name
+            StepGroup = [string]$step.group
+            StepEnabled = [bool]$step.enabled
+            StepAvailable = $stepAvailable
+            Flag = 'userScriptsEdit'
+            Label = 'Skriptliste bearbeiten'
+            Hint = 'Enter = bearbeiten · 0 Einträge'
+            Description = 'Noch keine Skripte eingetragen; Enter öffnet den Listeneditor.'
+            AutoHint = ''
+            ConfigKey = 'userScripts'
+            Derived = $false
+            Mode = ''
+            Editor = 'UserScriptList'
+            ListFlag = ''
+            ListCount = 0
+            CanToggle = $false
+            ScriptIndex = -1
+            ScriptAdmin = $false
+            TypeLabel = 'Skriptliste'
+            Gated = $true
+            RequiresElevation = $false
+            RequiresAvailable = $false
+            Enabled = $false
+            Usable = $stepAvailable
+            Effective = $false
+            UnavailableReason = if ($stepAvailable) { '' } else { 'Hauptpunkt nicht verfuegbar' }
+            DependencyText = 'ja · nur bei aktivem Hauptpunkt'
+            StatusText = 'Liste leer'
+            TimeoutText = if ([int]$step.timeout -ne 0) { "$([int]$step.timeout)m" } else { 'kein' }
+        }
+    }
 
     $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId })
     if ($Index -lt 0 -or $Index -ge $definitions.Count) { return $null }
@@ -1048,6 +1487,8 @@ function Get-TuiDetailOptionDescriptor {
         ListFlag = $listFlag
         ListCount = $listCount
         CanToggle = ($usable -and ([string]::IsNullOrWhiteSpace($listFlag) -or $listCount -gt 0))
+        ScriptIndex = -1
+        ScriptAdmin = $false
         TypeLabel = $typeLabel
         Gated = $gated
         RequiresElevation = $requiresElevation
@@ -1076,9 +1517,15 @@ function Get-TuiDetailOptionList {
         [string]$StepId
     )
 
-    $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId })
+    $optionCount = 0
+    if ($StepId -eq 'UserScripts') {
+        $optionCount = [Math]::Max(1, @($State.userScripts | Where-Object { $null -ne $_ }).Count)
+    }
+    else {
+        $optionCount = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $StepId }).Count
+    }
     $result = @()
-    for ($i = 0; $i -lt $definitions.Count; $i++) {
+    for ($i = 0; $i -lt $optionCount; $i++) {
         $result += Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $i
     }
     return $result
@@ -1111,6 +1558,14 @@ function Set-TuiDetailOptionToggle {
     $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $Index
     if ($null -eq $descriptor -or -not $descriptor.Usable) { return 'weiter' }
     if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag) -and [int]$descriptor.ListCount -eq 0) { return 'weiter' }
+    if ([string]$descriptor.Editor -eq 'UserScriptList') {
+        if ([int]$descriptor.ScriptIndex -lt 0) { return 'weiter' }
+        $script = $State.userScripts[[int]$descriptor.ScriptIndex]
+        if ($null -eq $script) { return 'weiter' }
+        $script.enabled = -not [bool]$script.enabled
+        Update-TuiDependency -State $State
+        return 'weiter'
+    }
 
     if ($descriptor.Derived) {
         $newMode = if ($descriptor.Effective) { 'off' } else { 'on' }
@@ -1175,6 +1630,7 @@ function New-TuiState {
         cleanupOldLogs = $false
         cleanupCustomDirectories = @(Get-TuiDefaultCustomCleanupDirectory)
         cleanupCustomDirectoriesEnabled = $true
+        userScripts = @(Get-TuiDefaultUserScriptList)
         editor = $null
         sfcSecondPass = 'auto'
         devCache = 'auto'
@@ -1579,6 +2035,18 @@ function ConvertTo-TuiConfigObject {
         }
     }
     $config['cleanupCustomDirectories'] = @($State.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+    $scriptEntries = @()
+    foreach ($script in @($State.userScripts)) {
+        if ($null -eq $script) { continue }
+        $scriptEntries += [ordered]@{
+            name = [string]$script.name
+            path = [string]$script.path
+            admin = [bool]$script.admin
+            enabled = [bool]$script.enabled
+            parameters = if ($script.PSObject.Properties.Name -contains 'parameters') { [string]$script.parameters } else { '' }
+        }
+    }
+    $config['userScripts'] = @($scriptEntries)
     return $config
 }
 
@@ -1636,7 +2104,7 @@ function Test-TuiConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps', 'cleanupCustomDirectories')
+    $expectedKeys = @('steps', 'cleanupCustomDirectories', 'userScripts')
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $key = [string]$definition.ConfigKey
         if ($key.Contains('[')) { continue }
@@ -1687,6 +2155,21 @@ function Test-TuiConfigObject {
     if ($null -eq $customDirectoryValue -or $customDirectoryValue -isnot [System.Array]) { return $false }
     foreach ($entry in @($customDirectoryValue)) {
         if ($entry -isnot [string] -or [string]::IsNullOrWhiteSpace($entry)) { return $false }
+    }
+
+    $userScriptValue = $Config.PSObject.Properties['userScripts'].Value
+    if ($null -eq $userScriptValue -or $userScriptValue -isnot [System.Array]) { return $false }
+    foreach ($scriptEntry in @($userScriptValue)) {
+        if ($null -eq $scriptEntry -or $scriptEntry -isnot [pscustomobject]) { return $false }
+        $scriptKeys = @($scriptEntry.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($scriptKeys.Count -ne 5) { return $false }
+        foreach ($scriptKey in @('name', 'path', 'admin', 'enabled', 'parameters')) {
+            if ($scriptKeys -notcontains $scriptKey) { return $false }
+        }
+        if ($scriptEntry.name -isnot [string] -or [string]::IsNullOrWhiteSpace($scriptEntry.name)) { return $false }
+        if ($scriptEntry.path -isnot [string] -or [string]::IsNullOrWhiteSpace($scriptEntry.path)) { return $false }
+        if ($scriptEntry.admin -isnot [bool] -or $scriptEntry.enabled -isnot [bool]) { return $false }
+        if ($scriptEntry.parameters -isnot [string]) { return $false }
     }
     return $true
 }
@@ -1759,6 +2242,11 @@ function Import-TuiConfig {
     if (@($State.cleanupCustomDirectories).Count -eq 0) {
         $State.cleanupCustomDirectoriesEnabled = $false
     }
+    $importedScripts = @()
+    foreach ($scriptEntry in @($config.userScripts)) {
+        $importedScripts += New-TuiUserScriptEntry -Name ([string]$scriptEntry.name) -Path ([string]$scriptEntry.path) -Admin ([bool]$scriptEntry.admin) -Enabled ([bool]$scriptEntry.enabled) -Parameters ([string]$scriptEntry.parameters)
+    }
+    $State.userScripts = @($importedScripts)
 
     return [pscustomobject]@{ Loaded = $true; Invalid = $false; Message = '' }
 }
@@ -1868,7 +2356,7 @@ function Invoke-TuiKey {
         }
         'UpArrow' {
             if ($isDetailPage) {
-                $detailDefinitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $State.detailStep })
+                $detailDefinitions = @(Get-TuiDetailOptionList -State $State -StepId $State.detailStep)
                 if ($detailDefinitions.Count -gt 0) {
                     if ($State.detailCursor -gt 0) { $State.detailCursor-- } else { $State.detailCursor = $detailDefinitions.Count - 1 }
                 }
@@ -1886,7 +2374,7 @@ function Invoke-TuiKey {
         }
         'DownArrow' {
             if ($isDetailPage) {
-                $detailDefinitions = @(Get-TuiDetailOptionDefinition | Where-Object { $_.StepId -eq $State.detailStep })
+                $detailDefinitions = @(Get-TuiDetailOptionList -State $State -StepId $State.detailStep)
                 if ($detailDefinitions.Count -gt 0) {
                     if ($State.detailCursor -lt ($detailDefinitions.Count - 1)) { $State.detailCursor++ } else { $State.detailCursor = 0 }
                 }

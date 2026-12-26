@@ -119,7 +119,7 @@ VirtualBox-Update, Conda Update (Python), CLI-Tools aktualisieren,
 Datenträgerbereinigung (Unteroptionen: Alte WinMaintenance-Logs löschen,
 Benutzerdefinierte Verzeichnisse, Entwickler-Caches), DISM
 WinSxS-Bereinigung, Ubuntu-Update (WSL), Remote Linux aktualisieren (Unteroption:
-Neustart Remote-Geräte), Defragmentierung, Defender Update + Schnellscan,
+Neustart Remote-Geräte), Benutzereigene Skripts, Defragmentierung, Defender Update + Schnellscan,
 Spybot-Update, Microsoft Store Updates, Windows Update.
 Benutzerdefinierte Verzeichnisse und Entwickler-Caches leeren haben keinen
 eigenen TUI-Haupteintrag und laufen mit der Datenträgerbereinigung.
@@ -133,24 +133,24 @@ WinMaintenance-Logs löschen ist davon entkoppelt.
 
 ### Detaileinstellungen (zweite TUI-Seite)
 
-Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 13 feinkonfigurierbare
+Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 14 feinkonfigurierbare
 Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #4
 Bloatware deinstallieren, #5 Java-Updates, #6 MiKTeX/LaTeX Update, #8 Spiele
 aktualisieren, #10 Conda Update (Python), #11 CLI-Tools aktualisieren, #12
-Datentraegerbereinigung, #15 Remote Linux aktualisieren, #17 Defender
-Update + Schnellscan, #18 Spybot-Update, #19 Microsoft Store Updates, #20
-Windows Update). Die Punkte #2, #3, #7, #9, #13, #14 und #16 haben keine
-Unterpunkte und damit weder `›` noch eine Detailseite. Der Marker ist nur in
-der aktuell ausgewählten Zeile unterstrichen (ANSI).
+Datentraegerbereinigung, #15 Remote Linux aktualisieren, #16 Benutzereigene
+Skripts, #18 Defender Update + Schnellscan, #19 Spybot-Update, #20 Microsoft
+Store Updates, #21 Windows Update). Die Punkte #2, #3, #7, #9, #13, #14 und #17
+haben keine Unterpunkte und damit weder `›` noch eine Detailseite. Der Marker
+ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
 
 - `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes; bei
   Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
   Hauptbild zurück. Auf der Detailseite springt `Bild↓` zum nächsten
   feinkonfigurierbaren Punkt (zyklisch), `↑`/`↓` wählen eine Option und die
   Leertaste schaltet sie. Auf der Zeile **Benutzerdefinierte Verzeichnisse**
-  öffnet `Enter` ein Eingabefenster (ein Verzeichnis pro Zeile; `F2` übernimmt,
-  `Esc` verwirft, `Strg+V` fügt mehrzeilig ein). `Tab` wechselt weiterhin im
-  Hauptbild in die rechte Unteroptionen-Spalte.
+  und bei **Benutzereigene Skripts** öffnet `Enter` ein Eingabefenster (ein
+  Eintrag pro Zeile; `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
+  ein). `Tab` wechselt weiterhin im Hauptbild in die rechte Unteroptionen-Spalte.
 - `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
   Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
@@ -171,15 +171,17 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   (je an); #15
   Remote-Linux-Geräte (beide an), „Neustart bei Bedarf ausführen“
   (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
-  Unteroption auf dem Hauptbild in der rechten Spalte); #17 Definitions-Update
-  und Defender-Schnellscan (je an); #18
+  Unteroption auf dem Hauptbild in der rechten Spalte); #16 Benutzereigene
+  Skripts (Hauptpunkt standardmäßig aus; initial `StartMenüCleaner` mit
+  Admin-Rechten) einzeln schaltbar; #18 Definitions-Update
+  und Defender-Schnellscan (je an); #19
   Definitionen- und Programmupdate (an) sowie vollständiger System-Scan (aus).
   Wird der System-Scan eingeschaltet, aktiviert er das Definitionen-Update als
   Vorschlag mit; beide bleiben danach unabhängig schaltbar. #12
   Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht leer ist;
   initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
   Verzeichnisse samt Inhalt; Einträge der letzten zehn Minuten und gesperrte
-  Dateien bleiben erhalten. #20 Update-Cache
+  Dateien bleiben erhalten. #21 Update-Cache
   (aus) ist auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird
   Windows Update abgewählt, wird der Update-Cache automatisch mit abgewählt und
   bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
@@ -187,8 +189,8 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
-  die 20 TUI-Hauptschritte, 58 Detailoptionen und die Liste
-  `cleanupCustomDirectories`; DISM RestoreHealth und SFC
+  die 21 TUI-Hauptschritte, 58 Detailoptionen sowie die Listen
+  `cleanupCustomDirectories` und `userScripts`; DISM RestoreHealth und SFC
   zweiter Durchlauf sind Detailoptionen zu #1, benutzerdefinierte Verzeichnisse
   und Entwickler-Caches zu #12 und zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
   `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
@@ -206,9 +208,10 @@ der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Zusatz-Unteroptionen aus (`javaStopProcesses`,
   `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
   `condaAllEnvironments`, `cleanupOldLogs`, `cleanupCustomDirectoriesEnabled`);
-  `-IncludeAllOptions` schaltet
-  diese ein. DISM RestoreHealth ist bei `-AllSteps` aktiv; die abgeleiteten
-  Modi `sfcSecondPass` und `devCache` bleiben auf `auto`.
+  `-IncludeAllOptions` schaltet diese ein. Benutzereigene Skripts führt
+  `-AllSteps` nur mit `-IncludeAllOptions` aus. DISM RestoreHealth ist bei
+  `-AllSteps` aktiv; die abgeleiteten Modi `sfcSecondPass` und `devCache`
+  bleiben auf `auto`.
 
 **Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
 ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
@@ -342,7 +345,7 @@ Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
 Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
 unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
-Error-Code 21 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+Error-Code 22 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
 und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
@@ -579,8 +582,8 @@ nicht verfügbar.
 
 ### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–20; Position
-21 ist die Zusammenfassung). **21** bedeutet: Der Lauf endete vor der
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Position
+22 ist die Zusammenfassung). **22** bedeutet: Der Lauf endete vor der
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
@@ -702,6 +705,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-CustomCleanupDirectory` | Benutzerdefinierte Verzeichnisse samt Inhalt entfernen; 10-Minuten-Regel, gesperrte Einträge und Verknüpfungen bleiben erhalten, Pfade werden geprüft |
+| `Invoke-UserScript` | Benutzereigene Skripte (PowerShell, Batch, VBScript/JScript/WSF) als eigene Prozesse mit Zeitlimit ausführen; Admin-Skripte erhöht, Benutzer-Skripte de-eleviert, Ausgabe und Exit-Code im Log |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
 | `Update-ChocolateyPackage`    | `choco upgrade all -y` (bei Bedarf erhöht, UAC)              |
@@ -730,7 +734,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 11 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 19: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 `Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
@@ -875,7 +879,7 @@ auf dem Volume bereits ein anderer Vorgang läuft (`0x89000000`) oder dass die
 Verbindung zum Laufwerkoptimierungsdienst unterbrochen ist (`0x89000010`),
 wiederholt der Schritt das Laufwerk nach 30 Sekunden einmal. Bleibt ein Fehler
 bestehen, gilt genau dieses Laufwerk als `uebersprungen` (Grund in der
-Logdatei, Warnung 11605 im EventLog, Meldung `Defragmentierung: <Laufwerk>
+Logdatei, Warnung 11705 im EventLog, Meldung `Defragmentierung: <Laufwerk>
 nicht bearbeitet`); die übrigen Laufwerke laufen weiter und der Schritt endet
 als `erledigt`. Anlass waren die Läufe am 26.11.2026 (Retrim auf `E:` wegen
 eines laufenden Vorgangs nicht ausgeführt, aber als erledigt gewertet) und am
@@ -1694,11 +1698,41 @@ PowerShell-7-Fortschrittsanzeige werden ausgeblendet. Die RawANSI-Datei
 enthält weiterhin den vollständigen, exakten Ausgabestrom einschließlich aller
 Frames.
 
+### Benutzereigene Skripts
+
+Der neue Hauptpunkt **Benutzereigene Skripts** (#16, Step-ID `UserScripts`)
+steht direkt vor der Defragmentierung und ist standardmäßig **aus**. In den
+Detaileinstellungen von #16 wird jedes konfigurierte Skript einzeln mit
+Name, Pfad und Hinweis `Admin` oder `Benutzer` aufgeführt und per Leertaste
+ein-/ausgeschaltet; `Enter` öffnet den Listeneditor. Dort steht ein Skript pro
+Zeile im Format `Name | Pfad | Admin | Parameter` (`ja`/`nein` für Admin, das
+Parameterfeld ist optional und darf Kommandozeilenargumente inklusive
+Anführungszeichen enthalten); `%USERPROFILE%` und andere Umgebungsvariablen sind
+erlaubt. Initial eingetragen ist `StartMenüCleaner` mit
+`%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1`,
+Admin-Rechten und den Parametern `-Repair -Backup`.
+
+`Invoke-UserScript` startet jedes aktivierte Skript in einem eigenen Prozess im
+Skriptverzeichnis mit einem Zeitlimit von 10 Minuten. Unterstützt werden `.ps1`
+(laufende PowerShell-Engine), `.cmd`/`.bat` (`cmd.exe`) sowie `.vbs`, `.vbe`,
+`.js`, `.jse`, `.wsf` und `.wsh` (`cscript.exe`); andere Endungen, fehlende
+Dateien und Verknüpfungen werden mit Warnung abgelehnt. Die optionalen
+Parameter werden nach Windows-Kommandozeilenregeln in einzelne Argumente
+zerlegt (Leerzeichen trennen, doppelte Anführungszeichen gruppieren) und an
+das Skript übergeben; ein nicht geschlossenes Anführungszeichen wird bereits
+im Editor gemeldet. Skripte mit
+Admin-Kennzeichnung laufen nur im erhöhten Kontext und werden ohne Erhöhung
+übersprungen; Skripte ohne Admin-Kennzeichnung werden bei erhöhtem
+Wartungslauf de-eleviert. Ausgabe, Exit-Code, Laufzeit und Timeout-Abbruch
+stehen im Tageslog; Fehler und Timeouts stoppen die übrigen Skripte nicht, der
+Schritt scheitert am Ende aber mit Bilanz. Der Hauptpunkt nutzt Exit-Code 16 und
+den EventID-Block 116xx.
+
 ### Windows-Update-Cache leeren (Unteroption)
 
 das TUI bietet unter dem Schritt "Windows Update" die Unteroption
 "Update-Cache vorher sicher leeren" an (Standard: **aus**). In den
-Detaileinstellungen von #20 ist sie auch bei abgewähltem Hauptpunkt Windows
+Detaileinstellungen von #21 ist sie auch bei abgewähltem Hauptpunkt Windows
 Update wählbar (benötigt Administratorrechte); wird der Hauptpunkt abgewählt,
 wird die Option automatisch mit abgewählt. Ist sie aktiviert, führt die
 Vollwartung die Funktion `Clear-WindowsUpdateCache` aus – vor
@@ -2005,7 +2039,7 @@ Die Hauptaufgabe ist das Signatur- und Programmupdate über
 Deinstallationseinträge (`Spybot - Search & Destroy`) bzw. die
 Standardverzeichnisse erkannt.
 
-Der System-Scan ist in den Detaileinstellungen von #18 eine eigene Option
+Der System-Scan ist in den Detaileinstellungen von #19 eine eigene Option
 („Vollständigen System-Scan durchführen“, Standard aus) und vom
 Definitionen-/Programmupdate entkoppelt (Standard an). Wird der System-Scan
 eingeschaltet, aktiviert die TUI das Update als Vorschlag mit; danach lassen
@@ -2245,7 +2279,7 @@ apt-get -y autoclean
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 19 (Store) und Schritt 21 (Zusammenfassung) in einem
+  Benutzerkontext. Das Skript führt Schritt 20 (Store) und Schritt 22 (Zusammenfassung) in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

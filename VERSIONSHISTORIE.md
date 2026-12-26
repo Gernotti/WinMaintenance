@@ -1,9 +1,25 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.67.0
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.68.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.68.0 - 2026-12-26
+
+### Neues Feature
+
+- **Benutzereigene Skripts (Schritt 16):** Neuer TUI-Hauptpunkt direkt vor der Defragmentierung, standardmäßig aus. Detailseite mit einem Eintrag je konfiguriertem Skript (Name, Pfad, `Admin`/`Benutzer`), Einzelschaltung per Leertaste und mehrzeiligem Listeneditor (`Name | Pfad | Admin | Parameter`, `F2` übernehmen, `Esc` verwerfen). Das optionale Parameterfeld nimmt Kommandozeilenargumente inklusive Anführungszeichen auf und wird nach Windows-Regeln zerlegt. Initial ist `StartMenüCleaner` mit `%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1`, Admin-Rechten und den Parametern `-Repair -Backup` eingetragen.
+- **Ausführung:** Neue öffentliche Funktion `Invoke-UserScript` samt `Test-UserScriptPath` und `Get-UserScriptCommand`. Unterstützt `.ps1`, `.cmd`, `.bat`, `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf` und `.wsh`; jedes Skript läuft im eigenen Verzeichnis als eigener Prozess mit 10-Minuten-Zeitlimit. Admin-Skripte laufen erhöht, Benutzer-Skripte werden bei erhöhtem Lauf de-eleviert; Ausgabe, Exit-Code, Laufzeit und Timeout stehen im Tageslog. Fehler/Timeouts stoppen die übrigen Skripte nicht, lassen den Schritt am Ende aber scheitern.
+- **Nummerierung:** TUI und Ablauf haben jetzt 21 Hauptschritte; Defragmentierung ist 17, Defender 18, Spybot 19, Store 20, Windows Update 21, Zusammenfassung 22 (Code 22 = nicht erreicht). EventID-Blöcke 116xx bis 121xx sind entsprechend verschoben.
+
+### Inkompatibel
+
+- **Konfigurationsschema:** 21 Schritte, 58 Detailoptionen sowie die Listen `cleanupCustomDirectories` und `userScripts`; neue Skripteinträge mit `name`, `path`, `admin`, `enabled` und `parameters`. Veraltete Konfigurationsdateien werden wie bisher verworfen und durch Standardwerte ersetzt. `-AllSteps` führt benutzereigene Skripte nur mit `-IncludeAllOptions` aus.
+
+### Tests und Doku
+
+- Neue Tests für Pfad-/Endungsprüfung, PowerShell- und Batch-Ausführung, Admin-Skip, De-Elevation, Timeout, Fehlerfortsetzung, TUI-Editor, Einzelschaltung und JSON-Roundtrip; bestehende Tests, `EVENTIDS.md`, `README.md`, `Reports/IDEAS.md` und Manifest-ReleaseNotes auf 21 Schritte angepasst. Deploy-Bundle 0.68.0 neu erzeugt.
 
 ## 0.67.0 - 2026-12-26
 

@@ -33,7 +33,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 26
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
             # 26 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 29
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 30
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 

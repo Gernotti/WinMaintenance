@@ -53,7 +53,7 @@ Describe 'Get-LastMaintenanceLogSummary' {
             (Get-LastMaintenanceLogSummary -Directory $script:tempDir).ExitCode | Should -Be 0
         }
 
-        It 'meldet die neueste unvollstaendige Logdatei als Error-Code 21' {
+        It 'meldet die neueste unvollstaendige Logdatei als Error-Code 22' {
             $old = Join-Path $script:tempDir 'WinMaintenance_2026-11-19.log'
             @(
                 '=== Zusammenfassung | 2026-11-19 12:00:00 ==='
@@ -71,7 +71,7 @@ Describe 'Get-LastMaintenanceLogSummary' {
             $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
 
             $result.LogPath | Should -Be $new
-            $result.ExitCode | Should -Be 21
+            $result.ExitCode | Should -Be 22
             $result.CompletedAt | Should -Be ([datetime]'2026-11-20 18:00:00')
             $result.Complete | Should -Be $false
             $result.Incomplete | Should -Be $true
@@ -87,7 +87,7 @@ Describe 'Get-LastMaintenanceLogSummary' {
 
             $result = Get-LastMaintenanceLogSummary -Directory $script:tempDir
 
-            $result.ExitCode | Should -Be 21
+            $result.ExitCode | Should -Be 22
             $result.CompletedAt | Should -Be $created
             $result.Complete | Should -Be $false
             $result.Incomplete | Should -Be $true
@@ -131,11 +131,11 @@ Describe 'Startsequenz: Hinweis vor der Engine-Zeile' {
         $enginePos | Should -BeGreaterThan $hintPos
     }
 
-    It 'nennt bei unvollstaendiger Logdatei den Code 21 und den Abbruchhinweis' {
+    It 'nennt bei unvollstaendiger Logdatei den Code 22 und den Abbruchhinweis' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
-        $scriptText.Contains('Error-Code 21 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)') | Should -Be $true
+        $scriptText.Contains('Error-Code 22 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)') | Should -Be $true
         $scriptText.Contains('war anscheinend nicht erfolgreich, die Logdatei ist stark beschaedigt und unvollstaendig') | Should -Be $true
     }
 }

@@ -13,7 +13,7 @@
         Fehlt die Abschlusszeit oder der abschliessende Error-Code, gilt der
         Lauf als unvollstaendig (harter, unkontrollierter Abbruch): Als
         Zeitstempel dient der Startzeitpunkt aus der Kopfzeile, als Exit-Code
-        21 (Zusammenfassung nicht erreicht). Fehlt auch die Kopfzeile, ist die
+        22 (Zusammenfassung nicht erreicht). Fehlt auch die Kopfzeile, ist die
         Datei stark beschaedigt; dann dient das Erstellungsdatum der Datei im
         Dateisystem als Zeitstempel. In beiden Faellen ist 'Incomplete' wahr,
         'Complete' falsch; 'Damaged' kennzeichnet die fehlende Kopfzeile.
@@ -67,7 +67,7 @@
 
     if ($incomplete) {
         # Harter Abbruch: Die Zusammenfassung wurde nicht erreicht.
-        $exitCode = 21
+        $exitCode = 22
         if ($null -ne $startTime) {
             $completedAt = $startTime
         }

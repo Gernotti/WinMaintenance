@@ -35,7 +35,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             # gemeldet haben.
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 26
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 28
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 29
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10106' }) | Measure-Object).Count   | Should -Be 1
             (($ids | Where-Object { $_ -eq '10102' }) | Measure-Object).Count   | Should -Be 1

@@ -492,16 +492,25 @@ function ConvertTo-TuiDirectoryEditorScreen {
         $windowStart = [Math]::Min([Math]::Max(0, $cursorLine - [int][Math]::Floor($visibleCount / 2)), $lines.Count - $visibleCount)
     }
 
+    $isScriptEditor = ([string]$editor.Kind -eq 'UserScriptList')
+    $editorTitle = if ($isScriptEditor) { 'Benutzereigene Skripts bearbeiten' } else { 'Benutzerdefinierte Verzeichnisse bearbeiten' }
+    $editorInstruction = if ($isScriptEditor) {
+        '  Ein Skript pro Zeile: Name | Pfad | Admin (ja/nein) | Parameter (optional).'
+    }
+    else {
+        '  Ein Verzeichnis pro Zeile. Die Verzeichnisse werden samt Inhalt entfernt.'
+    }
+    $editorColumnTitle = if ($isScriptEditor) { 'Skript (Name | Pfad | Admin | Parameter)' } else { 'Verzeichnis' }
     $rows = @()
     $rows += New-Row $bar 'DarkCyan'
-    $rows += New-Row ($Title + '  >  Benutzerdefinierte Verzeichnisse bearbeiten') 'Cyan'
+    $rows += New-Row ($Title + '  >  ' + $editorTitle) 'Cyan'
     $rows += New-Row $bar 'DarkCyan'
     $rows += New-Row ''
-    $rows += New-Row '  Ein Verzeichnis pro Zeile. Die Verzeichnisse werden samt Inhalt entfernt.' 'Yellow'
+    $rows += New-Row $editorInstruction 'Yellow'
     $rows += New-Row ''
     $numberWidth = [Math]::Max(2, ([string]$lines.Count).Length)
     $contentWidth = [Math]::Max(8, $maxLength - $numberWidth - 9)
-    $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | Verzeichnis') 'Yellow'
+    $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | ' + $editorColumnTitle) 'Yellow'
 
     $tableWidth = [Math]::Max(20, $maxLength - 2)
     $borderText = '  +' + ('-' * $numberWidth) + '-+--' + ('-' * [Math]::Max(4, $tableWidth - $numberWidth - 4)) + '+'

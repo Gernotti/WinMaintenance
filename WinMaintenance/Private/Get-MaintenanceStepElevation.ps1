@@ -59,6 +59,7 @@
         'DevCache' = $false
         'Wsl' = $false
         'RemoteLinux' = $false
+        'UserScripts' = $false
         'WinUpdate' = $true
         'Defender' = $false
         'Spybot' = $false

@@ -447,7 +447,8 @@ Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
 
         $text.Contains("Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 15") | Should -Be $true
         $text.IndexOf("# 15. Remote Linux aktualisieren") | Should -BeGreaterThan $text.IndexOf('# 14. Ubuntu-Update (WSL)')
-        $text.IndexOf("# 15. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 16. Defragmentierung')
+        $text.IndexOf("# 15. Remote Linux aktualisieren") | Should -BeLessThan $text.IndexOf('# 16. Benutzereigene Skripts')
+        $text.IndexOf('# 16. Benutzereigene Skripts') | Should -BeLessThan $text.IndexOf('# 17. Defragmentierung')
         $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
         $text.Contains('-ForceReboot:$script:remoteLinuxRebootForce') | Should -Be $true
         $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true
