@@ -53,7 +53,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Epic Games Launcher: nicht installiert, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -64,7 +64,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Epic Games Launcher: laeuft bereits, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -75,7 +75,7 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $started = Get-Date
@@ -198,11 +198,11 @@
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
 
-        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Epic-Games-Launcher-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Epic-Games-Launcher-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
     finally {

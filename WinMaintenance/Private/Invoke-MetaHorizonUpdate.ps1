@@ -52,7 +52,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Meta Horizon Link: nicht installiert, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -68,7 +68,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Meta Horizon Link: Client.exe nicht gefunden, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -79,7 +79,7 @@
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
         'Meta Horizon Link: laeuft bereits, 0 Aktionen.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -90,7 +90,7 @@
         return
     }
 
-    $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
+    $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
     Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
     $started = Get-Date
@@ -149,7 +149,7 @@
         if ($wait.TimedOut) {
             $timeoutMessage = "Meta Horizon Link: Zeitlimit nach $runtime erreicht; Synchronisierung nicht abgeschlossen."
             $timeoutMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Write-MaintenanceEvent -Message $timeoutMessage -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $timeoutMessage -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         }
         elseif (-not $wait.SawProcess) {
             "Meta Horizon Link: Client nach dem Start nicht beobachtet (Laufzeit $runtime)." |
@@ -204,11 +204,11 @@
         "Meta Horizon Link: Kern $coreStatus; Bibliothek: $($updatedApplications.Count) von $($applicationsAfter.Count) Anwendungen aktualisiert." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Meta-Horizon-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Meta-Horizon-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
     finally {

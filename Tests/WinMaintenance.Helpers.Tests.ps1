@@ -70,11 +70,11 @@ Describe 'Private Hilfsfunktionen des Moduls WinMaintenance' {
 
             try {
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                Complete-MaintenanceStep -Name 'Defragmentierung' -StepId 5 -Stopwatch $sw
+                Complete-MaintenanceStep -Name 'Defragmentierung' -StepId 6 -Stopwatch $sw
 
                 $sw.IsRunning | Should -Be $false
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 10501 -and $Message -like 'Defragmentierung abgeschlossen in *'
+                    $EventId -eq 10601 -and $Message -like 'Defragmentierung abgeschlossen in *'
                 }
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match '=== Defragmentierung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             }

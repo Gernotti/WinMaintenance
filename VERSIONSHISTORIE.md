@@ -1,8 +1,21 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.3
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.65.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
+
+
+## 0.65.0 – 2026-12-26
+
+### Neues Feature
+
+- **Weitere Programme (winget)** als neuer Schritt 5 direkt nach Chocolatey Upgrade (TUI-Position #3, Gruppe `Updates`, standardmäßig aktiv, Watchdog 20 Minuten): `Update-WingetApplication` aktualisiert die 23 Programme, die im Programm-Inventar vom 22.12.2026 `Entscheidung = WAHR` und `Rubrik = sinnvoll automatisierbar` tragen. Die feste Liste steht in `Private/Get-WingetUpdateDefinition.ps1`; je Programm werden der laufende Prozess geprüft (laufende Programme werden übersprungen, nicht beendet), Installation und Version über `winget list` geprüft und das Update mit `winget upgrade --id <ID> --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements` ausgeführt. Fehler, fehlende Versionsänderung und nicht ermittelbarer Status werden je Programm als Warnung protokolliert; der Schritt läuft weiter und schließt als `erledigt` mit Bilanzzeile ab. Fehlt winget oder fehlt die Erhöhung, wird der Schritt mit Warnung 10502 übersprungen. Private Helfer: `Get-WingetInstalledVersion`.
+- **Schrittnummern und EventIDs verschoben:** Durch den neuen Schritt 5 werden die bisherigen Schritte 5 bis 22 zu 6 bis 23; die Zusammenfassung ist jetzt Position 24 (Code 24 = Zusammenfassung nicht erreicht). Die EventID-Blöcke ab Schritt 6 verschieben sich entsprechend um +100 (z. B. Bloatware 106xx, CLI-Tools 114xx, Store 123xx); `EVENTIDS.md`, Warnungs-/Fehlertexte, Tests und Doku sind angepasst.
+
+### Projektpflege
+
+- **Tests:** Neue Pester-Tests `WinMaintenance.WingetApps.Tests.ps1` für Definition, Installationsstatus, Erfolg, „kein Update“, Fehler-Warnung mit Fortsetzung, laufende und nicht installierte Programme, fehlendes winget, fehlende Erhöhung, Neustart-Code und ausbleibende Versionsänderung; EventID-, TUI-, Integrations- und bestehende Schritt-Tests auf die neuen Positionen angepasst. Integrationstest-Schalter `WINMAINTENANCE_TEST_WINGET_APPS=1` hält den Sandkasten frei von echten Updates.
+- **Doku:** README, EVENTIDS, Versionshistorie und Manifest-ReleaseNotes aktualisiert; Deploy-Bundle 0.65.0 neu erzeugt.
 
 
 ## 0.64.3 – 2026-12-26

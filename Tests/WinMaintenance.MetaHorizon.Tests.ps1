@@ -124,7 +124,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             Invoke-MetaHorizonUpdate -TimeoutMinutes 3 -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_meta.log')
 
             Should -Invoke Start-Process -Times 0 -Exactly
-            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
+            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11105 }
             Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
         }
 
@@ -144,7 +144,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
 
             Should -Invoke Start-Process -Times 0 -Exactly
             Should -Invoke Write-MaintenanceStepOutcome -Times 1 -Exactly -ParameterFilter { $Status -eq 'uebersprungen' }
-            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
+            Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11105 }
         }
 
         It 'startet den Client versteckt, wartet und vergleicht Kern und Bibliothek' {
@@ -216,7 +216,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             }
         }
 
-        It 'meldet das Zeitlimit als Warnung (EventID 11005) und raeumt den VR-Server auf' {
+        It 'meldet das Zeitlimit als Warnung (EventID 11105) und raeumt den VR-Server auf' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_meta_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             $client = Join-Path $root 'Client.exe'
@@ -247,7 +247,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
                     $ProcessName -contains 'OVRServer_x64' -and $ProcessName -contains 'Client'
                 }
                 Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventID -eq 11005 -and $Type -eq [System.Diagnostics.EventLogEntryType]::Warning -and $Message -match 'Zeitlimit nach 03:06 erreicht'
+                    $EventID -eq 11105 -and $Type -eq [System.Diagnostics.EventLogEntryType]::Warning -and $Message -match 'Zeitlimit nach 03:06 erreicht'
                 }
                 $content = Get-Content -LiteralPath $logFile -Raw
                 $content | Should -Match 'Zeitlimit nach 03:06 erreicht; Synchronisierung nicht abgeschlossen\.'
@@ -259,7 +259,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             }
         }
 
-        It 'meldet einen Fehler mit EventID 11006' {
+        It 'meldet einen Fehler mit EventID 11106' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_meta_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             $client = Join-Path $root 'Client.exe'
@@ -284,7 +284,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
                 $message = ''
                 try { Invoke-MetaHorizonUpdate -TimeoutMinutes 3 -LogPath $logFile } catch { $message = $_.Exception.Message }
                 $message | Should -Match 'Start kaputt'
-                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11006 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11106 }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -17,7 +17,7 @@ Describe 'Bereinigungsblock der Vollwartung' {
 
     It 'verwendet ein eigenes Watchdog-Budget und Exit-Code 14' {
         $cleanupBlock.Success | Should -Be $true
-        $cleanupBlock.Value | Should -Match '-StepExitCode 14\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-ImmediateKillOnTimeout(?:\s+-SubStepNames\s+\$diskCleanupSubSteps)?\s+-Action'
+        $cleanupBlock.Value | Should -Match '-StepExitCode 15\s+-WatchdogMinutes \$script:stepTimeout\[''DiskCleanup''\]\s+-ImmediateKillOnTimeout(?:\s+-SubStepNames\s+\$diskCleanupSubSteps)?\s+-Action'
     }
 
     It 'beendet bei Zeitueberschreitung sofort, weil cleanmgr kein Fenster hat' {

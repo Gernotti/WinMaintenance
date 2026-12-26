@@ -23,7 +23,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $LASTEXITCODE | Should -Be 22
 
             $rows = @(Get-Content -LiteralPath $eventLogFile)
-            @($rows | Where-Object { ($_ -split '\|')[0] -eq '12206' }).Count | Should -Be 1
+            @($rows | Where-Object { ($_ -split '\|')[0] -eq '12306' }).Count | Should -Be 1
             $summaryRow = $rows | Where-Object { ($_ -split '\|')[0] -eq '1999' } | Select-Object -First 1
             $summaryMsg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($summaryRow -split '\|')[2]))
             $summaryMsg | Should -Match '^Vollwartung mit Fehlercode 22 abgeschlossen'

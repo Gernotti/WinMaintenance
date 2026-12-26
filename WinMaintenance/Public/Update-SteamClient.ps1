@@ -33,7 +33,7 @@
         Bleibt ein Update auch nach dem Anstoss zurueckgestellt (Zeitpunkt
         hinter dem Ende des Wartungsfensters, noch kein Byte geladen), gilt
         die App als uebersprungen: Steam holt sie spaeter selbst. Der Schritt
-        wartet nicht darauf und meldet sie als Warnung des Schritts 10, nicht
+        wartet nicht darauf und meldet sie als Warnung des Schritts 11, nicht
         als Fehler.
 
         Im erhoehten Wartungslauf wird der gesamte Ablauf ueber
@@ -75,7 +75,7 @@
         'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -86,7 +86,7 @@
         'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -98,7 +98,7 @@
         'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -109,7 +109,7 @@
         'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         Write-Warning $message
         return
     }
@@ -151,7 +151,7 @@
     }
 
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         $connectionLog = Join-Path $installation.SteamPath 'logs\connection_log.txt'
@@ -396,7 +396,7 @@
             'Steam: 0 Spiele aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen; Client: nicht geprueft.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             Write-MaintenanceStepOutcome -Name $stepName -Status 'uebersprungen' -Reason $skipReason -LogPath $LogPath
-            Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $skipReason -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
             Write-Warning $skipReason
             return
         }
@@ -441,7 +441,7 @@
                 $deferredText = ([datetime]$deferredAt).ToString('yyyy-MM-dd HH:mm:ss')
                 "$($app.Name): Update von Steam zurueckgestellt bis $deferredText - gilt als uebersprungen." |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                Write-MaintenanceEvent -Message "$($app.Name): Steam hat das Update auf $deferredText verschoben - fuer diesen Lauf uebersprungen." -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
+                Write-MaintenanceEvent -Message "$($app.Name): Steam hat das Update auf $deferredText verschoben - fuer diesen Lauf uebersprungen." -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
                 continue
             }
 
@@ -470,11 +470,11 @@
             throw "Steam-Aktualisierung fuer $($failedApps.Count) Apps nicht abgeschlossen: $(($failedApps | ForEach-Object { $_.Name }) -join ', ')"
         }
 
-        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "Steam-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Steam-Aktualisierung Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
 }

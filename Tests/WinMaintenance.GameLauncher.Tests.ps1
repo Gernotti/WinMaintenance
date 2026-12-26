@@ -441,7 +441,7 @@ Describe 'Update-GameLauncher' {
             ($script:order -join ',') | Should -Be 'Steam,Ubisoft,Epic,Knossos,Meta,RaiPal'
             $message | Should -Match 'Ubisoft Connect'
             $failureCode | Should -Be 2
-            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11006 } -Times 1 -Exactly
+            Should -Invoke Write-MaintenanceEvent -ParameterFilter { $EventID -eq 11106 } -Times 1 -Exactly
         }
 
         It 'reicht die Anbieter-Bitmaske aus dem Benutzerkontext weiter' {
@@ -818,7 +818,7 @@ Describe 'Invoke-UbisoftConnectUpdate' {
             }
         }
 
-        It 'meldet ein Zeitlimit als Warnung EventID 11005 und im Tageslog' {
+        It 'meldet ein Zeitlimit als Warnung EventID 11105 und im Tageslog' {
             $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_ubi_' + [guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $root -Force | Out-Null
             $launcher = Join-Path $root 'UbisoftConnect.exe'
@@ -851,7 +851,7 @@ Describe 'Invoke-UbisoftConnectUpdate' {
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht; Ergebnis nicht ermittelbar, Downloads werden beim naechsten Lauf fortgesetzt\.'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $EventId -eq 11005 -and
+                    $EventId -eq 11105 -and
                     $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and
                     $Message -like 'Ubisoft Connect: Zeitlimit nach 03:07 erreicht*'
                 }
@@ -1155,7 +1155,7 @@ Describe 'Invoke-RaiPalUpdate (Fenster)' {
                 }
                 Should -Invoke Start-Process -Times 1 -Exactly
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly
-                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11005 }
+                Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -ParameterFilter { $EventID -eq 11105 }
                 Should -Invoke Write-Warning -Times 1 -Exactly
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
                 Should -Invoke Write-MaintenanceStepOutcome -Times 0 -Exactly

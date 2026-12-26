@@ -78,7 +78,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 $log | Should -Match 'Mock-pip-cache'
                 $log | Should -Match 'Caches: 1 bereinigt, 0 uebersprungen, 1 fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11506 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
+                    $EventId -eq 11606 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and
                     $Message -like '*Cache-Bereinigung fuer folgende Eintraege fehlgeschlagen*'
                 }
             }
@@ -87,7 +87,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
             }
         }
 
-        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11505, wenn keines vorhanden ist' {
+        It 'ueberspringt fehlende Werkzeuge und warnt mit EventID 11605, wenn keines vorhanden ist' {
             Mock Write-EventLog { }
             Mock Get-DevCacheDefinition {
                 @(
@@ -105,7 +105,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match "pip: uebersprungen \(Befehl 'wmint-gibt-es-nicht' nicht gefunden\)"
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11605 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -303,7 +303,7 @@ Describe 'Clear-DevCache (Cache-Bereinigung)' {
                 $log | Should -Match 'NuGet: uebersprungen \(\.NET-SDK nicht gefunden\)'
                 $log | Should -Match 'Caches: 0 bereinigt, 1 uebersprungen, 0 fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11505 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11605 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

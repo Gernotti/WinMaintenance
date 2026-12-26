@@ -46,6 +46,7 @@
         'Sfc2' = $true
         'Defrag' = $true
         'Choco' = $true
+        'WingetApps' = $true
         'Bloatware' = $true
         'ComponentCleanup' = $true
         'MikTex' = $mikTexRequiresElevation

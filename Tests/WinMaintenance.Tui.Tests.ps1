@@ -47,13 +47,13 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'ordnet die Schritte in der finalen TUI-Reihenfolge an' {
         $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
-        ($ids -join ',') | Should -Be 'Sfc1,Choco,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,Defrag,Defender,Spybot,Store,WinUpdate'
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,WingetApps,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,Defrag,Defender,Spybot,Store,WinUpdate'
     }
 
-    It 'enthaelt 19 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 20 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should -Be 19
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 19
+        $steps.Count | Should -Be 20
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 20
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -76,21 +76,21 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'ordnet Java vor MiKTeX, WinSxS vor WSL sowie Store vor Windows Update an' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'Java') | Should -Be 3
-        [Array]::IndexOf($ids, 'MikTex') | Should -Be 4
-        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 5
-        [Array]::IndexOf($ids, 'Games') | Should -Be 6
-        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 7
-        [Array]::IndexOf($ids, 'Conda') | Should -Be 8
-        [Array]::IndexOf($ids, 'CliTools') | Should -Be 9
-        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 10
-        [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 11
-        [Array]::IndexOf($ids, 'Wsl') | Should -Be 12
-        [Array]::IndexOf($ids, 'RemoteLinux') | Should -Be 13
-        [Array]::IndexOf($ids, 'Defrag') | Should -Be 14
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 16
-        [Array]::IndexOf($ids, 'Store') | Should -Be 17
-        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 18
+        [Array]::IndexOf($ids, 'Java') | Should -Be 4
+        [Array]::IndexOf($ids, 'MikTex') | Should -Be 5
+        [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 6
+        [Array]::IndexOf($ids, 'Games') | Should -Be 7
+        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 8
+        [Array]::IndexOf($ids, 'Conda') | Should -Be 9
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 10
+        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 11
+        [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 12
+        [Array]::IndexOf($ids, 'Wsl') | Should -Be 13
+        [Array]::IndexOf($ids, 'RemoteLinux') | Should -Be 14
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 15
+        [Array]::IndexOf($ids, 'Spybot') | Should -Be 17
+        [Array]::IndexOf($ids, 'Store') | Should -Be 18
+        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 19
     }
 
     It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
@@ -104,7 +104,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,2,3,8,10,13,16,17,18'
+        ($rows -join ',') | Should -Be '0,3,4,9,11,14,17,18,19'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -122,7 +122,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
 
-        $index | Should -Be 11
+        $index | Should -Be 12
         $state.steps[$index].name | Should -Be 'DISM WinSxS-Bereinigung'
         $state.steps[$index].enabled | Should -BeFalse
         $state.steps[$index].requiresElevation | Should -BeTrue
@@ -264,21 +264,21 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'wechselt mit Tab auf die naechste Zeile mit Unteroption' {
         $state = New-TuiState
-        $state.cursor = 14
+        $state.cursor = 15
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 16
-        $state.prevCursor | Should -Be 14
+        $state.cursor | Should -Be 17
+        $state.prevCursor | Should -Be 15
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 18
+        $state.cursor = 19
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should -Be 18
+        $state.cursor | Should -Be 19
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -802,7 +802,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $result = Import-TuiConfig -State $state -Path $path
 
             $result.Invalid | Should -Be $true
-            $state.steps.Count | Should -Be 19
+            $state.steps.Count | Should -Be 20
             # ComponentCleanup ist standardmaessig aus.
             @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 1
             $state.steps[(Find-TuiStepIndex -State $state -Id 'ComponentCleanup')].enabled | Should -BeFalse
@@ -841,7 +841,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $result.Loaded | Should -Be $false
             $result.Invalid | Should -Be $true
             $result.Message | Should -Be 'Konfiguration ungueltig - Standardwerte werden verwendet.'
-            $state.steps.Count | Should -Be 19
+            $state.steps.Count | Should -Be 20
             $state.steps[0].enabled | Should -Be $true
         }
         finally {
@@ -854,7 +854,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $result = Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json')
         $result.Loaded | Should -Be $false
         $result.Invalid | Should -Be $false
-        $state.steps.Count | Should -Be 19
+        $state.steps.Count | Should -Be 20
     }
 
     It 'zeigt die Meldung einer ungueltigen Konfiguration im TUI-Hinweis an' {
@@ -870,7 +870,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should -Be 22
+        $objekt.steps.Count | Should -Be 23
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Dism'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'Sfc2'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Contain 'DevCache'

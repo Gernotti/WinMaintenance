@@ -30,10 +30,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 24
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
-            # 24 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 27
+            # 25 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 28
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -49,6 +49,7 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'SFC ScanNow',
                 'DISM RestoreHealth',
                 'Chocolatey Upgrade',
+                'Weitere Programme (winget)',
                 'Bloatware deinstallieren',
                 'DISM WinSxS-Bereinigung',
                 'MiKTeX/LaTeX Update',
