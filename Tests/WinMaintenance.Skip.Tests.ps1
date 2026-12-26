@@ -201,7 +201,7 @@ Describe 'Skript: Abbruch aus Kindprozess und Ausgabe-Drain' {
         $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
 
         $start = $scriptText.IndexOf('if (Test-Path -LiteralPath $actionDoneMarkerPath) {')
-        $end = $scriptText.IndexOf('# Fortschrittsbalken weiterbewegen', $start)
+        $end = $scriptText.IndexOf('if (-not $script:watchdogDisabled -and $watchdogStopwatch', $start)
         $start | Should -BeGreaterThan -1
         $end | Should -BeGreaterThan $start
         $block = $scriptText.Substring($start, $end - $start)

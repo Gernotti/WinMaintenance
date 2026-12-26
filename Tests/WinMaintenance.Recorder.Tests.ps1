@@ -129,7 +129,7 @@ $esc = [char]27
 [Console]::Write("${esc}[?25h")
 [Console]::Write("${esc}7${esc}[5;1H Fortschritt 10%${esc}8")
 [Console]::Write("${esc}7${esc}[5;1H Fortschritt 90%${esc}8")
-[Console]::Write('Nachher sichtbar' + "`r`n")
+[Console]::Write((' ' * 20) + "`r`n" + (' ' * 20) + "${esc}[28;1H" + 'Nachher sichtbar' + "`r`n")
 exit 0
 '@
         Set-Content -LiteralPath $childPath -Value $childText -Encoding UTF8
@@ -143,7 +143,8 @@ exit 0
             $raw = Get-Content -LiteralPath $rawPath.FullName -Raw -Encoding UTF8
 
             $timeline | Should -Match 'Vorher sichtbar'
-            $timeline | Should -Match 'Nachher sichtbar'
+            $timeline | Should -Match '\] Nachher sichtbar'
+            $timeline | Should -Not -Match '\] {2,}Nachher sichtbar'
             $timeline | Should -Match '=== ConPTY-Start:'
             $timeline | Should -Match '=== ConPTY-Ende: .*ExitCode=0 ==='
             $timeline | Should -Not -Match 'Fortschritt 10%'

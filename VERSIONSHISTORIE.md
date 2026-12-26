@@ -1,8 +1,23 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.2
+Stand: 26. Dezember 2026 · Aktuelle Version: 0.64.3
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
+
+
+## 0.64.3 – 2026-12-26
+
+### Bugfix
+
+- Benutzerabbruch/Überspringen: Schritte, die `Invoke-MaintenanceStep` wegen eines laufenden Benutzerabbruchs oder einer Überspringstufe vorab auslässt, werden jetzt in `$script:skippedSteps` aufgenommen. Die Zusammenfassung zählt damit vollständig (Reallauf 26.12.2026: statt `Ausgefuehrt: 5, uebersprungen: 15` nun 5 + 17 = 22 Schritte).
+- Microsoft Store Updates: Ist der Schritt vorab deaktiviert oder durch `n` bzw. Benutzerabbruch ausgelassen, wird genau ein Ergebnis `uebersprungen` mit EventID 12202 (Warnung) geschrieben und der Schritt in der Bilanz gezählt. Der bisherige zweite, widersprüchliche Marker `erledigt` (aus dem leeren Kindprozess mit Exit-Code 0) entfällt; das gilt auch für den Fehler-/Skip-Pfad.
+- ConPTY-Timeline: `Tools\ConPTY-Recorder.py` entfernt die Leerzeichen-Löschzeilen der PowerShell-7-Fortschrittsanzeige vor `ESC[<Zeile>;1H` auch über Ausgabeblockgrenzen hinweg. Die Timeline enthält dadurch keine Meldungen mit führenden Füll-Leerzeichen mehr; RawANSI bleibt vollständig.
+- PS5-Fortschrittsanzeige: Bei `r`/`s`/`n`/`c` wird der Fortschritt jetzt unmittelbar nach der Tastenprüfung vor den Abbruch-/Skip-Prüfungen gezeichnet und in den Karenzschleifen fortlaufend aktualisiert; dadurch erscheint `{n}` mit orangefarbenem Balken, statt unsichtbar zu bleiben. Für Orange setzt `Set-MaintenanceProgressHostColor` in der klassischen Konsole den Paletteneintrag `DarkYellow` (Index 6) vorübergehend auf RGB (255,135,0) und stellt ihn bei Rot/None aus dem gespeicherten Original wieder her; die Windows-PowerShell-Farbtabelle dieses Rechners hatte Index 6 nahezu weiß (238,237,240). Andere Hosts/Test-Doubles nutzen weiterhin nur `ProgressForegroundColor`/`ProgressBackgroundColor`.
+
+### Projektpflege
+
+- **Tests:** Integrationstest für Benutzerabbruch prüft zusätzlich den einzigen Store-Skip-Marker, EventID 12202 und die vollständige Bilanz (0 ausgeführt, 22 übersprungen); Recorder-Test prüft die Leerzeichen-Löschzeile der PowerShell-7-Anzeige; Fortschrittstest prüft die Aktualisierungsreihenfolge und die Karenzschleifen.
+- **Doku:** EVENTIDS, README, Versionshistorie und Manifest-ReleaseNotes aktualisiert; Deploy-Bundle 0.64.3 neu erzeugt.
 
 
 ## 0.64.2 – 2026-12-26

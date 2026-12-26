@@ -517,9 +517,14 @@ gesamte Fortschrittsfläche gemeinsam über
 `$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot
 gewinnt gegenüber Orange); die Marker am rechten Rand der beiden Balken bzw.
 Statuszeilen zeigen dort weiterhin genau, welcher Zustand welchen Balken
-betrifft. Die Originalfarben werden beim ersten Eingriff gespeichert und bei
-Normalzustand, beim Schließen des Schrittbalkens sowie am Laufende
-wiederhergestellt.
+betrifft. Für Orange setzt `Set-MaintenanceProgressHostColor` in der
+klassischen Konsole zusätzlich den Paletteneintrag `DarkYellow` (Index 6)
+temporär auf RGB (255,135,0), weil Windows PowerShell 5.1 auf diesem Rechner
+diesen Eintrag nahezu weiß darstellt (238,237,240); bei Rot/None wird die
+Originalfarbe wiederhergestellt. In Nicht-Konsolenhosts bleibt die
+Palettenänderung wirkungslos. Die Originalfarben werden beim ersten Eingriff
+gespeichert und bei Normalzustand, beim Schließen des Schrittbalkens sowie am
+Laufende wiederhergestellt.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
@@ -1553,7 +1558,8 @@ nicht. Der lokale Befehl `/rekorder` nimmt dafür `auto`, `SpaltenxZeilen`
 (z. B. `140x40`) oder `Zufall` entgegen. Die Timeline
 (`WinMaintenance-ConPTY_<Stempel>.log`) enthält nur die normalen
 Konsolenmeldungen; reine TUI-Fortschrittsframes (Cursor speichern/wiederherstellen
-bzw. Vollbild mit ausgeblendetem Cursor) werden ausgeblendet. Die RawANSI-Datei
+bzw. Vollbild mit ausgeblendetem Cursor) sowie reine Leerzeichen-Löschzeilen der
+PowerShell-7-Fortschrittsanzeige werden ausgeblendet. Die RawANSI-Datei
 enthält weiterhin den vollständigen, exakten Ausgabestrom einschließlich aller
 Frames.
 

@@ -668,6 +668,8 @@ Describe 'Set-MaintenanceProgressHostColor' {
             $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Black)
             $state.OriginalProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
             $state.OriginalProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkCyan)
+            # Test-Double nutzt nur Host-Farben, keine echte Palettenaenderung.
+            $state.ClassicConsolePaletteSaved | Should -Be $false
 
             Set-MaintenanceProgressHostColor -State $state -Color 'None' -PrivateData $fakeHost
             $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
@@ -813,6 +815,34 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
                     $styleVariable.Progress.MaxWidth = $originalMaxWidth
                 }
                 $script:ProgressState = $null
+            }
+        }
+
+        It 'zeichnet den Fortschritt nach der Tastenpruefung vor Skip- und Abbruchpruefungen' {
+            $repoRoot = Split-Path -Parent $PSScriptRoot
+            $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+            $loopStart = $scriptText.IndexOf('while (-not $completed) {')
+            $loopEnd = $scriptText.IndexOf('if (-not $script:watchdogDisabled -and $watchdogStopwatch', $loopStart)
+            $loopStart | Should -BeGreaterThan -1
+            $loopEnd | Should -BeGreaterThan $loopStart
+            $block = $scriptText.Substring($loopStart, $loopEnd - $loopStart)
+            $readPos = $block.IndexOf('Read-MaintenanceAbortKey')
+            $progressPos = $block.IndexOf('Write-MaintenanceProgress')
+            $skipPos = $block.IndexOf('Test-TuiSkipSoftStop')
+            $readPos | Should -BeGreaterThan -1
+            $progressPos | Should -BeGreaterThan $readPos
+            $skipPos | Should -BeGreaterThan $progressPos
+
+            foreach ($graceName in @('$abortGraceStopwatch', '$skipGraceStopwatch')) {
+                $graceStart = $scriptText.IndexOf($graceName + ' = [System.Diagnostics.Stopwatch]::StartNew()')
+                $graceStart | Should -BeGreaterThan -1
+                $graceEnd = $scriptText.IndexOf($graceName + '.Stop()', $graceStart)
+                $graceEnd | Should -BeGreaterThan $graceStart
+                $graceBlock = $scriptText.Substring($graceStart, $graceEnd - $graceStart)
+                $graceReadPos = $graceBlock.IndexOf('Read-MaintenanceAbortKey')
+                $graceProgressPos = $graceBlock.IndexOf('Write-MaintenanceProgress')
+                $graceReadPos | Should -BeGreaterThan -1
+                $graceProgressPos | Should -BeGreaterThan $graceReadPos
             }
         }
 

@@ -175,14 +175,17 @@ class TimelineFilter:
         self._saved_cursor_depth = 0
         self._cursor_hidden = False
         self._pending = ""
+        self._held_spaces = ""
+        self._line_has_text = False
 
     @property
     def suppressed(self) -> bool:
         return self._saved_cursor_depth > 0 or self._cursor_hidden
 
     def feed(self, text: str) -> str:
-        data = self._pending + text
+        data = self._held_spaces + self._pending + text
         self._pending = ""
+        self._held_spaces = ""
         out = []
         i = 0
         length = len(data)
@@ -214,6 +217,16 @@ class TimelineFilter:
                         self._cursor_hidden = True
                     elif sequence == "\x1b[?25h":
                         self._cursor_hidden = False
+                    elif sequence[-1] in ("H", "f"):
+                        # Die Fortschrittsanzeige (PowerShell 7) loescht ihre
+                        # Zeile mit Leerzeichen und positioniert den Cursor
+                        # danach per ESC[<Zeile>;1H neu. Reine Leerzeichen
+                        # dieser Loeschzeile nicht in die Timeline uebernehmen.
+                        if not self._line_has_text:
+                            k = len(out) - 1
+                            while k >= 0 and out[k] == " ":
+                                k -= 1
+                            del out[k + 1:]
                     i = j + 1
                     continue
                 if nxt == "]":
@@ -248,7 +261,20 @@ class TimelineFilter:
                 continue
             if not self.suppressed:
                 out.append(ch)
+                if ch == "\n":
+                    self._line_has_text = False
+                elif ch not in (" ", "\r"):
+                    self._line_has_text = True
             i += 1
+        # Leerzeichen am Blockende zurueckhalten: Erst der naechste Block
+        # entscheidet, ob sie Inhalt sind oder eine Loeschzeile vor einer
+        # Cursorpositionierung (die dann verworfen wird).
+        k = len(out)
+        while k > 0 and out[k - 1] == " ":
+            k -= 1
+        if k < len(out):
+            self._held_spaces = "".join(out[k:])
+            del out[k:]
         return "".join(out)
 
 

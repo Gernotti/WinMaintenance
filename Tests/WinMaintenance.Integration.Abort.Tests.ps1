@@ -36,6 +36,12 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Abbruch)' {
             $logContent | Should -Match 'Vollwartung mit Fehlercode 97 abgeschlossen'
             $logContent | Should -Match 'wegen Benutzerabbruch uebersprungen'
             $logContent | Should -Not -Match '=== SFC erledigt'
+            $logContent | Should -Match '=== Microsoft Store Updates uebersprungen \|'
+            $logContent | Should -Not -Match '=== Microsoft Store Updates erledigt'
+            $logContent | Should -Match 'Ausgefuehrt: 0, uebersprungen: 22\.'
+
+            $eventRows = @(Get-Content -LiteralPath $eventLogFile -ErrorAction SilentlyContinue)
+            @($eventRows | Where-Object { $_ -like '12202|Warning|*' }).Count | Should -Be 1
         }
         finally {
             Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue

@@ -2535,6 +2535,9 @@ function Invoke-MaintenanceStep {
         Write-Host "Schritt '$DisplayName' wegen Benutzerabbruch uebersprungen." -ForegroundColor Yellow
         Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $abortReason
         Write-MaintenanceStepEvent -Message "Schritt '$DisplayName' uebersprungen: $abortReason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+        if (-not [string]::IsNullOrWhiteSpace($DisplayName) -and -not $script:skippedSteps.Contains($DisplayName)) {
+            $script:skippedSteps.Add($DisplayName) | Out-Null
+        }
         return 0
     }
 
@@ -2545,6 +2548,9 @@ function Invoke-MaintenanceStep {
         Write-Host "Schritt '$DisplayName' wegen Ueberspringen ausgelassen; der Lauf setzt mit dem naechsten Schritt fort." -ForegroundColor Yellow
         Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $skipReason
         Write-MaintenanceStepEvent -Message "Schritt '$DisplayName' uebersprungen: $skipReason" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
+        if (-not [string]::IsNullOrWhiteSpace($DisplayName) -and -not $script:skippedSteps.Contains($DisplayName)) {
+            $script:skippedSteps.Add($DisplayName) | Out-Null
+        }
         Clear-MaintenanceSkipState
         return 0
     }
@@ -2832,6 +2838,10 @@ catch {
                 }
 
                 Read-MaintenanceAbortKey
+                # Fortschritt sofort nach der Tastaturpruefung zeichnen, damit
+                # Marker und Farbe von {S}/{R}/{n}/{c} auch dann erscheinen,
+                # wenn der folgende Abbruch-/Skip-Zweig die Schleife verlaesst.
+                try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
                 if (Test-TuiAbortHardStop -State $script:abortState) { break }
                 if (Test-TuiAbortSoftStop -State $script:abortState) { break }
                 if (Test-TuiSkipHardStop -State $script:skipState) { $skipStage = 2; break }
@@ -2858,9 +2868,6 @@ catch {
                         break
                     }
                 }
-
-                # Fortschrittsbalken weiterbewegen (Zeitschaetzung im Elternprozess).
-                try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
 
                 if (-not $script:watchdogDisabled -and $watchdogStopwatch.Elapsed.TotalMilliseconds -ge $watchdogTimeoutMs) {
                     $timedOut = $true
@@ -2909,6 +2916,7 @@ catch {
                 while (-not $process.HasExited -and $abortGraceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
                     Start-Sleep -Milliseconds 500
                     Read-MaintenanceAbortKey
+                    try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
                     if (Test-TuiAbortHardStop -State $script:abortState) { break }
                     if ([int]$script:abortState.stage -eq 0) { $abortWithdrawn = $true; break }
                 }
@@ -2940,6 +2948,7 @@ catch {
                 while (-not $process.HasExited -and $skipGraceStopwatch.Elapsed.TotalSeconds -lt $gracePeriodSeconds) {
                     Start-Sleep -Milliseconds 500
                     Read-MaintenanceAbortKey
+                    try { & $module { Write-MaintenanceProgress } } catch { Write-Verbose "Fortschritt nicht aktualisierbar: $($_.Exception.Message)" }
                     if (Test-TuiAbortHardStop -State $script:abortState) { break }
                     if (Test-TuiSkipHardStop -State $script:skipState) {
                         # Zweites 'n' waehrend der Karenz: sofort beenden.
@@ -3867,6 +3876,9 @@ $escapedExternalPlanFile = $userExternalPlanFile.Replace("'", "''")
 # Der Store-Schritt laeuft nur, wenn er im TUI aktiviert ist. Sonst wuerde
 # der Fortschritt einen Schritt mitzaehlen, den der Nutzer abgewaehlt hat.
 $storeEnabled = [bool]$script:stepEnabled['Store']
+$storeUserSkip = $false
+$storeSkipReason = ''
+$storeOutcomeWritten = $false
 
 # Benutzerabbruch: uebergeordneter Exit-Code 97 (Bereich 97 abwaerts), und
 # der letzte Schritt (Store) entfaellt ebenfalls.
@@ -3883,22 +3895,17 @@ if (Test-TuiAbortStopAfterStep -State $script:abortState) {
         if ([string]::IsNullOrWhiteSpace($abortReasonText)) {
             $abortReasonText = 'Benutzerabbruch.'
         }
-        Write-Host "Microsoft Store Updates uebersprungen: $abortReasonText" -ForegroundColor Yellow
+        $storeSkipReason = $abortReasonText
     }
 }
 
 # Ein noch offenes 'n' ueberspringt auch den Store-Schritt; danach wird die
 # Wartung normal abgeschlossen.
-$storeUserSkip = $false
-$storeSkipReason = ''
 Sync-MaintenanceSkipState
 if ($storeEnabled -and (Test-TuiSkipRequested -State $script:skipState)) {
     $storeUserSkip = $true
     $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
     $storeEnabled = $false
-    Write-Host 'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
-    Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
     Clear-MaintenanceSkipState
 }
 
@@ -3992,10 +3999,20 @@ if ($storeEnabled) {
 }
 else {
     $storeSkipMessage = if (Test-TuiAbortStopAfterStep -State $script:abortState) {
-        'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.'
+        if (-not [string]::IsNullOrWhiteSpace($storeSkipReason)) {
+            "Microsoft Store Updates wegen Benutzerabbruch uebersprungen: $storeSkipReason"
+        }
+        else {
+            'Microsoft Store Updates wegen Benutzerabbruch uebersprungen.'
+        }
     }
     elseif ($storeUserSkip) {
-        'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.'
+        if (-not [string]::IsNullOrWhiteSpace($storeSkipReason)) {
+            "Microsoft Store Updates wegen Ueberspringen ausgelassen: $storeSkipReason"
+        }
+        else {
+            'Microsoft Store Updates wegen Ueberspringen ausgelassen; die Wartung wird abgeschlossen.'
+        }
     }
     else {
         'Microsoft Store Updates uebersprungen (TUI).'
@@ -4003,15 +4020,18 @@ else {
     Write-Host "`n$storeSkipMessage" -ForegroundColor Gray
     $storeSkipMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
     Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipMessage
+    $storeEventReason = if (-not [string]::IsNullOrWhiteSpace($storeSkipReason)) { $storeSkipReason } else { $storeSkipMessage }
+    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeEventReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
     if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
         $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
     }
+    $storeUserSkip = $true
+    $storeOutcomeWritten = $true
 }
 
 $summary = $null
 $storeExitCode = 22
 $summarySeconds = $null
-$storeOutcomeWritten = $false
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
     # mit Unteroption 10 Minuten.
@@ -4028,6 +4048,10 @@ try {
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
         Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
+        if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
+            $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
+        }
+        $storeOutcomeWritten = $true
         Clear-MaintenanceSkipState
     }
 
@@ -4080,32 +4104,37 @@ try {
     $storeStopwatch.Stop()
 
     # Aeusserer Abschlussmarker des Store-Schritts (die innere
-    # 'Store-Aktualisierung' endet bereits im Kindprozess).
-    $storeOuterStatus = if ($storeUserSkip) {
-        'uebersprungen'
-    }
-    elseif ($storeExitCode -eq 0) {
-        'erledigt'
-    }
-    elseif ($ExitCode -eq 97) {
-        'abgebrochen'
-    }
-    else {
-        'gescheitert'
-    }
-    if ($storeOuterStatus -eq 'erledigt') {
-        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'erledigt' -ElapsedSeconds $storeStopwatch.Elapsed.TotalSeconds
-    }
-    else {
-        $storeOuterReason = if ($storeOuterStatus -eq 'uebersprungen') {
-            if ([string]::IsNullOrWhiteSpace($storeSkipReason)) { 'Microsoft Store Updates uebersprungen.' } else { $storeSkipReason }
+    # 'Store-Aktualisierung' endet bereits im Kindprozess). Wurde der Schritt
+    # vorab uebersprungen (TUI, 'n' oder Benutzerabbruch), ist das Ergebnis
+    # bereits oben geschrieben; ein zweiter Marker 'erledigt' waere
+    # widerspruechlich.
+    if (-not $storeOutcomeWritten) {
+        $storeOuterStatus = if ($storeUserSkip) {
+            'uebersprungen'
+        }
+        elseif ($storeExitCode -eq 0) {
+            'erledigt'
+        }
+        elseif ($ExitCode -eq 97) {
+            'abgebrochen'
         }
         else {
-            "Microsoft Store Updates beendet mit Exit-Code $storeExitCode."
+            'gescheitert'
         }
-        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $storeOuterStatus -Reason $storeOuterReason
+        if ($storeOuterStatus -eq 'erledigt') {
+            Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'erledigt' -ElapsedSeconds $storeStopwatch.Elapsed.TotalSeconds
+        }
+        else {
+            $storeOuterReason = if ($storeOuterStatus -eq 'uebersprungen') {
+                if ([string]::IsNullOrWhiteSpace($storeSkipReason)) { 'Microsoft Store Updates uebersprungen.' } else { $storeSkipReason }
+            }
+            else {
+                "Microsoft Store Updates beendet mit Exit-Code $storeExitCode."
+            }
+            Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $storeOuterStatus -Reason $storeOuterReason
+        }
+        $storeOutcomeWritten = $true
     }
-    $storeOutcomeWritten = $true
 
     # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
     # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
@@ -4160,14 +4189,14 @@ catch {
     $errorMessage = $_.Exception.Message
     Sync-MaintenanceSkipState
 
-    if (-not $storeOutcomeWritten) {
+    $isSkip = ($_.Exception -is [System.OperationCanceledException]) -or (Test-TuiSkipRequested -State $script:skipState)
+
+    if (-not $storeOutcomeWritten -and -not $storeUserSkip -and -not $isSkip) {
         $storeStopwatch.Stop()
         $catchStatus = if (Test-TuiAbortStopAfterStep -State $script:abortState) { 'abgebrochen' } else { 'gescheitert' }
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $catchStatus -Reason $errorMessage
         $storeOutcomeWritten = $true
     }
-
-    $isSkip = ($_.Exception -is [System.OperationCanceledException]) -or (Test-TuiSkipRequested -State $script:skipState)
 
     if ($storeUserSkip) {
         # Bereits als uebersprungen verbucht; der Fehler betrifft nur die
@@ -4179,9 +4208,15 @@ catch {
         $skipStage = [Math]::Max(1, [int]$script:skipState.stage)
         $storeSkipReason = Get-TuiSkipMessage -Stage $skipStage
         $storeExitCode = 0
-        Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
+        if (-not $storeOutcomeWritten) {
+            Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
+            $storeOutcomeWritten = $true
+        }
         Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 22 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
+        if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
+            $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
+        }
         Clear-MaintenanceSkipState
     }
     else {

@@ -206,7 +206,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Signaturupdate, Schnellscan; bereits laufende Schnell-/Vollpruefung wird abgewartet oder mit Warnung uebersprungen |
 | 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Spybot fehlt, Signaturupdate, Scan, Funde |
 | 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | PSWindowsUpdate fehlt (Windows-Updates übersprungen), Dienststart, Windows Update |
-| 22 | 12200 | 12201 | 12202 | 12203 | 12204 | 12205 | 12206 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg |
+| 22 | 12200 | 12201 | 12202 | 12203 | 12204 | 12205 | 12206 | Store-CLI fehlt, Suche/Installation/Nachkontrolle ohne Versionsanstieg, übersprungen/abgebrochen (TUI, `n`, Benutzerabbruch) |
 
 ### Hinweise zur Auswertung
 

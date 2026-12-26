@@ -95,7 +95,7 @@ Describe 'Invoke-LyXUpdate' {
         It 'meldet eine fehlende Installation' {
             Mock Get-LyXInstallation { $null }
 
-            $result = Invoke-LyXUpdate -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_lyx.log')
+            $result = Invoke-LyXUpdate -LogPath ((Join-Path ([IO.Path]::GetTempPath()) ('wmint_lyx_' + [guid]::NewGuid().ToString('N') + '.log')))
 
             $result.Status | Should -Be 'nicht installiert'
         }
@@ -107,7 +107,7 @@ Describe 'Invoke-LyXUpdate' {
             Mock Get-Process { @([pscustomobject]@{ ProcessName = 'LyX' }) }
             Mock Get-LyXRelease { throw 'darf nicht abgefragt werden' }
 
-            $result = Invoke-LyXUpdate -LogPath (Join-Path ([IO.Path]::GetTempPath()) 'wmint_lyx.log')
+            $result = Invoke-LyXUpdate -LogPath ((Join-Path ([IO.Path]::GetTempPath()) ('wmint_lyx_' + [guid]::NewGuid().ToString('N') + '.log')))
 
             $result.Status | Should -Be 'uebersprungen'
         }
