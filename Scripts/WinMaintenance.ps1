@@ -4461,6 +4461,55 @@ Write-Host "Zusammenfassung in $summaryRoundedSeconds Sekunden abgeschlossen, Ex
 
 Write-Host "`n=== $summary ===" -ForegroundColor Cyan
 
+# ------------------------------------------------------------
+# Debug: Remote-Linux-Erreichbarkeit am Laufende pruefen.
+# Kein Wartungsschritt: Nicht-Erreichbarkeit ist kein Fehler und
+# aendert den Exit-Code nicht. Uebersprungen bei deaktiviertem
+# Remote-Linux-Schritt, Testkontext oder fehlendem ssh.exe.
+# ------------------------------------------------------------
+if (-not $remoteLinuxSkipRequested -and $env:WINMAINTENANCE_TEST_NO_REMOTE -ne '1') {
+    $debugSshCommand = Get-Command -Name 'ssh.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $debugSshCommand) {
+        $debugLine = 'Debug Remote Linux: uebersprungen (ssh.exe wurde nicht gefunden).'
+        $debugLine | Write-MaintenanceStepLog -LogPath $session.LogPath
+    }
+    else {
+        try {
+            $debugResults = @(Test-RemoteLinuxReachability -TimeoutSeconds 20)
+            $debugLines = @()
+            foreach ($debugResult in $debugResults) {
+                if ([bool]$debugResult.Reachable) {
+                    $detailParts = @()
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.BootId)) { $detailParts += "Boot-ID $($debugResult.BootId)" }
+                    if ($null -ne $debugResult.UptimeSeconds) { $detailParts += "Uptime $($debugResult.UptimeSeconds) s" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.Kernel)) { $detailParts += "Kernel $($debugResult.Kernel)" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.SystemState)) { $detailParts += "Systemzustand $($debugResult.SystemState)" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.Temperature)) { $detailParts += "Temperatur $($debugResult.Temperature)" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.Throttled)) { $detailParts += "Throttling $($debugResult.Throttled)" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.FailedUnits)) { $detailParts += "Fehlgeschlagene Einheiten: $($debugResult.FailedUnits)" }
+                    if (-not [string]::IsNullOrWhiteSpace([string]$debugResult.JournalErrors)) { $detailParts += "Journal-Fehler: $($debugResult.JournalErrors)" }
+                    $debugLine = "Debug Remote Linux: $($debugResult.DisplayName) erreichbar ($($detailParts -join '; ')); $($debugResult.Message)"
+                    Write-Host $debugLine -ForegroundColor Green
+                }
+                else {
+                    $debugLine = "Debug Remote Linux: $($debugResult.DisplayName) nicht erreichbar ($($debugResult.Message)). Kein Fehler - Geraet ggf. ausgeschaltet."
+                    Write-Host $debugLine -ForegroundColor Yellow
+                }
+                $debugLine | Write-MaintenanceStepLog -LogPath $session.LogPath
+                $debugLines += $debugLine
+            }
+            if ($debugLines.Count -gt 0) {
+                Write-MaintenanceStepEvent -Message ($debugLines -join ' | ') -EventID 2020 -Type Information
+            }
+        }
+        catch {
+            $debugErrorLine = "Debug Remote Linux: Pruefung fehlgeschlagen: $($_.Exception.Message)"
+            $debugErrorLine | Write-MaintenanceStepLog -LogPath $session.LogPath
+            Write-Verbose $debugErrorLine
+        }
+    }
+}
+
 if ($pendingRebootState.Pending) {
     $pendingRebootSummary = "Neustart ausstehend: $($pendingRebootState.Reasons -join ', '). Ein Neustart vor dem naechsten Lauf wird empfohlen."
     Write-Host $pendingRebootSummary -ForegroundColor Yellow

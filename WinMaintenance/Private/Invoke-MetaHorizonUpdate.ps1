@@ -25,8 +25,13 @@
         'Software\Software'), wird der Anbieter uebersprungen, damit keine
         Benutzersitzung beendet wird. Waehrend der Wartezeit blendet
         Wait-GameLauncherIdle die Fenster im Sekundentakt aus
-        (-HideWindows). Beendet werden nur Prozesse, die dieser Lauf selbst
-        gestartet hat (Client, OVRLibrarian und OVRServer_x64).
+        (-HideWindows). Beendet werden nur UI-Prozesse, die dieser Lauf
+        selbst gestartet hat (Client, OVRLibrarian, OculusDash,
+        OculusClient und RemoteDesktopCompanion). OVRServer_x64 bleibt
+        bewusst unangetastet: Der Dienst OVRService startet ihn nach einem
+        Beenden sofort neu und startet dabei Client.exe sichtbar erneut.
+        Nach dem Beenden blendet ein kurzer Nachlauf neu gestartete
+        UI-Prozesse aus und beendet sie erneut.
 
     .PARAMETER TimeoutMinutes
         Hoechste Wartezeit in Minuten.
@@ -212,8 +217,25 @@
         throw
     }
     finally {
-        $stopped = Stop-StartedProcess -ProcessName @('Client', 'OVRLibrarian', 'OVRServer_x64') -StartedAfter $started
-        if (($stopped.Closed + $stopped.Forced) -gt 0) {
+        $cleanupNames = @('Client', 'OVRLibrarian', 'OculusDash', 'OculusClient', 'RemoteDesktopCompanion')
+        $closedTotal = 0
+        $forcedTotal = 0
+        # OVRServer_x64 bleibt dem Dienst ueberlassen: Ein Beenden startet den
+        # Dienst neu, der OVRServer_x64 und kurz danach ein sichtbares
+        # Client.exe erneut startet. Deshalb nur UI-Prozesse beenden und in
+        # einem kurzen Nachlauf neu auftauchende Fenster erneut ausblenden
+        # und beenden.
+        for ($attempt = 0; $attempt -lt 4; $attempt++) {
+            Hide-GameLauncherWindow -ProcessName $cleanupNames | Out-Null
+            $stopped = Stop-StartedProcess -ProcessName $cleanupNames -StartedAfter $started
+            $closedTotal += [int]$stopped.Closed
+            $forcedTotal += [int]$stopped.Forced
+            if ($attempt -lt 3) {
+                Start-Sleep -Milliseconds 750
+            }
+        }
+        Hide-GameLauncherWindow -ProcessName $cleanupNames | Out-Null
+        if (($closedTotal + $forcedTotal) -gt 0) {
             'Meta Horizon Link beendet.' | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
     }

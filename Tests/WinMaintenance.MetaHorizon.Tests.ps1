@@ -184,6 +184,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 90; TimedOut = $false; SawProcess = $true } }
+            Mock Hide-GameLauncherWindow { 0 }
             Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 1; Forced = 0 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Complete-MaintenanceStep { }
@@ -201,9 +202,13 @@ Describe 'Invoke-MetaHorizonUpdate' {
                     ($LogPath -contains (Join-Path $logDir 'OVRLibraryService.log')) -and
                     $IoNoiseThresholdBytes -eq 65536
                 }
-                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter {
+                Should -Invoke Hide-GameLauncherWindow -Times 5 -Exactly -Scope It -ParameterFilter {
+                    $ProcessName -contains 'Client' -and $ProcessName -contains 'RemoteDesktopCompanion'
+                }
+                Should -Invoke Stop-StartedProcess -Times 4 -Exactly -Scope It -ParameterFilter {
                     $ProcessName -contains 'Client' -and $ProcessName -contains 'OVRLibrarian' -and
-                    $ProcessName -contains 'OVRServer_x64'
+                    $ProcessName -contains 'OculusDash' -and $ProcessName -contains 'OculusClient' -and
+                    $ProcessName -contains 'RemoteDesktopCompanion' -and ($ProcessName -notcontains 'OVRServer_x64')
                 }
                 Should -Invoke Complete-MaintenanceStep -Times 1 -Exactly
                 $content = Get-Content -LiteralPath $logFile -Raw
@@ -231,6 +236,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             Mock Get-MetaHorizonLibraryApplication { @() }
             Mock Start-Process { }
             Mock Wait-GameLauncherIdle { [pscustomobject]@{ ElapsedSeconds = 186; TimedOut = $true; SawProcess = $true } }
+            Mock Hide-GameLauncherWindow { 0 }
             Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 1 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Complete-MaintenanceStep { }
@@ -243,9 +249,12 @@ Describe 'Invoke-MetaHorizonUpdate' {
                 Should -Invoke Wait-GameLauncherIdle -Times 1 -Exactly -Scope It -ParameterFilter {
                     $TimeoutMinutes -eq 3 -and $IoNoiseThresholdBytes -eq 65536 -and $HideWindows -eq $true
                 }
-                Should -Invoke Stop-StartedProcess -Times 1 -Exactly -Scope It -ParameterFilter {
-                    $ProcessName -contains 'OVRServer_x64' -and $ProcessName -contains 'Client'
+                Should -Invoke Stop-StartedProcess -Times 4 -Exactly -Scope It -ParameterFilter {
+                    $ProcessName -contains 'Client' -and $ProcessName -contains 'OVRLibrarian' -and
+                    $ProcessName -contains 'OculusDash' -and $ProcessName -contains 'OculusClient' -and
+                    $ProcessName -contains 'RemoteDesktopCompanion' -and ($ProcessName -notcontains 'OVRServer_x64')
                 }
+                Should -Invoke Hide-GameLauncherWindow -Times 5 -Exactly -Scope It
                 Should -Invoke Write-MaintenanceEvent -Times 1 -Exactly -Scope It -ParameterFilter {
                     $EventID -eq 10805 -and $Type -eq [System.Diagnostics.EventLogEntryType]::Warning -and $Message -match 'Zeitlimit nach 03:06 erreicht'
                 }
@@ -273,6 +282,7 @@ Describe 'Invoke-MetaHorizonUpdate' {
             Mock Get-MetaHorizonCoreState { $null }
             Mock Get-MetaHorizonLibraryApplication { @() }
             Mock Start-Process { throw 'Start kaputt' }
+            Mock Hide-GameLauncherWindow { 0 }
             Mock Stop-StartedProcess { [pscustomobject]@{ Closed = 0; Forced = 0 } }
             Mock Start-MaintenanceStep { New-Object System.Diagnostics.Stopwatch }
             Mock Write-MaintenanceLogSection { }

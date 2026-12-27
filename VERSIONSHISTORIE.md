@@ -1,9 +1,24 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 26. Dezember 2026 · Aktuelle Version: 0.69.0
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.0 - 2026-12-27
+
+### Neues Feature
+
+- **Debug-Erreichbarkeit der Remote-Linux-Geräte am Laufende:** Neue öffentliche Funktion `Test-RemoteLinuxReachability`. Sie prüft die bekannten Geräte (`RPi3` = `pi3`, `RPi5` = `docker`) nach der Zusammenfassung und vor einer Shutdown-/Neustart-Anforderung noch einmal per SSH im `BatchMode` (ohne sudo und ohne Passwortabfrage). Je Gerät werden Boot-ID, Uptime, Kernel, Systemzustand, Temperatur, Throttling, fehlgeschlagene Einheiten und die letzten Journal-Fehlerzeilen bestmöglich gesammelt. Nicht-Erreichbarkeit ist kein Fehler, ändert den Exit-Code nicht und wird als gelbe Debug-Zeile im Tageslog sowie als generisches Info-Ereignis 2020 protokolliert. Die Prüfung entfällt bei `-SkipRemoteLinuxUpdate`, im Testkontext und ohne `ssh.exe`.
+
+### Fehlerbehebungen
+
+- **Meta Horizon Link sichtbar und nicht beendet:** `Client.exe` ist eine Electron-Anwendung und zeigt ihr Fenster trotz `-WindowStyle Hidden` später selbst. Zudem beendete das Aufräumen `OVRServer_x64`; der Dienst `OVRService` startete ihn sofort neu und startete dabei nach dem Aufräumen einen sichtbaren `Client.exe`. `Invoke-MetaHorizonUpdate` blendet die UI-Fenster während und nach der Wartezeit aus und beendet nur die selbst gestarteten UI-Prozesse (`Client`, `OVRLibrarian`, `OculusDash`, `OculusClient`, `RemoteDesktopCompanion`) in einem kurzen Nachlauf mehrfach; `OVRServer_x64` bleibt unangetastet.
+- **Lokaler `/rekorder`-Befehl:** Rohargumente werden eindeutig ausgegeben und unabhängig von Groß-/Kleinschreibung ausgewertet; vor dem echten Start prüft `-DryRun` die gewählte Engine. Läufe starten immer mit `-NoWait`, damit sich die Shell nach dem Lauf selbst beendet.
+
+### Tests und Doku
+
+- Neue Tests für `Test-RemoteLinuxReachability` (erreichbar, nicht erreichbar, Zeitlimit, nicht startbarer SSH-Prozess, beide Geräte) und die Verdrahtung am Laufende; Meta-Horizon-Tests für den Nachlauf ohne `OVRServer_x64` angepasst; EventID-Test um 2020 erweitert und `EVENTIDS.md`, `README.md` sowie Manifest-ReleaseNotes aktualisiert. Deploy-Bundle 0.70.0 neu erzeugt.
 
 ## 0.69.0 - 2026-12-26
 

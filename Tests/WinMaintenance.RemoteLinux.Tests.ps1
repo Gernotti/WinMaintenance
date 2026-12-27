@@ -82,6 +82,114 @@ Describe 'Invoke-RemoteLinuxSshScript' {
     }
 }
 
+Describe 'Test-RemoteLinuxReachability' {
+    InModuleScope WinMaintenance {
+        It 'liefert bei erreichbarem Geraet Boot-ID, Uptime und Diagnosedaten ohne sudo' {
+            $script:probeCall = $null
+            Mock Invoke-RemoteLinuxSshProcess {
+                param($SshAlias, $RemoteCommand, $StandardInput, $TimeoutSeconds)
+                $script:probeCall = [pscustomobject]@{
+                    SshAlias = $SshAlias
+                    RemoteCommand = $RemoteCommand
+                    StandardInput = $StandardInput
+                    TimeoutSeconds = $TimeoutSeconds
+                }
+                [pscustomobject]@{
+                    Started = $true
+                    ExitCode = 0
+                    Output = "BOOT_ID=abc-123`nUPTIME_SECONDS=3600.5`nKERNEL=6.18.65+rpt-rpi-2712`nSYSTEM_STATE=running`nTEMPERATURE=temp=47.5'C`nTHROTTLED=throttled=0x0`nFAILED_UNITS_BEGIN`nsvc foo failed`nFAILED_UNITS_END`nJOURNAL_BEGIN`nline one`nline two`nJOURNAL_END`n"
+                    ErrorOutput = ''
+                    TimedOut = $false
+                    ElapsedSeconds = 0.5
+                }
+            }
+
+            $result = @(Test-RemoteLinuxReachability -DeviceId 'RPi5' -TimeoutSeconds 15)
+
+            $result.Count | Should -Be 1
+            $result[0].DeviceId | Should -Be 'RPi5'
+            $result[0].DisplayName | Should -Be 'Raspberry Pi 5 (docker)'
+            $result[0].SshAlias | Should -Be 'docker'
+            $result[0].Reachable | Should -Be $true
+            $result[0].Status | Should -Be 'erreichbar'
+            $result[0].BootId | Should -Be 'abc-123'
+            $result[0].UptimeSeconds | Should -Be 3600.5
+            $result[0].Kernel | Should -Be '6.18.65+rpt-rpi-2712'
+            $result[0].SystemState | Should -Be 'running'
+            $result[0].Temperature | Should -Be "47.5'C"
+            $result[0].Throttled | Should -Be '0x0'
+            $result[0].FailedUnits | Should -Be 'svc foo failed'
+            $result[0].JournalErrors | Should -Be 'line one | line two'
+            $script:probeCall.SshAlias | Should -Be 'docker'
+            $script:probeCall.TimeoutSeconds | Should -Be 15
+            $script:probeCall.RemoteCommand | Should -Match 'BOOT_ID'
+            $script:probeCall.RemoteCommand | Should -Match 'journalctl'
+            $script:probeCall.RemoteCommand | Should -Not -Match 'sudo'
+        }
+
+        It 'meldet ein nicht erreichbares Geraet ohne Ausnahme als nicht erreichbar' {
+            Mock Invoke-RemoteLinuxSshProcess {
+                [pscustomobject]@{
+                    Started = $true
+                    ExitCode = 255
+                    Output = ''
+                    ErrorOutput = 'ssh: Could not resolve hostname ras02-pi5.local: Der angegebene Host ist unbekannt.'
+                    TimedOut = $false
+                    ElapsedSeconds = 2.4
+                }
+            }
+
+            $result = @(Test-RemoteLinuxReachability -DeviceId 'RPi5')
+
+            $result.Count | Should -Be 1
+            $result[0].Reachable | Should -Be $false
+            $result[0].Status | Should -Be 'nicht erreichbar'
+            $result[0].Message | Should -Match 'Could not resolve hostname'
+            $result[0].BootId | Should -Be ''
+            $result[0].ElapsedSeconds | Should -Be 2.4
+        }
+
+        It 'meldet ein Zeitlimit als nicht erreichbar' {
+            Mock Invoke-RemoteLinuxSshProcess {
+                [pscustomobject]@{ Started = $true; ExitCode = 255; Output = ''; ErrorOutput = ''; TimedOut = $true; ElapsedSeconds = 20 }
+            }
+
+            $result = @(Test-RemoteLinuxReachability -DeviceId 'RPi3' -TimeoutSeconds 20)
+
+            $result[0].Reachable | Should -Be $false
+            $result[0].Message | Should -Match 'Zeitlimit von 20 Sekunden'
+        }
+
+        It 'meldet einen nicht startbaren SSH-Prozess als nicht erreichbar' {
+            Mock Invoke-RemoteLinuxSshProcess {
+                [pscustomobject]@{ Started = $false; ExitCode = 127; Output = ''; ErrorOutput = 'ssh.exe wurde nicht gefunden.'; TimedOut = $false; ElapsedSeconds = 0 }
+            }
+
+            $result = @(Test-RemoteLinuxReachability -DeviceId 'RPi5')
+
+            $result[0].Reachable | Should -Be $false
+            $result[0].Message | Should -Match 'nicht startbar'
+            $result[0].Message | Should -Match 'ssh.exe wurde nicht gefunden'
+        }
+
+        It 'prueft ohne DeviceId beide bekannten Geraete' {
+            $script:probeAliases = @()
+            Mock Invoke-RemoteLinuxSshProcess {
+                param($SshAlias, $RemoteCommand, $StandardInput, $TimeoutSeconds)
+                $null = $RemoteCommand, $StandardInput, $TimeoutSeconds
+                $script:probeAliases += $SshAlias
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = "BOOT_ID=x`n"; ErrorOutput = ''; TimedOut = $false; ElapsedSeconds = 0.2 }
+            }
+
+            $results = @(Test-RemoteLinuxReachability)
+
+            $results.Count | Should -Be 2
+            ($results | ForEach-Object { $_.DeviceId }) -join ',' | Should -Be 'RPi3,RPi5'
+            ($script:probeAliases -join ',') | Should -Be 'pi3,docker'
+        }
+    }
+}
+
 Describe 'Confirm-RemoteLinuxSudoCredential' {
     InModuleScope WinMaintenance {
         It 'erkennt NOPASSWD ohne Passwortdatei' {
@@ -452,6 +560,19 @@ Describe 'Wartungsskript: Remote-Linux-Verdrahtung' {
         $text.Contains("Update-RemoteLinuxSystem -DeviceId `$remoteDeviceIds") | Should -Be $true
         $text.Contains('-ForceReboot:$script:remoteLinuxRebootForce') | Should -Be $true
         $text.Contains('-SkipRemoteLinuxUpdate') | Should -Be $true
+    }
+
+    It 'prueft am Laufende die Remote-Linux-Erreichbarkeit als Debug ohne Exit-Code-Aenderung' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptPath = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+
+        $debugCall = $text.IndexOf('Test-RemoteLinuxReachability -TimeoutSeconds 20')
+        $debugCall | Should -BeGreaterThan $text.IndexOf('Write-Host "`n=== $summary ==="')
+        $debugCall | Should -BeLessThan $text.IndexOf('# Shutdown oder Neustart nach der Vollwartung')
+        $text.Contains('Write-MaintenanceStepEvent -Message ($debugLines -join '' | '') -EventID 2020 -Type Information') | Should -Be $true
+        $text.Contains("`$remoteLinuxSkipRequested -and `$env:WINMAINTENANCE_TEST_NO_REMOTE -ne '1'") | Should -Be $true
+        $text.Contains('Kein Fehler - Geraet ggf. ausgeschaltet.') | Should -Be $true
     }
 
     It 'enthaelt die Konfigurationsschluessel remoteLinuxRPi3, remoteLinuxRPi5, remoteLinuxReboot und remoteLinuxRebootForce' {

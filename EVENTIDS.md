@@ -69,6 +69,7 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 | 2017 | Warning | Neustart ausstehend (Component Based Servicing, Windows Update oder eine echte Umbenennung in PendingFileRenameOperations); ein Neustart vor dem nächsten Lauf wird empfohlen. Reine Löschvormerkungen ohne Ziel zählen nicht. Der Hinweis erscheint vor dem Start im TUI, außerdem im Log und in der Zusammenfassung | `Test-PendingReboot` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
 | 2018 | Warning | Windows-Servicing ist aktiv: offene CBS-Pakete oder -Sitzungen, `HangDetect`, haengender `wuauserv`, oder `DismHost`/`TiWorker`/`TrustedInstaller` mit frischer Logzeile im Aktivitaetsfenster. SFC ScanNow, DISM, der zweite SFC-Durchlauf und die DISM WinSxS-Bereinigung werden fuer diesen Lauf deaktiviert; die gespeicherte Auswahl bleibt erhalten | `Get-ServicingState` in `WinMaintenance/Private`, `TUI/TUI.ps1`, `Scripts/WinMaintenance.ps1` |
 | 2019 | Warning | Windows-Servicing-Hinweis ohne Sperre: verwaister `DismHost` ohne frische DISM-Logzeile, `TiWorker`/`TrustedInstaller` ohne frische CBS-Logzeile oder laufende Update-Orchestrierung. SFC/DISM bleiben ausfuehrbar | `Get-ServicingState` in `WinMaintenance/Private`, `Scripts/WinMaintenance.ps1` |
+| 2020 | Information | Debug: Remote-Linux-Erreichbarkeit am Laufende (auch Nicht-Erreichbarkeit, kein Fehler, Exit-Code unveraendert) | `Test-RemoteLinuxReachability` in `Scripts/WinMaintenance.ps1` |
 
 ## 2. Reguläre Exit-Codes
 

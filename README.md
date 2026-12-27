@@ -259,7 +259,7 @@ Für unbeaufsichtigte Läufe (Task Scheduler, Skripte) gibt es Schalter:
 | `-IncludeAllOptions` | Schaltet zusammen mit `-AllSteps` die optionalen Zusatz-Unteroptionen ein (ohne UAC bleiben die erhöhten aus). |
 | `-SkipElevation` | Erzwingt den eingeschränkten Benutzermodus ohne UAC-Abfrage. Der TUI-Ablauf (Countdown, Auswahl, WSL-Abfrage) bleibt unverändert. |
 | `-SkipWslUpdate` | Sperrt das Ubuntu-Update; es wird kein WSL-sudo-Passwort geprüft oder abgefragt. Frei mit allen anderen Optionen kombinierbar. |
-| `-SkipRemoteLinuxUpdate` | Sperrt die Aktualisierung der Remote-Linux-Geräte; es wird weder eine SSH-Verbindung geprüft noch ein sudo-Passwort abgefragt. Frei mit allen anderen Optionen kombinierbar. |
+| `-SkipRemoteLinuxUpdate` | Sperrt die Aktualisierung der Remote-Linux-Geräte; es wird weder eine SSH-Verbindung geprüft noch ein sudo-Passwort abgefragt; auch die Debug-Erreichbarkeitsprüfung am Laufende entfällt. Frei mit allen anderen Optionen kombinierbar. |
 | `-NoPasswordPrompt` | Prüft nur vorhandene WSL- und Remote-Linux-Passwörter. Fehlt ein gültiger Zugang oder ist er falsch, werden das Ubuntu-Update bzw. das betroffene Remote-Gerät ohne jede Abfrage übersprungen. Frei kombinierbar. |
 | `-DisableWatchdog` | Deaktiviert den Watchdog für diesen Lauf. Kein Schritt wird wegen einer Zeitüberschreitung abgebrochen; im TUI sind die Timeout-Werte ausgegraut und nicht änderbar. Während des Laufs schaltet die Taste `t` denselben Modus ein und wieder aus. |
 | `-ConfigAction <Reset\|Backup\|Swap>` | Führt eine Konfigurationsaktion aus und beendet das Skript: `Reset` löscht `WinMaintenance.json` (Verhalten wie eine fehlende Datei), `Backup` kopiert sie nach `WinMaintenance.json-bak`, `Swap` tauscht beide. |
@@ -736,6 +736,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
 | `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
 | `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
+| `Test-RemoteLinuxReachability` | Debug am Laufende: Remote-Linux-Geräte per SSH (BatchMode, ohne sudo/Passwortabfrage) auf Erreichbarkeit prüfen und bestmöglich Boot-ID, Uptime, Kernel, Systemzustand, Temperatur, Throttling, fehlgeschlagene Einheiten und letzte Journal-Fehlerzeilen sammeln; Nicht-Erreichbarkeit ist kein Fehler |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan`; wartet auf eine laufende Schnellpruefung (`-ExistingScanWaitMinutes`, Standard 4) |
 | `Update-Spybot`               | Spybot-Signaturen und Programm aktualisieren; optional System-Scan mit Bereinigung (erhöht); Update und Scan getrennt abwählbar (`-SkipSignatureUpdate`) |
 | `Update-ArtCraftApplication`  | ArtCraft-Suite inklusive ArtCraft selbst, Launcher und darüber installierte Programme headless über MSI aktualisieren (erhöht, eine UAC-Abfrage) |
@@ -1385,7 +1386,12 @@ Librarian-Fenster während der Wartezeit aus, beobachtet zusätzlich
 `%LOCALAPPDATA%\Oculus\OVRLibrarian.log` und `OVRLibraryService.log` und
 ignoriert kleine E/A-Änderungen des weiterlaufenden Clients als
 Hintergrundrauschen (`-IoNoiseThresholdBytes 65536`). Ein Zeitlimit wird als
-Warnung (EventID 10805) protokolliert.
+Warnung (EventID 10805) protokolliert. `Client.exe` ist eine
+Electron-Anwendung, die ihr Fenster trotz `-WindowStyle Hidden` später selbst
+zeigt; deshalb blendet der Nachlauf die Fenster der UI-Prozesse aus und beendet
+sie. `OVRServer_x64` wird bewusst **nicht** beendet: Der Dienst `OVRService`
+startet ihn sonst sofort neu und startet dabei `Client.exe` sichtbar erneut
+(beobachtet am 27.12.2026).
 Vorher und nachher liest der Anbieter das Kern-Manifest
 `Manifests\oculus-client.json` (Rückfall `Support\oculus-client\version`) und
 alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
@@ -1393,7 +1399,9 @@ alle Anwendungsmanifeste unter `Software\Manifests\*.json` (ohne `.mini`).
 `Kern aktualisiert: ... -> ...` bzw. `Bibliothek aktualisiert: <App> (alt -> neu)`;
 die Abschlusszeile nennt `Kern aktualisiert/unveraendert; Bibliothek: X von Y
 Anwendungen aktualisiert`. Beendet werden nur die von diesem Lauf gestarteten
-Prozesse `Client`, `OVRLibrarian` und `OVRServer_x64`.
+UI-Prozesse `Client`, `OVRLibrarian`, `OculusDash`, `OculusClient` und
+`RemoteDesktopCompanion`; ein kurzer Nachlauf blendet neu auftauchende Fenster
+aus und beendet sie erneut.
 
 **SideQuest:** Die Installation wird über den Deinstallationseintrag
 (`DisplayName` beginnt mit `SideQuest`) oder den Standardpfad
@@ -1714,8 +1722,10 @@ Die ConPTY-Konsole startet standardmäßig in der aktuellen Fenstergröße
 **Startgröße** vorgeben: Sie bleibt aktiv, bis sich die Größe des sichtbaren
 Fensters tatsächlich ändert; danach folgt der Recorder wieder dem Fenster.
 Bei Plain-Aufzeichnung (auch automatischem Rückfall) wirkt die Startgröße
-nicht. Der lokale Befehl `/rekorder` nimmt dafür `auto`, `SpaltenxZeilen`
-(z. B. `140x40`) oder `Zufall` entgegen. Die Timeline
+nicht. Der lokale Befehl `/rekorder` nimmt `PS7`/`PS5`, `Elevated`/`Unelevated`,
+`Repo`/`Deploy` sowie für die Größe `auto`, `SpaltenxZeilen` (z. B. `140x40`)
+oder `Zufall` entgegen; Groß-/Kleinschreibung ist egal. Er startet immer mit
+`-NoWait`, damit sich das Fenster nach dem Lauf selbst beendet. Die Timeline
 (`WinMaintenance-ConPTY_<Stempel>.log`) enthält nur die normalen
 Konsolenmeldungen; reine TUI-Fortschrittsframes (Cursor speichern/wiederherstellen
 bzw. Vollbild mit ausgeblendetem Cursor) sowie reine Leerzeichen-Löschzeilen der
@@ -2290,6 +2300,17 @@ apt-get -y autoclean
   Header-/Kbuild-Pakete, Status nach der Aktualisierung, Boot-ID und
   Neustartbedarf im Tageslog. Die Geräte-Unterpunkte erscheinen im zweiten
   Fortschrittsbalken.
+- **Debug am Laufende:** Nach der Zusammenfassung und vor einer eventuellen
+  Shutdown-/Neustart-Anforderung prüft `Test-RemoteLinuxReachability` alle
+  bekannten Remote-Linux-Geräte noch einmal per SSH im BatchMode (ohne sudo und
+  ohne Passwortabfrage). Je Gerät werden Erreichbarkeit, SSH-Meldung,
+  Boot-ID, Uptime, Kernel, Systemzustand, Temperatur, Throttling,
+  fehlgeschlagene Einheiten und die letzten Journal-Fehlerzeilen bestmöglich
+  protokolliert. Ein Gerät, das zu diesem Zeitpunkt nicht erreichbar ist, ist
+  **kein Fehler** und ändert den Exit-Code nicht (z. B. ausgeschaltet); die
+  Zeile erscheint gelb im Tageslog und als Info-Ereignis 2020 im EventLog.
+  Die Prüfung entfällt bei `-SkipRemoteLinuxUpdate`, im Testkontext
+  (`WINMAINTENANCE_TEST_NO_REMOTE=1`) und ohne `ssh.exe`.
 
 ### Rechtekontexte
 
