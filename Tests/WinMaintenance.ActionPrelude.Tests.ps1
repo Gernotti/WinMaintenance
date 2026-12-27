@@ -57,12 +57,57 @@ Describe 'Get-MaintenanceActionPrelude' {
             $result[0].Literal | Should -Be "@('winget:Anki.Anki', 'libre''office')"
         }
 
+        It 'uebernimmt Benutzerskripte als Objektarray mit Umlauten und Maskierung' {
+            $scripts = @(
+                [pscustomobject]@{
+                    name = 'StartMenüCleaner'
+                    path = '%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1'
+                    admin = $true
+                    enabled = $true
+                    parameters = '-Repair -Backup'
+                },
+                [pscustomobject]@{
+                    name = "O'Brien"
+                    path = 'C:\Temp\a.ps1'
+                    admin = $false
+                    enabled = $false
+                    parameters = ''
+                }
+            )
+            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { Invoke-UserScript -Scripts @($script:userScripts) } -Values @{ userScripts = $scripts })
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'userScripts'
+            $result[0].TypeName | Should -Be 'Object[]'
+            $expectedLiteral = @'
+@([pscustomobject]@{ name = 'StartMenüCleaner'; path = '%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1'; admin = $true; enabled = $true; parameters = '-Repair -Backup' }, [pscustomobject]@{ name = 'O''Brien'; path = 'C:\Temp\a.ps1'; admin = $false; enabled = $false; parameters = '' })
+'@
+            $expectedLiteral = $expectedLiteral.Trim()
+            $result[0].Literal | Should -Be $expectedLiteral
+
+            # Das Literal muss im Kindprozess wieder einen nutzbaren Objekt-Array ergeben.
+            $literalFactory = [scriptblock]::Create($result[0].Literal)
+            $recreated = @(& $literalFactory)
+            $recreated.Count | Should -Be 2
+            $recreated[0].name | Should -Be 'StartMenüCleaner'
+            $recreated[0].admin | Should -Be $true
+            $recreated[0].enabled | Should -Be $true
+            $recreated[1].name | Should -Be "O'Brien"
+            $recreated[1].parameters | Should -Be ''
+        }
+
+        It 'uebernimmt verschachtelte Dictionaries als PSCustomObject' {
+            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:config } -Values @{ config = @{ aktiv = $true; werte = @(1, 'zwei') } })
+
+            $result[0].Literal | Should -Be '[pscustomobject]@{ aktiv = $true; werte = @(1, ''zwei'') }'
+        }
+
         It 'meldet nicht uebertragbare Typen ohne Literal' {
-            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:options } -Values @{ options = @{ a = 1 } })
+            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:options } -Values @{ options = [guid]::NewGuid() })
 
             $result.Count | Should -Be 1
             $result[0].Literal | Should -BeNullOrEmpty
-            $result[0].TypeName | Should -Be 'Hashtable'
+            $result[0].TypeName | Should -Be 'Guid'
         }
 
         It 'uebernimmt jede Variable nur einmal' {

@@ -1,9 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.0
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.1
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.1 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Benutzereigene Skripts erreichen den Kindprozess wieder:** `Get-MaintenanceActionPrelude` kann jetzt Arrays aus einfachen Objekten (`PSCustomObject`/Dictionaries mit Wahrheitswerten, Zahlen, Zeichenketten, `$null` und verschachtelten Werten) als PowerShell-Literal serialisieren. Dafür wurde der private Helfer `ConvertTo-MaintenancePowerShellLiteral` eingeführt. `$script:userScripts` wird damit vollständig an den Watchdog-Kindprozess übergeben; `Invoke-UserScript` führt die konfigurierten Skripte wieder aus, statt mit „Keine benutzereigenen Skripte aktiviert“ zu enden. Die Warnung „Skriptvariable 'userScripts' (Typ Object[]) kann nicht in den Kindprozess übernommen werden“ entfällt. String-Arrays wie `additionalProgramsDisabled` bleiben unverändert unterstützt.
+
+### Tests und Doku
+
+- `Tests/WinMaintenance.ActionPrelude.Tests.ps1` um Objektarray mit Umlauten und Maskierung, Wiederherstellung im Kindprozess, verschachtelte Dictionaries und nicht übertragbare Typen erweitert; Manifest-ReleaseNotes, `README.md` und Deploy-Bundle 0.70.1 aktualisiert.
 
 ## 0.70.0 - 2026-12-27
 

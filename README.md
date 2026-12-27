@@ -1749,7 +1749,9 @@ erlaubt. Initial eingetragen ist `StartMenüCleaner` mit
 Admin-Rechten und den Parametern `-Repair -Backup`.
 
 `Invoke-UserScript` startet jedes aktivierte Skript in einem eigenen Prozess im
-Skriptverzeichnis mit einem Zeitlimit von 10 Minuten. Unterstützt werden `.ps1`
+Skriptverzeichnis mit einem Zeitlimit von 10 Minuten. Die Liste `userScripts`
+wird über `Get-MaintenanceActionPrelude` als Objektarray vollständig in den
+Watchdog-Kindprozess übernommen. Unterstützt werden `.ps1`
 (laufende PowerShell-Engine), `.cmd`/`.bat` (`cmd.exe`) sowie `.vbs`, `.vbe`,
 `.js`, `.jse`, `.wsf` und `.wsh` (`cscript.exe`); andere Endungen, fehlende
 Dateien und Verknüpfungen werden mit Warnung abgelehnt. Die optionalen

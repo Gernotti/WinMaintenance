@@ -16,10 +16,11 @@
         geschrieben werden. Damit wirken Unteroptionen wie 'spybotScan' oder
         'windowsUpdateCacheClear' auch im Kindprozess.
 
-        Unterstuetzt werden Wahrheitswerte, Zahlen und Zeichenketten. Fuer
-        andere Typen bleibt Literal leer; der Aufrufer protokolliert das als
-        Warnung, weil die Variable im Kindprozess dann nicht zur Verfuegung
-        steht.
+        Unterstuetzt werden Wahrheitswerte, Zahlen, Zeichenketten, Arrays und
+        einfache Objekte (z. B. PSCustomObject fuer userScripts), auch
+        verschachtelt. Fuer andere Typen bleibt Literal leer; der Aufrufer
+        protokolliert das als Warnung, weil die Variable im Kindprozess dann
+        nicht zur Verfuegung steht.
 
     .PARAMETER ScriptBlock
         Die Aktion, die im Kindprozess ausgefuehrt wird.
@@ -63,28 +64,11 @@
         $value = $Values[$name]
         $typeName = if ($null -eq $value) { 'null' } else { $value.GetType().Name }
         $literal = $null
-
-        if ($null -eq $value) {
-            $literal = '$null'
+        try {
+            $literal = ConvertTo-MaintenancePowerShellLiteral -Value $value
         }
-        elseif ($value -is [bool]) {
-            if ($value) { $literal = '$true' } else { $literal = '$false' }
-        }
-        elseif ($value -is [int] -or $value -is [long] -or $value -is [int16] -or
-            $value -is [byte] -or $value -is [double] -or $value -is [single] -or
-            $value -is [decimal]) {
-            $literal = [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0}', $value)
-        }
-        elseif ($value -is [string]) {
-            $literal = "'" + $value.Replace("'", "''") + "'"
-        }
-        elseif ($value -is [System.Array]) {
-            $arrayItems = @($value)
-            $stringItems = @($arrayItems | Where-Object { $_ -is [string] })
-            if ($stringItems.Count -eq $arrayItems.Count) {
-                $formattedItems = @($arrayItems | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" })
-                $literal = '@(' + ($formattedItems -join ', ') + ')'
-            }
+        catch {
+            $literal = $null
         }
 
         $result += [pscustomobject]@{
