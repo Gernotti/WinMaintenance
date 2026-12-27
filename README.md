@@ -303,11 +303,12 @@ vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede Eingabe �
 gedacht für automatisierte Abläufe.
 
 **Remote-Linux-Zugang:** Vor dem TUI prüft `Confirm-RemoteLinuxSudoCredential`
-je Gerät die SSH-Verbindung und ob sudo ohne Passwort (NOPASSWD) funktioniert.
-Andernfalls wird ein DPAPI-verschlüsseltes Passwort in den gerätespezifischen
-Einträgen der gemeinsamen Secrets-Datei `WinMaintenance.secrets`
-(`remote-linux-rpi3`, `remote-linux-rpi5`) geprüft oder einmalig
-interaktiv abgefragt.
+je Gerät die SSH-Verbindung und zuerst ein vorhandenes DPAPI-verschlüsseltes
+Passwort in den gerätespezifischen Einträgen der gemeinsamen Secrets-Datei
+`WinMaintenance.secrets` (`remote-linux-rpi3`, `remote-linux-rpi5`). Nur wenn
+kein gespeichertes Passwort vorliegt oder es ungültig ist, wird getestet, ob
+sudo ohne Passwort (NOPASSWD) funktioniert; andernfalls wird einmalig
+interaktiv ein Passwort abgefragt.
 Ein nicht erreichbares Gerät erzeugt keine Abfrage; das betroffene Gerät wird
 im Schritt mit Warnung übersprungen. `-NoPasswordPrompt` unterbindet jede
 Abfrage; `-SkipRemoteLinuxUpdate` überspringt die Vorprüfung und den Schritt
@@ -754,7 +755,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
 | `Update-WslDistribution`      | apt-Update in der WSL-Distribution (sudo, Benutzerkontext)   |
-| `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (NOPASSWD wird erkannt) |
+| `Confirm-RemoteLinuxSudoCredential` | SSH- und sudo-Zugang je Remote-Linux-Gerät prüfen/erfragen und DPAPI-verschlüsselt ablegen (gespeichertes Passwort zuerst, NOPASSWD nur als Rückfall) |
 | `Update-RemoteLinuxSystem`    | Remote-Linux-Geräte per SSH aktualisieren: apt-Update, Header-Pflege, full-upgrade, autoremove/autoclean, optionaler Neustart (`-RebootIfRequired`, `-ForceReboot`) |
 | `Test-RemoteLinuxReachability` | Debug am Laufende: Remote-Linux-Geräte per SSH (BatchMode, ohne sudo/Passwortabfrage) auf Erreichbarkeit prüfen und bestmöglich Boot-ID, Uptime, Kernel, Systemzustand, Temperatur, Throttling, fehlgeschlagene Einheiten und letzte Journal-Fehlerzeilen sammeln; Nicht-Erreichbarkeit ist kein Fehler |
 | `Invoke-DefenderMaintenance`  | Defender-Signaturen + Schnellscan; getrennt abwählbar mit `-SkipSignatureUpdate` / `-SkipQuickScan`; wartet auf eine laufende Schnellpruefung (`-ExistingScanWaitMinutes`, Standard 4) |
@@ -2336,8 +2337,9 @@ apt-get -y autoclean
   unabhängig vom Neustartbedarf neu (`-ForceReboot`). Sind beide Optionen aktiv,
   erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
   ein Bedarf nur protokolliert (EventID 11504).
-- **sudo-Zugang:** NOPASSWD wird automatisch erkannt. Andernfalls liegt das
-  Passwort DPAPI-verschlüsselt als gerätespezifischer Eintrag
+- **sudo-Zugang:** Zuerst wird ein vorhandenes DPAPI-gespeichertes Passwort
+  geprüft; nur wenn es fehlt oder ungültig ist, wird NOPASSWD automatisch
+  erkannt. Das Passwort liegt als gerätespezifischer Eintrag
   (`remote-linux-rpi3` bzw. `remote-linux-rpi5`) in der gemeinsamen
   Secrets-Datei `WinMaintenance.secrets` neben `WinMaintenance.json` (Repo unter
   `Scripts\WinMaintenance.secrets`, Bundle unter `Deploy\WinMaintenance.secrets`);

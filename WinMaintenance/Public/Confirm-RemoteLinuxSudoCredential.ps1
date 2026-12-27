@@ -4,12 +4,13 @@
         Stellt einen gueltigen sudo-Zugang fuer ein Remote-Linux-Geraet sicher.
 
     .DESCRIPTION
-        Prueft zunaechst die SSH-Verbindung und ob sudo ohne Passwort
-        (NOPASSWD) funktioniert. Andernfalls wird ein gespeichertes
-        sudo-Passwort (DPAPI-verschluesselt in WinMaintenance.secrets) geprueft oder
-        bei Bedarf einmalig interaktiv abgefragt, validiert und gespeichert.
-        Das Passwort wird nie protokolliert und nur ueber die Standardeingabe
-        an sudo uebergeben.
+        Prueft zunaechst die SSH-Verbindung und ein gespeichertes sudo-Passwort
+        (DPAPI-verschluesselt in WinMaintenance.secrets). Nur wenn kein
+        gespeichertes Passwort vorliegt oder es ungueltig ist, wird getestet,
+        ob sudo ohne Passwort (NOPASSWD) funktioniert. Andernfalls wird bei
+        Bedarf einmalig interaktiv ein Passwort abgefragt, validiert und
+        gespeichert. Das Passwort wird nie protokolliert und nur ueber die
+        Standardeingabe an sudo uebergeben.
 
         Mit -NoPasswordPrompt wird nicht gefragt; ein fehlendes oder
         ungueltiges Passwort liefert Success = $false.
@@ -91,18 +92,6 @@
         }
     }
 
-    if (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias) {
-        $script:RemoteLinuxPasswordlessDevices[$device.Id] = $true
-        return [pscustomobject]@{
-            Success = $true
-            Source = 'Passwordless'
-            DeviceId = $device.Id
-            Device = $device.DisplayName
-            SshAlias = $device.SshAlias
-            Message = 'sudo ohne Passwort moeglich.'
-        }
-    }
-
     if ([string]::IsNullOrWhiteSpace($SecretsFile)) {
         $SecretsFile = $script:MaintenanceSecretsFile
     }
@@ -116,6 +105,20 @@
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
             Message = 'sudo-Passwort aus Datei geprueft.'
+        }
+    }
+
+    # Gespeichertes Passwort fehlt oder ist ungueltig: NOPASSWD testen, um
+    # festzustellen, ob ueberhaupt eine neue Passwortabfrage noetig ist.
+    if (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias) {
+        $script:RemoteLinuxPasswordlessDevices[$device.Id] = $true
+        return [pscustomobject]@{
+            Success = $true
+            Source = 'Passwordless'
+            DeviceId = $device.Id
+            Device = $device.DisplayName
+            SshAlias = $device.SshAlias
+            Message = 'sudo ohne Passwort moeglich.'
         }
     }
 

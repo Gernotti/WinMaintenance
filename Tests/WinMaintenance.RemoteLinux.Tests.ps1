@@ -235,6 +235,63 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             }
         }
 
+        It 'prueft ein gueltiges gespeichertes Passwort vor NOPASSWD' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
+            try {
+                $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'richtig') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
+                $script:sudoCalls = @()
+                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+                Mock Test-RemoteLinuxSudoAccess {
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
+                    $null = $SshAlias
+                    $script:sudoCalls += [pscustomobject]@{ HadPassword = ($null -ne $Password) }
+                    return ($null -ne $Password)
+                }
+
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
+
+                $result.Success | Should -Be $true
+                $result.Source | Should -Be 'Stored'
+                $script:sudoCalls.Count | Should -Be 1
+                $script:sudoCalls[0].HadPassword | Should -Be $true
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'testet NOPASSWD nur, wenn das gespeicherte Passwort falsch ist' {
+            $script:RemoteLinuxSudoPasswordCache = @{}
+            $script:RemoteLinuxPasswordlessDevices = @{}
+            $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
+            $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
+            try {
+                $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'veraltet') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
+                $script:sudoCalls = @()
+                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+                Mock Test-RemoteLinuxSudoAccess {
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
+                    $null = $SshAlias
+                    $script:sudoCalls += [pscustomobject]@{ HadPassword = ($null -ne $Password) }
+                    return ($null -eq $Password)
+                }
+
+                $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
+
+                $result.Success | Should -Be $true
+                $result.Source | Should -Be 'Passwordless'
+                $script:sudoCalls.Count | Should -Be 2
+                $script:sudoCalls[0].HadPassword | Should -Be $true
+                $script:sudoCalls[1].HadPassword | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'nutzt fuer ein Geraet nicht das Passwort eines anderen Geraets' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}

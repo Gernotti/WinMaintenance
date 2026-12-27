@@ -1,9 +1,16 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.8
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.9
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.9 - 2026-12-27
+
+### Fehlerbehebungen und Optimierungen
+
+- **Gespeichertes sudo-Passwort vor NOPASSWD:** `Confirm-RemoteLinuxSudoCredential` prüft nach der SSH-Verbindung zunächst ein vorhandenes DPAPI-gespeichertes sudo-Passwort und nutzt es bei Erfolg (`Source = Stored`). Erst wenn kein gespeichertes Passwort vorliegt oder es ungültig ist, testet die Funktion NOPASSWD über `sudo -n bash -s`, um zu klären, ob eine neue Passwortabfrage nötig ist. Zuvor lief der NOPASSWD-Test bei jedem Lauf zuerst und erzeugte auf den Remote-Geräten regelmäßig `sudo: ... a password is required`-Journalzeilen. Tests prüfen die Reihenfolge (gültiges gespeichertes Passwort: nur ein Aufruf mit Passwort) und den Rückfall auf NOPASSWD bei falschem gespeichertem Passwort.
+- **Version/Doku:** Manifest auf 0.70.9, ReleaseNotes, `VERSIONSHISTORIE.md`, `README.md` und Deploy-Bundle 0.70.9 aktualisiert.
 
 ## 0.70.8 - 2026-12-27
 
