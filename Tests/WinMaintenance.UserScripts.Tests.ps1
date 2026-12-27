@@ -64,7 +64,7 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                 New-Item -ItemType Directory -Path $base -Force | Out-Null
                 Set-Content -LiteralPath $scriptPath -Encoding UTF8 -Value @(
                     "Set-Content -LiteralPath '$marker' -Value (Get-Location).Path",
-                    "Write-Output 'Skript-Ausgabe'",
+                    "Write-Output 'Skript-Ausgabe: Änderung übersprungen'",
                     'exit 0'
                 )
                 $entries = @([pscustomobject]@{ name = 'Testskript'; path = $scriptPath; admin = $false; enabled = $true })
@@ -73,9 +73,10 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                 (Get-Content -LiteralPath $marker -Raw).Trim() | Should -Be (Get-Item -LiteralPath $base).FullName
                 $result.Executed | Should -Be 1
                 $result.Failed | Should -Be 0
-                $log = Get-Content -LiteralPath $logPath -Raw
+                $log = [IO.File]::ReadAllText($logPath, [Text.Encoding]::UTF8)
                 $log | Should -Match 'Benutzereigenes Skript'
-                $log | Should -Match 'Skript-Ausgabe'
+                $log | Should -Match 'Skript-Ausgabe: Änderung übersprungen'
+                $log.Contains([char]0xFFFD) | Should -BeFalse
                 $log | Should -Match 'Exit-Code 0'
             }
             finally {

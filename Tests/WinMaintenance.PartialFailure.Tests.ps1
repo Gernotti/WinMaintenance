@@ -156,6 +156,23 @@ Describe 'UTF-8-Fehlermeldungen aus dem Watchdog-Kindprozess' {
         $scriptText.Contains('[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)') | Should -Be $true
         $scriptText.Contains('$startInfo.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)') | Should -Be $true
         $scriptText.Contains('$startInfo.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)') | Should -Be $true
+
+        # Die Umstellung darf erst im catch fuer die Markerzeile erfolgen;
+        # frueher wuerden verschachtelte Kindprozesse (benutzereigene Skripte)
+        # ihre Ausgabe in einer anderen Codepage schreiben als der
+        # Elternprozess erwartet.
+        $childStart = $scriptText.IndexOf('$childScript = @"')
+        $tryIndex = $scriptText.IndexOf('try {', $childStart)
+        $catchIndex = $scriptText.IndexOf('catch {', $tryIndex)
+        $childEnd = $scriptText.IndexOf('"@', $catchIndex)
+        $childStart | Should -BeGreaterThan 0
+        $tryIndex | Should -BeGreaterThan $childStart
+        $catchIndex | Should -BeGreaterThan $tryIndex
+        $childEnd | Should -BeGreaterThan $catchIndex
+        $topPart = $scriptText.Substring($childStart, $tryIndex - $childStart)
+        $catchPart = $scriptText.Substring($catchIndex, $childEnd - $catchIndex)
+        $topPart.Contains('[Console]::OutputEncoding') | Should -BeFalse
+        $catchPart.Contains('[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)') | Should -BeTrue
     }
 
     InModuleScope WinMaintenance {

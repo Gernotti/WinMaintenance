@@ -168,16 +168,22 @@ Describe 'TUI: Benutzereigene Skripts' {
         Test-TuiConfigObject -Config $config | Should -BeFalse
     }
 
-    It 'zeichnet den Skripteditor mit Format- und Tastenhinweis' {
+    It 'zeichnet den Skripteditor mit Format-, Tasten- und Ausweghinweis' {
         $state = New-TuiState
         $state.page = 'detail'
         $state.detailStep = 'UserScripts'
         $state.detailCursor = 0
         Open-TuiDirectoryEditor -State $state | Out-Null
-        $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 30 -Title 'Titel'
-        $text = ($rows | ForEach-Object { ($_.segments | ForEach-Object { $_.text }) -join '' }) -join "`n"
-        $text | Should -Match 'Benutzereigene Skripts bearbeiten'
-        $text | Should -Match 'Name \| Pfad \| Admin \| Parameter'
-        $text | Should -Match 'StartMenüCleaner'
+        foreach ($height in @(30, 50)) {
+            $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height $height -Title 'Titel'
+            $rows.Count | Should -BeLessOrEqual ($height - 1)
+            $text = ($rows | ForEach-Object { ($_.segments | ForEach-Object { $_.text }) -join '' }) -join "`n"
+            $text | Should -Match 'Benutzereigene Skripts bearbeiten'
+            $text | Should -Match 'Name \| Pfad \| Admin \| Parameter'
+            $text | Should -Match 'StartMenüCleaner'
+            $text | Should -Match 'Enter = neue Zeile'
+            $text | Should -Match 'F2 = übernehmen'
+            $text | Should -Match 'Esc = verwerfen'
+        }
     }
 }

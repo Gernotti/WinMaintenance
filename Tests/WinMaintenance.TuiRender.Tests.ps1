@@ -518,6 +518,18 @@ Describe 'TUI-Rendering: Vollstaendigkeit der Dateien' {
         $inhalt.Contains("Das Verhalten des Rechners nach Abschluss der Wartung wird mit den Tasten 'r' (Reboot/Neustart) und 's' (Shutdown/Herunterfahren) gesteuert.") | Should -Be $true
     }
 
+    It 'schiebt die Steuerungshinweise unter PS5 unter den klassischen Fortschrittsbereich' {
+        $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
+
+        $configIndex = $inhalt.IndexOf('Write-Host "Config: $ConfigPath"')
+        $paddingIndex = $inhalt.IndexOf('if ($PSVersionTable.PSEdition -eq ''Desktop'')')
+        $introIndex = $inhalt.IndexOf('Write-Host "Das laufende Wartungsskript kann weiterhin manuell beeinflusst werden:"')
+        $configIndex | Should -BeGreaterThan 0
+        $paddingIndex | Should -BeGreaterThan $configIndex
+        $introIndex | Should -BeGreaterThan $paddingIndex
+        $inhalt.Contains('for ($blankLine = 0; $blankLine -lt 8; $blankLine++)') | Should -BeTrue
+    }
+
     It 'unterscheidet die Abbruchmeldung nach einem vorherigen F2' {
         $inhalt = Get-Content -LiteralPath (Join-Path $repoRoot 'TUI\TUI.ps1') -Raw
 

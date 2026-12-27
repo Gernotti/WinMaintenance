@@ -314,17 +314,32 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $scriptText.Contains("`$script:stepEnabled['CustomCleanup'] = [bool]`$script:stepEnabled['DiskCleanup']") | Should -Be $false
     }
 
-    It 'zeichnet das Eingabefenster mit Hinweisen und Listeneintraegen' {
+    It 'zeichnet das Eingabefenster mit Hinweisen, Legende und Listeneintraegen' {
         $state = New-TuiState
         $state.page = 'detail'
         $state.detailStep = 'DiskCleanup'
         $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
         Open-TuiDirectoryEditor -State $state | Out-Null
 
-        $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height 30 -Title 'Titel'
-        $text = ($rows | ForEach-Object { ($_.segments | ForEach-Object { $_.text }) -join '' }) -join "`n"
-        $text | Should -Match 'Benutzerdefinierte Verzeichnisse bearbeiten'
-        $text | Should -Match ([regex]::Escape('%USERPROFILE%\Documents\temp\'))
-        $text | Should -Match 'F2 = übernehmen'
+        foreach ($height in @(30, 50)) {
+            $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height $height -Title 'Titel'
+            $rows.Count | Should -BeLessOrEqual ($height - 1)
+            $text = Get-CustomScreenText $rows
+            $text | Should -Match 'Benutzerdefinierte Verzeichnisse bearbeiten'
+            $text | Should -Match ([regex]::Escape('%USERPROFILE%\Documents\temp\'))
+            $text | Should -Match 'Enter = neue Zeile'
+            $text | Should -Match 'F2 = übernehmen'
+            $text | Should -Match 'Esc = verwerfen'
+        }
+
+        $state.editor.Error = 'Zeile 1: ungültiger Pfad'
+        foreach ($height in @(30, 50)) {
+            $rows = ConvertTo-TuiScreen -State $state -Width 100 -Height $height -Title 'Titel'
+            $rows.Count | Should -BeLessOrEqual ($height - 1)
+            $text = Get-CustomScreenText $rows
+            $text | Should -Match 'Zeile 1: ungültiger Pfad'
+            $text | Should -Match 'F2 = übernehmen'
+            $text | Should -Match 'Esc = verwerfen'
+        }
     }
 }

@@ -495,8 +495,13 @@ function ConvertTo-TuiDirectoryEditorScreen {
     $cursorLine = [Math]::Max(0, [Math]::Min([int]$editor.CursorLine, $lines.Count - 1))
     $cursorColumn = [Math]::Max(0, [Math]::Min([int]$editor.CursorColumn, $lines[$cursorLine].Length))
     $errorText = [string]$editor.Error
-    $reserved = if ([string]::IsNullOrWhiteSpace($errorText)) { 11 } else { 12 }
-    $visibleCount = [Math]::Max(1, $Height - $reserved)
+    # Write-TuiScreen zeichnet hoechstens bis Zeile BufferHeight-2; bei
+    # gleicher Fenster- und Pufferhoehe bleiben also Height-1 Zeilen nutzbar.
+    # Feste Zeilen: Rahmen/Titel/Hinweise/Kopf/Tabellenrahmen, Zaehler sowie
+    # Bedien- und Legendenzeilen = 12 (mit Fehlerzeile 13), dazu eine Zeile
+    # Reserve fuer den Abbruch der Ausgabe am Fensterrand.
+    $fixedRows = if ([string]::IsNullOrWhiteSpace($errorText)) { 12 } else { 13 }
+    $visibleCount = [Math]::Max(1, $Height - $fixedRows - 1)
     $windowStart = 0
     if ($lines.Count -gt $visibleCount) {
         $windowStart = [Math]::Min([Math]::Max(0, $cursorLine - [int][Math]::Floor($visibleCount / 2)), $lines.Count - $visibleCount)

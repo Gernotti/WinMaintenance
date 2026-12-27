@@ -1,9 +1,22 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.5
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.6
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.6 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Fehlende Editor-Legende unter PS5:** Die Listeneditoren für `Benutzerdefinierte Verzeichnisse` und `Benutzereigene Skripts` berechneten ihre sichtbaren Tabellenzeilen mit einem zu kleinen reservierten Bereich (11/12 statt 12/13 feste Zeilen). Dadurch entstanden `Height + 1` bzw. `Height + 2` Zeilen; `Write-TuiScreen` schneidet am Fensterrand ab, sodass die Steuerungs- und Legendenzeilen (`F2 = übernehmen`, `Esc = verwerfen`, `Enter = neue Zeile`) fehlten. Das Zeilenbudget berücksichtigt jetzt die nutzbare Höhe `Height - 1` sowie die optionale Fehlerzeile.
+- **PS5-Fortschrittsbalken überdecken Steuerungshinweise:** `Write-Progress` zeichnet unter Windows PowerShell 5.1 klassisch ab Zeile 3 etwa 8 Zeilen hoch und überschrieb die Hinweise zu `t`, `n`, `c`, `Esc` und `r`/`s`. `TUI.ps1` fügt unter PS5 acht Leerzeilen vor dem Hinweisblock ein; PowerShell 7 bleibt unverändert.
+- **Umlaute in verschachtelter Skriptausgabe:** Im Lauf 27.12. 13:16 erschien die Ausgabe von `StartMenüCleaner` im Tageslog mit Ersatzzeichen anstelle der Umlaute (z. B. bei `StartMenüCleaner`, `Einträge`, `übersprungen`). Ursache war die globale UTF-8-Umstellung im Watchdog-Kindprozess aus 0.70.5: Sie brachte verschachtelte Kindprozesse dazu, ihre Ausgabe in einer anderen Codepage zu schreiben, als `Invoke-ExternalCommandWithTimeout` erwartete. Die Umstellung erfolgt jetzt erst im `catch` für die Fehler-Markerzeile; die normale Ausgabe benutzereigener Skripte bleibt mit Umlauten erhalten.
+- **SFC (zweiter Durchlauf) geklärt:** Der Lauf 13:16 zeigt `SFC ScanNow: Repaired (Repariert: True, Exit-Code 0)` und `DISM: Clean`. Der zweite SFC-Durchlauf ist der beabsichtigte Verifikationslauf nach einer gemeldeten Reparatur und kein Fehler.
+
+### Tests und Doku
+
+- Tests erweitert: Editor-Legenden und Zeilenbudget in `WinMaintenance.CustomCleanupTui.Tests.ps1` und `WinMaintenance.UserScriptsTui.Tests.ps1` (Höhen 30/50, mit/ohne Fehler), PS5-Leerzeilen in `WinMaintenance.TuiRender.Tests.ps1`, UTF-8-Ausgabe benutzereigener Skripte mit Umlauten in `WinMaintenance.UserScripts.Tests.ps1` sowie Marker-/Codepage-Reihenfolge in `WinMaintenance.PartialFailure.Tests.ps1`. `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.70.6 aktualisiert.
 
 ## 0.70.5 - 2026-12-27
 

@@ -2814,7 +2814,6 @@ function Invoke-MaintenanceStep {
 
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)
 Import-Module '$escapedModulePath' -Force
 & (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
 $preludeText
@@ -2833,6 +2832,11 @@ catch {
     if (`$null -ne `$_.Exception.Data -and `$_.Exception.Data.Contains('MaintenanceExitCode')) {
         `$childExitCode = [int]`$_.Exception.Data['MaintenanceExitCode']
     }
+    # Nur fuer die Markerzeile auf UTF-8 umstellen. Eine globale Umstellung
+    # bereits beim Start wuerde verschachtelte Kindprozesse (z. B.
+    # benutzereigene Skripte) zu einer anderen Codepage als ihrer
+    # Konsolenausgabe zwingen und Umlaute in deren Logausgabe zerstoeren.
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)
     [Console]::Error.WriteLine('$failureMarker' + `$_.Exception.Message)
     if (-not [string]::IsNullOrWhiteSpace(`$_.ScriptStackTrace)) {
         [Console]::Error.WriteLine(`$_.ScriptStackTrace.Trim())

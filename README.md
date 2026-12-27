@@ -158,7 +158,9 @@ unterstrichen (ANSI).
   **Benutzerdefinierte Verzeichnisse** und bei **Benutzereigene Skripts** öffnet
   `EINFÜGEN` ein Eingabefenster (ein Eintrag pro Zeile; im Editor fügt `Enter`
   eine neue Zeile ein, `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
-  ein). `Tab` wechselt weiterhin im Hauptbild in die rechte Unteroptionen-Spalte.
+  ein). Die Bedien- und Legendenzeilen (`F2 = übernehmen`, `Esc = verwerfen`)
+  bleiben auch bei kleiner Fensterhöhe sichtbar. `Tab` wechselt weiterhin im
+  Hauptbild in die rechte Unteroptionen-Spalte.
 - `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
   Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
@@ -570,6 +572,11 @@ RGB (255,135,0) wirkte unter modernem PowerShell/Windows Terminal nicht
 zuverlässig. Die ANSI-Ansicht verwendet passend Magenta (`38;5;201`). Die
 Originalfarben werden beim ersten Eingriff gespeichert und bei Normalzustand,
 beim Schließen des Schrittbalkens sowie am Laufende wiederhergestellt.
+Unter **Windows PowerShell 5.1** zeichnet `Write-Progress` klassisch am oberen
+Fensterrand (ab Zeile 3, etwa 8 Zeilen hoch). Damit die Steuerungshinweise
+(`t`, `n`, `c`, `Esc`, `r`/`s`) nicht überdeckt werden, fügt `TUI.ps1` vor
+ihnen unter PS5 acht Leerzeilen ein; unter PowerShell 7 bleibt die Ausgabe
+unverändert.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
@@ -1795,7 +1802,10 @@ Schritt scheitert am Ende aber mit Bilanz. Der Hauptpunkt nutzt Exit-Code 16 und
 den EventID-Block 116xx. Fehlermeldungen aus dem Watchdog-Kindprozess werden
 als UTF-8 geschrieben und gelesen, damit Umlaute (z. B. in
 `StartMenüCleaner`) auch in der Abschlussmeldung und im Diagnose-ZIP erhalten
-bleiben.
+bleiben. Die UTF-8-Umstellung erfolgt im Kindprozess erst zum Schreiben der
+Fehler-Markerzeile; während der Ausführung behalten verschachtelte
+benutzereigene Skripte ihre Konsolen-Codepage, sodass auch deren Ausgabe im
+Tageslog (z. B. `Änderung`, `Einträge`, `übersprungen`) korrekt erscheint.
 
 ### Windows-Update-Cache leeren (Unteroption)
 

@@ -362,6 +362,16 @@ try { [Console]::TreatControlCAsInput = $false } catch { Write-Verbose "Strg+C-V
 if ($started) {
     Write-Host "Konfiguration gespeichert. Wartung wird gestartet. WinMaintenance v$scriptVersion" -ForegroundColor Green
     Write-Host "Config: $ConfigPath" -ForegroundColor DarkGray
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        # Windows PowerShell 5.1 zeichnet Write-Progress klassisch in den
+        # oberen Fensterzeilen (ab Zeile 3, etwa 8 Zeilen hoch) und wuerde
+        # sonst die Steuerungshinweise ueberdecken. Die Leerzeilen schieben
+        # den Hinweisblock unter den Fortschrittsbereich; PowerShell 7 bleibt
+        # unveraendert.
+        for ($blankLine = 0; $blankLine -lt 8; $blankLine++) {
+            Write-Host ''
+        }
+    }
     Write-Host "Das laufende Wartungsskript kann weiterhin manuell beeinflusst werden:" -ForegroundColor Yellow
     Write-Host "Die Taste 't' schaltet den Watchdog (Zeitbegrenzung je Schritt) aus- und wieder ein." -ForegroundColor Yellow
     Write-Host "Die Taste 'n' ueberspringt den aktuellen Wartungsabschnitt und setzt beim naechsten fort. 1 x 'n' bewirkt einen `"sanften`" Abbruch der aktuellen Taetigkeit, 2 x 'n' einen harten Abbruch." -ForegroundColor Yellow
