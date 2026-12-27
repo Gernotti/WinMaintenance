@@ -208,7 +208,7 @@
                         $recycleSimulated = [bool]$attemptResult.Simulated
 
                         $attemptState = Get-RecycleBinState
-                        "Papierkorb: Versuch $attempt von $recycleMaxAttempts nach $recycleTimeoutSeconds s: Exit-Code $recycleExitCode, $($attemptState.ItemCount) Eintraege verbleiben." |
+                        "Papierkorb: Versuch $attempt von $recycleMaxAttempts (Zeitlimit $recycleTimeoutSeconds s): Exit-Code $recycleExitCode, $($attemptState.ItemCount) Eintraege verbleiben." |
                             Write-MaintenanceLogOutput | Out-Null
 
                         if ($attemptState.ItemCount -eq 0) {

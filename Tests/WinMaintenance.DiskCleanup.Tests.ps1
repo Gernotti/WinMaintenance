@@ -242,6 +242,12 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                     $InputObject -like 'Papierkorb ist danach leer; Exit-Code 1 wird als Erfolg gewertet.*'
                 }
+                Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $InputObject -like 'Papierkorb: Versuch 1 von 2 (Zeitlimit 120 s): Exit-Code 1, 0 Eintraege verbleiben.*'
+                }
+                Should -Invoke Write-MaintenanceLogOutput -Times 0 -Exactly -Scope It -ParameterFilter {
+                    $InputObject -match 'nach 120 s'
+                }
                 Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
             }
             finally {
@@ -314,6 +320,15 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like 'Papierkorb: 10 Eintraege vorgefunden, 10 MB freigegeben*2 Versuche*Exit-Code 0*'
             }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: Versuch 1 von 2 (Zeitlimit 120 s): Exit-Code -1, 5 Eintraege verbleiben.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: Versuch 2 von 2 (Zeitlimit 120 s): Exit-Code 0, 0 Eintraege verbleiben.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 0 -Exactly -Scope It -ParameterFilter {
+                $InputObject -match 'nach 120 s'
+            }
         }
 
         It 'scheitert sichtbar, wenn auch der zweite Papierkorb-Versuch das Zeitlimit reisst' {
@@ -335,6 +350,15 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
 
             $thrown | Should -Match '2 Eintraege verbleiben nach 2 Versuche'
             $thrown | Should -Match 'Zeitlimit von 120 s ueberschritten'
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: Versuch 1 von 2 (Zeitlimit 120 s): Exit-Code -1, 2 Eintraege verbleiben.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: Versuch 2 von 2 (Zeitlimit 120 s): Exit-Code -1, 2 Eintraege verbleiben.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 0 -Exactly -Scope It -ParameterFilter {
+                $InputObject -match 'nach 120 s'
+            }
             Should -Invoke Invoke-RecycleBinClear -Times 2 -Exactly
             Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }

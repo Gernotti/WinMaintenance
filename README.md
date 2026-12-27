@@ -1587,7 +1587,9 @@ Neue, geprüfte Handler werden in `Invoke-DiskCleanup.ps1` in der Variablen
 
 Den Papierkorb leert `Invoke-RecycleBinClear` vor cleanmgr in einem eigenen,
 versteckten Windows-PowerShell-Prozess. Das Zeitlimit beträgt **120 Sekunden je
-Versuch**. Läuft es ab, wird der Vorgang genau einmal wiederholt. Bleiben
+Versuch**; die Versuchszeile im Tageslog nennt es als `(Zeitlimit 120 s)`, die
+tatsächliche Dauer steht in der Bilanzzeile. Läuft das Limit ab, wird der
+Vorgang genau einmal wiederholt. Bleiben
 danach Einträge übrig, nennt das Log die verbleibende Anzahl und der Schritt
 scheitert sichtbar in der Zusammenfassung; cleanmgr läuft vorher noch. Damit
 fällt ein nicht geleerter Papierkorb nicht mehr nur als Warnung durch.

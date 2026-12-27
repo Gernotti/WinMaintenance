@@ -1,9 +1,15 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.6
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.7
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.7 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Irreführende Papierkorb-Logzeile:** Im Lauf 14:36 meldete `Invoke-DiskCleanup` nach 0,7 Sekunden `Papierkorb: Versuch 1 von 2 nach 120 s`, obwohl 120 Sekunden nur das Zeitlimit je Versuch sind. Die Versuchszeile lautet jetzt `Papierkorb: Versuch 1 von 2 (Zeitlimit 120 s): ...`; die tatsächliche Dauer bleibt der Bilanzzeile vorbehalten. Tests in `WinMaintenance.DiskCleanup.Tests.ps1` prüfen die neue Formulierung für Erfolgs- und Timeout-Fall und schließen `nach 120 s` aus. `WinMaintenance.UserScripts.Tests.ps1` läuft wegen der Abhängigkeit von der prozessweiten Konsolen-Codepage als `#pester:no-parallel`-Datei und stellt für die Umlautprüfung die OEM-Codepage des Kindprozesses ein; die Ursache ist im Kopf von `Tools/Invoke-TestsParallel.ps1` erläutert. Deploy-Bundle 0.70.7 neu erzeugt.
 
 ## 0.70.6 - 2026-12-27
 
