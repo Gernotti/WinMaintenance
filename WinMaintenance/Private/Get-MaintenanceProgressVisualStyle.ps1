@@ -8,12 +8,12 @@
         Shutdown/Reboot (globaler Balken) sowie Ueberspringen/Abbruch des
         aktuellen Schritts (Einzelschritt-Balken) Marker und Farben zu:
         - Shutdown: Rot, Marker {S}
-        - Reboot: Orange, Marker {R}
-        - Ueberspringen (n): Orange, Marker {n}
+        - Reboot: Magenta (Dunkelviolett), Marker {R}
+        - Ueberspringen (n): Magenta (Dunkelviolett), Marker {n}
         - Abbruch (c): Rot, Marker {c}
         Fuer die klassische Fortschrittsanzeige (Windows PowerShell 5.1 und
         PowerShell 7 mit Ansicht Classic) gibt es nur eine gemeinsame Farbe
-        fuer die gesamte Fortschrittsflaeche; dort hat Rot Vorrang vor Orange.
+        fuer die gesamte Fortschrittsflaeche; dort hat Rot Vorrang vor Magenta.
         Die ANSI-Sequenzen werden nur in der ANSI-Ansicht (PowerShell 7,
         Ansicht Minimal) verwendet.
 
@@ -45,7 +45,7 @@
 
     $esc = [char]27
     $red = "$esc[0;1;38;5;196m"
-    $orange = "$esc[0;1;38;5;208m"
+    $magenta = "$esc[0;1;38;5;201m"
 
     $globalMarker = ''
     $globalColor = ''
@@ -58,8 +58,8 @@
         }
         'Reboot' {
             $globalMarker = '{R}'
-            $globalColor = 'Orange'
-            $globalAnsi = $orange
+            $globalColor = 'Magenta'
+            $globalAnsi = $magenta
         }
     }
 
@@ -73,16 +73,16 @@
     }
     elseif ($SkipStage -gt 0) {
         $stepMarker = '{n}'
-        $stepColor = 'Orange'
-        $stepAnsi = $orange
+        $stepColor = 'Magenta'
+        $stepAnsi = $magenta
     }
 
     $classicColor = 'None'
     if ($globalColor -eq 'Red' -or $stepColor -eq 'Red') {
         $classicColor = 'Red'
     }
-    elseif ($globalColor -eq 'Orange' -or $stepColor -eq 'Orange') {
-        $classicColor = 'Orange'
+    elseif ($globalColor -eq 'Magenta' -or $stepColor -eq 'Magenta') {
+        $classicColor = 'Magenta'
     }
 
     return [pscustomobject]@{

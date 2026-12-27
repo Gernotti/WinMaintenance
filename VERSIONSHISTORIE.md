@@ -1,9 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.1
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.2
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.2 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Reboot-/Überspringen-Farbe in der klassischen Fortschrittsanzeige:** „Orange“ wurde bisher über `DarkYellow` (Palettenindex 6) dargestellt und erschien unter PowerShell weiß; der temporäre Paletteneingriff auf RGB (255,135,0) via `WinMaintenanceConsolePalette` wirkte nicht zuverlässig. Reboot (`{R}`) und Überspringen (`{n}`) verwenden jetzt **Magenta (Dunkelviolett)** direkt aus der gültigen `ConsoleColor`-Palette: `ProgressForegroundColor = White`, `ProgressBackgroundColor = DarkMagenta`. Die ANSI-Ansicht (PowerShell 7 Minimal) nutzt passend `38;5;201`; Rot behält in der klassischen Ansicht weiterhin Vorrang vor Magenta. Der Paletteneingriff und seine Zustandsfelder wurden entfernt.
+
+### Tests und Doku
+
+- `Tests/WinMaintenance.Progress.Tests.ps1` auf Magenta, `DarkMagenta`/`White`, ANSI 201 und die Classic-Reihenfolge `None,Magenta,Red,None` angepasst; `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.70.2 aktualisiert.
 
 ## 0.70.1 - 2026-12-27
 

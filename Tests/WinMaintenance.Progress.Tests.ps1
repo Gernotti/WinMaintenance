@@ -589,7 +589,7 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
             $style.ClassicColor | Should -Be 'None'
         }
 
-        It 'ordnet Shutdown rot und Reboot orange zu' {
+        It 'ordnet Shutdown rot und Reboot magenta zu' {
             $shutdown = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown'
             $shutdown.GlobalMarker | Should -Be '{S}'
             $shutdown.GlobalAnsiColor | Should -Match '38;5;196'
@@ -597,15 +597,15 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
 
             $reboot = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot'
             $reboot.GlobalMarker | Should -Be '{R}'
-            $reboot.GlobalAnsiColor | Should -Match '38;5;208'
-            $reboot.ClassicColor | Should -Be 'Orange'
+            $reboot.GlobalAnsiColor | Should -Match '38;5;201'
+            $reboot.ClassicColor | Should -Be 'Magenta'
         }
 
-        It 'ordnet Ueberspringen orange und Abbruch rot am Einzelschrittbalken zu' {
+        It 'ordnet Ueberspringen magenta und Abbruch rot am Einzelschrittbalken zu' {
             $skip = Get-MaintenanceProgressVisualStyle -SkipStage 1
             $skip.StepMarker | Should -Be '{n}'
-            $skip.StepAnsiColor | Should -Match '38;5;208'
-            $skip.ClassicColor | Should -Be 'Orange'
+            $skip.StepAnsiColor | Should -Match '38;5;201'
+            $skip.ClassicColor | Should -Be 'Magenta'
 
             $abort = Get-MaintenanceProgressVisualStyle -AbortStage 3
             $abort.StepMarker | Should -Be '{c}'
@@ -613,7 +613,7 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
             $abort.ClassicColor | Should -Be 'Red'
         }
 
-        It 'laesst in der klassischen Ansicht Rot vor Orange gelten' {
+        It 'laesst in der klassischen Ansicht Rot vor Magenta gelten' {
             $mixed = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown' -SkipStage 1
             $mixed.GlobalMarker | Should -Be '{S}'
             $mixed.StepMarker | Should -Be '{n}'
@@ -651,7 +651,7 @@ Describe 'Set-MaintenanceProgressHostColor' {
 
     InModuleScope WinMaintenance {
 
-        It 'setzt Rot und Orange und stellt die Originalfarben exakt wieder her' {
+        It 'setzt Rot und Magenta und stellt die Originalfarben exakt wieder her' {
             $fakeHost = [pscustomobject]@{
                 ProgressForegroundColor = [System.ConsoleColor]::Yellow
                 ProgressBackgroundColor = [System.ConsoleColor]::DarkCyan
@@ -663,13 +663,11 @@ Describe 'Set-MaintenanceProgressHostColor' {
             $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::White)
             $state.ClassicHostColorsSaved | Should -Be $true
 
-            Set-MaintenanceProgressHostColor -State $state -Color 'Orange' -PrivateData $fakeHost
-            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkYellow)
-            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Black)
+            Set-MaintenanceProgressHostColor -State $state -Color 'Magenta' -PrivateData $fakeHost
+            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkMagenta)
+            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::White)
             $state.OriginalProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
             $state.OriginalProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkCyan)
-            # Test-Double nutzt nur Host-Farben, keine echte Palettenaenderung.
-            $state.ClassicConsolePaletteSaved | Should -Be $false
 
             Set-MaintenanceProgressHostColor -State $state -Color 'None' -PrivateData $fakeHost
             $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Yellow)
@@ -885,7 +883,7 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
                 $state.AbortState.stage = 0
                 Write-MaintenanceProgress
 
-                ($script:classicColors -join ',') | Should -Be 'None,Orange,Red,None'
+                ($script:classicColors -join ',') | Should -Be 'None,Magenta,Red,None'
             }
             finally {
                 if ($changedView) { $styleVariable.Progress.View = $originalView }

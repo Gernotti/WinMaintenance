@@ -536,8 +536,8 @@ rechtsbündig im Balken bzw. in der Statuszeile:
 | Balken | Zustand | Auslöser | Farbe | Marker |
 |---|---|---|---|---|
 | Gesamt (`Windows-Wartung`) | Shutdown nach Wartungsende | `s` | Rot | `{S}` |
-| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Orange | `{R}` |
-| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Orange | `{n}` |
+| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Magenta (Dunkelviolett) | `{R}` |
+| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Magenta (Dunkelviolett) | `{n}` |
 | Einzelschritt (`Hauptschritt #n`) | Abbruch | `c` | Rot | `{c}` |
 
 Im Normalzustand bleibt die Standardfarbe unverändert. In **PowerShell 7 mit
@@ -547,16 +547,17 @@ SGR-Sequenzen bei der Breitenberechnung nicht zählen. In **Windows PowerShell
 5.1** und in **PowerShell 7 mit Ansicht `Classic`** färbt `Write-Progress` die
 gesamte Fortschrittsfläche gemeinsam über
 `$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot
-gewinnt gegenüber Orange); die Marker am rechten Rand der beiden Balken bzw.
+gewinnt gegenüber Magenta); die Marker am rechten Rand der beiden Balken bzw.
 Statuszeilen zeigen dort weiterhin genau, welcher Zustand welchen Balken
-betrifft. Für Orange setzt `Set-MaintenanceProgressHostColor` in der
-klassischen Konsole zusätzlich den Paletteneintrag `DarkYellow` (Index 6)
-temporär auf RGB (255,135,0), weil Windows PowerShell 5.1 auf diesem Rechner
-diesen Eintrag nahezu weiß darstellt (238,237,240); bei Rot/None wird die
-Originalfarbe wiederhergestellt. In Nicht-Konsolenhosts bleibt die
-Palettenänderung wirkungslos. Die Originalfarben werden beim ersten Eingriff
-gespeichert und bei Normalzustand, beim Schließen des Schrittbalkens sowie am
-Laufende wiederhergestellt.
+betrifft. Für Magenta setzt `Set-MaintenanceProgressHostColor` direkt die
+gültigen `ConsoleColor`-Werte `White` (Vordergrund) und `DarkMagenta`
+(Hintergrund); eine Änderung der Konsolen-Farbtabelle findet nicht mehr statt.
+Zuvor wurde Orange über `DarkYellow` (Index 6) dargestellt, das auf manchen
+Rechnern nahezu weiß erscheint; der frühere temporäre Paletteneingriff auf
+RGB (255,135,0) wirkte unter modernem PowerShell/Windows Terminal nicht
+zuverlässig. Die ANSI-Ansicht verwendet passend Magenta (`38;5;201`). Die
+Originalfarben werden beim ersten Eingriff gespeichert und bei Normalzustand,
+beim Schließen des Schrittbalkens sowie am Laufende wiederhergestellt.
 
 ### Eingeschränkter Benutzermodus (ohne UAC)
 
