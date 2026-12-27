@@ -49,9 +49,9 @@ Describe 'Rechtebedarf je Wartungsschritt' {
             $map['CliTools'] | Should -Be $false
             $map['Conda'] | Should -Be $false
             $map['DevCache'] | Should -Be $false
-            $map['Wsl'] | Should -Be $false
-            $map['Defender'] | Should -Be $false
-            $map['Spybot'] | Should -Be $false
+            $map['LinuxSystems'] | Should -Be $false
+            $map['AvDefinitions'] | Should -Be $false
+            $map['UserScripts'] | Should -Be $false
             $map['Store'] | Should -Be $false
         }
 
@@ -140,25 +140,46 @@ Describe 'TUI ohne UAC-Freigabe' {
         $state.elevationAvailable | Should -Be $false
     }
 
-    It 'sperrt den Spybot-System-Scan ohne UAC, laesst das Update aber zu' {
+    It 'sperrt den Systemscan ohne UAC, laesst die Definitionsupdates aber zu' {
         $state = New-TuiState -ElevationAvailable $false
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
 
-        (Test-TuiStepAvailable -State $state -Index $spybot) | Should -Be $true
+        (Test-TuiStepAvailable -State $state -Index $av) | Should -Be $true
 
-        $state.spybotScan = $true
-        $descriptor = Get-TuiOptionDescriptor -State $state -Index $spybot
+        $state.avSystemScan = $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $av
         $descriptor.RequiresElevation | Should -Be $true
         $descriptor.Usable | Should -Be $false
         $descriptor.Effective | Should -Be $false
         # Gespeicherte Auswahl bleibt erhalten.
         $descriptor.Enabled | Should -Be $true
+
+        $updates = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 0
+        $updates.Usable | Should -Be $true
+        $updates.Effective | Should -Be $true
+        $scan = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 2
+        $scan.Usable | Should -Be $false
+        $scan.Effective | Should -Be $false
     }
 
-    It 'laesst den Defender-Schritt ohne UAC verfuegbar' {
+    It 'laesst AV- und Spyware-Definitionen ohne UAC verfuegbar' {
         $state = New-TuiState -ElevationAvailable $false
-        $defender = Find-TuiStepIndex -State $state -Id 'Defender'
-        (Test-TuiStepAvailable -State $state -Index $defender) | Should -Be $true
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        (Test-TuiStepAvailable -State $state -Index $av) | Should -Be $true
+    }
+
+    It 'laesst Linux-Systeme ohne UAC verfuegbar, sperrt aber VirtualBox' {
+        $state = New-TuiState -ElevationAvailable $false
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        (Test-TuiStepAvailable -State $state -Index $linux) | Should -Be $true
+
+        $virtualBox = Get-TuiDetailOptionDescriptor -State $state -StepId 'LinuxSystems' -Index 0
+        $virtualBox.RequiresElevation | Should -Be $true
+        $virtualBox.Usable | Should -Be $false
+        $virtualBox.Effective | Should -Be $false
+        $remote = Get-TuiDetailOptionDescriptor -State $state -StepId 'LinuxSystems' -Index 1
+        $remote.Usable | Should -Be $true
+        $remote.Effective | Should -Be $true
     }
 
     It 'laesst die Log-Aufraeum-Unteroption unabhaengig von der Datentraegerbereinigung zu' {

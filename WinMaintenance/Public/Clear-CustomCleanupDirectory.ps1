@@ -71,7 +71,7 @@
     $recentCutoff = (Get-Date).AddMinutes(-10)
     $warnings = @()
     $seenPaths = @{}
-    $stopwatch = Start-MaintenanceStep -StepId 12 -Name 'Benutzerdefinierte Verzeichnisse'
+    $stopwatch = Start-MaintenanceStep -StepId 11 -Name 'Benutzerdefinierte Verzeichnisse'
 
     try {
         Write-MaintenanceLogSection -Name 'Benutzerdefinierte Verzeichnisse' -LogPath $LogPath | Out-Null
@@ -142,15 +142,15 @@
             if ($warnings.Count -gt 0) {
                 $warningMessage += ' ' + ($warnings -join ' ')
             }
-            Write-MaintenanceEvent -Message $warningMessage -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Warning) -Type Warning
+            Write-MaintenanceEvent -Message $warningMessage -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
         }
 
-        Complete-MaintenanceStep -StepId 12 -Name 'Benutzerdefinierte Verzeichnisse' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 11 -Name 'Benutzerdefinierte Verzeichnisse' -Stopwatch $stopwatch -LogPath $LogPath
         return $result
     }
     catch {
         Write-MaintenanceStepOutcome -Name 'Benutzerdefinierte Verzeichnisse' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message "Benutzerdefinierte Verzeichnisse Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 12 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "Benutzerdefinierte Verzeichnisse Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
         throw
     }
 }

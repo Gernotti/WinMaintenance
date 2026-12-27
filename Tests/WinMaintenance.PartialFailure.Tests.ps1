@@ -179,9 +179,9 @@ Describe 'UTF-8-Fehlermeldungen aus dem Watchdog-Kindprozess' {
 
         It 'liefert Umlaute in der Markerzeile unveraendert' {
             $marker = Get-MaintenanceFailureMarker
-            $text = "Ausgabe`r`n$($marker)Benutzereigene Skripts fehlgeschlagen: StartMenüCleaner`r`n"
+            $text = "Ausgabe`r`n$($marker)Benutzereigene Skripte fehlgeschlagen: StartMenüCleaner`r`n"
 
-            (Get-MaintenanceFailureSummary -Text $text) | Should -Be 'Benutzereigene Skripts fehlgeschlagen: StartMenüCleaner'
+            (Get-MaintenanceFailureSummary -Text $text) | Should -Be 'Benutzereigene Skripte fehlgeschlagen: StartMenüCleaner'
         }
     }
 }

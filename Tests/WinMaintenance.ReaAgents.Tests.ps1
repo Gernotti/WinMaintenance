@@ -266,17 +266,17 @@ Describe 'Update-ReaAgents' {
             $result.Status | Should -Be 'fehlgeschlagen'
             $result.Reason | Should -Match 'Exit-Code 5'
             $script:reaTestSyncCalls.Count | Should -Be 0
-            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11105 -and $_.Message -match 'Exit-Code 5' }).Count | Should -Be 1
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match 'Exit-Code 5' }).Count | Should -Be 1
         }
 
-        It 'ueberspringt ohne rea-Kommando mit Warnung 11105' {
+        It 'ueberspringt ohne rea-Kommando mit Warnung 11005' {
             $script:reaTestCommand = $null
 
             $result = Update-ReaAgents -LogPath $script:reaTestLog
 
             $result.Status | Should -Be 'uebersprungen'
             $result.Reason | Should -Match 'rea-Kommando fehlt'
-            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11105 }).Count | Should -Be 1
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 }).Count | Should -Be 1
         }
 
         It 'ueberspringt ohne Paket und ohne Kommando still' {
@@ -287,10 +287,10 @@ Describe 'Update-ReaAgents' {
 
             $result.Status | Should -Be 'uebersprungen'
             $result.Reason | Should -Match 'nicht installiert'
-            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11105 }).Count | Should -Be 0
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 }).Count | Should -Be 0
         }
 
-        It 'meldet Warnungen aus dem OpenCode-Abgleich ueber 11105' {
+        It 'meldet Warnungen aus dem OpenCode-Abgleich ueber 11005' {
             $script:reaTestSyncResult = [pscustomobject]@{
                 Status = 'warnung'
                 Message = 'Skill aktualisiert'
@@ -300,7 +300,7 @@ Describe 'Update-ReaAgents' {
             $result = Update-ReaAgents -LogPath $script:reaTestLog
 
             $result.Status | Should -Be 'aktualisiert'
-            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11105 -and $_.Message -match 'disabled: true' }).Count | Should -Be 1
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match 'disabled: true' }).Count | Should -Be 1
         }
 
         It 'beachtet den Testmodus ohne rea update auszufuehren' {

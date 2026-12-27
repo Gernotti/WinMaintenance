@@ -201,7 +201,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $descriptor.DependencyText | Should -Match 'einzeln aktivierbar'
 
         $mainText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $mainText | Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+        $mainText | Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
 
         # Auf der Detailseite manuell aktivieren: Hauptpunkt bleibt aus,
         # zeigt aber [·] und die Option ist wirksam.
@@ -229,7 +229,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cursor = 0
         $mainRows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $mainText = Get-CustomScreenText $mainRows
-        $mainText | Should -Match '12 \|  \[·\]  \| Datentraegerbereinigung'
+        $mainText | Should -Match '11 \|  \[·\]  \| Datentraegerbereinigung'
         $partialRow = @($mainRows | Where-Object { (Get-CustomScreenText @($_)).Contains('Datentraegerbereinigung') })[0]
         @($partialRow.segments | Where-Object { $_.text -like '*[·]*' })[0].fg | Should -Be 'White'
 
@@ -240,7 +240,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cleanupCustomDirectoriesEnabled | Should -BeFalse
         $state.page = 'main'
         Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40) |
-            Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+            Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
     }
 
     It 'waehlt die Option beim erneuten Abwaehlen des Hauptpunkts wieder ab' {
@@ -288,7 +288,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
 
         $state.page = 'main'
         $mainText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $mainText | Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+        $mainText | Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
 
         $locked = New-TuiState -ElevationAvailable $false
         $locked.cleanupCustomDirectoriesEnabled = $false
@@ -305,7 +305,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $locked.cleanupCustomDirectoriesEnabled | Should -BeFalse
         $locked.page = 'main'
         Get-CustomScreenText (ConvertTo-TuiScreen -State $locked -Width 120 -Height 40) |
-            Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+            Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
     }
 
     It 'fuehrt die Option unabhaengig vom Hauptpunkt, aber nicht ohne UAC aus' {

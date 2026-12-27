@@ -1,4 +1,4 @@
-﻿# Pester-Tests fuer benutzereigene Skripte (Step 16).
+﻿# Pester-Tests fuer benutzereigene Skripte (Step 18).
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -161,7 +161,7 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                 Test-Path -LiteralPath $marker | Should -BeTrue
                 $log = Get-Content -LiteralPath $logPath -Raw
                 $log | Should -Match '1 ausgefuehrt, 1 fehlgeschlagen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11606 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11806 }
             }
             finally {
                 Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
@@ -184,7 +184,7 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                 Test-Path -LiteralPath $marker | Should -BeFalse
                 $result.Skipped | Should -Be 1
                 $result.Executed | Should -Be 0
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11605 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11805 }
             }
             finally {
                 Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue

@@ -24,7 +24,7 @@
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
-    $stepId = 11
+    $stepId = 10
     function Write-ReaWarning {
         param([string]$Message)
         $Message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null

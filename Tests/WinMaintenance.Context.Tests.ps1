@@ -657,7 +657,7 @@ exit /b 0
                 (@($callLines -match [regex]::Escape("update --all -y -p $envB"))).Count | Should -Be 1
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match "Conda-Environment 'EnvA' fehlgeschlagen"
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
+                    $EventId -eq 10906 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*Conda-Update fuer folgende Environments*'
                 }
             }
             finally {
@@ -687,7 +687,7 @@ exit /b 0
             }
         }
 
-        It 'ueberspringt conda mit Warnung 11005, wenn es nicht gefunden wird' {
+        It 'ueberspringt conda mit Warnung 10905, wenn es nicht gefunden wird' {
             Mock Write-EventLog { }
             Mock Resolve-CondaExecutable { $null }
             $script:MaintenanceForceCurrentContext = $false
@@ -702,7 +702,7 @@ exit /b 0
                 $content | Should -Match 'Grund: Conda nicht gefunden'
                 $content | Should -Match '=== Conda Update \(Python\) uebersprungen \|'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 10905 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -728,7 +728,7 @@ exit /b 0
                 try { Update-CondaPackage } catch { $thrown = $_.Exception.Message }
                 $thrown | Should -Match 'fehlgeschlagen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11006 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
+                    $EventId -eq 10906 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error -and $Message -like '*conda update conda -y*'
                 }
             }
             finally {

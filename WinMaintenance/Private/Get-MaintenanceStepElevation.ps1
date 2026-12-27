@@ -53,16 +53,14 @@
         'Java' = $true
         'ArtCraft' = $true
         'Games' = $false
-        'VirtualBox' = $true
+        'LinuxSystems' = $false
         'CliTools' = $false
         'Conda' = $false
         'DevCache' = $false
-        'Wsl' = $false
-        'RemoteLinux' = $false
         'UserScripts' = $false
         'WinUpdate' = $true
-        'Defender' = $false
-        'Spybot' = $false
+        'AvDefinitions' = $false
         'Store' = $false
+        'VirtualBox' = $true
     }
 }

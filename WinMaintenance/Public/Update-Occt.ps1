@@ -21,8 +21,8 @@
         Laeuft OCCT (Prozess 'OCCT' oder 'OCCTGUI'), wird der Schritt
         uebersprungen, damit kein laufender Stresstest gestoert wird. Fehlt
         OCCT, der Release-Abruf oder der Download, gilt der Schritt als
-        uebersprungen und meldet eine Warnung (EventID 11405). Abweichende
-        Pruefsummen oder Signaturen sind Fehler (EventID 11406).
+        uebersprungen und meldet eine Warnung (EventID 11005). Abweichende
+        Pruefsummen oder Signaturen sind Fehler (EventID 11006).
 
         Das Ersetzen unter Program Files benoetigt Administratorrechte. Im
         Vollauf ist der Prozess bereits erhoeht; ein direkter, nicht erhoehter
@@ -58,7 +58,7 @@
         Update-Occt -WhatIf
 
     .NOTES
-        Gehoert zu Schritt 14 (CLI-Tools aktualisieren) und wird von
+        Gehoert zu Schritt 10 (CLI-Tools aktualisieren) und wird von
         'Update-CliTool -IncludeCompanionTools' aufgerufen.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
@@ -93,10 +93,10 @@
     $installation = Get-OcctInstallation -Path $Path
     if ($null -eq $installation) {
         $message = 'OCCT nicht gefunden - Schritt uebersprungen.'
-        $skipStopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         Write-Warning $message
         return (& $completeOutcome 'uebersprungen' $message)
     }
@@ -104,18 +104,18 @@
     $runningProcesses = @(Get-Process -Name 'OCCT', 'OCCTGUI' -ErrorAction SilentlyContinue)
     if ($runningProcesses.Count -gt 0) {
         $message = 'OCCT laeuft bereits - Schritt uebersprungen, um keinen laufenden Test zu beenden.'
-        $skipStopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $skipStopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+        Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
         Write-Warning $message
         return (& $completeOutcome 'uebersprungen' $message)
     }
 
     if (-not $PSCmdlet.ShouldProcess('OCCT', "auf Updates pruefen und '$($installation.ExePath)' ersetzen")) {
-        $skipStopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
+        $skipStopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
-        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $skipStopwatch -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath
         return (& $completeOutcome 'abgebrochen' 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).')
     }
 
@@ -166,7 +166,7 @@
 
     $workDirectory = $null
     try {
-        $stopwatch = Start-MaintenanceStep -StepId 11 -Name $stepName
+        $stopwatch = Start-MaintenanceStep -StepId 10 -Name $stepName
         Write-MaintenanceLogSection -Name $stepName -LogPath $LogPath | Out-Null
 
         $oldHash = (Get-FileHash -LiteralPath $installation.ExePath -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
@@ -180,8 +180,8 @@
         catch {
             $message = "OCCT: Release-Abfrage fehlgeschlagen - Schritt uebersprungen: $($_.Exception.Message)"
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
             Write-Warning $message
             return (& $completeOutcome 'uebersprungen' $message)
         }
@@ -197,7 +197,7 @@
         if ($oldHash -eq $expectedHash) {
             "OCCT: bereits aktuell ($($release.Version))." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
             return (& $completeOutcome 'bereits aktuell' $null)
         }
 
@@ -205,8 +205,8 @@
             $message = "OCCT-Update $($release.Version) verfuegbar - Installation unter Program Files erfordert Administratorrechte und wird im eingeschraenkten Modus uebersprungen."
             "OCCT: Update $($release.Version) verfuegbar, Installation unter Program Files erfordert Administratorrechte - im eingeschraenkten Modus ohne Download uebersprungen." |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
             Write-Warning $message
             return (& $completeOutcome 'uebersprungen' $message)
         }
@@ -223,8 +223,8 @@
         catch {
             $message = "OCCT: Download fehlgeschlagen - Schritt uebersprungen: $($_.Exception.Message)"
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
             Write-Warning $message
             return (& $completeOutcome 'uebersprungen' $message)
         }
@@ -255,8 +255,8 @@
         if ($runningProcesses.Count -gt 0) {
             $message = 'OCCT wurde waehrend des Downloads gestartet - Update uebersprungen.'
             $message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-            Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
-            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Warning) -Type Warning
+            Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -Status 'uebersprungen' -Reason $message -LogPath $LogPath
+            Write-MaintenanceEvent -Message $message -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Warning) -Type Warning
             Write-Warning $message
             return (& $completeOutcome 'uebersprungen' $message)
         }
@@ -299,13 +299,13 @@
 
         "OCCT aktualisiert: $installedLabel -> $($release.Version) (SHA-256 $expectedHash)." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message "OCCT auf $($release.Version) aktualisiert." -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Info) -Type Information
-        Complete-MaintenanceStep -StepId 11 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
+        Write-MaintenanceEvent -Message "OCCT auf $($release.Version) aktualisiert." -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Info) -Type Information
+        Complete-MaintenanceStep -StepId 10 -Name $stepName -Stopwatch $stopwatch -LogPath $LogPath
         return (& $completeOutcome 'aktualisiert' $null)
     }
     catch {
         Write-MaintenanceStepOutcome -Name $stepName -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath
-        Write-MaintenanceEvent -Message "OCCT Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 11 -Kind Error) -Type Error
+        Write-MaintenanceEvent -Message "OCCT Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 10 -Kind Error) -Type Error
         throw
     }
     finally {

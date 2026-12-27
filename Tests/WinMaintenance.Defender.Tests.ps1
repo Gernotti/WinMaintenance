@@ -219,7 +219,7 @@ Describe 'Invoke-DefenderMaintenance: laufende Ueberpruefung' {
                 Should -Invoke Start-MpScan -Times 0 -Exactly
                 $log = Get-Content -LiteralPath $logFile -Raw
                 $log | Should -Match 'Wartefrist von 1 Minuten abgelaufen'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { [int]$EventId -eq 11805 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { [int]$EventId -eq 11505 }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

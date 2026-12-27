@@ -47,13 +47,13 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
 
     It 'ordnet die Schritte in der finalen TUI-Reihenfolge an' {
         $ids = @(Get-TuiStepDefinition | ForEach-Object { $_.id })
-        ($ids -join ',') | Should -Be 'Sfc1,Choco,AdditionalPrograms,Bloatware,Java,MikTex,ArtCraft,Games,VirtualBox,Conda,CliTools,DiskCleanup,ComponentCleanup,Wsl,RemoteLinux,UserScripts,Defrag,Defender,Spybot,Store,WinUpdate'
+        ($ids -join ',') | Should -Be 'Sfc1,Choco,AdditionalPrograms,Bloatware,Java,MikTex,ArtCraft,Games,Conda,CliTools,DiskCleanup,ComponentCleanup,LinuxSystems,Defrag,AvDefinitions,Store,WinUpdate,UserScripts'
     }
 
-    It 'enthaelt 21 Schritte mit eindeutigen Ids' {
+    It 'enthaelt 18 Schritte mit eindeutigen Ids' {
         $steps = Get-TuiStepDefinition
-        $steps.Count | Should -Be 21
-        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 21
+        $steps.Count | Should -Be 18
+        ($steps | ForEach-Object { $_.id } | Select-Object -Unique).Count | Should -Be 18
     }
 
     It 'verwendet dieselben Anzeigenamen wie Konsole und Log' {
@@ -73,39 +73,41 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         ($groups -join ',') | Should -Be 'Reparatur,Updates,Bereinigung,Sicherheit'
     }
 
-    It 'ordnet Java vor MiKTeX, WinSxS vor WSL sowie Store vor Windows Update an' {
+    It 'ordnet Java vor MiKTeX, Linux-Systeme vor AV-Definitionen sowie Store vor Windows Update und Benutzereigene Skripte zuletzt an' {
         $steps = Get-TuiStepDefinition
         $ids = @($steps | ForEach-Object { $_.id })
         [Array]::IndexOf($ids, 'Java') | Should -Be 4
         [Array]::IndexOf($ids, 'MikTex') | Should -Be 5
         [Array]::IndexOf($ids, 'ArtCraft') | Should -Be 6
         [Array]::IndexOf($ids, 'Games') | Should -Be 7
-        [Array]::IndexOf($ids, 'VirtualBox') | Should -Be 8
-        [Array]::IndexOf($ids, 'Conda') | Should -Be 9
-        [Array]::IndexOf($ids, 'CliTools') | Should -Be 10
-        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 11
-        [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 12
-        [Array]::IndexOf($ids, 'Wsl') | Should -Be 13
-        [Array]::IndexOf($ids, 'RemoteLinux') | Should -Be 14
-        [Array]::IndexOf($ids, 'UserScripts') | Should -Be 15
-        [Array]::IndexOf($ids, 'Defrag') | Should -Be 16
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 18
-        [Array]::IndexOf($ids, 'Store') | Should -Be 19
-        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 20
+        [Array]::IndexOf($ids, 'Conda') | Should -Be 8
+        [Array]::IndexOf($ids, 'CliTools') | Should -Be 9
+        [Array]::IndexOf($ids, 'DiskCleanup') | Should -Be 10
+        [Array]::IndexOf($ids, 'ComponentCleanup') | Should -Be 11
+        [Array]::IndexOf($ids, 'LinuxSystems') | Should -Be 12
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 13
+        [Array]::IndexOf($ids, 'AvDefinitions') | Should -Be 14
+        [Array]::IndexOf($ids, 'Store') | Should -Be 15
+        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 16
+        [Array]::IndexOf($ids, 'UserScripts') | Should -Be 17
+        $steps[12].name | Should -Be 'Linux-Systeme aktualisieren'
+        $steps[14].name | Should -Be 'AV- und Spyware-Definitionen'
+        $steps[17].name | Should -Be 'Benutzereigene Skripte'
     }
 
-    It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele und Spybot' {
+    It 'setzt die Standard-Timeouts fuer ArtCraft, Spiele, Linux-Systeme und AV-Definitionen' {
         $state = New-TuiState
 
         $state.steps[(Find-TuiStepIndex -State $state -Id 'ArtCraft')].timeout | Should -Be 25
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Games')].timeout | Should -Be 29
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'LinuxSystems')].timeout | Should -Be 33
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'AvDefinitions')].timeout | Should -Be 11
     }
 
     It 'setzt die Unteroptionen auf die erwarteten Zeilen' {
         $state = New-TuiState
         $rows = Get-TuiOptionRow -State $state
-        ($rows -join ',') | Should -Be '0,3,4,9,11,14,18,19,20'
+        ($rows -join ',') | Should -Be '0,3,4,8,10,12,14,15,16'
     }
 
     It 'bietet DISM als standardmaessig deaktivierte Unteroption von SFC ScanNow an' {
@@ -123,7 +125,7 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state = New-TuiState
         $index = Find-TuiStepIndex -State $state -Id 'ComponentCleanup'
 
-        $index | Should -Be 12
+        $index | Should -Be 11
         $state.steps[$index].name | Should -Be 'DISM WinSxS-Bereinigung'
         $state.steps[$index].enabled | Should -BeFalse
         $state.steps[$index].requiresElevation | Should -BeTrue
@@ -175,15 +177,16 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $state.dismRestoreHealth | Should -BeFalse
     }
 
-    It 'beschreibt die Spybot-Zeile als System-Scan-Unteroption' {
+    It 'beschreibt die AV-Zeile mit der Unteroption Systemscan durchführen' {
         $state = New-TuiState
-        $index = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $index = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
-        $descriptor.Id | Should -Be 'Spybot'
-        $descriptor.Flag | Should -Be 'spybotScan'
-        $descriptor.Label | Should -Match 'System-Scan'
+        $descriptor.Id | Should -Be 'AvDefinitions'
+        $descriptor.Flag | Should -Be 'avSystemScan'
+        $descriptor.Label | Should -Be 'Systemscan durchführen'
         $descriptor.Enabled | Should -Be $false
         $descriptor.Usable | Should -Be $true
+        $descriptor.Gated | Should -Be $true
     }
 
     It 'beschreibt die Store-Zeile als Unteroption' {
@@ -194,11 +197,11 @@ Describe 'TUI: Schrittliste und Unteroptionen' {
         $descriptor.Label | Should -Match 'Store-fremde Apps'
     }
 
-    It 'beschreibt die Remote-Linux-Zeile als Unteroption fuer den Neustart' {
+    It 'beschreibt die Linux-Systeme-Zeile als Unteroption fuer den Neustart' {
         $state = New-TuiState
-        $index = Find-TuiStepIndex -State $state -Id 'RemoteLinux'
+        $index = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
         $descriptor = Get-TuiOptionDescriptor -State $state -Index $index
-        $descriptor.Id | Should -Be 'RemoteLinux'
+        $descriptor.Id | Should -Be 'LinuxSystems'
         $descriptor.Flag | Should -Be 'remoteLinuxRebootForce'
         $descriptor.Label | Should -Be 'Neustart Remote-Geräte'
         $descriptor.Enabled | Should -Be $false
@@ -265,21 +268,21 @@ Describe 'TUI: Sprung in die Unteroptionen-Spalte' {
 
     It 'wechselt mit Tab auf die naechste Zeile mit Unteroption' {
         $state = New-TuiState
-        $state.cursor = 15
+        $state.cursor = 13
         Invoke-TuiKey -State $state -Key (New-TestKey 'Tab') | Should -Be 'weiter'
         $state.pane | Should -Be 1
-        $state.cursor | Should -Be 18
-        $state.prevCursor | Should -Be 15
+        $state.cursor | Should -Be 14
+        $state.prevCursor | Should -Be 13
     }
 
     It 'springt in der rechten Spalte zyklisch weiter' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = 20
+        $state.cursor = 16
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
         $state.cursor | Should -Be 0
         Invoke-TuiKey -State $state -Key (New-TestKey 'UpArrow') | Out-Null
-        $state.cursor | Should -Be 20
+        $state.cursor | Should -Be 16
     }
 
     It 'kehrt mit Tab in die linke Spalte zurueck' {
@@ -336,14 +339,14 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
     It 'schaltet eine Unteroption um, solange der Hauptpunkt aktiv ist' {
         $state = New-TuiState
         $state.pane = 1
-        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should -Be $true
+        $state.avSystemScan | Should -Be $true
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should -Be $false
+        $state.avSystemScan | Should -Be $false
     }
 
-    It 'schaltet die Store-Unteroption um (Rueckfall auf Zeile 19)' {
+    It 'schaltet die Store-Unteroption um' {
         $state = New-TuiState
         $state.pane = 1
         $state.cursor = Find-TuiStepIndex -State $state -Id 'Store'
@@ -389,12 +392,13 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
     It 'ignoriert eine Unteroption, wenn der Hauptpunkt abgewaehlt ist' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.steps[$spybot].enabled = $false
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.steps[$av].enabled = $false
+        $state.avSystemScan = $false
         $state.pane = 1
-        $state.cursor = $spybot
+        $state.cursor = $av
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
-        $state.spybotScan | Should -Be $false
+        $state.avSystemScan | Should -Be $false
     }
 
     It 'schaltet Bloatware-Autostarts unabhaengig vom Hauptpunkt um' {
@@ -472,6 +476,7 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
 
     It 'schaltet Unteroptionen ab, wenn der Hauptpunkt deaktiviert wird' {
         $state = New-TuiState
+        $state.avSystemScan = $true
         $state.spybotScan = $true
         $state.winUpdateCache = $true
         $state.javaStop = $true
@@ -479,15 +484,17 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         $state.condaAllEnvironments = $true
         $state.cleanupOldLogs = $true
 
-        foreach ($id in @('Spybot', 'Java', 'Store', 'Conda', 'DiskCleanup')) {
+        foreach ($id in @('AvDefinitions', 'Java', 'Store', 'Conda', 'DiskCleanup')) {
             $index = Find-TuiStepIndex -State $state -Id $id
             $state.steps[$index].enabled = $false
         }
         Update-TuiDependency -State $state
 
+        $state.avSystemScan | Should -Be $false
         $state.spybotScan | Should -Be $false
-        # Punkt 18 ist entkoppelt: bei abgewaehltem Hauptpunkt bleibt die
-        # isolierte Auswahl erhalten (Zuruecksetzen erfolgt beim Umschalten).
+        $state.defenderSignatures | Should -Be $false
+        # Punkt 17 (Windows Update) ist entkoppelt: bei abgewaehltem Hauptpunkt
+        # bleibt die isolierte Auswahl erhalten (Zuruecksetzen erfolgt beim Umschalten).
         $state.winUpdateCache | Should -Be $true
         $state.javaStop | Should -Be $false
         $state.storeExt | Should -Be $false
@@ -572,67 +579,68 @@ Describe 'TUI: Watchdog deaktivieren' {
     }
 }
 
-Describe 'TUI: Spybot-System-Scan und Zeitlimit' {
+Describe 'TUI: Systemscan und Zeitlimit' {
 
-    It 'erhoeht den Spybot-Timeout beim Einschalten des System-Scans um 35 Minuten' {
+    It 'erhoeht den Timeout beim Einschalten der Unteroption Systemscan um 35 Minuten' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.steps[$spybot].timeout | Should -Be 5
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.steps[$av].timeout | Should -Be 11
+        $state.avSystemScan | Should -Be $false
 
         $state.pane = 1
-        $state.cursor = $spybot
+        $state.cursor = $av
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
 
-        $state.spybotScan | Should -Be $true
-        $state.steps[$spybot].timeout | Should -Be 40
+        $state.avSystemScan | Should -Be $true
+        $state.steps[$av].timeout | Should -Be 46
     }
 
     It 'nimmt den Zeitaufschlag beim Abwaehlen wieder zurueck' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         $state.pane = 1
-        $state.cursor = $spybot
+        $state.cursor = $av
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
 
-        $state.spybotScan | Should -Be $false
-        $state.steps[$spybot].timeout | Should -Be 5
+        $state.avSystemScan | Should -Be $false
+        $state.steps[$av].timeout | Should -Be 11
     }
 
     It 'laesst einen manuell gesetzten Timeout beim Umschalten unveraendert' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.steps[$spybot].timeout = 12
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.steps[$av].timeout = 12
 
-        Set-TuiSpybotScan -State $state -Enabled $true
-        $state.steps[$spybot].timeout | Should -Be 47
-        Set-TuiSpybotScan -State $state -Enabled $false
-        $state.steps[$spybot].timeout | Should -Be 12
+        Set-TuiAvSystemScan -State $state -Enabled $true
+        $state.steps[$av].timeout | Should -Be 47
+        Set-TuiAvSystemScan -State $state -Enabled $false
+        $state.steps[$av].timeout | Should -Be 12
     }
 
-    It 'senkt den Spybot-Timeout nicht unter den Standardwert' {
+    It 'senkt den Timeout nicht unter den Standardwert' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.steps[$spybot].timeout = 3
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.steps[$av].timeout = 3
 
-        Set-TuiSpybotScan -State $state -Enabled $true
-        $state.steps[$spybot].timeout | Should -Be 38
-        Set-TuiSpybotScan -State $state -Enabled $false
-        $state.steps[$spybot].timeout | Should -Be 5
+        Set-TuiAvSystemScan -State $state -Enabled $true
+        $state.steps[$av].timeout | Should -Be 38
+        Set-TuiAvSystemScan -State $state -Enabled $false
+        $state.steps[$av].timeout | Should -Be 11
     }
 
-    It 'entfernt den Zeitaufschlag, wenn Spybot abgewaehlt wird' {
+    It 'entfernt den Zeitaufschlag, wenn AV- und Spyware-Definitionen abgewaehlt werden' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.spybotScan = $true
-        $state.steps[$spybot].timeout = 40
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.avSystemScan = $true
+        $state.steps[$av].timeout = 46
 
-        $state.steps[$spybot].enabled = $false
+        $state.steps[$av].enabled = $false
         Update-TuiDependency -State $state
 
-        $state.spybotScan | Should -Be $false
-        $state.steps[$spybot].timeout | Should -Be 5
+        $state.avSystemScan | Should -Be $false
+        $state.steps[$av].timeout | Should -Be 11
     }
 }
 
@@ -755,7 +763,7 @@ Describe 'TUI: Konfigurationsdatei' {
     It 'verwirft unvollstaendige JSON und bleibt bei Standardwerten' {
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
-            '{"steps":[{"id":"Spybot","name":"Spybot-Update","group":"Sicherheit","enabled":false,"timeout":12}]}' |
+            '{"steps":[{"id":"AvDefinitions","name":"AV- und Spyware-Definitionen","group":"Sicherheit","enabled":false,"timeout":12}]}' |
                 Set-Content -LiteralPath $path -Encoding UTF8
 
             $state = New-TuiState
@@ -764,8 +772,8 @@ Describe 'TUI: Konfigurationsdatei' {
             $result.Loaded | Should -Be $false
             $result.Invalid | Should -Be $true
             $result.Message | Should -Match 'ungueltig'
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].enabled | Should -Be $true
-            $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'AvDefinitions')].enabled | Should -Be $true
+            $state.steps[(Find-TuiStepIndex -State $state -Id 'AvDefinitions')].timeout | Should -Be 11
             $state.steps[0].enabled | Should -Be $true
             $state.bloatwareJavaAutoUpdater | Should -Be $true
             $state.bloatwareJackettService | Should -Be $true
@@ -804,7 +812,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $result = Import-TuiConfig -State $state -Path $path
 
             $result.Invalid | Should -Be $true
-            $state.steps.Count | Should -Be 21
+            $state.steps.Count | Should -Be 18
             # ComponentCleanup und UserScripts sind standardmaessig aus.
             @($state.steps | Where-Object { -not $_.enabled }).Count | Should -Be 2
             $state.steps[(Find-TuiStepIndex -State $state -Id 'ComponentCleanup')].enabled | Should -BeFalse
@@ -844,7 +852,7 @@ Describe 'TUI: Konfigurationsdatei' {
             $result.Loaded | Should -Be $false
             $result.Invalid | Should -Be $true
             $result.Message | Should -Be 'Konfiguration ungueltig - Standardwerte werden verwendet.'
-            $state.steps.Count | Should -Be 21
+            $state.steps.Count | Should -Be 18
             $state.steps[0].enabled | Should -Be $true
         }
         finally {
@@ -857,7 +865,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $result = Import-TuiConfig -State $state -Path (Join-Path ([IO.Path]::GetTempPath()) 'gibt-es-nicht.json')
         $result.Loaded | Should -Be $false
         $result.Invalid | Should -Be $false
-        $state.steps.Count | Should -Be 21
+        $state.steps.Count | Should -Be 18
     }
 
     It 'zeigt die Meldung einer ungueltigen Konfiguration im TUI-Hinweis an' {
@@ -873,7 +881,7 @@ Describe 'TUI: Konfigurationsdatei' {
         $state.cleanupOldLogs = $true
         $objekt = ConvertTo-TuiConfigObject -State $state
 
-        $objekt.steps.Count | Should -Be 21
+        $objekt.steps.Count | Should -Be 18
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'Dism'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'Sfc2'
         ($objekt.steps | ForEach-Object { $_.id }) | Should -Not -Contain 'DevCache'
@@ -965,17 +973,17 @@ Describe 'TUI: Konfigurationsdatei' {
 
 Describe 'TUI: Detaileinstellungen und Detailblock' {
 
-    It 'liefert 15 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
-        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,AdditionalPrograms,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,RemoteLinux,UserScripts,Defender,Spybot,Store,WinUpdate'
+    It 'liefert 14 feinkonfigurierbare Punkte in TUI-Reihenfolge' {
+        (Get-TuiDetailStepList) -join ',' | Should -Be 'Sfc1,AdditionalPrograms,Bloatware,Java,MikTex,Games,Conda,CliTools,DiskCleanup,LinuxSystems,AvDefinitions,Store,WinUpdate,UserScripts'
         Test-TuiDetailStep -StepId 'Sfc1' | Should -Be $true
         Test-TuiDetailStep -StepId 'AdditionalPrograms' | Should -Be $true
         Test-TuiDetailStep -StepId 'UserScripts' | Should -Be $true
-        Test-TuiDetailStep -StepId 'Spybot' | Should -Be $true
-        Test-TuiDetailStep -StepId 'RemoteLinux' | Should -Be $true
-        foreach ($id in @('Choco', 'ArtCraft', 'VirtualBox', 'ComponentCleanup', 'Wsl', 'Defrag')) {
+        Test-TuiDetailStep -StepId 'AvDefinitions' | Should -Be $true
+        Test-TuiDetailStep -StepId 'LinuxSystems' | Should -Be $true
+        foreach ($id in @('Choco', 'ArtCraft', 'ComponentCleanup', 'Defrag')) {
             Test-TuiDetailStep -StepId $id | Should -Be $false
         }
-        (Get-TuiDetailOptionDefinition).Count | Should -Be 58
+        (Get-TuiDetailOptionDefinition).Count | Should -Be 59
     }
 
     It 'faechert die Detaileinstellungen je Hauptpunkt auf' {
@@ -996,20 +1004,19 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         ($cli.Label -join '|') | Should -Match 'PSScriptAnalyzer'
         ($cli.Label -join '|') | Should -Match 'OCCT'
         ($cli.Label -join '|') | Should -Match 'rea-agents'
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Count | Should -Be 4
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'RemoteLinux').Label | Should -Be @('Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen', 'Neustart Remote-Geräte')
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Defender').Label | Should -Be @('Definitions-Update', 'Defender-Schnellscan')
-        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'Spybot').Label | Should -Be @('Definitionen- und Programmupdate', 'Vollstaendigen System-Scan durchfuehren')
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'LinuxSystems').Count | Should -Be 5
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'LinuxSystems').Label | Should -Be @('VirtualBox-Update', 'Raspberry Pi 3B (pi3)', 'Raspberry Pi 5 (docker)', 'Neustart bei Bedarf ausführen', 'Neustart Remote-Geräte')
+        (Get-TuiDetailOptionList -State (New-TuiState) -StepId 'AvDefinitions').Label | Should -Be @('Definitions-Update', 'Definitionen- und Programmupdate', 'Defender-Schnellscan', 'Spybot-Systemscan')
     }
 
     It 'oeffnet die Detaileinstellungen mit Bild↓ und kehrt mit Bild↑ zurueck' {
         $state = New-TuiState
-        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Should -Be 'weiter'
         $state.page | Should -Be 'detail'
-        $state.detailStep | Should -Be 'Spybot'
+        $state.detailStep | Should -Be 'AvDefinitions'
         $state.detailCursor | Should -Be 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'DownArrow') | Out-Null
@@ -1042,7 +1049,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $state.detailStep = 'Bloatware'
         Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
         $state.detailStep | Should -Be 'Java'
-        $state.detailStep = 'WinUpdate'
+        $state.detailStep = 'UserScripts'
         Invoke-TuiKey -State $state -Key (New-TestKey 'PageDown') | Out-Null
         $state.detailStep | Should -Be 'Sfc1'
     }
@@ -1050,7 +1057,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
     It 'liefert auf der Detailseite die Aktion detail-block fuer Ende' {
         $state = New-TuiState
         $state.page = 'detail'
-        $state.detailStep = 'Spybot'
+        $state.detailStep = 'AvDefinitions'
         Invoke-TuiKey -State $state -Key (New-TestKey 'End') | Should -Be 'detail-block'
         Invoke-TuiKey -State $state -Key ([ConsoleKeyInfo]::new([char]0, 'End', $false, $false, $false)) | Should -Be 'detail-block'
     }
@@ -1084,21 +1091,37 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         (Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index 1).Effective | Should -Be $true
     }
 
-    It 'schlaegt beim System-Scan das Definitionen-Update vor, ohne zu koppeln' {
+    It 'koppelt Defender-Schnellscan und Spybot-Systemscan an die Unteroption Systemscan' {
         $state = New-TuiState
         $state.page = 'detail'
-        $state.detailStep = 'Spybot'
-        $state.detailCursor = 0
-        # Update zuerst abwaehlen
+        $state.detailStep = 'AvDefinitions'
+        $quickScan = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 2
+        $spybotScan = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 3
+        $quickScan.Enabled | Should -Be $true
+        $quickScan.Usable | Should -Be $false
+        $quickScan.Effective | Should -Be $false
+        $quickScan.DependencyText | Should -Match 'Systemscan durchführen'
+        $spybotScan.Usable | Should -Be $false
+        $spybotScan.Effective | Should -Be $false
+
+        $state.avSystemScan = $true
+        $quickScan = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 2
+        $spybotScan = Get-TuiDetailOptionDescriptor -State $state -StepId 'AvDefinitions' -Index 3
+        $quickScan.Usable | Should -Be $true
+        $quickScan.Effective | Should -Be $true
+        $spybotScan.Usable | Should -Be $true
+        $spybotScan.Effective | Should -Be $false
+
+        # Update erst abwaehlen, dann Spybot-Systemscan einschalten -> Vorschlag.
+        $state.detailCursor = 1
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
         $state.spybotUpdate | Should -Be $false
-        $state.detailCursor = 1
+        $state.detailCursor = 3
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'detail-suggestion'
         $state.spybotScan | Should -Be $true
         $state.spybotUpdate | Should -Be $true
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 40
         # Update bleibt unabhaengig abwaehlbar, waehrend der Scan an bleibt.
-        $state.detailCursor = 0
+        $state.detailCursor = 1
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
         $state.spybotUpdate | Should -Be $false
         $state.spybotScan | Should -Be $true
@@ -1118,6 +1141,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
         $state.bloatwarePowerShell2 = $false
         $state.bloatwareJackettService = $false
         $state.remoteLinuxRebootForce = $true
+        $state.avSystemScan = $true
 
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
@@ -1129,6 +1153,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $raw | Should -Match '"bloatwareNvidiaApp":\s*false'
             $raw | Should -Match '"bloatwareJackettService":\s*false'
             $raw | Should -Match '"remoteLinuxRebootForce":\s*true'
+            $raw | Should -Match '"avSystemScan":\s*true'
 
             $gelesen = New-TuiState
             Import-TuiConfig -State $gelesen -Path $path
@@ -1144,6 +1169,7 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
             $gelesen.bloatwarePowerShell2 | Should -Be $false
             $gelesen.bloatwareJackettService | Should -Be $false
             $gelesen.remoteLinuxRebootForce | Should -Be $true
+            $gelesen.avSystemScan | Should -Be $true
             # Nicht gesetzte Werte bleiben auf dem Standard.
             $gelesen.gameEpic | Should -Be $true
             $gelesen.miktexPackages | Should -Be $true
@@ -1174,20 +1200,22 @@ Describe 'TUI: Detaileinstellungen und Detailblock' {
     It 'behaelt die Detailseite bei F5 und setzt die Optionen zurueck' {
         $state = New-TuiState
         $state.page = 'detail'
-        $state.detailStep = 'Spybot'
+        $state.detailStep = 'AvDefinitions'
         $state.detailCursor = 1
+        $state.avSystemScan = $true
         $state.spybotScan = $true
         $state.spybotUpdate = $false
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout = 40
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'AvDefinitions')].timeout = 46
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.page | Should -Be 'detail'
-        $state.detailStep | Should -Be 'Spybot'
+        $state.detailStep | Should -Be 'AvDefinitions'
         $state.detailCursor | Should -Be 0
+        $state.avSystemScan | Should -Be $false
         $state.spybotScan | Should -Be $false
         $state.spybotUpdate | Should -Be $true
-        $state.steps[(Find-TuiStepIndex -State $state -Id 'Spybot')].timeout | Should -Be 5
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'AvDefinitions')].timeout | Should -Be 11
     }
 
     It 'behandelt Tab und Pfeiltasten auf der Detailseite ohne Hauptmenue-Wechsel' {
@@ -1208,83 +1236,72 @@ Describe 'TUI: WSL-Passwort und Verfuegbarkeit' {
         $state.wslPasswordRequired | Should -Be $false
     }
 
-    It 'sperrt WSL ohne apt-Distribution und meldet wsl-unavailable' {
-        $state = New-TuiState -WslAvailable $false
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
-        $state.cursor = $wsl
+    It 'laesst Linux-Systeme ohne apt-Distribution bedienbar und behaelt den Grund' {
+        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        $state.steps[$linux].enabled = $false
+        $state.cursor = $linux
         $state.pane = 0
 
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $false
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'weiter'
+        $state.steps[$linux].enabled | Should -Be $true
+        $state.wslAvailable | Should -Be $false
+        $state.wslBlockedReason | Should -Be 'WSL mit einem apt-gesteuerten Unix ist nicht verfuegbar.'
     }
 
-    It 'fordert beim Aktivieren von WSL mit fehlendem Passwort die Abfrage an' {
+    It 'fordert beim Aktivieren von Linux-Systeme mit fehlendem WSL-Passwort die Abfrage an' {
         $state = New-TuiState -WslPasswordRequired $true
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
-        $state.cursor = $wsl
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        $state.steps[$linux].enabled = $false
+        $state.cursor = $linux
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-prompt'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$linux].enabled | Should -Be $false
     }
 
     It 'fragt im aktiven Konfigurationsmodus nicht nach dem WSL-Passwort' {
         $state = New-TuiState -WslPasswordRequired $true -StartBlocked $true -StartBlockedReason 'Die vor 2 Minuten gestartete Vollwartung ist noch aktiv.'
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
-        $state.cursor = $wsl
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        $state.steps[$linux].enabled = $false
+        $state.cursor = $linux
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'weiter'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$linux].enabled | Should -Be $true
     }
 
-    It 'schaltet WSL ohne Passwortbedarf normal um' {
+    It 'schaltet Linux-Systeme ohne Passwortbedarf normal um' {
         $state = New-TuiState
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
-        $state.cursor = $wsl
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        $state.steps[$linux].enabled = $false
+        $state.cursor = $linux
         $state.pane = 0
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'weiter'
-        $state.steps[$wsl].enabled | Should -Be $true
+        $state.steps[$linux].enabled | Should -Be $true
     }
 
-    It 'behaelt WSL bei F5 aus, wenn das Passwort fehlt' {
+    It 'behaelt den WSL-Passwortstatus bei F5' {
         $state = New-TuiState -WslPasswordRequired $true
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
+        $linux = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
+        $state.steps[$linux].enabled = $false
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.wslPasswordRequired | Should -Be $true
-        $state.steps[$wsl].enabled | Should -Be $false
-    }
-
-    It 'sperrt WSL mit BlockedReason und behaelt den Grund' {
-        $state = New-TuiState -WslAvailable $false -WslBlockedReason 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
-        $state.cursor = $wsl
-        $state.pane = 0
-
-        $state.wslBlockedReason | Should -Be 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
-        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Should -Be 'wsl-unavailable'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[$linux].enabled | Should -Be $true
     }
 
     It 'behaelt den WSL-Grund bei F5' {
         $state = New-TuiState -WslAvailable $false -WslBlockedReason 'gesperrt'
-        $wsl = Find-TuiStepIndex -State $state -Id 'Wsl'
-        $state.steps[$wsl].enabled = $false
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'LinuxSystems')].enabled = $false
 
         Invoke-TuiKey -State $state -Key (New-TestKey 'F5') | Out-Null
 
         $state.wslAvailable | Should -Be $false
         $state.wslBlockedReason | Should -Be 'gesperrt'
-        $state.steps[$wsl].enabled | Should -Be $false
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'LinuxSystems')].enabled | Should -Be $true
     }
 }
 

@@ -508,7 +508,7 @@ function ConvertTo-TuiDirectoryEditorScreen {
     }
 
     $isScriptEditor = ([string]$editor.Kind -eq 'UserScriptList')
-    $editorTitle = if ($isScriptEditor) { 'Benutzereigene Skripts bearbeiten' } else { 'Benutzerdefinierte Verzeichnisse bearbeiten' }
+    $editorTitle = if ($isScriptEditor) { 'Benutzereigene Skripte bearbeiten' } else { 'Benutzerdefinierte Verzeichnisse bearbeiten' }
     $editorInstruction = if ($isScriptEditor) {
         '  Ein Skript pro Zeile: Name | Pfad | Admin (ja/nein) | Parameter (optional).'
     }

@@ -114,13 +114,6 @@ Update-TuiDependency -State $state
 
 $showSaved = $false
 
-# Ubuntu-Update: ohne apt-Distribution gesperrt; fehlt das Passwort, ist der
-# Schritt zunaechst aus und wird erst nach erfolgreicher Abfrage aktiviert.
-$wslIndex = Find-TuiStepIndex -State $state -Id 'Wsl'
-if ($wslIndex -ge 0 -and (-not $state.wslAvailable -or $state.wslPasswordRequired)) {
-    $state.steps[$wslIndex].enabled = $false
-}
-
 # Der Countdown laeuft im normalen Modus immer; bei einem aktiven
 # parallelen Lauf ist der Start gesperrt und es gibt keinen Countdown.
 $countdownActive = -not $ActiveRun
@@ -286,7 +279,8 @@ while (-not $started -and -not $script:cancelled) {
             $showCancelled = $false
         }
         'wsl-prompt' {
-            # Aktivieren des Ubuntu-Updates: sofortige Passwortabfrage.
+            # Aktivieren von Linux-Systeme mit fehlendem WSL-Passwort:
+            # sofortige Passwortabfrage.
             $credential = $null
             if ($manifestPath -and (Test-Path -LiteralPath $manifestPath)) {
                 try {
@@ -306,19 +300,20 @@ while (-not $started -and -not $script:cancelled) {
                 }
             }
 
+            $linuxStepIndex = Find-TuiStepIndex -State $state -Id 'LinuxSystems'
             if ($null -ne $credential -and $credential.Success) {
-                $state.steps[$wslIndex].enabled = $true
+                if ($linuxStepIndex -ge 0) { $state.steps[$linuxStepIndex].enabled = $true }
                 $state.wslPasswordRequired = $false
-                $statusMessage = 'sudo-Passwort geprueft; Ubuntu-Update aktiviert.'
+                $statusMessage = 'sudo-Passwort geprueft; Linux-Systeme aktiviert.'
                 $statusColor = 'Green'
             }
             else {
-                $state.steps[$wslIndex].enabled = $false
+                if ($linuxStepIndex -ge 0) { $state.steps[$linuxStepIndex].enabled = $false }
                 if ($null -ne $credential) {
-                    $statusMessage = "Ubuntu-Update deaktiviert: $($credential.Message)"
+                    $statusMessage = "Linux-Systeme deaktiviert: $($credential.Message)"
                 }
                 else {
-                    $statusMessage = 'Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich.'
+                    $statusMessage = 'Linux-Systeme deaktiviert: Passwortpruefung nicht moeglich.'
                 }
                 $statusColor = 'Yellow'
             }

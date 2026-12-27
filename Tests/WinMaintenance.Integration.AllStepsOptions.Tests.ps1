@@ -41,7 +41,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 -AllSteps (Integration)' {
                     'Entwickler-Caches leeren',
                     'Defender Update + Schnellscan',
                     'Defender Update: Signaturupdate',
-                    'Defender Update: Schnellscan',
                     'Spybot-Update',
                     'Windows Update',
                     'Store-Aktualisierung')) {
@@ -50,8 +49,9 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 -AllSteps (Integration)' {
 
             # Optionale Zusatz-Unteroptionen bleiben ohne -IncludeAllOptions aus.
             ($startedSteps -contains 'Spybot: Scan') | Should -Be $false
+            ($startedSteps -contains 'Defender Update: Schnellscan') | Should -Be $false
             ($startedSteps -contains 'Benutzerdefinierte Verzeichnisse') | Should -Be $false
-            ($startedSteps -contains 'Benutzereigene Skripts') | Should -Be $false
+            ($startedSteps -contains 'Benutzereigene Skripte') | Should -Be $false
 
             $logFiles = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)
             $logFiles.Count | Should -Be 1

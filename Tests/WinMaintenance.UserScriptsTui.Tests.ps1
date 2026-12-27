@@ -11,18 +11,18 @@ BeforeAll {
     }
 }
 
-Describe 'TUI: Benutzereigene Skripts' {
+Describe 'TUI: Benutzereigene Skripte' {
 
-    It 'enthaelt den neuen Hauptpunkt vor der Defragmentierung und ist standardmaessig aus' {
+    It 'enthaelt den Hauptpunkt als letzten Wartungsschritt und ist standardmaessig aus' {
         $state = New-TuiState
-        @($state.steps).Count | Should -Be 21
+        @($state.steps).Count | Should -Be 18
         $ids = @($state.steps | ForEach-Object { $_.id })
-        [Array]::IndexOf($ids, 'UserScripts') | Should -Be 15
-        [Array]::IndexOf($ids, 'Defrag') | Should -Be 16
-        [Array]::IndexOf($ids, 'Spybot') | Should -Be 18
-        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 20
-        $state.steps[15].name | Should -Be 'Benutzereigene Skripts'
-        $state.steps[15].enabled | Should -BeFalse
+        [Array]::IndexOf($ids, 'UserScripts') | Should -Be 17
+        [Array]::IndexOf($ids, 'Defrag') | Should -Be 13
+        [Array]::IndexOf($ids, 'AvDefinitions') | Should -Be 14
+        [Array]::IndexOf($ids, 'WinUpdate') | Should -Be 16
+        $state.steps[17].name | Should -Be 'Benutzereigene Skripte'
+        $state.steps[17].enabled | Should -BeFalse
         @($state.userScripts).Count | Should -Be 1
         $state.userScripts[0].name | Should -Be 'StartMenüCleaner'
         $state.userScripts[0].admin | Should -BeTrue
@@ -178,7 +178,7 @@ Describe 'TUI: Benutzereigene Skripts' {
             $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height $height -Title 'Titel'
             $rows.Count | Should -BeLessOrEqual ($height - 1)
             $text = ($rows | ForEach-Object { ($_.segments | ForEach-Object { $_.text }) -join '' }) -join "`n"
-            $text | Should -Match 'Benutzereigene Skripts bearbeiten'
+            $text | Should -Match 'Benutzereigene Skripte bearbeiten'
             $text | Should -Match 'Name \| Pfad \| Admin \| Parameter'
             $text | Should -Match 'StartMenüCleaner'
             $text | Should -Match 'Enter = neue Zeile'

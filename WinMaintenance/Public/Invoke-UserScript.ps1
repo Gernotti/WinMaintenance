@@ -58,7 +58,7 @@
 
     $enabledScripts = @($Scripts | Where-Object { $null -ne $_ -and [bool]$_.enabled })
     if ($enabledScripts.Count -eq 0) {
-        Write-MaintenanceLogSection -Name 'Benutzereigene Skripts' -LogPath $LogPath | Out-Null
+        Write-MaintenanceLogSection -Name 'Benutzereigene Skripte' -LogPath $LogPath | Out-Null
         'Keine benutzereigenen Skripte aktiviert - nichts zu tun.' |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         return $result
@@ -66,8 +66,8 @@
 
     $targetText = (@($enabledScripts | ForEach-Object { [string]$_.name }) -join ', ')
     if (-not $PSCmdlet.ShouldProcess($targetText, 'benutzereigene Skripte ausfuehren')) {
-        Write-MaintenanceLogSection -Name 'Benutzereigene Skripts' -LogPath $LogPath | Out-Null
-        Write-MaintenanceStepOutcome -Name 'Benutzereigene Skripts' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath | Out-Null
+        Write-MaintenanceLogSection -Name 'Benutzereigene Skripte' -LogPath $LogPath | Out-Null
+        Write-MaintenanceStepOutcome -Name 'Benutzereigene Skripte' -Status 'abgebrochen' -Reason 'Vom Benutzer abgebrochen (ShouldProcess/WhatIf).' -LogPath $LogPath | Out-Null
         return $result
     }
 
@@ -76,16 +76,16 @@
     $warnings = @()
     $failedScripts = @()
     $nameList = @($enabledScripts | ForEach-Object { [string]$_.name })
-    $stopwatch = Start-MaintenanceStep -StepId 16 -Name 'Benutzereigene Skripts'
+    $stopwatch = Start-MaintenanceStep -StepId 18 -Name 'Benutzereigene Skripte'
 
     try {
-        Write-MaintenanceLogSection -Name 'Benutzereigene Skripts' -LogPath $LogPath | Out-Null
+        Write-MaintenanceLogSection -Name 'Benutzereigene Skripte' -LogPath $LogPath | Out-Null
         "Zeitlimit je Skript: $effectiveTimeoutMinutes Minuten." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         foreach ($entry in $enabledScripts) {
             if (Test-MaintenanceAbortRequested) {
-                'Benutzereigene Skripts: restliche Skripte wegen Benutzerabbruch uebersprungen.' |
+                'Benutzereigene Skripte: restliche Skripte wegen Benutzerabbruch uebersprungen.' |
                     Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 break
             }
@@ -215,24 +215,24 @@
         }
 
         $result.ElapsedSeconds = [Math]::Round($stopwatch.Elapsed.TotalSeconds, 1)
-        "Benutzereigene Skripts: $($result.Executed) ausgefuehrt, $($result.Failed) fehlgeschlagen, $($result.TimedOut) mit Zeitueberschreitung, $($result.Skipped) uebersprungen, $($result.ElapsedSeconds) s gesamt." |
+        "Benutzereigene Skripte: $($result.Executed) ausgefuehrt, $($result.Failed) fehlgeschlagen, $($result.TimedOut) mit Zeitueberschreitung, $($result.Skipped) uebersprungen, $($result.ElapsedSeconds) s gesamt." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         if ($warnings.Count -gt 0) {
-            $warningMessage = "Benutzereigene Skripts: $($result.Skipped) uebersprungen, $($result.Failed) fehlgeschlagen. " + ($warnings -join ' ')
-            Write-MaintenanceEvent -Message $warningMessage -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Warning) -Type Warning
+            $warningMessage = "Benutzereigene Skripte: $($result.Skipped) uebersprungen, $($result.Failed) fehlgeschlagen. " + ($warnings -join ' ')
+            Write-MaintenanceEvent -Message $warningMessage -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Warning) -Type Warning
         }
 
         if ($failedScripts.Count -gt 0) {
-            throw (New-MaintenanceFailureException -Message "Benutzereigene Skripts fehlgeschlagen: $($failedScripts -join ', ')" -Part $nameList -FailedPart $failedScripts)
+            throw (New-MaintenanceFailureException -Message "Benutzereigene Skripte fehlgeschlagen: $($failedScripts -join ', ')" -Part $nameList -FailedPart $failedScripts)
         }
 
-        Complete-MaintenanceStep -StepId 16 -Name 'Benutzereigene Skripts' -Stopwatch $stopwatch -LogPath $LogPath
+        Complete-MaintenanceStep -StepId 18 -Name 'Benutzereigene Skripte' -Stopwatch $stopwatch -LogPath $LogPath
         return $result
     }
     catch {
-        Write-MaintenanceStepOutcome -Name 'Benutzereigene Skripts' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath | Out-Null
-        Write-MaintenanceEvent -Message "Benutzereigene Skripts Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 16 -Kind Error) -Type Error
+        Write-MaintenanceStepOutcome -Name 'Benutzereigene Skripte' -Status 'gescheitert' -Reason $_.Exception.Message -LogPath $LogPath | Out-Null
+        Write-MaintenanceEvent -Message "Benutzereigene Skripte Fehler: $($_.Exception.Message)" -EventID (Get-MaintenanceStepEventId -StepId 18 -Kind Error) -Type Error
         throw
     }
 }

@@ -155,7 +155,7 @@ Describe 'Update-Occt' {
             Mock Get-MaintenanceTempRoot { [IO.Path]::GetTempPath() }
         }
 
-        It 'ueberspringt fehlendes OCCT mit Warnung 11105' {
+        It 'ueberspringt fehlendes OCCT mit Warnung 11005' {
             Mock Get-OcctInstallation { $null }
 
             $log = Join-Path ([IO.Path]::GetTempPath()) ('wmint_occt_' + [guid]::NewGuid().ToString('N') + '.log')
@@ -165,7 +165,7 @@ Describe 'Update-Occt' {
                 $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'OCCT nicht gefunden - Schritt uebersprungen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -192,7 +192,7 @@ Describe 'Update-Occt' {
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'OCCT laeuft bereits - Schritt uebersprungen'
                 Should -Invoke Get-OcctRelease -Times 0 -Exactly
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -229,7 +229,7 @@ Describe 'Update-Occt' {
                 $content = Get-Content -LiteralPath $log -Raw
                 $content | Should -Match 'OCCT: bereits aktuell \(18\.0\.2\.0\)'
                 Should -Invoke Invoke-WebRequest -Times 0 -Exactly
-                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -in 11105, 11106 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter { $EventId -in 11005, 11006 }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -281,7 +281,7 @@ Describe 'Update-Occt' {
                 @(Get-ChildItem -LiteralPath $root -Filter '*.new' -Force).Count | Should -Be 0
                 @(Get-ChildItem -LiteralPath $root -Filter '*.bak' -Force).Count | Should -Be 0
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11104 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
+                    $EventId -eq 11004 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Information
                 }
             }
             finally {
@@ -320,7 +320,7 @@ Describe 'Update-Occt' {
                 $message | Should -Match 'SHA-256 des Downloads stimmt nicht'
                 (Get-Content -LiteralPath $exe -Raw).Trim() | Should -Be 'old-occt'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match '=== OCCT gescheitert'
-                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11106 }
+                Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter { $EventId -eq 11006 }
             }
             finally {
                 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
@@ -397,7 +397,7 @@ Describe 'Update-Occt' {
                 Should -Invoke Invoke-ElevatedCommand -Times 0 -Exactly
                 (Get-Content -LiteralPath $exe -Raw).Trim() | Should -Be 'old-occt'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {
@@ -468,7 +468,7 @@ Describe 'Update-Occt' {
                 $result.Status | Should -Be 'uebersprungen'
                 (Get-Content -LiteralPath $log -Raw) | Should -Match 'Release-Abfrage fehlgeschlagen - Schritt uebersprungen'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11005 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

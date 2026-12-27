@@ -34,7 +34,7 @@ EventID = 10000 + (Schritt-ID * 100) + Versatz
 | 6 | `Error` | Error | Detailfehler im Schritt (z. B. Werkzeug-Exit-Code) |
 
 Beispiele: Schritt 1 belegt `10100`–`10106`, Schritt 11 `11100`–`11106`,
-Schritt 19 `11900`–`11906`. Die Berechnung übernimmt
+Schritt 18 `11800`–`11806`. Die Berechnung übernimmt
 `Get-MaintenanceStepEventId`; im Code werden keine Schritt-EventIDs mehr
 hartkodiert.
 
@@ -74,13 +74,14 @@ Diese Ereignisse gehören keinem Wartungsschritt und behalten feste Nummern:
 ## 2. Reguläre Exit-Codes
 
 Die TUI-Nummer ist die kanonische Schrittposition: Schritt 1 = 1,
-Schritt 21 = 21. Unterpunkte ohne eigenen TUI-Eintrag (DISM RestoreHealth,
-SFC zweiter Durchlauf, benutzerdefinierte Verzeichnisse, Entwickler-Caches) teilen Nummer und EventID-Block
-ihres Hauptpunkts. Schritt-Codes belegen den Bereich **1 bis 89**. Wird ein
-Schritt eingefügt, entfernt oder umsortiert, werden die Codes bewusst
-mitgezogen.
+Schritt 18 = 18. Unterpunkte ohne eigenen TUI-Eintrag (DISM RestoreHealth,
+SFC zweiter Durchlauf, benutzerdefinierte Verzeichnisse, Entwickler-Caches,
+VirtualBox-Update, Ubuntu-Update (WSL), Remote Linux aktualisieren, Defender
+und Spybot) teilen Nummer und EventID-Block ihres Hauptpunkts. Schritt-Codes
+belegen den Bereich **1 bis 89**. Wird ein Schritt eingefügt, entfernt oder
+umsortiert, werden die Codes bewusst mitgezogen.
 
-Die Zusammenfassung ist Position **22**. Der Code **22** bedeutet: Der Lauf
+Die Zusammenfassung ist Position **19**. Der Code **19** bedeutet: Der Lauf
 endete vor der Zusammenfassung (harter, unkontrollierter Abbruch, z. B.
 Konsolenfenster geschlossen oder Prozess beendet). Ein kontrollierter Abbruch
 (Code 97) schreibt die Zusammenfassung dagegen noch und hinterlässt eine
@@ -108,20 +109,17 @@ Der Bereich **90 bis 99** ist für skripteigene übergeordnete Codes reserviert:
 | 6 | 6 | MiKTeX/LaTeX Update | `Update-MikTexPackage` | 10600–10606 |
 | 7 | 7 | ArtCraft-Apps aktualisieren | `Update-ArtCraftApplication` | 10700–10706 |
 | 8 | 8 | Spiele aktualisieren (inkl. SideQuest) | `Update-GameLauncher`, `Update-SideQuest` | 10800–10806 |
-| 9 | 9 | VirtualBox-Update | `Update-VirtualBox` | 10900–10906 |
-| 10 | 10 | Conda Update (Python) | `Update-CondaPackage` | 11000–11006 |
-| 11 | 11 | CLI-Tools, JDownloader, BleachBit, OCCT, rea-agents | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2`, `Update-Occt`, `Update-ReaAgents` | 11100–11106 |
-| 12 | 12 | Datenträgerbereinigung (inkl. benutzerdefinierter Verzeichnisse und Entwickler-Caches) | `Clear-TempDirectory`, `Invoke-DiskCleanup`, `Clear-CustomCleanupDirectory`, `Clear-DevCache` | 11200–11206 |
-| 13 | 13 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 11300–11306 |
-| 14 | 14 | Ubuntu-Update (WSL) | `Update-WslDistribution` | 11400–11406 |
-| 15 | 15 | Remote Linux aktualisieren | `Update-RemoteLinuxSystem` | 11500–11506 |
-| 16 | 16 | Benutzereigene Skripts | `Invoke-UserScript` | 11600–11606 |
-| 17 | 17 | Defragmentierung | `Optimize-Drive` | 11700–11706 |
-| 18 | 18 | Defender Update + Schnellscan | `Invoke-DefenderMaintenance` | 11800–11806 |
-| 19 | 19 | Spybot-Update | `Update-Spybot` | 11900–11906 |
-| 20 | 20 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 12000–12006 |
-| 21 | 21 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 12100–12106 |
-| 22 | 22 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
+| 9 | 9 | Conda Update (Python) | `Update-CondaPackage` | 10900–10906 |
+| 10 | 10 | CLI-Tools, JDownloader, BleachBit, OCCT, rea-agents | `Update-CliTool`, `Update-JDownloader`, `Update-BleachBitWinapp2`, `Update-Occt`, `Update-ReaAgents` | 11000–11006 |
+| 11 | 11 | Datenträgerbereinigung (inkl. benutzerdefinierter Verzeichnisse und Entwickler-Caches) | `Clear-TempDirectory`, `Invoke-DiskCleanup`, `Clear-CustomCleanupDirectory`, `Clear-DevCache` | 11100–11106 |
+| 12 | 12 | DISM WinSxS-Bereinigung | `Invoke-ComponentStoreCleanup` | 11200–11206 |
+| 13 | 13 | Linux-Systeme aktualisieren (VirtualBox-Update, Ubuntu-Update (WSL), Remote Linux aktualisieren) | `Update-VirtualBox`, `Update-WslDistribution`, `Update-RemoteLinuxSystem` | 11300–11306 |
+| 14 | 14 | Defragmentierung | `Optimize-Drive` | 11400–11406 |
+| 15 | 15 | AV- und Spyware-Definitionen (Defender, Spybot) | `Invoke-DefenderMaintenance`, `Update-Spybot` | 11500–11506 |
+| 16 | 16 | Microsoft Store Updates (Log/Event: Store-Aktualisierung) | `Update-StoreApplication` | 11600–11606 |
+| 17 | 17 | Windows Update | `Clear-WindowsUpdateCache` (optional), `Install-PendingWindowsUpdate` | 11700–11706 |
+| 18 | 18 | Benutzereigene Skripte | `Invoke-UserScript` | 11800–11806 |
+| 19 | 19 | Zusammenfassung (nicht erreicht: harter Abbruch) | `Stop-WindowsMaintenance` | 1999 (generisch) |
 
 ### Exit-Code 1618 (Windows Installer)
 
@@ -163,16 +161,14 @@ weiterhin der Schrittposition.
 | 6 MiKTeX/LaTeX | Paketdatenbank, Paket-Update, FNDB, LyX |
 | 7 ArtCraft-Apps | installierte Anwendungen aus `Get-ArtCraftInstallation` |
 | 8 Spiele | Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal |
-| 9 VirtualBox | Basisinstallation, Extension Pack |
-| 10 Conda (Python) | Conda, dann die Environments in Conda-Reihenfolge |
-| 11 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader, BleachBit, OCCT und rea-agents als eigene Teile |
-| 12 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition`; benutzerdefinierte Verzeichnisse; Entwickler-Caches |
-| 16 Benutzereigene Skripts | aktivierte Einträge aus `userScripts` |
-| 17 Defragmentierung | Laufwerke in Verarbeitungsreihenfolge |
-| 18 Defender | Signaturupdate, Schnellscan |
-| 19 Spybot | Signaturupdate, Scan |
-| 20 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
-| 21 Windows Update | Update-Cache, Windows-Updates |
+| 9 Conda (Python) | Conda, dann die Environments in Conda-Reihenfolge |
+| 10 CLI-Tools | Einträge aus `Get-CliToolDefinition`; JDownloader, BleachBit, OCCT und rea-agents als eigene Teile |
+| 11 Datenträgerbereinigung | Einträge aus `Get-TempDirectoryDefinition`; benutzerdefinierte Verzeichnisse; Entwickler-Caches |
+| 13 Linux-Systeme | VirtualBox-Update, Ubuntu-Update (WSL), Remote Linux aktualisieren |
+| 15 AV- und Spyware-Definitionen | Defender, Spybot |
+| 16 Microsoft Store | Store-Suche, Store-Installation, Store-Nachkontrolle |
+| 17 Windows Update | Update-Cache, Windows-Updates |
+| 18 Benutzereigene Skripte | aktivierte Einträge aus `userScripts` |
 
 Ein Papierkorb-Fehler belegt keinen Teil-Code; bleibt der Papierkorb auch
 nach dem zweiten Versuch gefuellt, scheitert der Schritt als Ganzes (Code 12).
@@ -195,19 +191,16 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 6 | 10600 | 10601 | 10602 | 10603 | 10604 | 10605 | 10606 | MiKTeX fehlt, Shared-/Benutzer-Setup, Admin-Befehl, Befehlsfehler, Netzwerk-Timeout, LyX |
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal |
-| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Keine Installation, winget, laufende VM, Extension Pack |
-| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | Conda fehlt, Environment-Update |
-| 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | CLI-Werkzeuge, JDownloader, BleachBit, OCCT, rea-agents inkl. OpenCode-Skill |
-| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis, benutzerdefinierte Verzeichnisse (10-Minuten-Regel, ungültige Pfade), Entwickler-Caches |
-| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
-| 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | WSL fehlt, kein apt, `apt-get` |
-| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | Remote Linux: Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler |
-| 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | Benutzereigene Skripts: ungültiger Pfad, fehlende Datei, Admin-Skript ohne Erhöhung, Fehler/Timeout je Skript |
-| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | Laufwerk, Watchdog, `defrag` |
-| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Signaturupdate, Schnellscan; laufende Prüfung |
-| 19 | 11900 | 11901 | 11902 | 11903 | 11904 | 11905 | 11906 | Spybot fehlt, Signaturupdate, Scan, Funde |
-| 20 | 12000 | 12001 | 12002 | 12003 | 12004 | 12005 | 12006 | Store-CLI fehlt, Suche/Installation/Nachkontrolle, übersprungen/abgebrochen |
-| 21 | 12100 | 12101 | 12102 | 12103 | 12104 | 12105 | 12106 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
+| 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Conda fehlt, Environment-Update |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | CLI-Werkzeuge, JDownloader, BleachBit, OCCT, rea-agents inkl. OpenCode-Skill |
+| 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis, benutzerdefinierte Verzeichnisse (10-Minuten-Regel, ungültige Pfade), Entwickler-Caches |
+| 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
+| 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | Linux-Systeme: VirtualBox-Update (winget, laufende VM, Extension Pack), WSL (fehlt, kein apt, apt-get), Remote Linux (Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler) |
+| 14 | 11400 | 11401 | 11402 | 11403 | 11404 | 11405 | 11406 | Laufwerk, Watchdog, `defrag` |
+| 15 | 11500 | 11501 | 11502 | 11503 | 11504 | 11505 | 11506 | AV-/Spyware-Definitionen: Defender (Signaturupdate, Schnellscan, laufende Prüfung), Spybot (fehlt, Signaturupdate, Scan, Funde) |
+| 16 | 11600 | 11601 | 11602 | 11603 | 11604 | 11605 | 11606 | Store-CLI fehlt, Suche/Installation/Nachkontrolle, übersprungen/abgebrochen |
+| 17 | 11700 | 11701 | 11702 | 11703 | 11704 | 11705 | 11706 | PSWindowsUpdate fehlt, Dienststart, Windows Update |
+| 18 | 11800 | 11801 | 11802 | 11803 | 11804 | 11805 | 11806 | Benutzereigene Skripte: ungültiger Pfad, fehlende Datei, Admin-Skript ohne Erhöhung, Fehler/Timeout je Skript |
 
 ### Hinweise zur Auswertung
 

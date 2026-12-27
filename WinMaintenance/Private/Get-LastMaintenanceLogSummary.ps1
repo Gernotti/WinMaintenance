@@ -67,7 +67,7 @@
 
     if ($incomplete) {
         # Harter Abbruch: Die Zusammenfassung wurde nicht erreicht.
-        $exitCode = 22
+        $exitCode = 19
         if ($null -ne $startTime) {
             $completedAt = $startTime
         }

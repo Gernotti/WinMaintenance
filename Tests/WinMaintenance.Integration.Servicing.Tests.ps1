@@ -33,8 +33,8 @@ Describe 'Servicing-Sperre (Integration)' {
             # zusaetzlich fuer SFC, DISM, SFC 2, WinSxS, WSL und Remote Linux (TUI).
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 23
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 30
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 22
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 29
             (($ids | Where-Object { $_ -eq '2018' }) | Measure-Object).Count | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 

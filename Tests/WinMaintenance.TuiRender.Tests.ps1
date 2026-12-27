@@ -58,31 +58,30 @@ Describe 'TUI-Rendering: Bausteine' {
 
 Describe 'TUI-Rendering: Bildaufbau' {
 
-    It 'zeichnet alle 21 Schritte mit Nummer, Haken und Timeout' {
+    It 'zeichnet alle 18 Schritte mit Nummer, Haken und Timeout' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \|  \[[x ]\]' })
 
-        $state.steps.Count | Should -Be 21
-        $stepRows.Count | Should -Be 21
+        $state.steps.Count | Should -Be 18
+        $stepRows.Count | Should -Be 18
         (Get-RowText $stepRows[0]).Contains(' 1 |  [x]  | SFC ScanNow') | Should -Be $true
         (Get-RowText $stepRows[0]).Contains('6m') | Should -Be $true
         (Get-RowText $stepRows[2]).Contains(' 3 |  [x]  | Zusatzprogramme aktualisieren') | Should -Be $true
         (Get-RowText $stepRows[4]).Contains(' 5 |  [x]  | Java-Updates') | Should -Be $true
         (Get-RowText $stepRows[5]).Contains(' 6 |  [x]  | MiKTeX/LaTeX Update') | Should -Be $true
-        (Get-RowText $stepRows[8]).Contains('VirtualBox-Update') | Should -Be $true
-        (Get-RowText $stepRows[9]).Contains('Conda Update (Python)') | Should -Be $true
-        (Get-RowText $stepRows[10]).Contains('CLI-Tools aktualisieren') | Should -Be $true
-        (Get-RowText $stepRows[11]).Contains('12 |  [x]  | Datentraegerbereinigung') | Should -Be $true
-        (Get-RowText $stepRows[12]).Contains('13 |  [ ]  | DISM WinSxS-Bereinigung') | Should -Be $true
-        (Get-RowText $stepRows[13]).Contains('14 |  [x]  | Ubuntu-Update (WSL)') | Should -Be $true
-        (Get-RowText $stepRows[14]).Contains('15 |  [x]  | Remote Linux aktualisieren') | Should -Be $true
-        (Get-RowText $stepRows[15]).Contains('16 |  [ ]  | Benutzereigene Skripts') | Should -Be $true
-        (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Defragmentierung') | Should -Be $true
-        (Get-RowText $stepRows[18]).Contains('19 |  [x]  | Spybot-Update') | Should -Be $true
-        (Get-RowText $stepRows[18]).Contains('5m') | Should -Be $true
-        (Get-RowText $stepRows[19]).Contains('20 |  [x]  | Microsoft Store Updates') | Should -Be $true
-        (Get-RowText $stepRows[20]).Contains('21 |  [x]  | Windows Update') | Should -Be $true
+        (Get-RowText $stepRows[8]).Contains(' 9 |  [x]  | Conda Update (Python)') | Should -Be $true
+        (Get-RowText $stepRows[9]).Contains('10 |  [x]  | CLI-Tools aktualisieren') | Should -Be $true
+        (Get-RowText $stepRows[10]).Contains('11 |  [x]  | Datentraegerbereinigung') | Should -Be $true
+        (Get-RowText $stepRows[11]).Contains('12 |  [ ]  | DISM WinSxS-Bereinigung') | Should -Be $true
+        (Get-RowText $stepRows[12]).Contains('13 |  [x]  | Linux-Systeme aktualisieren') | Should -Be $true
+        (Get-RowText $stepRows[12]).Contains('33m') | Should -Be $true
+        (Get-RowText $stepRows[13]).Contains('14 |  [x]  | Defragmentierung') | Should -Be $true
+        (Get-RowText $stepRows[14]).Contains('15 |  [x]  | AV- und Spyware-Definitionen') | Should -Be $true
+        (Get-RowText $stepRows[14]).Contains('11m') | Should -Be $true
+        (Get-RowText $stepRows[15]).Contains('16 |  [x]  | Microsoft Store Updates') | Should -Be $true
+        (Get-RowText $stepRows[16]).Contains('17 |  [x]  | Windows Update') | Should -Be $true
+        (Get-RowText $stepRows[17]).Contains('18 |  [ ]  | Benutzereigene Skripte') | Should -Be $true
     }
 
     It 'zeichnet Entwickler-Caches ohne eigenen TUI-Eintrag' {
@@ -93,7 +92,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $text.Contains('[ ] Alte WinMaintenance-Logs löschen') | Should -Be $true
         $text.Contains('Entwickler-Caches leeren') | Should -Be $false
         $text.Contains('devCache') | Should -Be $false
-        @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' }).Count | Should -Be 21
+        @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' }).Count | Should -Be 18
     }
 
     It 'zeigt "kein" bei deaktiviertem Timeout' {
@@ -110,7 +109,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
 
-        ([regex]::Matches($text, [regex]::Escape('Vollstaendigen System-Scan durchfuehren'))).Count | Should -Be 1
+        ([regex]::Matches($text, [regex]::Escape('Systemscan durchführen'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Store-fremde Apps'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Bloatware-Autostarts deaktivieren'))).Count | Should -Be 1
         ([regex]::Matches($text, [regex]::Escape('Java zum Updaten forciert beenden'))).Count | Should -Be 1
@@ -123,16 +122,16 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
     It 'zeigt den Zustand der Unteroptionen' {
         $state = New-TuiState
-        $spybot = Find-TuiStepIndex -State $state -Id 'Spybot'
-        $state.spybotScan = $true
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.avSystemScan = $true
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $text.Contains('[x] Vollstaendigen System-Scan durchfuehren') | Should -Be $true
+        $text.Contains('[x] Systemscan durchführen') | Should -Be $true
 
-        $state.spybotScan = $false
+        $state.avSystemScan = $false
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $text.Contains('[ ] Vollstaendigen System-Scan durchfuehren') | Should -Be $true
+        $text.Contains('[ ] Systemscan durchführen') | Should -Be $true
 
-        $spybot | Should -Be 18
+        $av | Should -Be 14
     }
 
     It 'zeigt die summierende Autostart-Option bei Teilbelegung als [·] und hell' {
@@ -170,13 +169,13 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $state.pane = 1
         $state.prevCursor = 0
-        $state.cursor = Find-TuiStepIndex -State $state -Id 'Spybot'
+        $state.cursor = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
-        $stepRows[18].segments.Count | Should -Be 4
-        $stepRows[18].segments[0].bg | Should -BeNullOrEmpty
-        $stepRows[18].segments[1].bg | Should -Be 'Cyan'
+        $stepRows[14].segments.Count | Should -Be 4
+        $stepRows[14].segments[0].bg | Should -BeNullOrEmpty
+        $stepRows[14].segments[1].bg | Should -Be 'Cyan'
     }
 
     It 'blendet die Zeile ohne Unteroption in der rechten Spalte nicht hervor' {
@@ -334,7 +333,7 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
         $letzterSchritt = -1
         for ($i = 0; $i -lt $texte.Count; $i++) {
-            if ($texte[$i] -match 'Windows Update') { $letzterSchritt = $i; break }
+            if ($texte[$i] -match 'Benutzereigene Skripte') { $letzterSchritt = $i; break }
         }
         $letzterSchritt | Should -BeGreaterThan 0
 
@@ -384,13 +383,13 @@ Describe 'TUI-Rendering: Bildaufbau' {
 
 Describe 'TUI-Rendering: Detaileinstellungen' {
 
-    It 'zeigt die Details-Spalte und Linkmarker nur bei den 15 feinkonfigurierbaren Punkten' {
+    It 'zeigt die Details-Spalte und Linkmarker nur bei den 14 feinkonfigurierbaren Punkten' {
         $state = New-TuiState
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $stepRows = @($rows | Where-Object { (Get-RowText $_) -match '^\s*\d{1,2} \| ' })
 
         (Get-RowText $rows[3]).Contains('Details') | Should -Be $true
-        @($stepRows | Where-Object { (Get-RowText $_) -match '›\s*$' }).Count | Should -Be 15
+        @($stepRows | Where-Object { (Get-RowText $_) -match '›\s*$' }).Count | Should -Be 14
         (Get-RowText $stepRows[1]) | Should -Not -Match '›'
         (Get-RowText $stepRows[0]) | Should -Match '›\s*$'
 
@@ -401,21 +400,22 @@ Describe 'TUI-Rendering: Detaileinstellungen' {
         (Get-RowText $selectedMarkers[0]) | Should -Match 'SFC ScanNow'
         @($rows | Where-Object {
                 @($_.segments | Where-Object { $_.text -eq '›' -and -not $_.underline }).Count -gt 0
-            }).Count | Should -Be 14
+            }).Count | Should -Be 13
     }
 
     It 'zeigt die Detaileinstellungen mit Kontextspalte und vollbreiten Hinweisen' {
         $state = New-TuiState
         $state.page = 'detail'
-        $state.detailStep = 'Spybot'
+        $state.detailStep = 'AvDefinitions'
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -Title 'Titel'
         $text = Get-ScreenText $rows
 
         $text.Contains('Detaileinstellungen') | Should -Be $true
-        $text.Contains('#19 Spybot-Update') | Should -Be $true
+        $text.Contains('#15 AV- und Spyware-Definitionen') | Should -Be $true
         $text.Contains('Hinweis / Kontext') | Should -Be $true
+        $text.Contains('Definitions-Update') | Should -Be $true
         $text.Contains('Definitionen- und Programmupdate') | Should -Be $true
-        $text.Contains('Vollstaendigen System-Scan durchfuehren') | Should -Be $true
+        $text.Contains('Spybot-Systemscan') | Should -Be $true
         $text.Contains('Bild↓ führt zum nächsten feinkonfigurierbaren Punkt.') | Should -Be $true
         $text.Contains('Ende halten blendet rechts den Detailblock zur markierten Unteroption ein.') | Should -Be $true
         foreach ($row in $rows) {
@@ -429,7 +429,8 @@ Describe 'TUI-Rendering: Detaileinstellungen' {
     It 'zeigt den Detailblock eine Zeile unter der Ueberschrift Hinweis / Kontext' {
         $state = New-TuiState
         $state.page = 'detail'
-        $state.detailStep = 'Spybot'
+        $state.detailStep = 'AvDefinitions'
+        $state.detailCursor = 1
         $rows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40 -ShowDetailBlock
         $rowTexts = @($rows | ForEach-Object { Get-RowText $_ })
         $headerIndex = -1
@@ -442,7 +443,8 @@ Describe 'TUI-Rendering: Detaileinstellungen' {
 
         $text = $rowTexts -join "`n"
         $text.Contains('Unteroption: Definitionen- und Programmupdate') | Should -Be $true
-        $text.Contains('Hauptpunkt : #19 Spybot-Update (aktiv · 5m)') | Should -Be $true
+        $text.Contains('Hauptpunkt : #15 AV- und Spyware-Definitionen (aktiv') | Should -Be $true
+        $text.Contains('11m)') | Should -Be $true
         $text.Contains('Konfig     : spybotUpdate') | Should -Be $true
         $text.Contains('Abhängig   : ja · nur bei aktivem Hauptpunkt') | Should -Be $true
         $text.Contains('Wirkung    :') | Should -Be $true

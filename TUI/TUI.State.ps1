@@ -114,19 +114,16 @@ function Get-TuiStepDefinition {
         @{ id = 'MikTex'; name = 'MiKTeX/LaTeX Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 15 },
         @{ id = 'ArtCraft'; name = 'ArtCraft-Apps aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 25 },
         @{ id = 'Games'; name = 'Spiele aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 29 },
-        @{ id = 'VirtualBox'; name = 'VirtualBox-Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 8 },
         @{ id = 'Conda'; name = 'Conda Update (Python)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 7 },
         @{ id = 'CliTools'; name = 'CLI-Tools aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 8 },
         @{ id = 'DiskCleanup'; name = 'Datentraegerbereinigung'; group = 'Bereinigung'; enabled = $true; requiresElevation = $true; timeout = 11 },
         @{ id = 'ComponentCleanup'; name = 'DISM WinSxS-Bereinigung'; group = 'Reparatur'; enabled = $false; requiresElevation = $true; timeout = 41 },
-        @{ id = 'Wsl'; name = 'Ubuntu-Update (WSL)'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 5 },
-        @{ id = 'RemoteLinux'; name = 'Remote Linux aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 20 },
-        @{ id = 'UserScripts'; name = 'Benutzereigene Skripts'; group = 'Bereinigung'; enabled = $false; requiresElevation = $false; timeout = 0 },
+        @{ id = 'LinuxSystems'; name = 'Linux-Systeme aktualisieren'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 33 },
         @{ id = 'Defrag'; name = 'Defragmentierung'; group = 'Reparatur'; enabled = $true; requiresElevation = $true; timeout = 15 },
-        @{ id = 'Defender'; name = 'Defender Update + Schnellscan'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 6 },
-        @{ id = 'Spybot'; name = 'Spybot-Update'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 5; defaultTimeout = 5; scanBonus = 35 },
+        @{ id = 'AvDefinitions'; name = 'AV- und Spyware-Definitionen'; group = 'Sicherheit'; enabled = $true; requiresElevation = $false; timeout = 11; defaultTimeout = 11; scanBonus = 35 },
         @{ id = 'Store'; name = 'Microsoft Store Updates'; group = 'Updates'; enabled = $true; requiresElevation = $false; timeout = 4 },
-        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 12 }
+        @{ id = 'WinUpdate'; name = 'Windows Update'; group = 'Updates'; enabled = $true; requiresElevation = $true; timeout = 12 },
+        @{ id = 'UserScripts'; name = 'Benutzereigene Skripte'; group = 'Bereinigung'; enabled = $false; requiresElevation = $false; timeout = 0 }
     )
 }
 
@@ -141,7 +138,7 @@ function Get-TuiOptionDefinition {
         daraus berechnet und nicht mehr fest verdrahtet.
 
     .EXAMPLE
-        Get-TuiOptionDefinition | Where-Object StepId -eq 'Spybot'
+        Get-TuiOptionDefinition | Where-Object StepId -eq 'AvDefinitions'
     #>
     [CmdletBinding()]
     param()
@@ -153,9 +150,9 @@ function Get-TuiOptionDefinition {
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $false; RequiresElevation = $true },
-        @{ StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Gated = $true; RequiresElevation = $true },
+        @{ StepId = 'AvDefinitions'; Flag = 'avSystemScan'; Label = 'Systemscan durchführen'; Gated = $true; RequiresElevation = $true },
         @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false },
-        @{ StepId = 'RemoteLinux'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Gated = $true; RequiresElevation = $false }
+        @{ StepId = 'LinuxSystems'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Gated = $true; RequiresElevation = $false }
     )
 }
 
@@ -898,7 +895,7 @@ function Get-TuiDetailOptionDefinition {
         'auto'/'on'/'off' gespeichert.
 
     .EXAMPLE
-        Get-TuiDetailOptionDefinition | Where-Object StepId -eq 'Spybot'
+        Get-TuiDetailOptionDefinition | Where-Object StepId -eq 'AvDefinitions'
     #>
     [CmdletBinding()]
     [OutputType([hashtable[]])]
@@ -1051,28 +1048,28 @@ function Get-TuiDetailOptionDefinition {
         Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt zeigt dann [·].'
     }
     $options += @{
-        StepId = 'Defender'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
+        StepId = 'AvDefinitions'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
         Gated = $true; RequiresElevation = $false
-        ConfigKey = 'defenderSignatures'; Hint = 'Update-MpSignature'
+        ConfigKey = 'defenderSignatures'; Hint = 'Update-MpSignature · an Hauptpunkt gekoppelt'
         Description = 'Aktualisiert die Windows-Defender-Signaturen per Update-MpSignature und protokolliert Version und Stand.'
     }
     $options += @{
-        StepId = 'Defender'; Flag = 'defenderQuickScan'; Label = 'Defender-Schnellscan'; Default = $true
+        StepId = 'AvDefinitions'; Flag = 'spybotUpdate'; Label = 'Definitionen- und Programmupdate'; Default = $true
         Gated = $true; RequiresElevation = $false
-        ConfigKey = 'defenderQuickScan'; Hint = 'Start-MpScan -ScanType QuickScan'
-        Description = 'Startet den Windows-Defender-Schnellscan per Start-MpScan -ScanType QuickScan.'
+        ConfigKey = 'spybotUpdate'; Hint = 'SDUpdateCmd.exe · an Hauptpunkt gekoppelt'
+        Description = 'Aktualisiert Spybot-Signaturen und Programm über SDUpdateCmd.exe; unabhängig vom Systemscan.'
     }
     $options += @{
-        StepId = 'Spybot'; Flag = 'spybotUpdate'; Label = 'Definitionen- und Programmupdate'; Default = $true
-        Gated = $true; RequiresElevation = $false
-        ConfigKey = 'spybotUpdate'; Hint = 'Vorschlag bei System-Scan · unabhängig'
-        Description = 'Aktualisiert Spybot-Signaturen und Programm über SDUpdateCmd.exe; unabhängig vom System-Scan.'
+        StepId = 'AvDefinitions'; Flag = 'defenderQuickScan'; Label = 'Defender-Schnellscan'; Default = $true
+        Gated = $true; CoupledOption = 'avSystemScan'; RequiresElevation = $false
+        ConfigKey = 'defenderQuickScan'; Hint = 'Start-MpScan -ScanType QuickScan · an Systemscan gekoppelt'
+        Description = 'Startet den Windows-Defender-Schnellscan per Start-MpScan -ScanType QuickScan; nur bei aktiver Unteroption „Systemscan durchführen“.'
     }
     $options += @{
-        StepId = 'Spybot'; Flag = 'spybotScan'; Label = 'Vollstaendigen System-Scan durchfuehren'; Default = $false
-        Gated = $true; RequiresElevation = $true
-        ConfigKey = 'spybotScan'; Hint = 'Scan + Bereinigung · benötigt Admin'
-        Description = 'Vollständiger System-Scan mit Bereinigung (SDScan.exe), benötigt Admin-Rechte. Aktiviert als Vorschlag das Definitionen-Update mit.'
+        StepId = 'AvDefinitions'; Flag = 'spybotScan'; Label = 'Spybot-Systemscan'; Default = $false
+        Gated = $true; CoupledOption = 'avSystemScan'; RequiresElevation = $true
+        ConfigKey = 'spybotScan'; Hint = 'Scan + Bereinigung · an Systemscan gekoppelt · benötigt Admin'
+        Description = 'Vollständiger System-Scan mit Bereinigung (SDScan.exe), benötigt Admin-Rechte; nur bei aktiver Unteroption „Systemscan durchführen“. Aktiviert als Vorschlag das Definitionen-Update mit.'
     }
     $options += @{
         StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Default = $false
@@ -1087,25 +1084,31 @@ function Get-TuiDetailOptionDefinition {
         Description = 'Leert den Windows-Update-Cache vor der Update-Suche; isoliert schaltbar. Wird Windows Update abgewählt, wird die Option mit abgewählt.'
     }
     $options += @{
-        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRPi3'; Label = 'Raspberry Pi 3B (pi3)'; Default = $true
+        StepId = 'LinuxSystems'; Flag = 'virtualBoxUpdate'; Label = 'VirtualBox-Update'; Default = $true
+        Gated = $true; RequiresElevation = $true
+        ConfigKey = 'virtualBoxUpdate'; Hint = 'winget + Extension Pack · benötigt Admin'
+        Description = 'Aktualisiert VirtualBox über winget und bringt das Extension Pack auf dieselbe Version; laufende virtuelle Maschinen führen zum Skip.'
+    }
+    $options += @{
+        StepId = 'LinuxSystems'; Flag = 'remoteLinuxRPi3'; Label = 'Raspberry Pi 3B (pi3)'; Default = $true
         Gated = $true; RequiresElevation = $false
         ConfigKey = 'remoteLinuxRPi3'; Hint = 'SSH pi3 · apt + Header-Pflege'
         Description = 'Aktualisiert das Gerät über den SSH-Alias pi3 per apt und pflegt die Linux-Header für den laufenden Kernel.'
     }
     $options += @{
-        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRPi5'; Label = 'Raspberry Pi 5 (docker)'; Default = $true
+        StepId = 'LinuxSystems'; Flag = 'remoteLinuxRPi5'; Label = 'Raspberry Pi 5 (docker)'; Default = $true
         Gated = $true; RequiresElevation = $false
         ConfigKey = 'remoteLinuxRPi5'; Hint = 'SSH docker · apt + Header-Pflege'
         Description = 'Aktualisiert das Gerät über den SSH-Alias docker per apt und pflegt die Linux-Header für den laufenden Kernel.'
     }
     $options += @{
-        StepId = 'RemoteLinux'; Flag = 'remoteLinuxReboot'; Label = 'Neustart bei Bedarf ausführen'; Default = $false
+        StepId = 'LinuxSystems'; Flag = 'remoteLinuxReboot'; Label = 'Neustart bei Bedarf ausführen'; Default = $false
         Gated = $true; RequiresElevation = $false
         ConfigKey = 'remoteLinuxReboot'; Hint = 'nur bei neuerem Kernel oder reboot-required'
         Description = 'Startet ein Gerät nach erfolgreicher Aktualisierung neu, wenn ein neuerer Kernel oder /var/run/reboot-required einen Neustart verlangt; wartet auf die Rückkehr.'
     }
     $options += @{
-        StepId = 'RemoteLinux'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Default = $false
+        StepId = 'LinuxSystems'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Default = $false
         Gated = $true; RequiresElevation = $false
         ConfigKey = 'remoteLinuxRebootForce'; Hint = 'startet alle ausgewählten Geräte immer neu'
         Description = 'Startet jedes in den Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung neu – unabhängig davon, ob ein neuerer Kernel oder /var/run/reboot-required einen Neustart verlangt; wartet auf die Rückkehr.'
@@ -1184,9 +1187,8 @@ function Get-TuiDetailStepNote {
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
         'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar. Benutzerdefinierte Verzeichnisse: EINFÜGEN = bearbeiten; die Option ist auch bei abgewähltem Hauptpunkt hier aktivierbar (Hauptpunkt dann [·]).' }
         'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. EINFÜGEN öffnet die Liste (Name | Pfad | Admin ja/nein | Parameter); Leertaste schaltet das markierte Skript. Enter startet die Wartung. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
-        'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
-        'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
-        'Spybot' { return 'Hinweis: Definitionen-Update und System-Scan sind unabhängig schaltbar. Ein System-Scan schlägt das Definitionen-Update vor und aktiviert es automatisch mit; danach bleibt es frei abwählbar. Der Scan benötigt Admin-Rechte.' }
+        'LinuxSystems' { return 'Hinweis: VirtualBox-Update, Ubuntu-Update (WSL) und Remote Linux werden in diesem Punkt ausgeführt. Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
+        'AvDefinitions' { return 'Hinweis: Die Definitionsupdates für Defender und Spybot sind an den Hauptpunkt gekoppelt. Defender-Schnellscan und Spybot-Systemscan sind an die Unteroption „Systemscan durchführen“ gekoppelt; diese benötigt Admin-Rechte. Ein Spybot-Systemscan schlägt das Definitionen-Update vor und aktiviert es automatisch mit.' }
         'Store' { return 'Hinweis: Store-fremde Apps werden zusätzlich über winget aktualisiert; nur bei aktivem Hauptpunkt schaltbar.' }
         'WinUpdate' { return 'Hinweis: Der Update-Cache ist isoliert schaltbar, auch bei ausgeschaltetem Windows Update. Wird der Hauptpunkt Windows Update abgewählt, wird die Option automatisch mit abgewählt.' }
         default { return '' }
@@ -1454,6 +1456,8 @@ function Get-TuiDetailOptionDescriptor {
     if ($definition.ContainsKey('RequiresElevation')) { $requiresElevation = [bool]$definition.RequiresElevation }
     $requiresAvailable = $false
     if ($definition.ContainsKey('RequiresAvailable')) { $requiresAvailable = [bool]$definition.RequiresAvailable }
+    $coupledOptionFlag = ''
+    if ($definition.ContainsKey('CoupledOption')) { $coupledOptionFlag = [string]$definition.CoupledOption }
 
     $stepIndex = Find-TuiStepIndex -State $State -Id $StepId
     $step = $null
@@ -1483,6 +1487,23 @@ function Get-TuiDetailOptionDescriptor {
         else {
             $usable = $usable -and $stepEnabled -and $stepAvailable
         }
+    }
+    $coupledOptionEnabled = $true
+    $coupledOptionAvailable = $true
+    $coupledOptionLabel = ''
+    if (-not [string]::IsNullOrWhiteSpace($coupledOptionFlag)) {
+        $coupledOptionEnabled = [bool]$State[$coupledOptionFlag]
+        $coupledDefinitions = @(Get-TuiOptionDefinition | Where-Object {
+                $_.StepId -eq $StepId -and [string]$_.Flag -eq $coupledOptionFlag
+            })
+        if ($coupledDefinitions.Count -gt 0) {
+            $coupledDefinition = $coupledDefinitions[0]
+            $coupledOptionLabel = [string]$coupledDefinition.Label
+            if ([bool]$coupledDefinition.RequiresElevation -and -not [bool]$State.elevationAvailable) {
+                $coupledOptionAvailable = $false
+            }
+        }
+        if (-not $coupledOptionEnabled -or -not $coupledOptionAvailable) { $usable = $false }
     }
 
     $enabled = $false
@@ -1519,6 +1540,22 @@ function Get-TuiDetailOptionDescriptor {
         elseif ($gated -and -not $stepEnabled) {
             $unavailableReason = 'Hauptpunkt ist aus'
         }
+        elseif (-not [string]::IsNullOrWhiteSpace($coupledOptionFlag) -and -not $coupledOptionEnabled) {
+            if (-not [string]::IsNullOrWhiteSpace($coupledOptionLabel)) {
+                $unavailableReason = 'Unteroption "' + $coupledOptionLabel + '" ist aus'
+            }
+            else {
+                $unavailableReason = 'gekoppelte Unteroption ist aus'
+            }
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($coupledOptionFlag) -and -not $coupledOptionAvailable) {
+            if (-not [string]::IsNullOrWhiteSpace($coupledOptionLabel)) {
+                $unavailableReason = 'Unteroption "' + $coupledOptionLabel + '" benoetigt Admin-Rechte'
+            }
+            else {
+                $unavailableReason = 'gekoppelte Unteroption nicht verfuegbar'
+            }
+        }
         elseif (-not $stepAvailable) {
             $unavailableReason = 'Hauptpunkt nicht verfuegbar'
         }
@@ -1536,15 +1573,19 @@ function Get-TuiDetailOptionDescriptor {
         elseif ($mode -eq 'on') { $typeLabel = 'manuell (ein)' }
         else { $typeLabel = 'manuell (aus)' }
     }
-    $dependencyText = if ($gated) {
-        if ($toggleWhenParentOff) { 'ja · schaltet mit Hauptpunkt ab · hier einzeln aktivierbar' }
-        else { 'ja · nur bei aktivem Hauptpunkt' }
+    if (-not [string]::IsNullOrWhiteSpace($coupledOptionFlag)) {
+        $coupledLabelText = if (-not [string]::IsNullOrWhiteSpace($coupledOptionLabel)) { $coupledOptionLabel } else { $coupledOptionFlag }
+        $dependencyText = 'ja · nur bei aktiver Unteroption "' + $coupledLabelText + '" und aktivem Hauptpunkt'
+    }
+    elseif ($gated) {
+        if ($toggleWhenParentOff) { $dependencyText = 'ja · schaltet mit Hauptpunkt ab · hier einzeln aktivierbar' }
+        else { $dependencyText = 'ja · nur bei aktivem Hauptpunkt' }
     }
     elseif ($requiresElevation) {
-        'nein · benötigt Admin-Rechte'
+        $dependencyText = 'nein · benötigt Admin-Rechte'
     }
     else {
-        'nein · unabhängig schaltbar'
+        $dependencyText = 'nein · unabhängig schaltbar'
     }
     $hintText = if ($definition.ContainsKey('Hint')) { [string]$definition.Hint } else { '' }
     if (-not [string]::IsNullOrWhiteSpace($listFlag)) {
@@ -1583,6 +1624,7 @@ function Get-TuiDetailOptionDescriptor {
         TypeLabel = $typeLabel
         Gated = $gated
         ToggleWhenParentOff = $toggleWhenParentOff
+        CoupledOption = $coupledOptionFlag
         RequiresElevation = $requiresElevation
         RequiresAvailable = $requiresAvailable
         Enabled = $enabled
@@ -1722,7 +1764,7 @@ function Set-TuiDetailOptionToggle {
 
     if ($descriptor.Flag -eq 'spybotScan') {
         $next = -not [bool]$State.spybotScan
-        Set-TuiSpybotScan -State $State -Enabled $next
+        $State.spybotScan = $next
         if ($next -and -not [bool]$State.spybotUpdate) {
             $State.spybotUpdate = $true
             Update-TuiDependency -State $State
@@ -1771,6 +1813,7 @@ function New-TuiState {
         javaStop = $false
         storeExt = $false
         winUpdateCache = $false
+        avSystemScan = $false
         spybotScan = $false
         spybotUpdate = $true
         condaAllEnvironments = $true
@@ -1823,7 +1866,7 @@ function Find-TuiStepIndex {
         Liefert -1, wenn die Id nicht vorkommt.
 
     .EXAMPLE
-        Find-TuiStepIndex -State $state -Id 'Spybot'
+        Find-TuiStepIndex -State $state -Id 'AvDefinitions'
     #>
     [CmdletBinding()]
     param(
@@ -1840,20 +1883,20 @@ function Find-TuiStepIndex {
     return -1
 }
 
-function Set-TuiSpybotScan {
+function Set-TuiAvSystemScan {
     <#
     .SYNOPSIS
-        Schaltet den vollstaendigen Spybot-System-Scan um und passt das Zeitlimit an.
+        Schaltet die Unteroption 'Systemscan durchführen' um und passt das Zeitlimit an.
 
     .DESCRIPTION
-        Die Unteroption 'Vollstaendigen System-Scan durchfuehren' erhoeht den
-        Vorgabewert des Spybot-Timeouts um 35 Minuten (5 -> 40). Wird sie
-        wieder abgewaehlt, sinkt das Zeitlimit um 35 Minuten, aber nie unter
-        den Standardwert von 5 Minuten. Ein mit Cursor ←/→ manuell
-        gesetzter Wert bleibt sonst erhalten.
+        Die Unteroption 'Systemscan durchführen' erhoeht den Vorgabewert des
+        Timeouts von 'AV- und Spyware-Definitionen' um 35 Minuten (11 -> 46).
+        Wird sie wieder abgewaehlt, sinkt das Zeitlimit um 35 Minuten, aber
+        nie unter den Standardwert von 11 Minuten. Ein manuell mit Cursor
+        links/rechts gesetzter Wert bleibt sonst erhalten.
 
     .EXAMPLE
-        Set-TuiSpybotScan -State $state -Enabled $true
+        Set-TuiAvSystemScan -State $state -Enabled $true
     #>
     # Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
@@ -1866,14 +1909,14 @@ function Set-TuiSpybotScan {
         [bool]$Enabled
     )
 
-    if ([bool]$State.spybotScan -eq $Enabled) { return }
+    if ([bool]$State.avSystemScan -eq $Enabled) { return }
 
-    $index = Find-TuiStepIndex -State $State -Id 'Spybot'
+    $index = Find-TuiStepIndex -State $State -Id 'AvDefinitions'
     if ($index -ge 0) {
         $step = $State.steps[$index]
         $bonus = 35
         if ($step.ContainsKey('scanBonus')) { $bonus = [int]$step.scanBonus }
-        $defaultTimeout = 5
+        $defaultTimeout = 11
         if ($step.ContainsKey('defaultTimeout')) { $defaultTimeout = [int]$step.defaultTimeout }
 
         if ($Enabled) {
@@ -1884,9 +1927,8 @@ function Set-TuiSpybotScan {
         }
     }
 
-    $State.spybotScan = $Enabled
+    $State.avSystemScan = $Enabled
 }
-
 
 function Test-TuiStepAvailable {
     <#
@@ -2119,8 +2161,8 @@ function Update-TuiDependency {
         if (-not $State.steps[$index].enabled) {
             # Wird der System-Scan durch das Abwaehlen des Hauptpunkts
             # automatisch beendet, faellt auch sein Zeitaufschlag weg.
-            if ($definition.Flag -eq 'spybotScan' -and [bool]$State.spybotScan) {
-                Set-TuiSpybotScan -State $State -Enabled $false
+            if ($definition.Flag -eq 'avSystemScan' -and [bool]$State.avSystemScan) {
+                Set-TuiAvSystemScan -State $State -Enabled $false
             }
             $State[$definition.Flag] = $false
         }
@@ -2138,9 +2180,6 @@ function Update-TuiDependency {
         $index = Find-TuiStepIndex -State $State -Id $definition.StepId
         if ($index -lt 0) { continue }
         if (-not $State.steps[$index].enabled) {
-            if ($definition.Flag -eq 'spybotScan' -and [bool]$State.spybotScan) {
-                Set-TuiSpybotScan -State $State -Enabled $false
-            }
             $State[$definition.Flag] = $false
         }
     }
@@ -2186,6 +2225,7 @@ function ConvertTo-TuiConfigObject {
             $config[$key] = [bool]$State[$definition.Flag]
         }
     }
+    $config['avSystemScan'] = [bool]$State.avSystemScan
     $config['cleanupCustomDirectories'] = @($State.cleanupCustomDirectories | ForEach-Object { [string]$_ })
     $config['additionalProgramsDisabled'] = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
     $scriptEntries = @()
@@ -2257,7 +2297,7 @@ function Test-TuiConfigObject {
 
     if ($null -eq $Config -or $Config -isnot [pscustomobject]) { return $false }
 
-    $expectedKeys = @('steps', 'cleanupCustomDirectories', 'additionalProgramsDisabled', 'userScripts')
+    $expectedKeys = @('steps', 'avSystemScan', 'cleanupCustomDirectories', 'additionalProgramsDisabled', 'userScripts')
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         $key = [string]$definition.ConfigKey
         if ($key.Contains('[')) { continue }
@@ -2397,6 +2437,7 @@ function Import-TuiConfig {
             $State[$definition.Flag] = [bool]$value
         }
     }
+    $State.avSystemScan = [bool]$config.avSystemScan
     $State.cleanupCustomDirectories = @($config.cleanupCustomDirectories | ForEach-Object { [string]$_ })
     if (@($State.cleanupCustomDirectories).Count -eq 0) {
         $State.cleanupCustomDirectoriesEnabled = $false
@@ -2461,10 +2502,6 @@ function Reset-TuiState {
     $State.watchdogDisabled = $watchdogDisabled
     # Servicing-Sperren sind Eigenschaften des Laufs, keine Auswahl.
     $State.blockedSteps = $blockedSteps
-    if (-not $wslAvailable -or $wslPasswordRequired) {
-        $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
-        if ($wslIndex -ge 0) { $State.steps[$wslIndex].enabled = $false }
-    }
     # Ein aktiver paralleler Lauf sperrt den Start, nicht die Konfiguration.
     $State.startBlocked = $startBlocked
     $State.startBlockedReason = $startBlockedReason
@@ -2575,17 +2612,12 @@ function Invoke-TuiKey {
                     return 'weiter'
                 }
 
-                # WSL: ohne apt-Distribution gesperrt; fehlt das Passwort,
-                # loest das Aktivieren die Abfrage im aufrufenden TUI aus.
-                # Im reinen Konfigurationsmodus eines aktiven Laufs wird
-                # nicht gefragt.
-                $wslIndex = Find-TuiStepIndex -State $State -Id 'Wsl'
-                if ($State.cursor -eq $wslIndex) {
-                    if (-not [bool]$State.wslAvailable) {
-                        return 'wsl-unavailable'
-                    }
-                    if ([bool]$State.wslPasswordRequired -and -not [bool]$State.steps[$wslIndex].enabled -and
-                        -not [bool]$State.startBlocked) {
+                # Linux-Systeme: Fehlt das WSL-Passwort, loest das Aktivieren
+                # des Punktes die Abfrage im aufrufenden TUI aus. Im reinen
+                # Konfigurationsmodus eines aktiven Laufs wird nicht gefragt.
+                $linuxIndex = Find-TuiStepIndex -State $State -Id 'LinuxSystems'
+                if ($State.cursor -eq $linuxIndex -and -not [bool]$State.steps[$linuxIndex].enabled) {
+                    if ([bool]$State.wslPasswordRequired -and -not [bool]$State.startBlocked) {
                         return 'wsl-prompt'
                     }
                 }
@@ -2634,8 +2666,8 @@ function Invoke-TuiKey {
                             $State[$childFlag] = $aggregateNext
                         }
                     }
-                    elseif ($descriptor.Flag -eq 'spybotScan') {
-                        Set-TuiSpybotScan -State $State -Enabled (-not [bool]$State.spybotScan)
+                    elseif ($descriptor.Flag -eq 'avSystemScan') {
+                        Set-TuiAvSystemScan -State $State -Enabled (-not [bool]$State.avSystemScan)
                     }
                     else {
                         $State[$descriptor.Flag] = -not $State[$descriptor.Flag]

@@ -291,7 +291,7 @@ Describe 'Update-WslDistribution' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'WSL nicht verfuegbar'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11405 -and $Message -like '*WSL nicht verfuegbar*'
+                    $EventId -eq 11305 -and $Message -like '*WSL nicht verfuegbar*'
                 }
             }
             finally {
@@ -312,7 +312,7 @@ Describe 'Update-WslDistribution' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'nutzt kein apt/apt-get'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11405 -and $Message -like '*kein apt/apt-get*'
+                    $EventId -eq 11305 -and $Message -like '*kein apt/apt-get*'
                 }
             }
             finally {
@@ -392,7 +392,7 @@ Describe 'Update-WslDistribution' {
 
                 (Get-Content -LiteralPath $logFile -Raw) | Should -Match 'E: Fehler'
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11406 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                    $EventId -eq 11306 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
                 }
             }
             finally {

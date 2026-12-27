@@ -125,7 +125,7 @@ Describe 'Clear-CustomCleanupDirectory: Loeschen und Schutzregeln' {
                 $result.Missing | Should -Be 1
                 $result.Invalid | Should -Be 1
                 Should -Invoke Write-EventLog -Times 1 -Exactly -ParameterFilter {
-                    $EventId -eq 11205 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
+                    $EventId -eq 11105 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning
                 }
             }
             finally {

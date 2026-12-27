@@ -52,7 +52,7 @@ function Write-IntegrationConfig {
     $state = New-TuiState
     $state.dismRestoreHealth = $true
     foreach ($step in $state.steps) { $step.enabled = $true }
-    # Benutzereigene Skripts bleiben im Sandkasten aus; der Standardpfad zeigt
+    # Benutzereigene Skripte bleiben im Sandkasten aus; der Standardpfad zeigt
     # sonst auf ein echtes Skript ausserhalb des Sandkastens.
     $state.steps[(Find-TuiStepIndex -State $state -Id 'UserScripts')].enabled = $false
     ConvertTo-TuiConfigObject -State $state | ConvertTo-Json -Depth 5 |

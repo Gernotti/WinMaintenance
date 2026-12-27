@@ -1,9 +1,20 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.9
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.71.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.0 - 2026-12-27
+
+### Wartungsschritte neu geordnet und zusammengeführt
+
+- **AV- und Spyware-Definitionen (#15):** Die bisherigen Schritte 18 (Defender Update + Schnellscan) und 19 (Spybot-Update) sind zu einem Hauptpunkt „AV- und Spyware-Definitionen“ zusammengeführt. Der Hauptpunkt besitzt die Unteroption „Systemscan durchführen“. In den Detaileinstellungen hängen die Definitionsupdates für Defender und Spybot am Hauptpunkt; Defender-Schnellscan und Spybot-Systemscan sind an die Unteroption gekoppelt (nur bei aktiver Unteroption und ausreichenden Rechten wirksam). Gemeinsamer Exit-Code ist 15, EventID-Block 115xx; Teil-Exit-Code-Bits: Defender (1), Spybot (2).
+- **Linux-Systeme aktualisieren (#13):** Ubuntu-Update (WSL) und Remote Linux aktualisieren sind zu einem Hauptpunkt „Linux-Systeme aktualisieren“ zusammengeführt. Die Unteroption „Neustart Remote-Geräte“ bleibt bestehen und liegt an derselben Hauptzeile. VirtualBox-Update ist jetzt eine Detailoption unter Linux-Systeme aktualisieren (benötigt Admin-Rechte). Gemeinsamer Exit-Code ist 13, EventID-Block 113xx; Teil-Exit-Code-Bits: VirtualBox-Update (1), Ubuntu-Update (WSL) (2), Remote Linux aktualisieren (4).
+- **Benutzereigene Skripte (#18):** Der Hauptpunkt heißt korrekt „Benutzereigene Skripte“ (vorher „Benutzereigene Skripts“) und ist jetzt der letzte Wartungsschritt vor der Zusammenfassung. Exit-Code 18, EventID-Block 118xx.
+- **Kanonische TUI-Zählung:** Die TUI hat jetzt 18 Hauptschritte; die Zusammenfassung ist Position 19 (Code 19 = nicht erreicht). Alle Exit-Codes, EventID-Blöcke, Test-Erwartungen und Dokumentationen wurden auf die neue Reihenfolge gezogen: Conda 9, CLI-Tools 10, Datenträgerbereinigung 11, DISM WinSxS-Bereinigung 12, Linux-Systeme 13, Defragmentierung 14, AV- und Spyware-Definitionen 15, Microsoft Store 16, Windows Update 17, Benutzereigene Skripte 18.
+- **Konfigurationsschema:** 18 TUI-Hauptschritte, 59 Detailoptionen; neue Schlüssel `avSystemScan` (Unteroption Systemscan durchführen, Standard aus) und `virtualBoxUpdate` (Detailoption VirtualBox-Update unter Linux-Systeme, Standard an). Das Zeitlimit von AV- und Spyware-Definitionen beträgt standardmäßig 11 Minuten und steigt bei eingeschalteter Unteroption Systemscan um 35 auf 46 Minuten; Linux-Systeme hat ein gemeinsames Budget von 33 Minuten. Ältere Konfigurationsdateien werden wie bisher verworfen und durch Standardwerte ersetzt.
+- **Version/Doku:** Manifest auf 0.71.0, ReleaseNotes, `VERSIONSHISTORIE.md`, `EVENTIDS.md`, `README.md` und Deploy-Bundle 0.71.0 aktualisiert.
 
 ## 0.70.9 - 2026-12-27
 

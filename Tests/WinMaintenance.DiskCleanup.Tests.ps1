@@ -248,7 +248,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
                 Should -Invoke Write-MaintenanceLogOutput -Times 0 -Exactly -Scope It -ParameterFilter {
                     $InputObject -match 'nach 120 s'
                 }
-                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+                Should -Invoke Write-EventLog -Times 0 -Exactly -Scope It -ParameterFilter { $EventId -eq 11105 }
             }
             finally {
                 Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
@@ -276,7 +276,7 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
                 $InputObject -like 'Papierkorb konnte nicht vollstaendig geleert werden: 2 Eintraege verbleiben nach 1 Versuch (Exit-Code 1).*'
             }
-            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11205 }
+            Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter { $EventId -eq 11105 }
             Should -Invoke cleanmgr.exe -Times 1 -Exactly
         }
 

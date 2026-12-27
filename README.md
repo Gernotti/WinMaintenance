@@ -51,17 +51,17 @@ voraus.
   (Zusatzprogramme, Java, VirtualBox), `store.exe` aus einer aktuellen
   Microsoft-Store-Version (Store-App-Updates).
   Fehlt `PSWindowsUpdate`, überspringt `Install-PendingWindowsUpdate` den
-  Unterpunkt Windows-Updates mit einer Warnung (EventID 12005); die
+  Unterpunkt Windows-Updates mit einer Warnung (EventID 11705); die
   Abschlusszeile des übergeordneten Schritts nennt die Teilüberspringung.
   Nachinstallation nach Rückfrage:
   `Install-Module PSWindowsUpdate -Scope CurrentUser`
 - Optional: WSL mit einer apt-basierten Distribution (z. B. Ubuntu) für den
-  Schritt `Ubuntu-Update (WSL)`. Fehlt WSL oder nutzt die Distribution kein apt,
-  wird der Schritt übersprungen.
+  WSL-Teil von `Linux-Systeme aktualisieren`. Fehlt WSL oder nutzt die
+  Distribution kein apt, wird der WSL-Teil übersprungen.
 - Optional: Windows-OpenSSH-Client (`ssh.exe`) und in `~/.ssh/config`
-  eingerichtete SSH-Aliase für `Remote Linux aktualisieren`. Die
-  Geräte laufen mit einem Debian-basierten Linux und apt; sudo funktioniert per
-  NOPASSWD oder mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte
+  eingerichtete SSH-Aliase für den Remote-Teil von `Linux-Systeme aktualisieren`.
+  Die Geräte laufen mit einem Debian-basierten Linux und apt; sudo funktioniert
+  per NOPASSWD oder mit DPAPI-gespeichertem Passwort. Nicht erreichbare Geräte
   werden mit Warnung übersprungen.
 
 ### Engine
@@ -112,15 +112,16 @@ mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
 Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
 über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
 vor dem Auswahlbild, nicht erst im laufenden Skript.
-Die TUI-Einträge sind in dieser Reihenfolge angeordnet: SFC ScanNow, Chocolatey
-Upgrade, Zusatzprogramme aktualisieren, Bloatware deinstallieren, Java-Updates,
-MiKTeX/LaTeX Update, ArtCraft-Apps aktualisieren, Spiele aktualisieren,
-VirtualBox-Update, Conda Update (Python), CLI-Tools aktualisieren,
+Die TUI-Einträge sind in dieser Reihenfolge angeordnet (18 Hauptschritte):
+SFC ScanNow, Chocolatey Upgrade, Zusatzprogramme aktualisieren, Bloatware
+deinstallieren, Java-Updates, MiKTeX/LaTeX Update, ArtCraft-Apps aktualisieren,
+Spiele aktualisieren, Conda Update (Python), CLI-Tools aktualisieren,
 Datenträgerbereinigung (Unteroptionen: Alte WinMaintenance-Logs löschen,
 Benutzerdefinierte Verzeichnisse, Entwickler-Caches), DISM
-WinSxS-Bereinigung, Ubuntu-Update (WSL), Remote Linux aktualisieren (Unteroption:
-Neustart Remote-Geräte), Benutzereigene Skripts, Defragmentierung, Defender Update + Schnellscan,
-Spybot-Update, Microsoft Store Updates, Windows Update.
+WinSxS-Bereinigung, Linux-Systeme aktualisieren (Unteroption: Neustart
+Remote-Geräte; Detailoption u. a. VirtualBox-Update), Defragmentierung,
+AV- und Spyware-Definitionen (Unteroption: Systemscan durchführen),
+Microsoft Store Updates, Windows Update, Benutzereigene Skripte.
 Benutzerdefinierte Verzeichnisse und Entwickler-Caches leeren haben keinen
 eigenen TUI-Haupteintrag. Entwickler-Caches folgen standardmäßig der
 Datenträgerbereinigung; Benutzerdefinierte Verzeichnisse lassen sich auf der
@@ -138,16 +139,15 @@ Detailseite bedienbar, sofern der Hauptpunkt verfügbar ist).
 
 ### Detaileinstellungen (zweite TUI-Seite)
 
-Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 15 feinkonfigurierbare
-Punkte zeigt die Spalte `Details` einen Linkmarker `›` (#1 SFC ScanNow, #3
+Das Hauptbild bleibt der gewohnte Auswahlbildschirm. Für 14 feinkonfigurierbare
+Punkte zeigt die Spalte `Details` einen Linkmarker `>` (#1 SFC ScanNow, #3
 Zusatzprogramme aktualisieren, #4 Bloatware deinstallieren, #5 Java-Updates, #6
-MiKTeX/LaTeX Update, #8 Spiele aktualisieren, #10 Conda Update (Python), #11
-CLI-Tools aktualisieren, #12 Datentraegerbereinigung, #15 Remote Linux
-aktualisieren, #16 Benutzereigene Skripts, #18 Defender Update + Schnellscan,
-#19 Spybot-Update, #20 Microsoft Store Updates, #21 Windows Update). Die Punkte
-#2, #7, #9, #13, #14 und #17 haben keine Unterpunkte und damit weder `›` noch
-eine Detailseite. Der Marker ist nur in der aktuell ausgewählten Zeile
-unterstrichen (ANSI).
+MiKTeX/LaTeX Update, #8 Spiele aktualisieren, #9 Conda Update (Python), #10
+CLI-Tools aktualisieren, #11 Datentraegerbereinigung, #13 Linux-Systeme
+aktualisieren, #15 AV- und Spyware-Definitionen, #16 Microsoft Store Updates,
+#17 Windows Update, #18 Benutzereigene Skripte). Die Punkte #2, #7, #12 und #14
+haben keine Unterpunkte und damit weder `>` noch eine Detailseite. Der Marker
+ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
 
 - `Bild↓` öffnet die **Detaileinstellungen** des markierten Punktes; bei
   Punkten ohne Unterpunkte erscheint nur eine Statusmeldung. `Bild↑` kehrt zum
@@ -155,7 +155,7 @@ unterstrichen (ANSI).
   feinkonfigurierbaren Punkt (zyklisch), `↑`/`↓` wählen eine Option und die
   Leertaste schaltet sie. `Enter` startet auf Detailseiten die Wartung (bei
   gesperrtem Start erscheint nur die Blockiermeldung). Auf der Zeile
-  **Benutzerdefinierte Verzeichnisse** und bei **Benutzereigene Skripts** öffnet
+  **Benutzerdefinierte Verzeichnisse** und bei **Benutzereigene Skripte** öffnet
   `EINFÜGEN` ein Eingabefenster (ein Eintrag pro Zeile; im Editor fügt `Enter`
   eine neue Zeile ein, `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
   ein). Die Bedien- und Legendenzeilen (`F2 = übernehmen`, `Esc = verwerfen`)
@@ -177,64 +177,66 @@ unterstrichen (ANSI).
   (aus) und SFC zweiter Durchlauf (`auto`); #4 16 Bloatware-Programme
   einzeln (an) sowie die zwei Autostart-Unterpunkte Java Auto Updater (jusched)
   und JackettService (je an; Hinweis `Autostart · Autostart aus`); die
-  summierende Unteroption „Bloatware-Autostarts deaktivieren“ auf dem Hauptbild
+  summierende Unteroption "Bloatware-Autostarts deaktivieren" auf dem Hauptbild
   zeigt bei Teilbelegung `[·]` und schaltet mit der Leertaste zuerst alle aus
   (`[·]` → `[ ]` → `[x]` → `[ ]`); #6 MiKTeX-Paketdatenbank,
   MiKTeX-Pakete, MiKTeX-FNDB und LyX-Update (je an); #8 Steam, Ubisoft Connect,
   Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest und Rai Pal
-  (je an); #11
+  (je an); #10
   opencode, opencode-Plugins, OpenSpec, llmfit, pi, pi-Erweiterungen, Pester,
   PSScriptAnalyzer, JDownloader 2, BleachBit (winapp2.ini), OCCT und rea-agents
-  (je an); #15
-  Remote-Linux-Geräte (beide an), „Neustart bei Bedarf ausführen“
-  (aus) und „Neustart Remote-Geräte“ (aus; zugleich als frei auswählbare
-  Unteroption auf dem Hauptbild in der rechten Spalte); #16 Benutzereigene
-  Skripts (Hauptpunkt standardmäßig aus; initial `StartMenüCleaner` mit
-  Admin-Rechten) einzeln schaltbar; #18 Definitions-Update
-  und Defender-Schnellscan (je an); #19
-  Definitionen- und Programmupdate (an) sowie vollständiger System-Scan (aus).
-  Wird der System-Scan eingeschaltet, aktiviert er das Definitionen-Update als
-  Vorschlag mit; beide bleiben danach unabhängig schaltbar. #12
-  Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht leer ist;
-  initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
+  (je an); #13 Linux-Systeme aktualisieren mit VirtualBox-Update (an, benötigt
+  Admin-Rechte), den Remote-Linux-Geräten (beide an), "Neustart bei Bedarf
+  ausführen" (aus) und "Neustart Remote-Geräte" (aus; zugleich als frei
+  auswählbare Unteroption auf dem Hauptbild in der rechten Spalte); #15 AV- und
+  Spyware-Definitionen mit den an den Hauptpunkt gekoppelten Definitionsupdates
+  für Defender und Spybot (beide an) sowie Defender-Schnellscan (an) und
+  Spybot-Systemscan (aus), die an die Haupt-Unteroption "Systemscan durchführen"
+  gekoppelt sind und nur bei eingeschalteter Unteroption und ausreichenden
+  Rechten wirksam sind; ein Spybot-Systemscan schlägt das Definitionen-Update
+  weiterhin als Vorschlag vor. #18 Benutzereigene Skripte (Hauptpunkt
+  standardmäßig aus; initial `StartMenüCleaner` mit Admin-Rechten) einzeln
+  schaltbar; #11 Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht
+  leer ist; initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
   Verzeichnisse samt Inhalt; Einträge der letzten zehn Minuten und gesperrte
-  Dateien bleiben erhalten. Wird #12 abgewählt, wird die Option mit
+  Dateien bleiben erhalten. Wird #11 abgewählt, wird die Option mit
   abgewählt; auf der Detailseite lässt sie sich bei verfügbarem Hauptpunkt
   manuell wieder aktivieren, der Hauptpunkt zeigt dann `[·] teilweise`.
-  #21 Update-Cache
-  (aus) ist auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird
-  Windows Update abgewählt, wird der Update-Cache automatisch mit abgewählt und
-  bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
+  #17 Update-Cache (aus) ist auch bei abgewähltem Hauptpunkt Windows Update
+  wählbar; wird Windows Update abgewählt, wird der Update-Cache automatisch mit
+  abgewählt und bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
 - Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
-  die 21 TUI-Hauptschritte, 58 Detailoptionen sowie die Listen
+  die 18 TUI-Hauptschritte, 59 Detailoptionen sowie die Listen
   `cleanupCustomDirectories`, `additionalProgramsDisabled` und `userScripts`;
   `additionalProgramsDisabled` ist die Liste der abgewählten stabilen
-  Programm-Ids; DISM RestoreHealth und SFC
-  zweiter Durchlauf sind Detailoptionen zu #1, benutzerdefinierte Verzeichnisse
-  und Entwickler-Caches zu #12 und zählen nicht als eigene Schritte. Weitere JSON-Felder: `dismRestoreHealth`,
-  `spybotUpdate`, `miktexPackageDatabase`, `miktexPackages`,
-  `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`, `gameEpic`,
-  `gameKnossos`, `gameMetaHorizon`, `gameSideQuest`, `gameRaiPal`, `cliOpencode`,
-  `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
-  `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`, `cliBleachBit`, `cliOcct`,
-  `cliReaAgents`, `defenderSignatures`, `defenderQuickScan`, `remoteLinuxReboot`,
-  `remoteLinuxRebootForce`, die gerätespezifischen Auswahlschlüssel sowie die 18 booleschen
-  `bloatwareNvidiaApp` … `bloatwarePowerShell2`, `bloatwareJavaAutoUpdater` und `bloatwareJackettService`. Die JSON wird ausschließlich im
-  aktuellen Schema geladen; ungültige, unvollständige oder veraltete Dateien
-  werden verworfen, und die TUI bzw. das Skript fällt mit einem kurzen Hinweis
-  auf die Standardwerte zurück. `-AllSteps` lässt die
+  Programm-Ids; DISM RestoreHealth und SFC zweiter Durchlauf sind Detailoptionen
+  zu #1, benutzerdefinierte Verzeichnisse und Entwickler-Caches zu #11 und zählen
+  nicht als eigene Schritte. Weitere JSON-Felder sind `avSystemScan`,
+  `virtualBoxUpdate`, `dismRestoreHealth`, `spybotUpdate`, `miktexPackageDatabase`,
+  `miktexPackages`, `miktexFndb`, `lyxUpdate`, `gameSteam`, `gameUbisoft`,
+  `gameEpic`, `gameKnossos`, `gameMetaHorizon`, `gameSideQuest`, `gameRaiPal`,
+  `cliOpencode`, `cliOpencodePlugins`, `cliOpenspec`, `cliLlmfit`, `cliPi`,
+  `cliPiExtensions`, `cliPester`, `cliPSScriptAnalyzer`, `cliJDownloader`,
+  `cliBleachBit`, `cliOcct`, `cliReaAgents`, `defenderSignatures`,
+  `defenderQuickScan`, `remoteLinuxReboot`, `remoteLinuxRebootForce`, die
+  gerätespezifischen Auswahlschlüssel sowie die 18 booleschen
+  `bloatwareNvidiaApp` bis `bloatwarePowerShell2` einschließlich
+  `bloatwareJavaAutoUpdater` und `bloatwareJackettService`. Die JSON wird
+  ausschließlich im aktuellen Schema geladen; ungültige, unvollständige oder
+  veraltete Dateien werden verworfen, und die TUI bzw. das Skript fällt mit
+  einem kurzen Hinweis auf die Standardwerte zurück. `-AllSteps` lässt die
   Detaileinstellungen auf ihren Standardwerten und schaltet nur die optionalen
-  Zusatz-Unteroptionen aus (`javaStopProcesses`,
-  `storeExternalUpdates`, `windowsUpdateCacheClear`, `spybotScan`,
-  `condaAllEnvironments`, `cleanupOldLogs`, `cleanupCustomDirectoriesEnabled`);
-  `-IncludeAllOptions` schaltet diese ein. `-AllSteps` setzt außerdem
-  `additionalProgramsDisabled` auf den Standard zurück (alle Zusatzprogramme
-  ausgewählt). Benutzereigene Skripts führt `-AllSteps` nur mit
-  `-IncludeAllOptions` aus. DISM RestoreHealth ist bei `-AllSteps` aktiv; die
-  abgeleiteten Modi `sfcSecondPass` und `devCache` bleiben auf `auto`.
+  Zusatz-Unteroptionen aus (`javaStopProcesses`, `storeExternalUpdates`,
+  `windowsUpdateCacheClear`, `spybotScan`, `condaAllEnvironments`,
+  `cleanupOldLogs`, `cleanupCustomDirectoriesEnabled`); `-IncludeAllOptions`
+  schaltet diese ein. `-AllSteps` setzt außerdem `additionalProgramsDisabled`
+  auf den Standard zurück (alle Zusatzprogramme ausgewählt). Benutzereigene
+  Skripte führt `-AllSteps` nur mit `-IncludeAllOptions` aus. DISM
+  RestoreHealth ist bei `-AllSteps` aktiv; die abgeleiteten Modi `sfcSecondPass`
+  und `devCache` bleiben auf `auto`.
 
 **Paralleler Lauf:** Vor UAC, WSL-Abfrage und Temp-Verzeichnis prüft das Skript,
 ob bereits eine Vollwartung aktiv ist. Die Lauf-Sperre
@@ -372,7 +374,7 @@ Beim Start prüft das Skript die neueste Logdatei und zeigt den letzten Lauf an
 (nur im erhöhten Prozess, der die Wartung wirklich ausführt). Fehlt die
 Abschlusszeit oder der abschließende Error-Code, gilt der Lauf als
 unvollständig: Die Meldung nennt den Startzeitpunkt aus der Kopfzeile und den
-Error-Code 22 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
+Error-Code 19 mit dem Zusatz „(Logdatei unvollständig, Lauf vermutlich
 abgebrochen)“. Fehlt auch die Kopfzeile, dient das Erstellungsdatum der Datei
 als Zeitstempel; die Meldung lautet dann, die Logdatei sei stark beschädigt
 und unvollständig. Eine reine Startfehler-Zeile („nicht gestartet“, Exit-Code
@@ -525,7 +527,7 @@ mit `nach <Dauer>`. Ein übersprungener oder gescheiterter Unterpunkt zählt
 damit ebenso als abgeschlossen wie ein erfolgreicher. Endet der Hauptschritt,
 gelten noch offene Unterpunkte als beendet; der Balken bleibt nicht auf einem
 offenen Eintrag stehen. Die Temp-Bereinigung läuft mit `-SkipStepLog` innerhalb
-von Schritt 12, und Schritt 11 wird erst nach JDownloader, BleachBit und OCCT
+von Schritt 11, und Schritt 10 wird erst nach JDownloader, BleachBit und OCCT
 abgeschlossen. Erfolgreiche Defragmentierungs- und Retrim-Laufwerke schreiben
 ihren Abschlussmarker wieder ins Log.
 
@@ -583,11 +585,13 @@ unverändert.
 
 Wird die UAC-Erhöhung abgebrochen oder schlägt sie fehl, bricht das Skript
 nicht ab. Es läuft im Benutzerkontext weiter und deaktiviert beim Start alle
-Schritte, die Administratorrechte benötigen (SFC/DISM, Chocolatey, Bloatware,
-DISM WinSxS-Bereinigung, MiKTeX-Shared-Setup, Java, ArtCraft, VirtualBox,
-Datenträgerbereinigung, Defragmentierung, Windows Update). `-SkipElevation`
-erzwingt diesen Modus ohne UAC-Abfrage; der TUI-Ablauf bleibt dabei unverändert.
-Defender-Update und Spybot-Update laufen ohne Erhöhung; beim Spybot bleibt nur der System-Scan (Detailoption) aus. Die TUI zeigt den Hinweis „Ohne UAC
+Schritte bzw. Detailoptionen, die Administratorrechte benötigen (SFC/DISM,
+Chocolatey, Bloatware, DISM WinSxS-Bereinigung, MiKTeX-Shared-Setup, Java,
+ArtCraft, VirtualBox-Update, Datenträgerbereinigung, Defragmentierung, Windows
+Update). `-SkipElevation` erzwingt diesen Modus ohne UAC-Abfrage; der TUI-Ablauf
+bleibt dabei unverändert. Die Definitionsupdates von Defender und Spybot laufen
+ohne Erhöhung; die Unteroption "Systemscan durchführen" mit Defender-Schnellscan
+und Spybot-Systemscan bleibt ohne UAC aus. Die TUI zeigt den Hinweis „Ohne UAC
 (Admin-Freigabe) sind manche Wartungsschritte nicht zugänglich.“ und stellt die
 betroffenen Zeilen ausgegraut und abgewählt dar; sie lassen sich nicht
 einschalten, und auch erhöhte Unteroptionen sind gesperrt. Die gespeicherte
@@ -595,8 +599,10 @@ Auswahl bleibt erhalten und gilt beim nächsten erhöhten Lauf wieder. Nach dem
 Start meldet die Konsole „Das Wartungsskript läuft im eingeschränkten
 Benutzermodus ohne UAC-Freigabe.“, das Tageslog nennt zusätzlich die nicht
 verfügbaren Schritte (EventID 2010).
-Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, WSL, JDownloader, BleachBit,
-Defender, Spybot (ohne System-Scan), Microsoft Store und die Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
+Nutzbar bleiben Spiele/Launcher, CLI-Tools, Conda, Linux-Systeme (WSL und Remote
+Linux; VirtualBox und Systemscan eingeschränkt), AV- und Spyware-Definitionen
+(ohne Systemscan), JDownloader, BleachBit, Microsoft Store und die
+Abschlussmeldung. Im eingeschränkten Modus erscheinen keine
 UAC-Abfragen. Programm-Updates, die Administratorrechte verlangen (Rai Pal
 unter `Program Files`, LyX außerhalb des Benutzerprofils, OCCT unter
 `Program Files\Zubehoer`), werden ohne Download mit Warnung übersprungen;
@@ -616,8 +622,8 @@ nicht verfügbar.
 
 ### Exit-Codes und EventIDs
 
-Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–21; Position
-22 ist die Zusammenfassung). **22** bedeutet: Der Lauf endete vor der
+Der Exit-Code entspricht der **Position des Schritts** im Ablauf (1–18; Position
+19 ist die Zusammenfassung). **19** bedeutet: Der Lauf endete vor der
 Zusammenfassung (harter, unkontrollierter Abbruch, z. B. Konsolenfenster
 geschlossen); ein kontrollierter Abbruch (**97**) schreibt die Zusammenfassung
 noch und hinterlässt eine vollständige Logdatei. Die Bereiche **90–99** sind
@@ -764,12 +770,12 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-GameLauncher`         | Schritt "Spiele aktualisieren": Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link, SideQuest und Rai Pal in dieser Reihenfolge; Standard-Watchdog 29 Minuten, bei realen Steam-Restdownloads adaptiv erweitert; Skip-Schalter je Anbieter |
 | `Update-SideQuest`            | SideQuest über das offizielle GitHub-Release aktualisieren: `latest.yml`-SHA-512 prüfen, Setup still mit `/S` installieren; laufendes SideQuest wird übersprungen |
 | `Update-SteamClient`          | Steam-Client und ausstehende Spiel-Downloads aktualisieren (Benutzerkontext, `-silent -login`, aktiviert pausierte/zurueckgestellte Manifeste, `steam://validate/<AppID>`, danach `-shutdown`) |
-| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 11 (CLI-Tools) |
-| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 11 (CLI-Tools) |
-| `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 11 (CLI-Tools) |
+| `Update-JDownloader`          | JDownloader 2 headless aktualisieren (`-forceupdate`), Downloads für den Lauf deaktiviert, Benutzerkontext; läuft mit Schritt 10 (CLI-Tools) |
+| `Update-BleachBitWinapp2`     | `bleachbit_console.exe --update-winapp2`, Größe und Stand der `winapp2.ini` im Log (Benutzerkontext); läuft mit Schritt 10 (CLI-Tools) |
+| `Update-Occt`                 | Portable `OCCT.exe` unter `Program Files\Zubehoer` gegen das neueste `OCBase.OCCT.Personal`-Winget-Manifest prüfen, SHA-256/Signatur prüfen und `OCCT.exe` ersetzen (`OCCT.config.json` bleibt erhalten; erhöht); läuft mit Schritt 10 (CLI-Tools) |
 | `Install-PendingWindowsUpdate`| Windows-Updates (PSWindowsUpdate; fehlt es: Skip)             |
 | `Update-StoreApplication`     | Microsoft-Store-Updates über `store.exe`, mit Nachkontrolle und Versionsvergleich (Benutzerkontext) |
-| `Update-StoreExternalApplication` | Unteroption zu Schritt 20: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
+| `Update-StoreExternalApplication` | Unteroption zu Schritt 16: Store-fremde Anwendungen (z. B. KeePassXC) über winget aktualisieren, Installationsort bleibt erhalten |
 | `Stop-WindowsMaintenance`     | Zusammenfassung/EventLog (Benutzerkontext)                   |
 
 `Update-ChocolateyPackage` beendet Anwendungen, die ein Setup nach dem Upgrade
@@ -885,7 +891,7 @@ Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
 `--- Vorabpruefungen ---` in die Logdatei nachgetragen.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
-(Warnung des Schritts 20, EventID 12005) und überspringt den Unterpunkt
+(Warnung des Schritts 17, EventID 11705) und überspringt den Unterpunkt
 Windows-Updates; der restliche Wartungslauf bleibt unberührt. Die
 Abschlusszeile des Schritts 20 lautet dann
 `Windows Update in <Dauer> Sekunden abgeschlossen, Exit-Code = 0
@@ -962,7 +968,7 @@ Kandidaten `python`, `python3` und `py` sowie `dotnet nuget locals all
 --clear`). Der Schritt hat keinen eigenen TUI-Eintrag und ist als Unteroption
 der Datenträgerbereinigung implementiert: Im Modus `auto` (Standard) läuft
 `Clear-DevCache` automatisch mit, sobald die Datenträgerbereinigung aktiviert
-ist (als verborgener Unterpunkt von Schritt 12; er teilt Exit-Code und
+ist (als verborgener Unterpunkt von Schritt 11; er teilt Exit-Code und
 EventID-Block der Datenträgerbereinigung und zählt nicht als eigener Schritt). In den
 Detaileinstellungen von #12 lässt sich `devCache` auf `on` oder `off`
 übersteuern. Die Bereinigung selbst läuft im Benutzerkontext. Eine weitere
@@ -1660,7 +1666,7 @@ geleert. Weitere Verzeichnisse ergänzt man über einen zusätzlichen Eintrag in
 
 Das Löschen erfordert erhöhte Rechte (Dienstekonten, Windows-Update-Cache);
 ohne Erhöhung startet die Funktion einen erhöhten Kindprozess per UAC. In der
-Vollwartung läuft die Bereinigung als Teil von Schritt 12
+Vollwartung läuft die Bereinigung als Teil von Schritt 11
 (Datenträgerbereinigung) und teilt sich dessen Exit-Code 12. Zuerst werden die
 temporären Verzeichnisse geleert, danach wird `cleanmgr` gestartet. Beide
 Aufrufe teilen sich ein Watchdog-Zeitbudget von **11 Minuten**. Bei
@@ -1729,7 +1735,7 @@ Detailkopf `[·] teilweise`. Abhängigkeiten (z. B. beim Laden der
 Konfiguration) erhalten diese manuelle Aktivierung; ein erneutes Abwählen von
 #12 setzt sie wieder zurück.
 
-Die Ausführung läuft als verborgener Unterpunkt von Schritt 12
+Die Ausführung läuft als verborgener Unterpunkt von Schritt 11
 (`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 12
 sowie EventID-Block 112xx. Sie ist von der Datenträgerbereinigung entkoppelt
 und läuft bei aktiver Option und nicht leerer Liste auch bei abgewähltem
@@ -1771,16 +1777,16 @@ PowerShell-7-Fortschrittsanzeige werden ausgeblendet. Die RawANSI-Datei
 enthält weiterhin den vollständigen, exakten Ausgabestrom einschließlich aller
 Frames.
 
-### Benutzereigene Skripts
+### Benutzereigene Skripte
 
-Der neue Hauptpunkt **Benutzereigene Skripts** (#16, Step-ID `UserScripts`)
-steht direkt vor der Defragmentierung und ist standardmäßig **aus**. In den
-Detaileinstellungen von #16 wird jedes konfigurierte Skript einzeln mit
+Der Hauptpunkt **Benutzereigene Skripte** (#18, Step-ID `UserScripts`) ist der
+letzte Wartungsschritt vor der Zusammenfassung und standardmäßig **aus**. In den
+Detaileinstellungen von #18 wird jedes konfigurierte Skript einzeln mit
 Name, Pfad und Hinweis `Admin` oder `Benutzer` aufgeführt und per Leertaste
 ein-/ausgeschaltet; auf der Detailseite startet `Enter` die Wartung, `EINFÜGEN`
-öffnet den Listeneditor (dort fügt `Enter` eine neue Zeile ein). Dort steht ein Skript pro
-Zeile im Format `Name | Pfad | Admin | Parameter` (`ja`/`nein` für Admin, das
-Parameterfeld ist optional und darf Kommandozeilenargumente inklusive
+öffnet den Listeneditor (dort fügt `Enter` eine neue Zeile ein). Dort steht ein
+Skript pro Zeile im Format `Name | Pfad | Admin | Parameter` (`ja`/`nein` für
+Admin, das Parameterfeld ist optional und darf Kommandozeilenargumente inklusive
 Anführungszeichen enthalten); `%USERPROFILE%` und andere Umgebungsvariablen sind
 erlaubt. Initial eingetragen ist `StartMenüCleaner` mit
 `%USERPROFILE%\Documents\QuellCode\OpenCode_default\StartMenüCleaner\Skripte\startmenu.ps1`,
@@ -1796,19 +1802,18 @@ Dateien und Verknüpfungen werden mit Warnung abgelehnt. Die optionalen
 Parameter werden nach Windows-Kommandozeilenregeln in einzelne Argumente
 zerlegt (Leerzeichen trennen, doppelte Anführungszeichen gruppieren) und an
 das Skript übergeben; ein nicht geschlossenes Anführungszeichen wird bereits
-im Editor gemeldet. Skripte mit
-Admin-Kennzeichnung laufen nur im erhöhten Kontext und werden ohne Erhöhung
-übersprungen; Skripte ohne Admin-Kennzeichnung werden bei erhöhtem
-Wartungslauf de-eleviert. Ausgabe, Exit-Code, Laufzeit und Timeout-Abbruch
-stehen im Tageslog; Fehler und Timeouts stoppen die übrigen Skripte nicht, der
-Schritt scheitert am Ende aber mit Bilanz. Der Hauptpunkt nutzt Exit-Code 16 und
-den EventID-Block 116xx. Fehlermeldungen aus dem Watchdog-Kindprozess werden
-als UTF-8 geschrieben und gelesen, damit Umlaute (z. B. in
-`StartMenüCleaner`) auch in der Abschlussmeldung und im Diagnose-ZIP erhalten
-bleiben. Die UTF-8-Umstellung erfolgt im Kindprozess erst zum Schreiben der
-Fehler-Markerzeile; während der Ausführung behalten verschachtelte
+im Editor gemeldet. Skripte mit Admin-Kennzeichnung laufen nur im erhöhten
+Kontext und werden ohne Erhöhung übersprungen; Skripte ohne Admin-Kennzeichnung
+werden bei erhöhtem Wartungslauf de-eleviert. Ausgabe, Exit-Code, Laufzeit und
+Timeout-Abbruch stehen im Tageslog; Fehler und Timeouts stoppen die übrigen
+Skripte nicht, der Schritt scheitert am Ende aber mit Bilanz. Der Hauptpunkt
+nutzt Exit-Code 18 und den EventID-Block 118xx. Fehlermeldungen aus dem
+Watchdog-Kindprozess werden als UTF-8 geschrieben und gelesen, damit Umlaute
+(z. B. in `StartMenüCleaner`) auch in der Abschlussmeldung und im Diagnose-ZIP
+erhalten bleiben. Die UTF-8-Umstellung erfolgt im Kindprozess erst zum Schreiben
+der Fehler-Markerzeile; während der Ausführung behalten verschachtelte
 benutzereigene Skripte ihre Konsolen-Codepage, sodass auch deren Ausgabe im
-Tageslog (z. B. `Änderung`, `Einträge`, `übersprungen`) korrekt erscheint.
+Tageslog (z. B. `Änderung`, `Einträge`, `Übersprungen`) korrekt erscheint.
 `Invoke-UserScript` setzt für die Dauer eines Kindprozesses die OEM-Codepage
 des Systems und übergibt sie als `-StandardOutputEncoding` an
 `Invoke-ExternalCommandWithTimeout`; dadurch bleiben Umlaute auch bei
@@ -1835,7 +1840,7 @@ erfolgreich. Ein Fehler bei der Cache-Leerung führt zum Exit-Code **20**
 ### JDownloader 2
 
 `Update-JDownloader` läuft mit dem TUI-Schalter **CLI-Tools aktualisieren**
-(Schritt 11), nach dem Conda-Update; einen
+(Schritt 10), nach dem Conda-Update; einen
 eigenen TUI-Eintrag gibt es nicht. Es erkennt die Installation an
 `JDownloader.jar` und
 `build.json` (übliche Orte unter `Program Files`, `Program Files (x86)` und
@@ -1860,7 +1865,7 @@ Benutzerkontext; ein erhöhter Aufrufer wird de-eleviert.
 ### BleachBit winapp2.ini
 
 `Update-BleachBitWinapp2` läuft ebenfalls mit dem Schalter **CLI-Tools
-aktualisieren** (Schritt 11). Es ruft `bleachbit_console.exe
+aktualisieren** (Schritt 10). Es ruft `bleachbit_console.exe
 --update-winapp2` auf.
 BleachBit legt die Datei im Benutzerprofil unter
 `%APPDATA%\BleachBit\cleaners\winapp2.ini` ab (nicht im Installationsordner);
@@ -1873,7 +1878,7 @@ unveraendert`. Fehlt BleachBit, wird der Schritt mit Warnung des Schritts 11
 ### OCCT
 
 `Update-Occt` läuft ebenfalls mit dem Schalter **CLI-Tools aktualisieren**
-(Schritt 11) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
+(Schritt 10) als letzter Unterpunkt; einen eigenen TUI-Eintrag gibt es nicht.
 Es liefert ein Ergebnisobjekt mit Status `aktualisiert`, `bereits aktuell`,
 `uebersprungen` oder `abgebrochen`, das `Update-CliTool` in die Abschlusszeile
 `CLI-Tools: ...` einrechnet.
@@ -1911,7 +1916,7 @@ winget-Quelle `msstore` erkennt hier vor allem klassische Win32-Programme und
 ist kein vollständiger Ersatz für die Update-Suche der Store-App.
 Es wird nichts zusätzlich installiert und keine private WinRT-API verwendet.
 Fehlt `store.exe` (z. B. auf älteren Windows-/Store-Versionen), wird mit
-Warnung des Schritts 19 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
+Warnung des Schritts 16 übersprungen; dann die Store-App manuell prüfen/aktualisieren.
 
 Der Schritt läuft nur, wenn er im TUI aktiviert ist. Ist er abgewählt,
 erscheint `Microsoft Store Updates uebersprungen (TUI).` und der Fortschritt
@@ -1988,7 +1993,7 @@ Ablauf (zweigeteilt, ohne zusätzliche UAC-Abfrage während des Laufs):
    aus, wertet den Abschnitt „External application updates“ aus und speichert
    nur die Anwendungsnamen als Plan. Installiert wird hier nichts.
 2. Im bereits erhöhten Hauptprozess: `Update-StoreExternalApplication` liest den
-   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 19 übersprungen.
+   Plan. Läuft der Prozess nicht erhöht, wird mit Warnung des Schritts 16 übersprungen.
 3. Nur bekannte Anwendungen werden aktualisiert. Die Zuordnung steht im
    Modul (aktuell `KeePassXC` → winget-Paket `KeePassXCTeam.KeePassXC`,
    Quelle `winget`, nicht `msstore`). Unbekannte Anwendungen bleiben unverändert
@@ -2048,31 +2053,38 @@ werden.
 
 Die Store-CLI ist derzeit Preview. Nicht erkannte/anders lokalisierte
 Antworten sind kein Aktualitätsnachweis. Bei erfolgreichem Aufruf ohne
-nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 19 übersprungen,
+nachweisbaren Appx-Versionsanstieg wird mit Warnung des Schritts 16 übersprungen,
 statt eine Installation zu behaupten (etwa bei Win32-Apps oder asynchronen
 Installationen). Gleichzeitige automatische Updates können ebenfalls einen
 Versionsanstieg verursachen: der Vergleich beweist die Änderung, nicht den
 alleinigen Auslöser. Andere Benutzerkonten werden nicht geprüft; auch die
 Store-CLI garantiert keine lückenlose Abdeckung jeder App-Art.
 
-### Defender Update + Schnellscan
+### AV- und Spyware-Definitionen (Defender und Spybot)
 
-`Invoke-DefenderMaintenance` aktualisiert die Signaturen und startet danach den
-Schnellscan. Läuft zu diesem Zeitpunkt bereits eine Defender-Überprüfung
-(typisch der geplante Schnellscan oder eine Vollprüfung), wird sie nicht
-doppelt gestartet: Bei einer laufenden **Schnellprüfung** wartet der Schritt
-standardmäßig bis zu 4 Minuten (`-ExistingScanWaitMinutes`, 0 schaltet das
-Warten ab), bis sie abgeschlossen ist, und übernimmt das Ergebnis; bei einer
-laufenden **Vollprüfung** gilt der Schnellscan als abgedeckt und wird mit
-Warnung (EventID 11705) übersprungen. Läuft die vorhandene Prüfung auch nach
-der Wartefrist noch, gilt der Schnellscan als übersprungen (Warnung des
-Schritts 17), der Schritt scheitert nicht. Das verhindert den Fehler „Auf dem
-Gerät wird bereits eine Überprüfung ausgeführt“ (EventID 11706/11703), wenn
-der tägliche Defender-Scan zeitgleich startet. Der Modus wird über Start- und
-Endzeitpunkt der Schnell-/Vollprüfung aus `Get-MpComputerStatus` erkannt, weil
-dieses Cmdlet kein eigenes Feld für eine laufende Überprüfung liefert.
+Der Schritt #15 fasst Defender und Spybot zusammen. Die Definitionsupdates
+(Defender-Signaturen und Spybot-Signatur/Programm) hängen am Hauptpunkt; der
+Defender-Schnellscan und der Spybot-Systemscan sind an die Unteroption
+"Systemscan durchführen" gekoppelt. `Invoke-DefenderMaintenance` aktualisiert
+die Signaturen und startet danach den Schnellscan. Läuft zu diesem Zeitpunkt
+bereits eine Defender-Überprüfung (typisch der geplante Schnellscan oder eine
+Vollprüfung), wird sie nicht doppelt gestartet: Bei einer laufenden
+**Schnellprüfung** wartet der Schritt standardmäßig bis zu 4 Minuten
+(`-ExistingScanWaitMinutes`, 0 schaltet das Warten ab), bis sie abgeschlossen
+ist, und übernimmt das Ergebnis; bei einer laufenden **Vollprüfung** gilt der
+Schnellscan als abgedeckt und wird mit Warnung (EventID 11505) übersprungen.
+Läuft die vorhandene Prüfung auch nach der Wartefrist noch, gilt der
+Schnellscan als übersprungen (Warnung des Schritts 15), der Schritt scheitert
+nicht. Das verhindert den Fehler "Auf dem Gerät wird bereits eine Überprüfung
+ausgeführt" (EventID 11506/11503), wenn der tägliche Defender-Scan zeitgleich
+startet. Der Modus wird über Start- und Endzeitpunkt der Schnell-/Vollprüfung
+aus `Get-MpComputerStatus` erkannt, weil dieses Cmdlet kein eigenes Feld für
+eine laufende Überprüfung liefert.
 
-### VirtualBox und Extension Pack
+### VirtualBox und Extension Pack (Detailoption unter Linux-Systeme aktualisieren)
+
+VirtualBox-Update ist eine Detailoption unter **Linux-Systeme aktualisieren**
+(#13) und benötigt Admin-Rechte.
 
 `Update-VirtualBox` liest die installierte Version aus der Registrierung
 (`HKLM:\SOFTWARE\Oracle\VirtualBox`), vergleicht sie mit der aktuellen Version
@@ -2097,7 +2109,7 @@ dieser Download scheitert, gilt das Extension Pack als übersprungen.
 Sonderfälle:
 
 - **Laufende virtuelle Maschinen:** Der Schritt wird mit Warnung (Warnung des
-  Schritts 9) übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
+  Schritts 13) übersprungen; ein Update der Basisinstallation während des Betriebs ist nicht
   möglich.
 - **Dienst `VBoxSDS` deaktiviert:** Der Schritt stellt den Dienst auf
   „Manuell“, startet ihn und stellt ihn am Ende wieder auf „Deaktiviert“
@@ -2105,17 +2117,17 @@ Sonderfälle:
   Sekunden Pause, weil der Dienst unmittelbar nach dem Start vereinzelt noch
   nicht antwortet. Bleibt es dennoch wirkungslos, steht die Originalausgabe
   von VBoxManage samt Exit-Code im Log; das Extension Pack wird mit Warnung
-  (Warnung des Schritts 9) übersprungen.
+  (Warnung des Schritts 13) übersprungen.
 - **Dienst lief bereits:** bleibt unangetastet, er wird also nicht gestoppt.
 - **Keine laufende Maschine:** `VBoxManage list runningvms` liefert eine leere
   Liste; der Schritt gilt als geprüft und aktualisiert weiter. Ein leeres
   Ergebnis wird nicht mehr mit „antwortet nicht“ verwechselt.
 - **Download nicht möglich oder Prüfsumme falsch:** kein Abbruch des Laufs,
-  sondern Warnung des Schritts 9 mit Klartextgrund im Log.
+  sondern Warnung des Schritts 13 mit Klartextgrund im Log.
 - **Neustartbedarf** (MSI-Exit-Code 3010/1641) wird im Log vermerkt.
 
 Mit `-SkipExtensionPack` lässt sich nur die Basisinstallation aktualisieren.
-Fehler protokolliert der Schritt mit der Fehler-EventID des Schritts 9.
+Fehler protokolliert der Schritt mit der Fehler-EventID des Schritts 13.
 
 ### Spybot-Update
 
@@ -2125,21 +2137,22 @@ Die Hauptaufgabe ist das Signatur- und Programmupdate über
 Deinstallationseinträge (`Spybot - Search & Destroy`) bzw. die
 Standardverzeichnisse erkannt.
 
-Der System-Scan ist in den Detaileinstellungen von #19 eine eigene Option
-(„Vollständigen System-Scan durchführen“, Standard aus) und vom
-Definitionen-/Programmupdate entkoppelt (Standard an). Wird der System-Scan
-eingeschaltet, aktiviert die TUI das Update als Vorschlag mit; danach lassen
-sich beide unabhängig schalten. Sind beide abgewählt, wird der Schritt mit
-Begründung übersprungen. Ohne System-Scan lautet die Abschlusszeile:
+Der System-Scan ist in den Detaileinstellungen von #15 als "Spybot-Systemscan"
+(Standard aus) eine eigene Option und an die Haupt-Unteroption "Systemscan
+durchführen" gekoppelt; das Definitionen-/Programmupdate hängt am Hauptpunkt
+(Standard an). Wird der Spybot-Systemscan eingeschaltet, aktiviert die TUI das
+Update als Vorschlag mit; danach lassen sich beide unabhängig schalten. Sind
+alle Definitions- und Scanoptionen abgewählt, wird der Schritt mit Begründung
+übersprungen. Ohne System-Scan lautet die Abschlusszeile:
 
 `Spybot: Signaturen aktualisiert, kein System-Scan (Unteroption aus).`
 
-Das Zeitlimit des Schritts steht im TUI und bleibt mit Cursor ←/→
-frei editierbar. Vorgabe sind **5 Minuten**; die Unteroption „Vollständigen
-System-Scan durchführen“ erhöht es automatisch um **35 Minuten** auf 40 und nimmt
-den Aufschlag beim Abwählen wieder zurück (Untergrenze: der Standardwert von
-5 Minuten). Wird der Hauptpunkt Spybot abgewählt, entfällt der Aufschlag
-ebenfalls automatisch.
+Das Zeitlimit des Schritts steht im TUI und bleibt mit Cursor ←/→ frei
+editierbar. Vorgabe sind **11 Minuten** für die Definitionsupdates; die
+Unteroption "Systemscan durchführen" erhöht es automatisch um **35 Minuten** auf
+46 und nimmt den Aufschlag beim Abwählen wieder zurück (Untergrenze: der
+Standardwert von 11 Minuten). Wird der Hauptpunkt AV- und Spyware-Definitionen
+abgewählt, entfällt der Aufschlag ebenfalls automatisch.
 
 Mit `-Scan` (bzw. aktivierter Unteroption) laufen Scan und Bereinigung in
 einem Aufruf:
@@ -2243,7 +2256,7 @@ der Schritt bei Update, Scan und Bereinigung. In der freien Edition ist die
 Immunisierung manuell über die Spybot-Oberfläche möglich; mit einer Lizenz
 ließe sich der Aufruf später ergänzen.
 
-### Ubuntu-Update über WSL
+### Ubuntu-Update über WSL (Teil von Linux-Systeme aktualisieren)
 
 `Update-WslDistribution` prüft, ob `wsl.exe` vorhanden ist und die
 Standarddistribution (bzw. `-Distribution <Name>`) `apt-get` bereitstellt.
@@ -2278,18 +2291,18 @@ an `sudo` übergeben und erscheint niemals im Log – die Unix-Ausgabe des
 Updates dagegen schon.
 
 Im TUI läuft der Countdown unabhängig vom Passwortstatus. Fehlt das Passwort
-nach der Abfrage, ist „Ubuntu-Update (WSL)“ zunächst abgewählt; erst das
-Aktivieren im TUI löst eine erneute Abfrage aus, und nur bei Erfolg bleibt der
-Schritt an. Nach dem TUI fragt `Update-WslDistribution -NoPasswordPrompt` nicht mehr
-nach. Meldet `Confirm-WslSudoCredential` „WSL nicht verfügbar“ oder „kein
-apt“, erfolgt keine Passwortprüfung und keine Abfrage; der Schritt ist
-gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist
-nicht verfügbar.“
+nach der Abfrage, bleibt der WSL-Teil von „Linux-Systeme aktualisieren“ zunächst
+aus; erst das Aktivieren im TUI löst eine erneute Abfrage aus, und nur bei
+Erfolg bleibt er an. Nach dem TUI fragt `Update-WslDistribution -NoPasswordPrompt`
+nicht mehr nach. Meldet `Confirm-WslSudoCredential` „WSL nicht verfügbar“ oder
+„kein apt“, erfolgt keine Passwortprüfung und keine Abfrage; der WSL-Teil ist
+gesperrt, und vor dem TUI erscheint „WSL mit einem apt-gesteuerten Unix ist nicht
+verfügbar.“
 
-### Remote Linux aktualisieren
+### Remote Linux aktualisieren (Teil von Linux-Systeme aktualisieren)
 
-Der Schritt 15 (`Update-RemoteLinuxSystem`, TUI-Position unmittelbar nach
-`Ubuntu-Update (WSL)`) aktualisiert die in
+Der Remote-Teil von Schritt 13 (`Linux-Systeme aktualisieren`,
+`Update-RemoteLinuxSystem`) aktualisiert die in
 `Get-RemoteLinuxDeviceDefinition` hinterlegten Geräte über ihre SSH-Aliase. Die
 SSH-Verbindung nutzt `ssh.exe` ausschließlich per Key (`BatchMode=yes`,
 `ConnectTimeout=8`, `StrictHostKeyChecking=accept-new`). Nicht erreichbare
@@ -2297,7 +2310,7 @@ Geräte und eine belegte Paketverwaltung werden mit Warnung übersprungen; die
 übrigen Geräte laufen weiter. Fehler bei Installation, Header-Prüfung oder
 `apt-get` führen zum Scheitern des Schritts (Exit-Code 15).
 
-Je Gerät läuft folgendes Remote-Bash-Skript als root. Mit gespeichertem
+Je Gerät läuft folgendes Remote-Bash-Skript als root (Teil des Schritts 13, EventID-Block 113xx).
 sudo-Passwort wird `sudo -k -S -p "" bash -s` verwendet; sudo liest die
 Passwortzeile aus der Standardeingabe und bash führt den Rest als Skript aus.
 Bei NOPASSWD wird `sudo -n bash -s` genutzt. Passwort und Skript werden nie in
@@ -2336,7 +2349,7 @@ apt-get -y autoclean
   Detaileinstellungen ausgewählte Gerät nach erfolgreicher Aktualisierung
   unabhängig vom Neustartbedarf neu (`-ForceReboot`). Sind beide Optionen aktiv,
   erfolgt trotzdem nur ein Neustart je Gerät. Ohne aktive Neustart-Option wird
-  ein Bedarf nur protokolliert (EventID 11504).
+  ein Bedarf nur protokolliert (EventID 11304).
 - **sudo-Zugang:** Zuerst wird ein vorhandenes DPAPI-gespeichertes Passwort
   geprüft; nur wenn es fehlt oder ungültig ist, wird NOPASSWD automatisch
   erkannt. Das Passwort liegt als gerätespezifischer Eintrag
@@ -2377,7 +2390,7 @@ apt-get -y autoclean
   `_CONDA_ROOT`, den `PATH` und bekannte Anaconda-/Miniconda-Orte ermittelt;
   abweichend kann `-CondaRoot` angegeben werden.
 - `Update-StoreApplication` und `Stop-WindowsMaintenance`: laufen im
-  Benutzerkontext. Das Skript führt Schritt 20 (Store) und Schritt 22 (Zusammenfassung) in einem
+  Benutzerkontext. Das Skript führt Schritt 16 (Store), Schritt 18 (Benutzereigene Skripte) und Schritt 19 (Zusammenfassung) in einem
   de-elevierten Kindprozess aus. Beide schreiben direkt in die Tageslogdatei.
 - Der Benutzerkontext-Kindprozess startet über `conhost.exe --headless` (ab
   Windows 10 Version 1809). `powershell.exe -WindowStyle Hidden` allein genügt

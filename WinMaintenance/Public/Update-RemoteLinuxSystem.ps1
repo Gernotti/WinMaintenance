@@ -83,7 +83,7 @@
         [string]$LogPath = $script:MaintenanceLogFile
     )
 
-    $stepId = 15
+    $stepId = 13
     $stepName = 'Remote Linux aktualisieren'
 
     $remoteScript = @'

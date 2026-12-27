@@ -13,20 +13,18 @@
     - Java-Updates (Oracle JRE 8, x64/x86; laeuft im erhoehten Kontext)
     - ArtCraft-Apps aktualisieren (ArtCraft-Suite inklusive ArtCraft selbst und Launcher, headless)
     - Spiele aktualisieren (Steam, Ubisoft Connect, Epic Games Launcher, Knossos.NET, Meta Horizon Link und Rai Pal)
-    - VirtualBox-Update inklusive Extension Pack
     - Conda-Update (laeuft im Benutzerkontext)
     - CLI-Tools aktualisieren (opencode, pi, llmfit; JDownloader und BleachBit im Benutzerkontext; OCCT erhoeht)
     - Datentraegerbereinigung (inkl. Systemdateien)
     - Temporaere Verzeichnisse leeren (Dienste, UWP,
       Windows-Update-Cache, Absturzabbilder)
     - Entwickler-Caches leeren (pip, NuGet; laeuft im Benutzerkontext)
-    - Ubuntu-Update (WSL, apt-get ueber sudo)
-    - Remote Linux aktualisieren (SSH, apt mit Linux-Header-Pflege)
+    - Linux-Systeme aktualisieren (VirtualBox inklusive Extension Pack, Ubuntu-Update (WSL) ueber apt-get/sudo, Remote Linux per SSH mit apt und Linux-Header-Pflege)
     - Defragmentierung (nur HDDs)
-    - Defender-Signaturupdate + Schnellscan
-    - Spybot-Update inklusive Signaturen/Programm; optional System-Scan mit Bereinigung
-    - Windows Update
+    - AV- und Spyware-Definitionen (Definitionsupdates fuer Defender und Spybot; optional Systemscans mit Bereinigung)
     - Microsoft Store Updates (laeuft im Benutzerkontext)
+    - Windows Update
+    - Benutzereigene Skripte
     - Abschlussmeldung (laeuft im Benutzerkontext)
     - Logdatei 'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil
     - EventLog-Logging
@@ -50,13 +48,13 @@
 
 .PARAMETER AllSteps
     Startet ohne TUI alle Schritte. Ohne IncludeAllOptions bleiben die
-    optionalen Zusatz-Unteroptionen (z. B. Spybot-System-Scan,
+    optionalen Zusatz-Unteroptionen (z. B. Spybot-Systemscan,
     Bloatware-Autostarts, Update-Cache) aus; die Detaileinstellungen
     behalten ihre Standardwerte.
 
 .PARAMETER IncludeAllOptions
     Schaltet bei AllSteps die optionalen Zusatz-Unteroptionen ein
-    (inklusive Spybot-System-Scan und Bloatware-Autostarts; ohne UAC
+    (inklusive Spybot-Systemscan und Bloatware-Autostarts; ohne UAC
     bleiben sie aus).
 
 .PARAMETER SkipElevation
@@ -138,7 +136,7 @@
     es im eingeschraenkten Benutzermodus weiter; Schritte mit erhoehten
     Rechten bleiben dann aus.
     Die Exit-Codes 1 bis 89 entsprechen der Position des fehlgeschlagenen
-    Schritts (aktuell 1 bis 21; 22 = Zusammenfassung nicht erreicht, harter
+    Schritts (aktuell 1 bis 18; 19 = Zusammenfassung nicht erreicht, harter
     Abbruch des Laufs). Die Codes 90 bis 99 sind skripteigene
     uebergeordnete Codes: 99 = UAC-Erhoehung abgebrochen/fehlgeschlagen
     (reserviert; die Wartung laeuft stattdessen eingeschraenkt),
@@ -693,8 +691,8 @@ if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -e
             $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), unvollstaendig und stark beschaedigt (vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.Incomplete) {
-            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 22 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
-            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 22 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
+            Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 19 beendet (Logdatei unvollstaendig, Lauf vermutlich abgebrochen)." -ForegroundColor Yellow
+            $preflightMessages.Add("Letzter Lauf: vor $($lastRun.ElapsedText), Error-Code 19 (Logdatei unvollstaendig, vermutlich abgebrochen).") | Out-Null
         }
         elseif ($lastRun.ExitCode -eq 0) {
             Write-Host "Der letzte Wartungslauf von vor $($lastRun.ElapsedText) wurde mit dem Error-Code 0 erfolgreich abgeschlossen." -ForegroundColor Green
@@ -915,7 +913,7 @@ else {
         }
         else {
             $wslPasswordRequired = $true
-            Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) Der WSL-Schritt wird im TUI deaktiviert." -ForegroundColor Yellow
+            Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) WSL wird in Linux-Systeme deaktiviert." -ForegroundColor Yellow
         }
     }
     catch {
@@ -1020,13 +1018,13 @@ $preflightMessages.Add($remoteLinuxPreflightText) | Out-Null
 # ------------------------------------------------------------
 
 # Kanonische Schrittfolge und Nummerierung: exakt die TUI-Hauptpunkte in
-# ihrer Anzeigereihenfolge (1 bis 20). Exit-Codes, EventID-Bloecke und
+# ihrer Anzeigereihenfolge (1 bis 18). Exit-Codes, EventID-Bloecke und
 # Zaehlungen folgen dieser Reihenfolge.
 $script:mainStepOrder = @(
     'Sfc1', 'Choco', 'AdditionalPrograms', 'Bloatware', 'Java', 'MikTex',
-    'ArtCraft', 'Games', 'VirtualBox', 'Conda', 'CliTools', 'DiskCleanup',
-    'ComponentCleanup', 'Wsl', 'RemoteLinux', 'UserScripts', 'Defrag', 'Defender', 'Spybot',
-    'Store', 'WinUpdate'
+    'ArtCraft', 'Games', 'Conda', 'CliTools', 'DiskCleanup',
+    'ComponentCleanup', 'LinuxSystems', 'Defrag', 'AvDefinitions',
+    'Store', 'WinUpdate', 'UserScripts'
 )
 
 # Standardkonfiguration (alle Schritte aktiv, Default-Timeouts)
@@ -1035,23 +1033,26 @@ $script:stepEnabled = @{
     'Defrag' = $true; 'UserScripts' = $false; 'Choco' = $true; 'AdditionalPrograms' = $true; 'Bloatware' = $true;
     'ComponentCleanup' = $false;
     'MikTex' = $true; 'Java' = $true; 'CliTools' = $true; 'Conda' = $true; 'DevCache' = $true; 'CustomCleanup' = $true;
-    'Wsl' = $true; 'RemoteLinux' = $true; 'WinUpdate' = $true; 'Defender' = $true; 'Store' = $true;
-    'VirtualBox' = $true; 'Spybot' = $true; 'ArtCraft' = $true; 'Games' = $true
+    'LinuxSystems' = $true; 'AvDefinitions' = $true; 'WinUpdate' = $true; 'Store' = $true;
+    'ArtCraft' = $true; 'Games' = $true;
+    'VirtualBox' = $true; 'Wsl' = $true; 'RemoteLinux' = $true
 }
 $script:stepTimeout = @{
     'DiskCleanup' = 11; 'Sfc1' = 6; 'Dism' = 25; 'Sfc2' = 6;
     'Defrag' = 15; 'UserScripts' = 0; 'Choco' = 11; 'AdditionalPrograms' = 30; 'Bloatware' = 0;
     'ComponentCleanup' = 41;
     'MikTex' = 15; 'Java' = 7; 'CliTools' = 8; 'Conda' = 7; 'DevCache' = 2; 'CustomCleanup' = 5;
-    'Wsl' = 5; 'RemoteLinux' = 20; 'WinUpdate' = 12; 'Defender' = 6; 'Store' = 4;
-    'VirtualBox' = 8; 'Spybot' = 5; 'ArtCraft' = 25; 'Games' = 29
+    'LinuxSystems' = 33; 'AvDefinitions' = 11; 'WinUpdate' = 12; 'Store' = 4;
+    'ArtCraft' = 25; 'Games' = 29
 }
 $script:javaStopProcesses = $false
 $script:dismRestoreHealth = $false
 $script:storeExternalUpdates = $false
 $script:windowsUpdateCacheClear = $false
+$script:avSystemScan = $false
 $script:spybotScan = $false
 $script:spybotUpdate = $true
+$script:virtualBoxUpdate = $true
 $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
 $script:cleanupCustomDirectoriesEnabled = $true
@@ -1125,6 +1126,7 @@ $script:booleanOptionMap = [ordered]@{
     dismRestoreHealth = 'dismRestoreHealth'
     storeExternalUpdates = 'storeExternalUpdates'
     windowsUpdateCacheClear = 'windowsUpdateCacheClear'
+    avSystemScan = 'avSystemScan'
     spybotScan = 'spybotScan'
     spybotUpdate = 'spybotUpdate'
     condaAllEnvironments = 'condaAllEnvironments'
@@ -1159,6 +1161,7 @@ $script:booleanOptionMap = [ordered]@{
     remoteLinuxRPi5 = 'remoteLinuxRPi5'
     remoteLinuxReboot = 'remoteLinuxReboot'
     remoteLinuxRebootForce = 'remoteLinuxRebootForce'
+    virtualBoxUpdate = 'virtualBoxUpdate'
 }
 foreach ($bloatFlag in $script:bloatwareOptionMap.Keys) {
     $script:booleanOptionMap[$bloatFlag] = $bloatFlag
@@ -1417,6 +1420,13 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
     $script:additionalProgramsDisabled = @()
 }
 
+# Verborgene Teilaufgaben der zusammengefuehrten Hauptpunkte folgen ihren
+# Detailoptionen; WSL und Remote Linux werden spaeter anhand der
+# Vorabpruefung ein- oder ausgeschaltet.
+$script:stepEnabled['VirtualBox'] = [bool]$script:virtualBoxUpdate
+$script:stepEnabled['Wsl'] = $true
+$script:stepEnabled['RemoteLinux'] = $true
+
 # DISM kann allein oder zusammen mit SFC laufen. Die TUI schaltet SFC beim
 # Aktivieren von DISM automatisch mit ein; ein spaeteres manuelles Abwaehlen
 # von SFC bleibt moeglich. Der zweite SFC-Durchlauf folgt standardmaessig
@@ -1457,15 +1467,23 @@ if ($restrictedMode) {
             $script:uacRestrictedSteps[$stepId] = $true
         }
     }
-    # Unteroptionen mit erhoehten Rechten: der Spybot-System-Scan reinigt
-    # Registry und Dateien systemweit und bleibt ohne UAC aus.
-    $script:spybotScan = $false
+    # Unteroptionen mit erhoehten Rechten: der Systemscan (Defender-
+    # Schnellscan und Spybot-Systemscan) reinigt Registry und Dateien
+    # systemweit und bleibt ohne UAC aus.
+    $script:avSystemScan = $false
     # Autostart-Eintraege liegen auch unter HKLM; die Autostart-Unterpunkte
     # bleiben ohne UAC aus.
     $script:bloatwareJavaAutoUpdater = $false
     $script:bloatwareJackettService = $false
     # Der Windows-Update-Cache erfordert Administratorrechte.
     $script:windowsUpdateCacheClear = $false
+}
+
+# Die Scan-Detailoptionen sind an die Unteroption 'Systemscan durchführen'
+# gekoppelt: ohne diese laufen weder Defender-Schnellscan noch Spybot-Systemscan.
+if (-not $script:avSystemScan) {
+    $script:defenderQuickScan = $false
+    $script:spybotScan = $false
 }
 
 # Entwickler-Caches leeren ist eine Unteroption der Datentraegerbereinigung
@@ -1511,7 +1529,7 @@ $script:bloatAutostartSelected = $bloatAutostartSelected
 # das TUI ein sudo-Passwort erfolgreich geprueft und gespeichert, gilt der
 # Schritt weiter; ohne gueltiges Passwort bleibt er aus, auch wenn die
 # Auswahl im TUI frei aenderbar ist.
-if ($wslPasswordRequired -and $tuiLaunched -and $script:stepEnabled['Wsl']) {
+if ($wslPasswordRequired -and $tuiLaunched -and $script:stepEnabled['LinuxSystems']) {
     try {
         $postTuiWslCredential = Confirm-WslSudoCredential -NoPasswordPrompt
         if ($postTuiWslCredential.Success) {
@@ -1527,7 +1545,7 @@ if ($wslBlockedReason -or $wslUnavailable) {
 }
 elseif ($wslPasswordRequired) {
     $script:stepEnabled['Wsl'] = $false
-    Write-Host 'Ubuntu-Update wird uebersprungen: kein gueltiges WSL-sudo-Passwort vorhanden.' -ForegroundColor Yellow
+    Write-Host 'Ubuntu-Update (WSL) wird in Linux-Systeme uebersprungen: kein gueltiges WSL-sudo-Passwort vorhanden.' -ForegroundColor Yellow
 }
 
 # Remote Linux: per -SkipRemoteLinuxUpdate oder ohne SSH-Client in jedem Fall
@@ -1782,7 +1800,7 @@ $stepExpectedMinutes = @{
     'SFC ScanNow' = 4.99
     'DISM RestoreHealth' = 14.34
     'SFC (zweiter Durchlauf)' = 1.01
-    'Benutzereigene Skripts' = 0.5
+    'Benutzereigene Skripte' = 0.5
     'Defragmentierung' = 0.86
     'Chocolatey Upgrade' = 1.74
     'Zusatzprogramme aktualisieren' = 8.0
@@ -1792,15 +1810,12 @@ $stepExpectedMinutes = @{
     'Java-Updates' = 3.0
     'ArtCraft-Apps aktualisieren' = 10.0
     'Spiele aktualisieren' = 5.0
-    'VirtualBox-Update' = 2.0
     'CLI-Tools aktualisieren' = 2.5
     'Conda Update (Python)' = 0.51
     'Entwickler-Caches leeren' = 0.04
-    'Ubuntu-Update (WSL)' = 0.18
-    'Remote Linux aktualisieren' = 4.0
+    'Linux-Systeme aktualisieren' = 6.18
     'Windows Update' = 1.45
-    'Defender Update + Schnellscan' = 2.25
-    'Spybot-Update' = 1.0
+    'AV- und Spyware-Definitionen' = 3.25
     'Microsoft Store Updates' = 0.22
 }
 
@@ -1810,7 +1825,7 @@ $stepExpectedMinutes = @{
 $stepDisplayNames = @{
     'DiskCleanup' = 'Datentraegerbereinigung'
     'Sfc1' = 'SFC ScanNow'
-    'UserScripts' = 'Benutzereigene Skripts'
+    'UserScripts' = 'Benutzereigene Skripte'
     'Defrag' = 'Defragmentierung'
     'Choco' = 'Chocolatey Upgrade'
     'AdditionalPrograms' = 'Zusatzprogramme aktualisieren'
@@ -1820,14 +1835,11 @@ $stepDisplayNames = @{
     'Java' = 'Java-Updates'
     'ArtCraft' = 'ArtCraft-Apps aktualisieren'
     'Games' = 'Spiele aktualisieren'
-    'VirtualBox' = 'VirtualBox-Update'
     'CliTools' = 'CLI-Tools aktualisieren'
     'Conda' = 'Conda Update (Python)'
-    'Wsl' = 'Ubuntu-Update (WSL)'
-    'RemoteLinux' = 'Remote Linux aktualisieren'
+    'LinuxSystems' = 'Linux-Systeme aktualisieren'
+    'AvDefinitions' = 'AV- und Spyware-Definitionen'
     'WinUpdate' = 'Windows Update'
-    'Defender' = 'Defender Update + Schnellscan'
-    'Spybot' = 'Spybot-Update'
     'Store' = 'Microsoft Store Updates'
 }
 
@@ -1924,7 +1936,7 @@ if ($restrictedMode) {
             ForEach-Object { $stepDisplayNames[$_] } |
             Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
             Sort-Object)
-    $unavailableNames = @($unavailableNames + 'Spybot-System-Scan (Unteroption)')
+    $unavailableNames = @($unavailableNames + 'Systemscan durchführen (Unteroption)')
     if ($unavailableNames.Count -gt 0) {
         $unavailableMessage = "Ohne UAC nicht verfuegbar: $($unavailableNames -join ', ')."
         Write-Host $unavailableMessage -ForegroundColor DarkYellow
@@ -3683,22 +3695,8 @@ if ($script:stepEnabled['Games']) {
 }
 
 # ============================================================
-# 9. VirtualBox - Basisinstallation und Extension Pack (Exit-Code 9).
-#    Aktualisiert ueber winget und bringt das Extension Pack auf dieselbe
-#    Version; laufende virtuelle Maschinen fuehren zum Skip.
-# ============================================================
-if ($script:stepEnabled['VirtualBox']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'VirtualBox-Update' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['VirtualBox'] -SubStepNames @('VirtualBox: Basisinstallation', 'VirtualBox: Extension Pack') -Action {
-        Update-VirtualBox
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'VirtualBox-Update'
-}
-
-# ============================================================
-# 10. Conda - aktualisiert Conda selbst, optional alle Environments
-#     (laeuft im Benutzerkontext, Exit-Code 10)
+# 9. Conda - aktualisiert Conda selbst, optional alle Environments
+#    (laeuft im Benutzerkontext, Exit-Code 9)
 # ============================================================
 if ($script:stepEnabled['Conda']) {
     # Conda selbst plus alle Environments ausser base, sofern die Unteroption
@@ -3714,7 +3712,7 @@ if ($script:stepEnabled['Conda']) {
             }
         )
     }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['Conda'] -SubStepNames $condaSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Conda Update (Python)' -StepExitCode 9 -WatchdogMinutes $script:stepTimeout['Conda'] -SubStepNames $condaSubSteps -Action {
         Update-CondaPackage -SkipEnvironments:(-not $script:condaAllEnvironments)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3723,7 +3721,7 @@ if ($script:stepEnabled['Conda']) {
 }
 
 # ============================================================
-# 11. CLI-Tools, JDownloader, BleachBit, OCCT und rea-agents (Exit-Code 11)
+# 10. CLI-Tools, JDownloader, BleachBit, OCCT und rea-agents (Exit-Code 10)
 #    JDownloader, BleachBit und OCCT haben keinen eigenen TUI-Eintrag; sie
 #    laufen mit dem Schalter "CLI-Tools aktualisieren" mit, nach Conda.
 # ============================================================
@@ -3761,7 +3759,7 @@ if ($script:stepEnabled['CliTools']) {
         Write-MaintenanceStepSkip -DisplayName 'CLI-Tools aktualisieren' -Reason 'Alle CLI-Werkzeuge in den Detaileinstellungen abgewaehlt.'
     }
     else {
-        $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
+        $stepExit = Invoke-MaintenanceStep -DisplayName 'CLI-Tools aktualisieren' -StepExitCode 10 -WatchdogMinutes $script:stepTimeout['CliTools'] -SubStepNames $cliToolSubSteps -Action {
             Update-CliTool -IncludeCompanionTools -RestrictedMode:$script:restrictedMode -SkipOpencode:(-not $script:cliOpencode) -SkipOpencodePlugins:(-not $script:cliOpencodePlugins) -SkipOpenspec:(-not $script:cliOpenspec) -SkipLlmfit:(-not $script:cliLlmfit) -SkipPi:(-not $script:cliPi) -SkipPiExtensions:(-not $script:cliPiExtensions) -SkipPester:(-not $script:cliPester) -SkipPSScriptAnalyzer:(-not $script:cliPSScriptAnalyzer) -SkipJDownloader:(-not $script:cliJDownloader) -SkipBleachBit:(-not $script:cliBleachBit) -SkipOcct:(-not $script:cliOcct) -SkipReaAgents:(-not $script:cliReaAgents)
         }
         if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3771,7 +3769,7 @@ if ($script:stepEnabled['CliTools']) {
 }
 
 # ============================================================
-# 12. Datentraegerbereinigung (Exit-Code 12) - inkl. Systemdateien,
+# 11. Datentraegerbereinigung (Exit-Code 11) - inkl. Systemdateien,
 #     temporaerer Verzeichnisse und Entwickler-Caches als Unterpunkt.
 #     Der Watchdog beendet bei Zeitueberschreitung sofort
 #     (-ImmediateKillOnTimeout): cleanmgr laeuft im versteckten Wrapper
@@ -3780,7 +3778,7 @@ if ($script:stepEnabled['CliTools']) {
 $diskStepStarted = $false
 if ($script:stepEnabled['DiskCleanup']) {
     $diskCleanupSubSteps = @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
         Clear-TempDirectory -SkipStepLog
         Invoke-DiskCleanup
     }
@@ -3789,13 +3787,13 @@ if ($script:stepEnabled['DiskCleanup']) {
 }
 
 if ($script:stepEnabled['CustomCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzerdefinierte Verzeichnisse' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['CustomCleanup'] -SubStepNames @('Benutzerdefinierte Verzeichnisse') -SubStep:$diskStepStarted -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzerdefinierte Verzeichnisse' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['CustomCleanup'] -SubStepNames @('Benutzerdefinierte Verzeichnisse') -SubStep:$diskStepStarted -Action {
         Clear-CustomCleanupDirectory -Path @($script:cleanupCustomDirectories)
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'Benutzerdefinierte Verzeichnisse' -Reason 'Benutzerdefinierte Verzeichnisse in den Detaileinstellungen abgewaehlt, Liste leer oder ohne Admin-Rechte.' -StepNumber 12 -SubStep
+    Write-MaintenanceStepSkip -DisplayName 'Benutzerdefinierte Verzeichnisse' -Reason 'Benutzerdefinierte Verzeichnisse in den Detaileinstellungen abgewaehlt, Liste leer oder ohne Admin-Rechte.' -StepNumber 11 -SubStep
 }
 
 if ($script:stepEnabled['DevCache']) {
@@ -3804,13 +3802,13 @@ if ($script:stepEnabled['DevCache']) {
             @(Get-DevCacheDefinition | ForEach-Object { [string]$_.Name })
         }
     )
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['DevCache'] -SubStepNames $devCacheSubSteps -SubStep:$diskStepStarted -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Entwickler-Caches leeren' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['DevCache'] -SubStepNames $devCacheSubSteps -SubStep:$diskStepStarted -Action {
         Clear-DevCache
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'Entwickler-Caches leeren' -Reason 'Entwickler-Caches in den Detaileinstellungen abgewaehlt.' -StepNumber 12 -SubStep
+    Write-MaintenanceStepSkip -DisplayName 'Entwickler-Caches leeren' -Reason 'Entwickler-Caches in den Detaileinstellungen abgewaehlt.' -StepNumber 11 -SubStep
 }
 
 if (-not $diskStepStarted) {
@@ -3818,13 +3816,13 @@ if (-not $diskStepStarted) {
 }
 
 # ============================================================
-# 13. DISM WinSxS-Bereinigung - entfernt abgeloeste
-#     Komponenten aus WinSxS (Exit-Code 13). Standardmaessig aus; nur auf
+# 12. DISM WinSxS-Bereinigung - entfernt abgeloeste
+#     Komponenten aus WinSxS (Exit-Code 12). Standardmaessig aus; nur auf
 #    ausdrueckliche Auswahl. Der Watchdog ist grosszuegig, weil der Lauf
 #    auch nach Patchtagen lange dauern kann.
 # ============================================================
 if ($script:stepEnabled['ComponentCleanup']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -SubStepNames @('Komponentenspeicher') -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'DISM WinSxS-Bereinigung' -StepExitCode 12 -WatchdogMinutes $script:stepTimeout['ComponentCleanup'] -SubStepNames @('Komponentenspeicher') -Action {
         Invoke-ComponentStoreCleanup
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3833,71 +3831,104 @@ if ($script:stepEnabled['ComponentCleanup']) {
 }
 
 # ============================================================
-# 14. Ubuntu-Update (WSL) - apt-get in der WSL-Distribution (Exit-Code 14)
+# 13. Linux-Systeme aktualisieren - VirtualBox, WSL und Remote Linux (Exit-Code 13)
 # ============================================================
-if ($script:stepEnabled['Wsl']) {
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Ubuntu-Update (WSL)' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Wsl'] -SubStepNames @('apt-get') -Action {
-        Update-WslDistribution -NoPasswordPrompt
-    }
-    if ($stepExit -ne 0) { $ExitCode = $stepExit }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Ubuntu-Update (WSL)'
-}
-
-# ============================================================
-# 15. Remote Linux aktualisieren - SSH, apt + Header-Pflege (Exit-Code 15)
-# ============================================================
+$linuxVirtualBoxEnabled = [bool]$script:stepEnabled['VirtualBox']
+$linuxWslEnabled = [bool]$script:stepEnabled['Wsl']
 $remoteLinuxEnabledDevices = @()
 if ($script:remoteLinuxRPi3) { $remoteLinuxEnabledDevices += 'RPi3' }
 if ($script:remoteLinuxRPi5) { $remoteLinuxEnabledDevices += 'RPi5' }
-if ($script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt 0) {
-    $remoteLinuxSubSteps = @()
-    if ($script:remoteLinuxRPi3) { $remoteLinuxSubSteps += 'pi3' }
-    if ($script:remoteLinuxRPi5) { $remoteLinuxSubSteps += 'docker' }
-    $script:remoteLinuxTimeoutMinutes = [int]$script:stepTimeout['RemoteLinux']
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Remote Linux aktualisieren' -StepExitCode 15 -WatchdogMinutes $script:remoteLinuxTimeoutMinutes -SubStepNames $remoteLinuxSubSteps -Action {
-        $remoteDeviceIds = @()
-        if ($script:remoteLinuxRPi3) { $remoteDeviceIds += 'RPi3' }
-        if ($script:remoteLinuxRPi5) { $remoteDeviceIds += 'RPi5' }
-        Update-RemoteLinuxSystem -DeviceId $remoteDeviceIds -TimeoutMinutes $script:remoteLinuxTimeoutMinutes -RebootIfRequired:$script:remoteLinuxReboot -ForceReboot:$script:remoteLinuxRebootForce -NoPasswordPrompt
+$linuxRemoteEnabled = [bool]$script:stepEnabled['RemoteLinux'] -and $remoteLinuxEnabledDevices.Count -gt 0
+$script:linuxRunVirtualBox = [bool]$script:stepEnabled['LinuxSystems'] -and $linuxVirtualBoxEnabled
+$script:linuxRunWsl = [bool]$script:stepEnabled['LinuxSystems'] -and $linuxWslEnabled
+$script:linuxRunRemoteLinux = [bool]$script:stepEnabled['LinuxSystems'] -and $linuxRemoteEnabled
+$script:linuxRemoteDeviceIds = @()
+if ($script:linuxRunRemoteLinux) {
+    if ($script:remoteLinuxRPi3) { $script:linuxRemoteDeviceIds += 'RPi3' }
+    if ($script:remoteLinuxRPi5) { $script:linuxRemoteDeviceIds += 'RPi5' }
+}
+# Inneres Zeitlimit je Remote-Geraet; das Gesamtbudget ueberwacht der
+# Watchdog des zusammengefuehrten Schritts.
+$script:remoteLinuxTimeoutMinutes = 20
+$linuxStepStarted = $false
+if ($script:stepEnabled['LinuxSystems'] -and ($script:linuxRunVirtualBox -or $script:linuxRunWsl -or $script:linuxRunRemoteLinux)) {
+    $linuxStepStarted = $true
+    $linuxSubSteps = @()
+    if ($script:linuxRunVirtualBox) {
+        $linuxSubSteps += 'VirtualBox: Basisinstallation'
+        $linuxSubSteps += 'VirtualBox: Extension Pack'
+    }
+    if ($script:linuxRunWsl) { $linuxSubSteps += 'apt-get' }
+    if ($script:linuxRunRemoteLinux) {
+        if ($script:remoteLinuxRPi3) { $linuxSubSteps += 'pi3' }
+        if ($script:remoteLinuxRPi5) { $linuxSubSteps += 'docker' }
+    }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Linux-Systeme aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['LinuxSystems'] -SubStepNames $linuxSubSteps -Action {
+        $linuxFailedParts = @()
+        $linuxFailureMessages = @()
+        if ($script:linuxRunVirtualBox) {
+            try {
+                Update-VirtualBox
+            }
+            catch {
+                $linuxFailedParts += 'VirtualBox-Update'
+                $linuxFailureMessages += $_.Exception.Message
+            }
+        }
+        if ($script:linuxRunWsl) {
+            try {
+                Update-WslDistribution -NoPasswordPrompt
+            }
+            catch {
+                $linuxFailedParts += 'Ubuntu-Update (WSL)'
+                $linuxFailureMessages += $_.Exception.Message
+            }
+        }
+        if ($script:linuxRunRemoteLinux) {
+            try {
+                Update-RemoteLinuxSystem -DeviceId @($script:linuxRemoteDeviceIds) -TimeoutMinutes $script:remoteLinuxTimeoutMinutes -RebootIfRequired:$script:remoteLinuxReboot -ForceReboot:$script:remoteLinuxRebootForce -NoPasswordPrompt
+            }
+            catch {
+                $linuxFailedParts += 'Remote Linux aktualisieren'
+                $linuxFailureMessages += $_.Exception.Message
+            }
+        }
+        if ($linuxFailedParts.Count -gt 0) {
+            $linuxFailureMessage = 'Linux-Systeme aktualisieren fehlgeschlagen: ' + ($linuxFailureMessages -join '; ')
+            $linuxFailureException = [System.InvalidOperationException]::new($linuxFailureMessage)
+            $linuxFailureCode = 0
+            if ($linuxFailedParts -contains 'VirtualBox-Update') { $linuxFailureCode = $linuxFailureCode -bor 1 }
+            if ($linuxFailedParts -contains 'Ubuntu-Update (WSL)') { $linuxFailureCode = $linuxFailureCode -bor 2 }
+            if ($linuxFailedParts -contains 'Remote Linux aktualisieren') { $linuxFailureCode = $linuxFailureCode -bor 4 }
+            $linuxFailureException.Data['MaintenanceExitCode'] = $linuxFailureCode
+            $linuxFailureException.Data['MaintenanceFailureParts'] = @($linuxFailedParts)
+            throw $linuxFailureException
+        }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    if ($script:stepEnabled['RemoteLinux']) {
-        Write-MaintenanceStepSkip -DisplayName 'Remote Linux aktualisieren' -Reason 'Beide Geraete in den Detaileinstellungen abgewaehlt.'
+    if ($script:stepEnabled['LinuxSystems']) {
+        Write-MaintenanceStepSkip -DisplayName 'Linux-Systeme aktualisieren' -Reason 'Keine Teilaufgabe aktiv (VirtualBox, WSL und Remote Linux abgewaehlt oder nicht verfuegbar).'
     }
     else {
-        Write-MaintenanceStepSkip -DisplayName 'Remote Linux aktualisieren'
+        Write-MaintenanceStepSkip -DisplayName 'Linux-Systeme aktualisieren'
+    }
+}
+if ($linuxStepStarted) {
+    if (-not $linuxVirtualBoxEnabled) {
+        Write-MaintenanceStepSkip -DisplayName 'VirtualBox-Update' -Reason 'In den Detaileinstellungen abgewaehlt oder ohne UAC nicht verfuegbar.' -SubStep -StepNumber 13
+    }
+    if (-not $linuxWslEnabled) {
+        $linuxWslSkipReason = if (-not [string]::IsNullOrWhiteSpace($wslBlockedReason)) { $wslBlockedReason } elseif ($wslPasswordRequired) { 'kein gueltiges WSL-sudo-Passwort vorhanden' } else { 'nicht verfuegbar' }
+        Write-MaintenanceStepSkip -DisplayName 'Ubuntu-Update (WSL)' -Reason $linuxWslSkipReason -SubStep -StepNumber 13
+    }
+    if (-not $linuxRemoteEnabled) {
+        Write-MaintenanceStepSkip -DisplayName 'Remote Linux aktualisieren' -Reason 'Geraete abgewaehlt, nicht verfuegbar oder kein SSH-Client.' -SubStep -StepNumber 13
     }
 }
 
 # ============================================================
-# 16. Benutzereigene Skripts (Exit-Code 16) - konfigurierte Skripte
-#     nacheinander, jedes mit eigenem Prozess und Zeitlimit.
-# ============================================================
-if ($script:stepEnabled['UserScripts']) {
-    $userScriptSubSteps = @(
-        foreach ($userScriptEntry in @($script:userScripts)) {
-            if ($null -ne $userScriptEntry -and [bool]$userScriptEntry.enabled) {
-                [string]$userScriptEntry.name
-            }
-        }
-    )
-    if ($userScriptSubSteps.Count -eq 0) {
-        Write-MaintenanceStepSkip -DisplayName 'Benutzereigene Skripts' -Reason 'Keine benutzereigenen Skripte aktiviert.'
-    }
-    else {
-        $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzereigene Skripts' -StepExitCode 16 -WatchdogMinutes $script:stepTimeout['UserScripts'] -SubStepNames $userScriptSubSteps -Action {
-            Invoke-UserScript -Scripts @($script:userScripts)
-        }
-        if ($stepExit -ne 0) { $ExitCode = $stepExit }
-    }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Benutzereigene Skripts'
-}
-
-# ============================================================
-# 17. Defragmentierung - nur HDDs, SSDs werden uebersprungen
+# 14. Defragmentierung - nur HDDs, SSDs werden uebersprungen
 #    Der Watchdog greift je Laufwerk in Optimize-Drive (HDD 15, SSD 4 Min.);
 #    der Schritt-Watchdog bleibt daher deaktiviert.
 # ============================================================
@@ -3911,7 +3942,7 @@ if ($script:stepEnabled['Defrag']) {
             @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $null -ne $_.DriveLetter -and $null -ne $_.FileSystem } | ForEach-Object { "Laufwerk $($_.DriveLetter):" })
         }
     )
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Defragmentierung' -StepExitCode 14 -WatchdogMinutes $script:stepTimeout['Defrag'] -SubStepNames $defragSubSteps -Action {
         Optimize-Drive
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
@@ -3920,59 +3951,69 @@ if ($script:stepEnabled['Defrag']) {
 }
 
 # ============================================================
-# 18. Defender - Signaturen + Schnellscan (Exit-Code 18)
+# 15. AV- und Spyware-Definitionen - Defender und Spybot (Exit-Code 15)
 # ============================================================
-if ($script:stepEnabled['Defender']) {
-    $defenderSubSteps = @()
-    if ($script:defenderSignatures) { $defenderSubSteps += 'Defender Update: Signaturupdate' }
-    if ($script:defenderQuickScan) { $defenderSubSteps += 'Defender Update: Schnellscan' }
-    if ($defenderSubSteps.Count -eq 0) {
-        Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan' -Reason 'Definitions-Update und Schnellscan in den Detaileinstellungen abgewaehlt.'
-    }
-    else {
-        $stepExit = Invoke-MaintenanceStep -DisplayName 'Defender Update + Schnellscan' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['Defender'] -SubStepNames $defenderSubSteps -Action {
-            Invoke-DefenderMaintenance -SkipSignatureUpdate:(-not $script:defenderSignatures) -SkipQuickScan:(-not $script:defenderQuickScan)
+$avDefenderEnabled = [bool]$script:defenderSignatures -or [bool]$script:defenderQuickScan
+$avSpybotEnabled = [bool]$script:spybotUpdate -or [bool]$script:spybotScan
+if ($script:stepEnabled['AvDefinitions'] -and ($avDefenderEnabled -or $avSpybotEnabled)) {
+    $avSubSteps = @()
+    if ($script:defenderSignatures) { $avSubSteps += 'Defender Update: Signaturupdate' }
+    if ($script:defenderQuickScan) { $avSubSteps += 'Defender Update: Schnellscan' }
+    if ($script:spybotUpdate) { $avSubSteps += 'Spybot: Signaturupdate' }
+    if ($script:spybotScan) { $avSubSteps += 'Spybot: Scan' }
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'AV- und Spyware-Definitionen' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['AvDefinitions'] -SubStepNames $avSubSteps -Action {
+        $avFailedParts = @()
+        $avFailureMessages = @()
+        if ($script:defenderSignatures -or $script:defenderQuickScan) {
+            try {
+                Invoke-DefenderMaintenance -SkipSignatureUpdate:(-not $script:defenderSignatures) -SkipQuickScan:(-not $script:defenderQuickScan)
+            }
+            catch {
+                $avFailedParts += 'Defender'
+                $avFailureMessages += $_.Exception.Message
+            }
         }
-        if ($stepExit -ne 0) { $ExitCode = $stepExit }
-    }
-} else {
-    Write-MaintenanceStepSkip -DisplayName 'Defender Update + Schnellscan'
-}
-
-# ============================================================
-# 19. Spybot - Signaturen und Programm aktualisieren (Exit-Code 19).
-#    Der System-Scan mit Bereinigung ist die TUI-Unteroption
-#    'Vollstaendigen System-Scan durchfuehren' und standardmaessig aus;
-#    der Watchdog deckt auch lange Scans ab.
-# ============================================================
-if ($script:stepEnabled['Spybot'] -and ($script:spybotUpdate -or $script:spybotScan)) {
-    $spybotSubSteps = @()
-    if ($script:spybotUpdate) { $spybotSubSteps += 'Spybot: Signaturupdate' }
-    if ($script:spybotScan) { $spybotSubSteps += 'Spybot: Scan' }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Spybot-Update' -StepExitCode 19 -WatchdogMinutes $script:stepTimeout['Spybot'] -SubStepNames $spybotSubSteps -Action {
-        if ($script:spybotScan -and $script:spybotUpdate) { Update-Spybot -Scan }
-        elseif ($script:spybotScan) { Update-Spybot -Scan -SkipSignatureUpdate }
-        else { Update-Spybot }
+        if ($script:spybotUpdate -or $script:spybotScan) {
+            try {
+                if ($script:spybotScan -and $script:spybotUpdate) { Update-Spybot -Scan }
+                elseif ($script:spybotScan) { Update-Spybot -Scan -SkipSignatureUpdate }
+                else { Update-Spybot }
+            }
+            catch {
+                $avFailedParts += 'Spybot'
+                $avFailureMessages += $_.Exception.Message
+            }
+        }
+        if ($avFailedParts.Count -gt 0) {
+            $avFailureMessage = 'AV- und Spyware-Definitionen fehlgeschlagen: ' + ($avFailureMessages -join '; ')
+            $avFailureException = [System.InvalidOperationException]::new($avFailureMessage)
+            $avFailureCode = 0
+            if ($avFailedParts -contains 'Defender') { $avFailureCode = $avFailureCode -bor 1 }
+            if ($avFailedParts -contains 'Spybot') { $avFailureCode = $avFailureCode -bor 2 }
+            $avFailureException.Data['MaintenanceExitCode'] = $avFailureCode
+            $avFailureException.Data['MaintenanceFailureParts'] = @($avFailedParts)
+            throw $avFailureException
+        }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
-    if ($script:stepEnabled['Spybot']) {
-        Write-MaintenanceStepSkip -DisplayName 'Spybot-Update' -Reason 'Definitionen-Update und System-Scan in den Detaileinstellungen abgewaehlt.'
+    if ($script:stepEnabled['AvDefinitions']) {
+        Write-MaintenanceStepSkip -DisplayName 'AV- und Spyware-Definitionen' -Reason 'Alle Definitions- und Scanoptionen in den Detaileinstellungen abgewaehlt.'
     }
     else {
-        Write-MaintenanceStepSkip -DisplayName 'Spybot-Update'
+        Write-MaintenanceStepSkip -DisplayName 'AV- und Spyware-Definitionen'
     }
 }
 
 # ============================================================
-# 21. Windows Update - OS-Updates installieren (Exit-Code 21)
+# 17. Windows Update - OS-Updates installieren (Exit-Code 17)
 # ============================================================
 $script:winUpdateRunUpdates = [bool]$script:stepEnabled['WinUpdate']
 if ($script:stepEnabled['WinUpdate'] -or $script:windowsUpdateCacheClear) {
     $winUpdateSubSteps = @()
     if ($script:windowsUpdateCacheClear) { $winUpdateSubSteps += 'Update-Cache' }
     if ($script:stepEnabled['WinUpdate']) { $winUpdateSubSteps += 'Windows-Updates' }
-    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 21 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
+    $stepExit = Invoke-MaintenanceStep -DisplayName 'Windows Update' -StepExitCode 17 -WatchdogMinutes $script:stepTimeout['WinUpdate'] -SubStepNames $winUpdateSubSteps -Action {
         # Teil-Codes: 1 = Update-Cache, 2 = Windows-Updates.
         $windowsUpdatePart = 'Update-Cache'
         try {
@@ -3997,12 +4038,14 @@ if ($script:stepEnabled['WinUpdate'] -or $script:windowsUpdateCacheClear) {
 }
 
 # ============================================================
-# 20. Microsoft Store Updates (Benutzerkontext, Exit-Code 20)
-# 21. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
+# 16. Microsoft Store Updates (Benutzerkontext, Exit-Code 16)
+# 18. Benutzereigene Skripte (Exit-Code 18) laeuft im Anschluss im Hauptkontext
+# 19. Zusammenfassung (Benutzerkontext, meldet den Gesamt-Exit-Code)
 # ============================================================
-# Die Gesamtzeit laeuft bis zum Ende von Schritt 20 (Store-Updates) und wird
-# erst unmittelbar vor der Zusammenfassung angehalten, damit der Store-Schritt
-# in der Gesamtzeit enthalten ist.
+# Die Gesamtzeit laeuft bis zum Ende von Schritt 16 (Store-Updates) und
+# Schritt 18 (Benutzereigene Skripte) und wird erst unmittelbar vor der
+# Zusammenfassung angehalten, damit beide Schritte in der Gesamtzeit enthalten
+# sind.
 $elapsedTicks = [long]0
 $elapsed = [TimeSpan]::Zero
 
@@ -4086,7 +4129,7 @@ try {
     Update-StoreApplication -LogPath '$escapedDailyLog' -WatchdogStatusPath '$escapedStoreWatchdogFile'
 }
 catch {
-    `$storeExit = 20
+    `$storeExit = 16
     `$storeErrorText = if (`$null -ne `$_.Exception -and -not [string]::IsNullOrWhiteSpace(`$_.Exception.Message)) { `$_.Exception.Message } else { `$_.ToString() }
     `$storeErrorLine = (`$storeErrorText + [Environment]::NewLine + `$_.ScriptStackTrace).TrimEnd()
     [IO.File]::AppendAllText('$escapedDailyLog', (`$storeErrorLine + [Environment]::NewLine), (New-Object Text.UTF8Encoding `$true))
@@ -4114,7 +4157,7 @@ Set-Content -LiteralPath '$escapedStoreExitFile' -Value `$storeExit -Encoding As
 [IO.File]::WriteAllText($userChildScript, $childText, (New-Object Text.UTF8Encoding $true))
 $userSummaryScript = Join-Path $userContextDirectory 'summary.ps1'
 
-# Schritt 20: Microsoft Store Updates im Benutzerkontext.
+# Schritt 16: Microsoft Store Updates im Benutzerkontext.
 $storeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $module = Get-Module -Name 'WinMaintenance'
 if ($storeEnabled) {
@@ -4186,7 +4229,7 @@ else {
     $storeSkipMessage | Write-MaintenanceStepLog -LogPath $session.LogPath
     Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipMessage
     $storeEventReason = if (-not [string]::IsNullOrWhiteSpace($storeSkipReason)) { $storeSkipReason } else { $storeSkipMessage }
-    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeEventReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+    Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeEventReason" -EventID (Get-StepEventId -StepId 16 -Kind Skipped) -Type Warning
     if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
         $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
     }
@@ -4195,7 +4238,7 @@ else {
 }
 
 $summary = $null
-$storeExitCode = 20
+$storeExitCode = 16
 $summarySeconds = $null
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
@@ -4211,7 +4254,7 @@ try {
         $storeSkipReason = Get-TuiSkipMessage -Stage $script:skipState.stage
         $storeExitCode = 0
         Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 16 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
             $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
@@ -4233,7 +4276,7 @@ try {
             if (Test-Path -LiteralPath $userChildLog) {
                 $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
             }
-            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 20 `
+            Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status 'gescheitert' -StepExitCode 16 `
                 -ProcessExitCode $storeExitCode -Message "Microsoft Store Updates im Benutzerkontext fehlgeschlagen (Exit-Code $storeExitCode)." `
                 -Output $storeOutput -ActionText 'Update-StoreApplication' -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
         }
@@ -4242,15 +4285,15 @@ try {
             $ExitCode = [int]((Get-Content -LiteralPath $userExitCodeFile -Raw).Trim())
         }
         elseif ($childExit -ne 0) {
-            $ExitCode = 20
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            $ExitCode = 16
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 16
         }
 
         # Der Store-Schritt schreibt seinen Fehler ueber exitcode.txt in den
         # Elternprozess. Der Exit-Code allein nennt den Schritt nicht; die
         # Zusammenfassung muss ihn deshalb ausdruecklich aufnehmen.
         if ($storeExitCode -ne 0 -and -not $storeUserSkip -and -not (Test-TuiAbortStopAfterStep -State $script:abortState)) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 16
         }
 
         # Store-fremde Anwendungen: Plan aus dem Benutzerkontext im erhoehten
@@ -4259,12 +4302,6 @@ try {
             Update-StoreExternalApplication -PlanPath $userExternalPlanFile -LogPath $session.LogPath
         }
     }
-
-    # Gesamtzeit hier anhalten: Der Store-Schritt gehoert zur Vollwartung, die
-    # Zusammenfassung selbst nicht mehr.
-    $session.Stopwatch.Stop()
-    $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
-    $elapsed = $session.Stopwatch.Elapsed
 
     # Auch die Uhr des Store-Schritts endet hier. Frueher lief sie bis nach
     # der Zusammenfassung weiter und rechnete den Kindprozess der
@@ -4303,6 +4340,43 @@ try {
         }
         $storeOutcomeWritten = $true
     }
+
+    # ============================================================
+    # 18. Benutzereigene Skripte (Exit-Code 18) - konfigurierte Skripte
+    #     nacheinander, jedes mit eigenem Prozess und Zeitlimit. Der Schritt
+    #     ist der letzte Wartungsschritt vor der Zusammenfassung.
+    # ============================================================
+    if ($script:stepEnabled['UserScripts']) {
+        $userScriptSubSteps = @(
+            foreach ($userScriptEntry in @($script:userScripts)) {
+                if ($null -ne $userScriptEntry -and [bool]$userScriptEntry.enabled) {
+                    [string]$userScriptEntry.name
+                }
+            }
+        )
+        if ($userScriptSubSteps.Count -eq 0) {
+            Write-MaintenanceStepSkip -DisplayName 'Benutzereigene Skripte' -Reason 'Keine benutzereigenen Skripte aktiviert.'
+        }
+        else {
+            $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzereigene Skripte' -StepExitCode 18 -WatchdogMinutes $script:stepTimeout['UserScripts'] -SubStepNames $userScriptSubSteps -Action {
+                Invoke-UserScript -Scripts @($script:userScripts)
+            }
+            if ($stepExit -ne 0) { $ExitCode = $stepExit }
+        }
+    }
+    else {
+        Write-MaintenanceStepSkip -DisplayName 'Benutzereigene Skripte'
+    }
+
+    # Der Abschluss-Kindprozess liest den Exit-Code aus der Datei; deshalb den
+    # nach dem letzten Schritt gueltigen Code zurueckschreiben.
+    Set-Content -LiteralPath $userExitCodeFile -Value $ExitCode -Encoding Ascii
+
+    # Gesamtzeit hier anhalten: Store und Benutzereigene Skripte gehoeren zur
+    # Vollwartung, die Zusammenfassung selbst nicht mehr.
+    $session.Stopwatch.Stop()
+    $elapsedTicks = $session.Stopwatch.Elapsed.Ticks
+    $elapsed = $session.Stopwatch.Elapsed
 
     # Zusammenfassung in eigenem Benutzerkontext-Lauf, damit die Store-fremden
     # Anwendungen im erhoehten Hauptprozess vorher im Log erscheinen.
@@ -4380,7 +4454,7 @@ catch {
             Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status 'uebersprungen' -Reason $storeSkipReason
             $storeOutcomeWritten = $true
         }
-        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 20 -Kind Skipped) -Type Warning
+        Write-MaintenanceStepEvent -Message "Microsoft Store Updates uebersprungen: $storeSkipReason" -EventID (Get-StepEventId -StepId 16 -Kind Skipped) -Type Warning
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
             $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
@@ -4409,13 +4483,13 @@ catch {
         if (Test-Path -LiteralPath $userChildLog) {
             $storeOutput = Get-Content -LiteralPath $userChildLog -Raw -ErrorAction SilentlyContinue
         }
-        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 20 `
+        Write-StepDiagnostic -StepName 'Microsoft Store Updates' -Status $storeStatus -StepExitCode 16 `
             -ProcessExitCode -1 -Message $errorMessage -Output $storeOutput -ActionText 'Update-StoreApplication' `
             -Seconds ([math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1))
 
-        $ExitCode = if ($isAbort) { 97 } else { 20 }
+        $ExitCode = if ($isAbort) { 97 } else { 16 }
         if (-not $isAbort) {
-            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 20
+            Add-MaintenanceFailedStep -Name 'Microsoft Store Updates' -Code 16
         }
     }
 }
@@ -4450,7 +4524,7 @@ if ($storeEnabled) {
     }
 }
 
-# Schritt 21: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
+# Schritt 19: Zusammenfassung (normalerweise bereits im Benutzerkontext geschrieben).
 if (-not $summary) {
     # Fallback: Zusammenfassung/EventID 1999 im aktuellen Kontext schreiben.
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'

@@ -30,10 +30,10 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 26
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
             # 26 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 30
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 29
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -54,7 +54,6 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Java-Updates',
                 'MiKTeX/LaTeX Update',
                 'Spiele aktualisieren',
-                'VirtualBox-Update',
                 'Conda Update (Python)',
                 'CLI-Tools aktualisieren',
                 'JDownloader',
@@ -64,11 +63,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Benutzerdefinierte Verzeichnisse',
                 'Entwickler-Caches leeren',
                 'DISM WinSxS-Bereinigung',
+                'VirtualBox-Update',
                 'Defragmentierung',
                 'Retrim: C: (SSD)',
                 'Defender Update + Schnellscan',
                 'Defender Update: Signaturupdate',
-                'Defender Update: Schnellscan',
                 'Spybot-Update',
                 'Windows Update',
                 'Store-Aktualisierung'
