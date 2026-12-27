@@ -349,7 +349,10 @@ Abschlusszeile, z. B.
 `=== <Name> uebersprungen | … ===` (z. B. `Windows-Updates`) mit
 vorangestelltem `Grund: …` im Log, abgebrochene als `abgebrochen`
 (z. B. bei `-WhatIf`), Fehler als `gescheitert` mit `Fehler: …` – damit ist
-auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde. Die Ausgaben von `winget`, `sfc`
+auch ohne EventLog erkennbar, ob und warum ein Schritt nicht ausgeführt wurde.
+Die Zusammenfassung führt jeden manuell per `n` übersprungenen Hauptschritt als
+`übersprungen` und nicht als `ausgeführt`; ausgeführt und übersprungen ergeben
+zusammen wieder die Zahl der Hauptschritte. Die Ausgaben von `winget`, `sfc`
 und den CLI-Tools werden mit der passenden Codepage dekodiert (`winget` unter
 Windows PowerShell 5.1 ausdrücklich als UTF-8); Umlaute und Rahmenzeichen
 bleiben lesbar.

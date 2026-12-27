@@ -1,9 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.2
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.3
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.3 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Protokoll und Zusammenfassung bei manuell übersprungenen Schritten vereinheitlicht:** Ein während der Ausführung per `n` übersprungener Hauptschritt wurde im Tageslog als `uebersprungen` geführt, in der Zusammenfassung aber weiterhin als ausgeführt gezählt (z. B. Lauf 27.12. 10:31: SFC per `n` übersprungen, Bilanz `Ausgefuehrt: 21, uebersprungen: 0`). Jetzt führt das Skript einen separaten `executedSteps`-Zähler für die Bilanz, ergänzt den übersprungenen Hauptschritt in `skippedSteps` und zieht ihn von `executedSteps` ab; der Fortschritts-`stepCounter` bleibt für die Statusanzeige unverändert. Der Store-Schritt berücksichtigt dasselbe Verhalten. Ausgeführt und übersprungen ergeben wieder die Gesamtzahl der Hauptschritte.
+
+### Tests und Doku
+
+- Test in `WinMaintenance.Skip.Tests.ps1` für den Bilanzzähler und die Laufzeit-Skip-Behandlung ergänzt; `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.70.3 aktualisiert.
 
 ## 0.70.2 - 2026-12-27
 

@@ -1997,8 +1997,10 @@ foreach ($activeStepName in $activeStepNames) {
     $totalExpectedSeconds += $expectedSeconds
 }
 
-# Zaehler fuer die Statuszeile des Gesamtbalkens.
+# Zaehler fuer die Statuszeile des Gesamtbalkens (Fortschritt) und fuer
+# die Bilanz der Zusammenfassung (nur tatsaechlich ausgefuehrte Schritte).
 $script:stepCounter = 0
+$script:executedSteps = 0
 
 # Fortschrittsanzeige nur in einer interaktiven Konsole sinnvoll; bei
 # Umleitung (Task Scheduler, CI) bleibt sie aus.
@@ -2655,6 +2657,7 @@ function Invoke-MaintenanceStep {
 
     if (-not $SubStep) {
         $script:stepCounter = $script:stepCounter + 1
+        $script:executedSteps = $script:executedSteps + 1
     }
     $expectedMinutes = 2
     if ($stepExpectedMinutes.ContainsKey($DisplayName)) {
@@ -3252,6 +3255,15 @@ catch {
             Write-MaintenanceStepResult -Name $DisplayName -Status 'uebersprungen' -Reason $skipMessage
             Write-MaintenanceStepEvent -Message "$DisplayName uebersprungen: $skipMessage" -EventID (Get-StepEventId -StepId $StepExitCode -Kind Skipped) -Type Warning
             Write-Host "$DisplayName uebersprungen nach $seconds Sekunden; der naechste Schritt folgt." -ForegroundColor Yellow
+            # Auch ein waehrend der Ausfuehrung manuell uebersprungener
+            # Hauptschritt zaehlt in der Bilanz als uebersprungen, nicht als
+            # ausgefuehrt (einheitlich zu Protokoll und Ergebniszeile).
+            if (-not $SubStep -and -not [string]::IsNullOrWhiteSpace($DisplayName)) {
+                if (-not $script:skippedSteps.Contains($DisplayName)) {
+                    $script:skippedSteps.Add($DisplayName) | Out-Null
+                }
+                $script:executedSteps = [Math]::Max(0, $script:executedSteps - 1)
+            }
             # Nur ein zwangsweise beendeter Schritt erzeugt einen
             # Diagnose-Abschnitt; ein sanftes Ueberspringen bleibt schlank.
             Write-StepDiagnostic -StepName $DisplayName -Status 'uebersprungen' -StepExitCode $StepExitCode `
@@ -4108,6 +4120,7 @@ if ($storeEnabled) {
     } 'Microsoft Store Updates'
 
     $script:stepCounter = $script:stepCounter + 1
+    $script:executedSteps = $script:executedSteps + 1
     # Die Store-CLI-Phasen sind Suche, Installation und Nachkontrolle. Die
     # Namen stehen schon beim ersten Lauf fest; historische Zeitanteile aus
     # den Tageslogs ersetzen die Gleichverteilung, sobald sie vorliegen.
@@ -4193,6 +4206,9 @@ try {
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
             $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
+            if ($storeEnabled) {
+                $script:executedSteps = [Math]::Max(0, $script:executedSteps - 1)
+            }
         }
         $storeOutcomeWritten = $true
         Clear-MaintenanceSkipState
@@ -4309,7 +4325,7 @@ if (Test-Path -LiteralPath '$escapedSkippedStepsFile') {
     `$skippedSteps = @(Get-Content -LiteralPath '$escapedSkippedStepsFile' -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace(`$_) })
 }
 `$summaryStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -FailedStep `$failedSteps -ExecutedStep $script:stepCounter -SkippedStep `$skippedSteps -LogPath '$escapedDailyLog'
+`$summary = Stop-WindowsMaintenance -Elapsed ([TimeSpan]::FromTicks($elapsedTicks)) -ExitCode `$finalExit -FailedStep `$failedSteps -ExecutedStep $script:executedSteps -SkippedStep `$skippedSteps -LogPath '$escapedDailyLog'
 `$summaryStopwatch.Stop()
 Set-Content -LiteralPath '$escapedSummaryTimeFile' -Value (`$summaryStopwatch.Elapsed.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -Encoding Ascii
 Set-Content -LiteralPath '$escapedSummaryFile' -Value `$summary -Encoding UTF8
@@ -4359,6 +4375,9 @@ catch {
         Write-Host 'Microsoft Store Updates uebersprungen; die Wartung wird abgeschlossen.' -ForegroundColor Yellow
         if (-not $script:skippedSteps.Contains('Microsoft Store Updates')) {
             $script:skippedSteps.Add('Microsoft Store Updates') | Out-Null
+            if ($storeEnabled) {
+                $script:executedSteps = [Math]::Max(0, $script:executedSteps - 1)
+            }
         }
         Clear-MaintenanceSkipState
     }
@@ -4428,7 +4447,7 @@ if (-not $summary) {
     Write-Warning 'Abschlussmeldung wird im erhoehten Kontext geschrieben.'
     $fallbackStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -FailedStep @($script:failedSteps) -ExecutedStep $script:stepCounter -SkippedStep @($script:skippedSteps) -LogPath $session.LogPath
+        $summary = Stop-WindowsMaintenance -Elapsed $elapsed -ExitCode $ExitCode -FailedStep @($script:failedSteps) -ExecutedStep $script:executedSteps -SkippedStep @($script:skippedSteps) -LogPath $session.LogPath
     }
     catch {
         # Uebergeordneter Exit-Code 98: Die Logdateien/Zusammenfassung konnten

@@ -139,6 +139,24 @@ Describe 'Skript: Uebersprungene Schritte im Tageslog' {
         $block | Should -Match '\[string\]\$Reason'
         $block | Should -Match 'Write-MaintenanceStepLog -LogPath \$session\.LogPath'
     }
+
+    It 'zaehlt manuell waehrend der Ausfuehrung uebersprungene Hauptschritte in der Zusammenfassung als uebersprungen' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+
+        $scriptText.Contains('$script:executedSteps = 0') | Should -Be $true
+        $scriptText.Contains('$script:executedSteps = $script:executedSteps + 1') | Should -Be $true
+        $scriptText.Contains('-ExecutedStep $script:executedSteps -SkippedStep `$skippedSteps') | Should -Be $true
+        $scriptText.Contains('-ExecutedStep $script:executedSteps -SkippedStep @($script:skippedSteps)') | Should -Be $true
+
+        $start = $scriptText.IndexOf("Write-MaintenanceStepResult -Name `$DisplayName -Status 'uebersprungen' -Reason `$skipMessage")
+        $end = $scriptText.IndexOf("Write-StepDiagnostic -StepName `$DisplayName -Status 'uebersprungen'", $start)
+        $start | Should -BeGreaterThan -1
+        $end | Should -BeGreaterThan $start
+        $block = $scriptText.Substring($start, $end - $start)
+        $block | Should -Match '\$script:skippedSteps\.Add\(\$DisplayName\)'
+        $block | Should -Match '\$script:executedSteps = \[Math\]::Max\(0, \$script:executedSteps - 1\)'
+    }
 }
 
 Describe 'Modul: De-elevierte Warteschleife' {
