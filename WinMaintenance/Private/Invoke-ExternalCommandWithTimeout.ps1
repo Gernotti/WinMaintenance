@@ -46,6 +46,11 @@
     .PARAMETER WorkingDirectory
         Arbeitsverzeichnis des Prozesses. Ohne Angabe das Benutzerprofil.
 
+    .PARAMETER StandardOutputEncoding
+        Optionale Codepage fuer die umgeleitete Standardausgabe und
+        -fehlerausgabe des Prozesses. Ohne Angabe die Console.OutputEncoding
+        des aufrufenden Prozesses.
+
     .OUTPUTS
         PSCustomObject mit Completed, TimedOut, Killed, ExitCode und
         ElapsedSeconds.
@@ -70,6 +75,8 @@
         [string]$LogPath = $script:MaintenanceLogFile,
 
         [string]$WorkingDirectory = $env:USERPROFILE,
+
+        [System.Text.Encoding]$StandardOutputEncoding,
 
         [switch]$DirectOutput
     )
@@ -122,6 +129,10 @@
     $startInfo.RedirectStandardInput = $true
     $startInfo.CreateNoWindow = $true
     $startInfo.WorkingDirectory = $WorkingDirectory
+    if ($null -ne $StandardOutputEncoding) {
+        $startInfo.StandardOutputEncoding = $StandardOutputEncoding
+        $startInfo.StandardErrorEncoding = $StandardOutputEncoding
+    }
 
     if ($DirectOutput) {
         # Eigenes (verstecktes) Konsolenfenster statt umgeleiteter Ausgabe.

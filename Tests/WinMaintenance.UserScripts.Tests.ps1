@@ -1,5 +1,4 @@
-﻿#pester:no-parallel
-# Pester-Tests fuer benutzereigene Skripte (Step 16).
+﻿# Pester-Tests fuer benutzereigene Skripte (Step 16).
 
 BeforeDiscovery {
     $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -61,7 +60,6 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
             $logPath = Join-Path $base 'test.log'
             $marker = Join-Path $base 'marker.txt'
             $scriptPath = Join-Path $base 'run.ps1'
-            $previousEncoding = [Console]::OutputEncoding
             try {
                 New-Item -ItemType Directory -Path $base -Force | Out-Null
                 Set-Content -LiteralPath $scriptPath -Encoding UTF8 -Value @(
@@ -70,10 +68,6 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                     'exit 0'
                 )
                 $entries = @([pscustomobject]@{ name = 'Testskript'; path = $scriptPath; admin = $false; enabled = $true })
-                # Der Kindprozess schreibt in der OEM-Codepage; ohne echte Konsole
-                # wuerde Invoke-ExternalCommandWithTimeout sonst mit der geerbten
-                # Console.OutputEncoding des Testhosts dekodieren.
-                [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
                 $result = Invoke-UserScript -Scripts $entries -LogPath $logPath -TimeoutMinutes 1
                 Test-Path -LiteralPath $marker | Should -BeTrue
                 (Get-Content -LiteralPath $marker -Raw).Trim() | Should -Be (Get-Item -LiteralPath $base).FullName
@@ -86,7 +80,6 @@ Describe 'Invoke-UserScript: Ausfuehrung' {
                 $log | Should -Match 'Exit-Code 0'
             }
             finally {
-                [Console]::OutputEncoding = $previousEncoding
                 Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
             }
         }

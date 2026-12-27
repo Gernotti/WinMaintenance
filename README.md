@@ -1808,6 +1808,10 @@ bleiben. Die UTF-8-Umstellung erfolgt im Kindprozess erst zum Schreiben der
 Fehler-Markerzeile; während der Ausführung behalten verschachtelte
 benutzereigene Skripte ihre Konsolen-Codepage, sodass auch deren Ausgabe im
 Tageslog (z. B. `Änderung`, `Einträge`, `übersprungen`) korrekt erscheint.
+`Invoke-UserScript` setzt für die Dauer eines Kindprozesses die OEM-Codepage
+des Systems und übergibt sie als `-StandardOutputEncoding` an
+`Invoke-ExternalCommandWithTimeout`; dadurch bleiben Umlaute auch bei
+abweichender `Console.OutputEncoding` des Hosts (z. B. UTF-8) erhalten.
 
 ### Windows-Update-Cache leeren (Unteroption)
 

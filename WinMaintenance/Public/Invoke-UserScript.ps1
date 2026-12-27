@@ -72,6 +72,7 @@
     }
 
     $effectiveTimeoutMinutes = if ($TimeoutMinutes -gt 0) { $TimeoutMinutes } else { 10 }
+    $childOutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
     $warnings = @()
     $failedScripts = @()
     $nameList = @($enabledScripts | ForEach-Object { [string]$_.name })
@@ -148,7 +149,27 @@
                     }
                 }
                 else {
-                    $run = Invoke-ExternalCommandWithTimeout -FilePath $command.FilePath -ArgumentList @($command.Arguments) -TimeoutMinutes $effectiveTimeoutMinutes -GraceSeconds 5 -StepName "Benutzereigenes Skript: $scriptName" -LogPath $LogPath -WorkingDirectory $scriptDirectory
+                    # Kindprozesse (PowerShell, cmd, cscript) schreiben in der
+                    # OEM-Codepage. Codepage und Dekodierung fuer die Dauer des
+                    # Aufrufs festlegen, damit Umlaute unabhaengig von der
+                    # Console.OutputEncoding des Hosts erhalten bleiben.
+                    $previousConsoleEncoding = $null
+                    try {
+                        $previousConsoleEncoding = [Console]::OutputEncoding
+                        [Console]::OutputEncoding = $childOutputEncoding
+                    }
+                    catch {
+                        $previousConsoleEncoding = $null
+                    }
+                    try {
+                        $run = Invoke-ExternalCommandWithTimeout -FilePath $command.FilePath -ArgumentList @($command.Arguments) -TimeoutMinutes $effectiveTimeoutMinutes -GraceSeconds 5 -StepName "Benutzereigenes Skript: $scriptName" -LogPath $LogPath -WorkingDirectory $scriptDirectory -StandardOutputEncoding $childOutputEncoding
+                    }
+                    finally {
+                        if ($null -ne $previousConsoleEncoding) {
+                            try { [Console]::OutputEncoding = $previousConsoleEncoding }
+                            catch { Write-Verbose "Konsolen-Codepage nicht wiederherstellbar: $($_.Exception.Message)" }
+                        }
+                    }
                     $scriptStopwatch.Stop()
                     $seconds = [Math]::Round($scriptStopwatch.Elapsed.TotalSeconds, 1)
                     if ($run.TimedOut) {

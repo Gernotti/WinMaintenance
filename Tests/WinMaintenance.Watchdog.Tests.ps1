@@ -54,5 +54,27 @@ Describe 'Modul: Watchdog-Modus' {
             $result.Completed | Should -Be $true
             $result.TimedOut | Should -Be $false
         }
+
+        It 'dekodiert die Kindausgabe mit expliziter StandardOutputEncoding' {
+            $logPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_encoding_' + [guid]::NewGuid().ToString('N') + '.log')
+            $expected = 'Änderung übersprungen'
+            $enginePath = (Get-Process -Id $PID).Path
+            $engineLiteral = $enginePath.Replace("'", "''")
+            $childCommand = "[Console]::OutputEncoding = New-Object Text.UTF8Encoding(`$false); [Console]::Out.WriteLine('$expected')"
+            try {
+                $result = Invoke-ExternalCommandWithTimeout -FilePath $engineLiteral `
+                    -ArgumentList @('-NoProfile', '-Command', $childCommand) `
+                    -TimeoutMinutes 1 -StepName 'Test' -LogPath $logPath `
+                    -StandardOutputEncoding ([Text.Encoding]::UTF8)
+
+                $result.Completed | Should -Be $true
+                $log = [IO.File]::ReadAllText($logPath, [Text.Encoding]::UTF8)
+                $log.Contains($expected) | Should -Be $true
+                $log.Contains([char]0xFFFD) | Should -Be $false
+            }
+            finally {
+                Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

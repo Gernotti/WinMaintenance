@@ -1,9 +1,17 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.7
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.8
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.8 - 2026-12-27
+
+### Fehlerbehebungen und Optimierungen
+
+- **Benutzerskript-Ausgabe unabhängig von der Host-Codepage:** `Invoke-UserScript` setzt für die Dauer eines Kindprozesses die System-OEM-Codepage und übergibt sie über den neuen optionalen Parameter `StandardOutputEncoding` an `Invoke-ExternalCommandWithTimeout`. Umlaute in der Skriptausgabe bleiben dadurch auch bei abweichender `Console.OutputEncoding` des Hosts (z. B. UTF-8 oder 1252) erhalten. Der `UserScripts`-Test benötigt dadurch kein `#pester:no-parallel` mehr und läuft wieder im parallelen Stapel; der serielle Nachlauf der Suite entfällt. Test in `WinMaintenance.Watchdog.Tests.ps1` prüft die explizite Dekodierung.
+- **Build-Deploy aus PowerShell 7 per Start-Process:** Unter Windows PowerShell 5.1 setzt `Build\Build-Deploy.ps1` den von PowerShell 7 geerbten `PSModulePath` auf die Vorgaben von Machine und Benutzer zurück. Zuvor fehlte `Import-PowerShellDataFile` beim Aufruf aus `Tools\Invoke-TestBenchmark.ps1` (Drift-Check fehlgeschlagen); `WinMaintenance.Deploy.Tests.ps1` prüft nun genau diesen Startweg.
+- **Version/Doku:** Manifest auf 0.70.8, ReleaseNotes, `VERSIONSHISTORIE.md`, `README.md` und Deploy-Bundle 0.70.8 aktualisiert.
 
 ## 0.70.7 - 2026-12-27
 

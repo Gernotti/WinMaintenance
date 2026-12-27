@@ -6,8 +6,20 @@ Describe 'Deploy-Bundle' {
     It 'ist aktuell (Drift-Check)' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $buildScript = Join-Path $repoRoot 'Build\Build-Deploy.ps1'
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $buildScript -Check
-        $LASTEXITCODE | Should -Be 0
+        # Start-Process aus PowerShell 7 gibt den PS7-PSModulePath an
+        # Windows PowerShell 5.1 weiter; Build-Deploy muss das selbst
+        # ausgleichen koennen (sonst fehlt Import-PowerShellDataFile).
+        $outPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_build_out_' + [guid]::NewGuid().ToString('N') + '.txt')
+        $errPath = Join-Path ([IO.Path]::GetTempPath()) ('wmint_build_err_' + [guid]::NewGuid().ToString('N') + '.txt')
+        try {
+            $process = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $buildScript, '-Check') `
+                -WorkingDirectory $repoRoot -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $outPath -RedirectStandardError $errPath
+            $stderr = if (Test-Path -LiteralPath $errPath) { [IO.File]::ReadAllText($errPath) } else { '' }
+            $process.ExitCode | Should -Be 0 -Because $stderr
+        }
+        finally {
+            Remove-Item -LiteralPath $outPath, $errPath -Force -ErrorAction SilentlyContinue
+        }
     }
 
     It 'uebernimmt den Parameterblock in das Bundle' {

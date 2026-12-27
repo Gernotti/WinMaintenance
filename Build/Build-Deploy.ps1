@@ -43,6 +43,26 @@ $deployLicenseMit = Join-Path $deployRoot 'LICENSE-MIT'
 $deployLicenseApache = Join-Path $deployRoot 'LICENSE-APACHE'
 $shaPath = Join-Path $deployRoot 'SHA256SUMS.txt'
 
+function Initialize-DesktopModulePath {
+    # Wird das Skript per Start-Process aus PowerShell 7 gestartet, erbt
+    # Windows PowerShell 5.1 den PSModulePath von PowerShell 7 und findet
+    # inkompatible Core-Module vor den eigenen Modulen (z. B. fehlt dann
+    # Import-PowerShellDataFile). Auf die Vorgaben von Machine und Benutzer
+    # zuruecksetzen.
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        $modulePaths = @(
+            [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+            [Environment]::GetEnvironmentVariable('PSModulePath', 'User')
+            Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WindowsPowerShell\Modules'
+        ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        if ($modulePaths.Count -gt 0) {
+            $env:PSModulePath = ($modulePaths -join ';')
+        }
+    }
+}
+
+Initialize-DesktopModulePath
+
 $version = [string](Import-PowerShellDataFile -LiteralPath $manifestPath).ModuleVersion
 # Anzeigeversion des Single-File-Builds; die ModuleVersion bleibt numerisch,
 # weil sie als Extraktionsschluessel dient.

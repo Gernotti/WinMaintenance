@@ -12,12 +12,10 @@
     Modulimporte; die Testdateien bleiben durch den eigenen Runspace
     voneinander isoliert.
 
-    Dateien, die bewusst prozessweite Umgebungsvariablen setzen oder von
-    prozessweitem Zustand wie der Konsolen-Codepage abhaengen und dabei
+    Dateien, die bewusst prozessweite Umgebungsvariablen setzen und dabei
     andere Testdateien beeinflussen koennten, tragen im Kopf die Direktive
     '#pester:no-parallel'. Pester fuehrt sie nach dem parallelen Stapel
-    einzeln aus (z. B. WinMaintenance.UserScripts.Tests.ps1, weil
-    Update-CliTool-Tests die prozessweite Console.OutputEncoding aendern).
+    einzeln aus.
 
     Der eigentliche Lauf startet in einem frischen Engine-Prozess, damit der
     aufrufende Host nicht mit Modul- und Testzustand belastet wird. Dessen
