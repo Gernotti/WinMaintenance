@@ -11,11 +11,12 @@
         - Reboot: Magenta (Dunkelviolett), Marker {R}
         - Ueberspringen (n): Magenta (Dunkelviolett), Marker {n}
         - Abbruch (c): Rot, Marker {c}
-        Fuer die klassische Fortschrittsanzeige (Windows PowerShell 5.1 und
-        PowerShell 7 mit Ansicht Classic) gibt es nur eine gemeinsame Farbe
-        fuer die gesamte Fortschrittsflaeche; dort hat Rot Vorrang vor Magenta.
-        Die ANSI-Sequenzen werden nur in der ANSI-Ansicht (PowerShell 7,
-        Ansicht Minimal) verwendet.
+        Fuer die klassische Fortschrittsanzeige gibt es nur eine gemeinsame
+        Farbe fuer die gesamte Fortschrittsflaeche; dort hat Rot Vorrang vor
+        Magenta. In Windows PowerShell 5.1 wird Magenta klassisch als Cyan
+        mit schwarzer Schrift dargestellt ('Cyan'), in PowerShell 7 bleibt es
+        bei Magenta (Dunkelviolett). Die ANSI-Sequenzen werden nur in der
+        ANSI-Ansicht (PowerShell 7, Ansicht Minimal) verwendet.
 
     .PARAMETER PowerAction
         Aktion nach Wartungsende: None, Shutdown oder Reboot.
@@ -77,12 +78,15 @@
         $stepAnsi = $magenta
     }
 
+    # Windows PowerShell 5.1 (Desktop) nutzt fuer Magenta-Zustaende Cyan mit
+    # schwarzer Schrift; PowerShell 7 (Core) behaelt Magenta/Dunkelviolett.
+    $classicMagentaColor = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'Cyan' } else { 'Magenta' }
     $classicColor = 'None'
     if ($globalColor -eq 'Red' -or $stepColor -eq 'Red') {
         $classicColor = 'Red'
     }
     elseif ($globalColor -eq 'Magenta' -or $stepColor -eq 'Magenta') {
-        $classicColor = 'Magenta'
+        $classicColor = $classicMagentaColor
     }
 
     return [pscustomobject]@{

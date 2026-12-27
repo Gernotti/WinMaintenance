@@ -184,7 +184,9 @@ function Get-TuiDetailOverlayLine {
     $prefixLength = $labelWidth + 2
     $valueWidth = [Math]::Max(4, $boxWidth - 4 - $prefixLength)
     $parentState = if ($descriptor.StepAvailable) {
-        if ($descriptor.StepEnabled) { 'aktiv' } else { 'aus' }
+        if ($descriptor.StepEnabled) { 'aktiv' }
+        elseif (Test-TuiStepPartialActive -State $State -StepId ([string]$descriptor.StepId)) { 'teilweise' }
+        else { 'aus' }
     }
     else { 'gesperrt' }
     $fields = @()
@@ -199,7 +201,7 @@ function Get-TuiDetailOverlayLine {
     }
     if (-not [string]::IsNullOrWhiteSpace([string]$descriptor.ListFlag)) {
         $entryWord = if ([int]$descriptor.ListCount -eq 1) { 'Eintrag' } else { 'Einträge' }
-        $fields += [pscustomobject]@{ Label = 'Liste'; Value = ("$($descriptor.ListCount) $entryWord · EINFÜGEN bearbeitet") }
+        $fields += [pscustomobject]@{ Label = 'Liste'; Value = ("$($descriptor.ListCount) $entryWord · EINFÜGEN = bearbeiten") }
     }
     $fields += [pscustomobject]@{ Label = 'Wirkung'; Value = [string]$descriptor.Description }
 
@@ -274,6 +276,14 @@ function ConvertTo-TuiDetailScreen {
     }
     $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
     $stepEffective = [bool]$step.enabled -and $stepAvailable
+    $stepPartial = (-not $stepEffective) -and (Test-TuiStepPartialActive -State $State -StepId $stepId)
+    $stepStateText = if ($stepEffective) { '[x] aktiv' }
+    elseif ($stepPartial) { '[·] teilweise' }
+    elseif ($stepAvailable) { '[ ] aus' }
+    else { '[ ] gesperrt' }
+    $stepStateColor = if ($stepEffective) { 'Green' }
+    elseif ($stepPartial) { 'Yellow' }
+    else { 'DarkGray' }
 
     $rows += New-SegmentRow @(
         (New-Seg '  ' 'White'),
@@ -288,7 +298,7 @@ function ConvertTo-TuiDetailScreen {
         (New-Seg '  Gruppe: ' 'DarkGray'),
         (New-Seg ([string]$step.group) 'White'),
         (New-Seg '   Hauptpunkt: ' 'DarkGray'),
-        (New-Seg $(if ($stepEffective) { '[x] aktiv' } elseif ($stepAvailable) { '[ ] aus' } else { '[ ] gesperrt' }) $(if ($stepEffective) { 'Green' } else { 'DarkGray' })),
+        (New-Seg $stepStateText $stepStateColor),
         (New-Seg '   Timeout: ' 'DarkGray'),
         (New-Seg $(if ([int]$step.timeout -ne 0) { "$([int]$step.timeout)m" } else { 'kein' }) 'White'),
         (New-Seg '   Verfügbarkeit: ' 'DarkGray'),
@@ -353,7 +363,7 @@ function ConvertTo-TuiDetailScreen {
         ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start gesperrt   Esc/C = Abbruch'
     }
     else {
-        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start   EINFÜGEN=Liste   Esc/C = Abbruch'
+        ' Bild↑ = Hauptmenü   Bild↓ = nächster feinkonfigurierbarer Punkt   Enter=Start   EINFÜGEN=Liste bearbeiten   Esc/C = Abbruch'
     }
     $legendActions = ' ↑/↓ = Auswahl   Leer = Schalten   Ende = Detailblock   F2=Sichern   F5=Standard   J=JSON'
     $legendRows = @(New-TuiWrappedLegendRow -Lines @($legendKeys, $legendActions) -MaxLength $maxLength -Bar $bar)
@@ -657,7 +667,8 @@ function ConvertTo-TuiScreen {
         foreach ($s in $State.steps) {
             $available = Test-TuiStepAvailable -State $State -Index $i
             $effectiveEnabled = [bool]$s.enabled -and $available
-            $mark = if ($effectiveEnabled) { ' [x]' } else { ' [ ]' }
+            $stepPartial = (-not $effectiveEnabled) -and (Test-TuiStepPartialActive -State $State -StepId ([string]$s.id))
+            $mark = if ($effectiveEnabled) { ' [x]' } elseif ($stepPartial) { ' [·]' } else { ' [ ]' }
             $to = if ($s.timeout -eq 0) { 'kein' } else { "$($s.timeout)m" }
             $leftPrefix = (" {0,2} | {1,-5} | {2,-30} | " -f ($i + 1), $mark, $s.name)
             $timeoutText = ("{0,5}" -f $to)
@@ -677,7 +688,7 @@ function ConvertTo-TuiScreen {
                 $isOptRow = $true
                 $optOn = $optEffective
             }
-            $leftFg = if ($effectiveEnabled) { 'White' } else { 'DarkGray' }
+            $leftFg = if ($effectiveEnabled -or $stepPartial) { 'White' } else { 'DarkGray' }
             $rightFg = if ($optOn) { 'White' } else { 'DarkGray' }
             $leftHighlighted = ($State.pane -eq 0 -and $i -eq $State.cursor)
             $rightHighlighted = ($State.pane -eq 1 -and $isOptRow -and $i -eq $State.cursor)

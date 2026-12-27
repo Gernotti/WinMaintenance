@@ -144,6 +144,31 @@ Describe 'Get-MaintenanceChildScriptText' {
     }
 }
 
+Describe 'UTF-8-Fehlermeldungen aus dem Watchdog-Kindprozess' {
+
+    It 'schreibt und liest die Standardstroeme im Hauptskript ausdruecklich als UTF-8' {
+        $scriptPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'Scripts\WinMaintenance.ps1'
+        $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+
+        # Kindprozess: Umlaute wie 'StartMenueCleaner' duerfen nicht in der
+        # Konsolen-Codepage (z.B. CP850) ankommen; der Elternprozess liest
+        # Standardausgabe und -fehler deshalb ebenfalls als UTF-8.
+        $scriptText.Contains('[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)') | Should -Be $true
+        $scriptText.Contains('$startInfo.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)') | Should -Be $true
+        $scriptText.Contains('$startInfo.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)') | Should -Be $true
+    }
+
+    InModuleScope WinMaintenance {
+
+        It 'liefert Umlaute in der Markerzeile unveraendert' {
+            $marker = Get-MaintenanceFailureMarker
+            $text = "Ausgabe`r`n$($marker)Benutzereigene Skripts fehlgeschlagen: StartMenüCleaner`r`n"
+
+            (Get-MaintenanceFailureSummary -Text $text) | Should -Be 'Benutzereigene Skripts fehlgeschlagen: StartMenüCleaner'
+        }
+    }
+}
+
 Describe 'Format-MaintenanceChildCall' {
 
     InModuleScope WinMaintenance {

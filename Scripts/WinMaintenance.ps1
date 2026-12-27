@@ -1485,9 +1485,11 @@ if ($script:uacRestrictedSteps.ContainsKey('DiskCleanup') -and $script:devCache 
     $script:uacRestrictedSteps['DevCache'] = $true
 }
 
-# Benutzerdefinierte Verzeichnisse laufen nur mit aktivem Hauptpunkt, aktiver
-# Unteroption und mindestens einem eingetragenen Eintrag.
-$script:stepEnabled['CustomCleanup'] = [bool]$script:stepEnabled['DiskCleanup'] -and [bool]$script:cleanupCustomDirectoriesEnabled -and (@($script:cleanupCustomDirectories).Count -gt 0)
+# Benutzerdefinierte Verzeichnisse sind von der Datentraegerbereinigung
+# entkoppelt: Sie laufen mit aktiver Unteroption und mindestens einem
+# eingetragenen Eintrag auch bei abgewaehltem Hauptpunkt (die TUI zeigt den
+# Hauptpunkt dann als [·]). Ohne UAC-Freigabe bleiben sie aus.
+$script:stepEnabled['CustomCleanup'] = [bool]$script:cleanupCustomDirectoriesEnabled -and (@($script:cleanupCustomDirectories).Count -gt 0) -and -not [bool]$restrictedMode
 
 # Einzelne Bloatware-Programme aus den Detaileinstellungen: abgewaehlte
 # Eintraege werden an Remove-Bloatware als ExcludeName-Liste uebergeben.
@@ -2812,6 +2814,7 @@ function Invoke-MaintenanceStep {
 
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)
 Import-Module '$escapedModulePath' -Force
 & (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
 $preludeText
@@ -2905,6 +2908,8 @@ catch {
         $startInfo.RedirectStandardOutput = $true
         $startInfo.RedirectStandardError = $true
         $startInfo.RedirectStandardInput = $true
+        $startInfo.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $startInfo.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
         $startInfo.CreateNoWindow = $true
         $startInfo.WorkingDirectory = $PWD.Path
 
@@ -3786,7 +3791,7 @@ if ($script:stepEnabled['CustomCleanup']) {
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true
 } else {
-    Write-MaintenanceStepSkip -DisplayName 'Benutzerdefinierte Verzeichnisse' -Reason 'Benutzerdefinierte Verzeichnisse in den Detaileinstellungen abgewaehlt oder Liste leer.' -StepNumber 12 -SubStep
+    Write-MaintenanceStepSkip -DisplayName 'Benutzerdefinierte Verzeichnisse' -Reason 'Benutzerdefinierte Verzeichnisse in den Detaileinstellungen abgewaehlt, Liste leer oder ohne Admin-Rechte.' -StepNumber 12 -SubStep
 }
 
 if ($script:stepEnabled['DevCache']) {

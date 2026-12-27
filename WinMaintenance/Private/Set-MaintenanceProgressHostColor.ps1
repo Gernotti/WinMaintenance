@@ -9,20 +9,20 @@
         faerbt Write-Progress die gesamte Fortschrittsflaeche ueber
         $Host.PrivateData.ProgressForegroundColor und
         ProgressBackgroundColor einheitlich. Rot wird weiss auf Rot, Magenta
-        (Reboot/Ueberspringen) weiss auf Dunkelviolett dargestellt. Beide
-        Farben stammen direkt aus der gueltigen ConsoleColor-Palette; eine
-        Aenderung der Konsolen-Farbtabelle ist nicht erforderlich. Nicht-
-        Konsolenhosts und Tests mit eigenem PrivateData bleiben bei den
-        Host-Farben. Die Originalfarben werden beim ersten Eingriff im
-        Fortschrittszustand gespeichert und bei 'None' exakt
-        wiederhergestellt.
+        (PowerShell 7) weiss auf Dunkelviolett, Cyan (Windows PowerShell 5.1)
+        schwarz auf Cyan dargestellt. Alle Farben stammen direkt aus der
+        gueltigen ConsoleColor-Palette; eine Aenderung der Konsolen-Farbtabelle
+        ist nicht erforderlich. Nicht-Konsolenhosts und Tests mit eigenem
+        PrivateData bleiben bei den Host-Farben. Die Originalfarben werden
+        beim ersten Eingriff im Fortschrittszustand gespeichert und bei 'None'
+        exakt wiederhergestellt.
 
     .PARAMETER State
         Fortschrittszustand ($script:ProgressState) mit den gespeicherten
         Originalfarben.
 
     .PARAMETER Color
-        None (Originalfarben), Red oder Magenta.
+        None (Originalfarben), Red, Magenta oder Cyan.
 
     .PARAMETER PrivateData
         Optionales Host-Objekt mit ProgressForegroundColor und
@@ -37,7 +37,7 @@
     param(
         $State = $null,
 
-        [ValidateSet('None', 'Red', 'Magenta')]
+        [ValidateSet('None', 'Red', 'Magenta', 'Cyan')]
         [string]$Color = 'None',
 
         $PrivateData = $null
@@ -90,6 +90,10 @@
         elseif ($Color -eq 'Magenta') {
             $PrivateData.ProgressForegroundColor = [System.ConsoleColor]::White
             $PrivateData.ProgressBackgroundColor = [System.ConsoleColor]::DarkMagenta
+        }
+        elseif ($Color -eq 'Cyan') {
+            $PrivateData.ProgressForegroundColor = [System.ConsoleColor]::Black
+            $PrivateData.ProgressBackgroundColor = [System.ConsoleColor]::Cyan
         }
     }
     catch {

@@ -1044,11 +1044,11 @@ function Get-TuiDetailOptionDefinition {
     }
     $options += @{
         StepId = 'DiskCleanup'; Flag = 'cleanupCustomDirectoriesEnabled'; Label = 'Benutzerdefinierte Verzeichnisse'; Default = $true
-        Gated = $true; RequiresElevation = $false
+        Gated = $true; ToggleWhenParentOff = $true; RequiresElevation = $false
         ConfigKey = 'cleanupCustomDirectoriesEnabled'
         ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
         Hint = 'EINFÜGEN = bearbeiten · 1 Eintrag'
-        Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten.'
+        Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt zeigt dann [·].'
     }
     $options += @{
         StepId = 'Defender'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
@@ -1182,7 +1182,7 @@ function Get-TuiDetailStepNote {
         'Games' { return 'Hinweis: Die sieben Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht. SideQuest wird über das offizielle GitHub-Release aktualisiert.' }
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
-        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar.' }
+        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar. Benutzerdefinierte Verzeichnisse: EINFÜGEN = bearbeiten; die Option ist auch bei abgewähltem Hauptpunkt hier aktivierbar (Hauptpunkt dann [·]).' }
         'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. EINFÜGEN öffnet die Liste (Name | Pfad | Admin ja/nein | Parameter); Leertaste schaltet das markierte Skript. Enter startet die Wartung. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
         'RemoteLinux' { return 'Hinweis: Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'Defender' { return 'Hinweis: Definitions-Update und Defender-Schnellscan sind unabhängig wählbar; beide laufen nur bei aktivem Hauptpunkt.' }
@@ -1448,6 +1448,8 @@ function Get-TuiDetailOptionDescriptor {
     if (-not [string]::IsNullOrWhiteSpace($listFlag)) { $listCount = @($State[$listFlag]).Count }
     $gated = $false
     if ($definition.ContainsKey('Gated')) { $gated = [bool]$definition.Gated }
+    $toggleWhenParentOff = $false
+    if ($definition.ContainsKey('ToggleWhenParentOff')) { $toggleWhenParentOff = [bool]$definition.ToggleWhenParentOff }
     $requiresElevation = $false
     if ($definition.ContainsKey('RequiresElevation')) { $requiresElevation = [bool]$definition.RequiresElevation }
     $requiresAvailable = $false
@@ -1472,7 +1474,16 @@ function Get-TuiDetailOptionDescriptor {
     $optionAvailable = -not ($requiresElevation -and -not [bool]$State.elevationAvailable)
     $usable = $optionAvailable
     if ($requiresAvailable) { $usable = $usable -and $stepAvailable }
-    if ($gated) { $usable = $usable -and $stepEnabled -and $stepAvailable }
+    if ($gated) {
+        if ($toggleWhenParentOff) {
+            # Bleibt bei ausgeschaltetem Hauptpunkt bedienbar, sofern der
+            # Hauptpunkt in diesem Lauf verfuegbar ist.
+            $usable = $usable -and $stepAvailable
+        }
+        else {
+            $usable = $usable -and $stepEnabled -and $stepAvailable
+        }
+    }
 
     $enabled = $false
     $mode = ''
@@ -1526,7 +1537,8 @@ function Get-TuiDetailOptionDescriptor {
         else { $typeLabel = 'manuell (aus)' }
     }
     $dependencyText = if ($gated) {
-        'ja · nur bei aktivem Hauptpunkt'
+        if ($toggleWhenParentOff) { 'ja · schaltet mit Hauptpunkt ab · hier einzeln aktivierbar' }
+        else { 'ja · nur bei aktivem Hauptpunkt' }
     }
     elseif ($requiresElevation) {
         'nein · benötigt Admin-Rechte'
@@ -1570,6 +1582,7 @@ function Get-TuiDetailOptionDescriptor {
         ScriptAdmin = $false
         TypeLabel = $typeLabel
         Gated = $gated
+        ToggleWhenParentOff = $toggleWhenParentOff
         RequiresElevation = $requiresElevation
         RequiresAvailable = $requiresAvailable
         Enabled = $enabled
@@ -1616,6 +1629,42 @@ function Get-TuiDetailOptionList {
         $result += Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $i
     }
     return $result
+}
+
+function Test-TuiStepPartialActive {
+    <#
+    .SYNOPSIS
+        Prueft, ob ein ausgeschalteter Hauptpunkt ueber eine eigenstaendige
+        Detailoption dennoch teilweise aktiv ist.
+
+    .DESCRIPTION
+        Beruecksichtigt nur Detailoptionen mit ToggleWhenParentOff, die auch
+        bei ausgeschaltetem Hauptpunkt wirksam sein koennen (derzeit
+        Benutzerdefinierte Verzeichnisse). Der Aufrufer prueft zusaetzlich,
+        dass der Hauptpunkt selbst nicht wirksam aktiv ist.
+
+    .EXAMPLE
+        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup'
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory = $true)]
+        $State,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StepId
+    )
+
+    $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { [string]$_.StepId -eq $StepId })
+    for ($index = 0; $index -lt $definitions.Count; $index++) {
+        $definition = $definitions[$index]
+        if (-not $definition.ContainsKey('ToggleWhenParentOff')) { continue }
+        if (-not [bool]$definition.ToggleWhenParentOff) { continue }
+        $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $index
+        if ($null -ne $descriptor -and [bool]$descriptor.Effective) { return $true }
+    }
+    return $false
 }
 
 function Set-TuiDetailOptionToggle {
@@ -2080,9 +2129,12 @@ function Update-TuiDependency {
     # Detaileinstellungen: gekoppelte Unteroptionen folgen ihrem Hauptpunkt.
     # Punkt 18 (winUpdateCache) ist bewusst entkoppelt und bleibt auch bei
     # abgewaehltem Windows Update isoliert waehlbar; das Abwaehlen des
-    # Hauptpunkts setzt ihn direkt beim Umschalten zurueck.
+    # Hauptpunkts setzt ihn direkt beim Umschalten zurueck. Optionen mit
+    # ToggleWhenParentOff bleiben bei ausgeschaltetem Hauptpunkt manuell
+    # aktivierbar und werden ebenfalls direkt beim Abwaehlen zurueckgesetzt.
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         if (-not $definition.ContainsKey('Gated') -or -not [bool]$definition.Gated) { continue }
+        if ($definition.ContainsKey('ToggleWhenParentOff') -and [bool]$definition.ToggleWhenParentOff) { continue }
         $index = Find-TuiStepIndex -State $State -Id $definition.StepId
         if ($index -lt 0) { continue }
         if (-not $State.steps[$index].enabled) {
@@ -2552,6 +2604,20 @@ function Invoke-TuiKey {
                 if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled -and
                     [string]$State.steps[$State.cursor].id -eq 'WinUpdate') {
                     $State.winUpdateCache = $false
+                }
+                # Beim Abwaehlen eines Hauptpunkts werden auch Unteroptionen
+                # zurueckgesetzt, die bei ausgeschaltetem Hauptpunkt auf der
+                # Detailseite wieder aktivierbar waeren. Update-TuiDependency
+                # laesst sie sonst unveraendert, damit eine manuelle Aktivierung
+                # erhalten bleibt.
+                if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled) {
+                    $disabledStepId = [string]$State.steps[$State.cursor].id
+                    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+                        if ([string]$definition.StepId -ne $disabledStepId) { continue }
+                        if (-not $definition.ContainsKey('ToggleWhenParentOff')) { continue }
+                        if (-not [bool]$definition.ToggleWhenParentOff) { continue }
+                        $State[$definition.Flag] = $false
+                    }
                 }
                 Update-TuiDependency -State $State
             }

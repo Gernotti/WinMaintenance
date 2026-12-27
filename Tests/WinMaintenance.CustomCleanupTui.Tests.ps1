@@ -18,6 +18,11 @@ BeforeAll {
         }
         return -1
     }
+
+    function global:Get-CustomScreenText {
+        param([object[]]$Rows)
+        return (@($Rows) | ForEach-Object { (@($_.segments) | ForEach-Object { $_.text }) -join '' }) -join "`n"
+    }
 }
 
 Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
@@ -174,6 +179,139 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         @($state.cleanupCustomDirectories).Count | Should -Be 1
         $state.cleanupCustomDirectories[0] | Should -Be '%USERPROFILE%\Documents\temp\'
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
+    }
+
+    It 'bleibt bei abgewaehltem Hauptpunkt auf der Detailseite aktivierbar und zeigt [·]' {
+        $state = New-TuiState
+        $diskIndex = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.cursor = $diskIndex
+        $state.pane = 0
+
+        # Abwaehlen des Hauptpunkts waehlt die Unteroption mit ab.
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Should -Be 'weiter'
+        $state.steps[$diskIndex].enabled | Should -BeFalse
+        $state.cleanupCustomDirectoriesEnabled | Should -BeFalse
+
+        $customIndex = Get-DiskCleanupCustomIndex -State $state
+        $descriptor = Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index $customIndex
+        $descriptor.Usable | Should -BeTrue
+        $descriptor.Effective | Should -BeFalse
+        $descriptor.ToggleWhenParentOff | Should -BeTrue
+        $descriptor.StatusText | Should -Be 'aus · schaltbar'
+        $descriptor.DependencyText | Should -Match 'einzeln aktivierbar'
+
+        $mainText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $mainText | Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+
+        # Auf der Detailseite manuell aktivieren: Hauptpunkt bleibt aus,
+        # zeigt aber [·] und die Option ist wirksam.
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = $customIndex
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Should -Be 'weiter'
+        $state.steps[$diskIndex].enabled | Should -BeFalse
+        $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
+        $descriptor = Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index $customIndex
+        $descriptor.Effective | Should -BeTrue
+        $descriptor.StatusText | Should -Be 'an · schaltbar'
+
+        # Abhaengigkeiten (z.B. nach Konfigurationsimport) duerfen die
+        # manuelle Aktivierung nicht wieder entfernen.
+        Update-TuiDependency -State $state
+        $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
+
+        $detailText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 160 -Height 40)
+        $detailText | Should -Match '\[·\] teilweise'
+        $detailText | Should -Match 'EINFÜGEN = bearbeiten'
+        $detailText | Should -Match 'EINFÜGEN=Liste bearbeiten'
+
+        $state.page = 'main'
+        $state.cursor = 0
+        $mainRows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
+        $mainText = Get-CustomScreenText $mainRows
+        $mainText | Should -Match '12 \|  \[·\]  \| Datentraegerbereinigung'
+        $partialRow = @($mainRows | Where-Object { (Get-CustomScreenText @($_)).Contains('Datentraegerbereinigung') })[0]
+        @($partialRow.segments | Where-Object { $_.text -like '*[·]*' })[0].fg | Should -Be 'White'
+
+        # Auf der Detailseite wieder abwaehlen (Hauptpunkt weiter aus).
+        $state.page = 'detail'
+        $state.detailCursor = $customIndex
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Should -Be 'weiter'
+        $state.cleanupCustomDirectoriesEnabled | Should -BeFalse
+        $state.page = 'main'
+        Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40) |
+            Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+    }
+
+    It 'waehlt die Option beim erneuten Abwaehlen des Hauptpunkts wieder ab' {
+        $state = New-TuiState
+        $diskIndex = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.cursor = $diskIndex
+        $state.pane = 0
+
+        # Hauptpunkt aus, auf der Detailseite manuell aktivieren, Hauptpunkt
+        # wieder an und erneut abwaehlen -> Option wird mit abgewaehlt.
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
+
+        $state.page = 'main'
+        $state.cursor = $diskIndex
+        $state.pane = 0
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $state.steps[$diskIndex].enabled | Should -BeTrue
+        $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $state.steps[$diskIndex].enabled | Should -BeFalse
+        $state.cleanupCustomDirectoriesEnabled | Should -BeFalse
+    }
+
+    It 'laesst eine leere Liste oder fehlende Erhoehung nicht aktivieren' {
+        $state = New-TuiState
+        $state.cleanupCustomDirectories = @()
+        $state.cleanupCustomDirectoriesEnabled = $false
+        $diskIndex = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.steps[$diskIndex].enabled = $false
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
+
+        $descriptor = Get-TuiDetailOptionDescriptor -State $state -StepId 'DiskCleanup' -Index $state.detailCursor
+        $descriptor.Usable | Should -BeTrue
+        $descriptor.CanToggle | Should -BeFalse
+        $descriptor.StatusText | Should -Be 'aus · Liste leer'
+        Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $state.cleanupCustomDirectoriesEnabled | Should -BeFalse
+
+        $state.page = 'main'
+        $mainText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $mainText | Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+
+        $locked = New-TuiState -ElevationAvailable $false
+        $locked.cleanupCustomDirectoriesEnabled = $false
+        $lockedDisk = Find-TuiStepIndex -State $locked -Id 'DiskCleanup'
+        $locked.steps[$lockedDisk].enabled = $false
+        $locked.page = 'detail'
+        $locked.detailStep = 'DiskCleanup'
+        $locked.detailCursor = Get-DiskCleanupCustomIndex -State $locked
+        $lockedDescriptor = Get-TuiDetailOptionDescriptor -State $locked -StepId 'DiskCleanup' -Index $locked.detailCursor
+        $lockedDescriptor.Usable | Should -BeFalse
+        $lockedDescriptor.Effective | Should -BeFalse
+        $lockedDescriptor.StatusText | Should -Match 'gesperrt'
+        Invoke-TuiKey -State $locked -Key (New-CustomUiKey 'Spacebar' ([char]32)) | Out-Null
+        $locked.cleanupCustomDirectoriesEnabled | Should -BeFalse
+        $locked.page = 'main'
+        Get-CustomScreenText (ConvertTo-TuiScreen -State $locked -Width 120 -Height 40) |
+            Should -Match '12 \|  \[ \]  \| Datentraegerbereinigung'
+    }
+
+    It 'fuehrt die Option unabhaengig vom Hauptpunkt, aber nicht ohne UAC aus' {
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $scriptText.Contains("`$script:stepEnabled['CustomCleanup'] = [bool]`$script:cleanupCustomDirectoriesEnabled -and (@(`$script:cleanupCustomDirectories).Count -gt 0) -and -not [bool]`$restrictedMode") | Should -Be $true
+        $scriptText.Contains("`$script:stepEnabled['CustomCleanup'] = [bool]`$script:stepEnabled['DiskCleanup']") | Should -Be $false
     }
 
     It 'zeichnet das Eingabefenster mit Hinweisen und Listeneintraegen' {

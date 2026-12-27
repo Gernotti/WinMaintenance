@@ -122,14 +122,19 @@ WinSxS-Bereinigung, Ubuntu-Update (WSL), Remote Linux aktualisieren (Unteroption
 Neustart Remote-Geräte), Benutzereigene Skripts, Defragmentierung, Defender Update + Schnellscan,
 Spybot-Update, Microsoft Store Updates, Windows Update.
 Benutzerdefinierte Verzeichnisse und Entwickler-Caches leeren haben keinen
-eigenen TUI-Haupteintrag und laufen mit der Datenträgerbereinigung.
+eigenen TUI-Haupteintrag. Entwickler-Caches folgen standardmäßig der
+Datenträgerbereinigung; Benutzerdefinierte Verzeichnisse lassen sich auf der
+Detailseite auch bei abgewähltem Hauptpunkt manuell aktivieren (der Hauptpunkt
+zeigt dann `[·]`).
 Nicht verfügbare Auswahlpunkte (z. B. SFC/DISM/WinSxS bei aktivem
 Windows-Servicing, erhöhte Schritte ohne UAC-Freigabe, WSL ohne
 apt-Distribution oder gültiges Passwort) werden ausgegraut, als abgewählt
 dargestellt und lassen sich nicht umschalten; die gespeicherte Auswahl bleibt
-erhalten und gilt beim nächsten Lauf wieder. Unteroptionen sind nur bedienbar,
-wenn Hauptpunkt und Rechtebedarf es zulassen; die Option Alte
-WinMaintenance-Logs löschen ist davon entkoppelt.
+erhalten und gilt beim nächsten Lauf wieder. Unteroptionen sind grundsätzlich
+nur bedienbar, wenn Hauptpunkt und Rechtebedarf es zulassen; die Option Alte
+WinMaintenance-Logs löschen und Benutzerdefinierte Verzeichnisse sind davon
+entkoppelt (letztere bleiben bei ausgeschaltetem Hauptpunkt auf der
+Detailseite bedienbar, sofern der Hauptpunkt verfügbar ist).
 
 ### Detaileinstellungen (zweite TUI-Seite)
 
@@ -191,7 +196,10 @@ unterstrichen (ANSI).
   Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht leer ist;
   initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
   Verzeichnisse samt Inhalt; Einträge der letzten zehn Minuten und gesperrte
-  Dateien bleiben erhalten. #21 Update-Cache
+  Dateien bleiben erhalten. Wird #12 abgewählt, wird die Option mit
+  abgewählt; auf der Detailseite lässt sie sich bei verfügbarem Hauptpunkt
+  manuell wieder aktivieren, der Hauptpunkt zeigt dann `[·] teilweise`.
+  #21 Update-Cache
   (aus) ist auch bei abgewähltem Hauptpunkt Windows Update wählbar; wird
   Windows Update abgewählt, wird der Update-Cache automatisch mit abgewählt und
   bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
@@ -539,8 +547,8 @@ rechtsbündig im Balken bzw. in der Statuszeile:
 | Balken | Zustand | Auslöser | Farbe | Marker |
 |---|---|---|---|---|
 | Gesamt (`Windows-Wartung`) | Shutdown nach Wartungsende | `s` | Rot | `{S}` |
-| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | Magenta (Dunkelviolett) | `{R}` |
-| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | Magenta (Dunkelviolett) | `{n}` |
+| Gesamt (`Windows-Wartung`) | Reboot nach Wartungsende | `r` | PS 5.1: Cyan (schwarze Schrift); PS 7: Magenta (Dunkelviolett) | `{R}` |
+| Einzelschritt (`Hauptschritt #n`) | Überspringen | `n` | PS 5.1: Cyan (schwarze Schrift); PS 7: Magenta (Dunkelviolett) | `{n}` |
 | Einzelschritt (`Hauptschritt #n`) | Abbruch | `c` | Rot | `{c}` |
 
 Im Normalzustand bleibt die Standardfarbe unverändert. In **PowerShell 7 mit
@@ -552,9 +560,10 @@ gesamte Fortschrittsfläche gemeinsam über
 `$Host.PrivateData.ProgressForegroundColor`/`ProgressBackgroundColor` (Rot
 gewinnt gegenüber Magenta); die Marker am rechten Rand der beiden Balken bzw.
 Statuszeilen zeigen dort weiterhin genau, welcher Zustand welchen Balken
-betrifft. Für Magenta setzt `Set-MaintenanceProgressHostColor` direkt die
-gültigen `ConsoleColor`-Werte `White` (Vordergrund) und `DarkMagenta`
-(Hintergrund); eine Änderung der Konsolen-Farbtabelle findet nicht mehr statt.
+betrifft. Unter **Windows PowerShell 5.1** werden Magenta-Zustände klassisch
+als `Cyan` mit `Black` (Vordergrund `Black`, Hintergrund `Cyan`) dargestellt;
+unter **PowerShell 7 mit Ansicht `Classic`** bleibt es unverändert bei `White`
+auf `DarkMagenta`. Eine Änderung der Konsolen-Farbtabelle findet nicht statt.
 Zuvor wurde Orange über `DarkYellow` (Index 6) dargestellt, das auf manchen
 Rechnern nahezu weiß erscheint; der frühere temporäre Paletteneingriff auf
 RGB (255,135,0) wirkte unter modernem PowerShell/Windows Terminal nicht
@@ -1695,14 +1704,26 @@ Verzeichnis selbst entfernt werden – leer oder nicht leer. Initial ist
 `%USERPROFILE%\Documents\temp\` eingetragen; der Punkt ist bei nicht leerer
 Liste standardmäßig aktiv und bei leerer Liste aus. `EINFÜGEN` öffnet den
 mehrzeiligen Editor (dort bleibt `Enter` für eine neue Zeile zuständig),
-`Leertaste` schaltet den Punkt bei nicht leerer Liste um.
+`Leertaste` schaltet den Punkt bei nicht leerer Liste um. Die Beschreibung
+lautet in Listenhinweis, Detailblock, Legende (`EINFÜGEN=Liste bearbeiten`)
+und Schritt-Hinweis einheitlich `EINFÜGEN = bearbeiten`.
 Manuelles Abwählen bleibt erhalten; wird die Liste geleert und später wieder
 gefüllt, startet der Punkt erneut aktiviert. Gespeichert werden
 `cleanupCustomDirectories` (Liste) und `cleanupCustomDirectoriesEnabled`.
 
+Wird der Hauptpunkt **#12 Datenträgerbereinigung** abgewählt, wird die Option
+automatisch mit abgewählt. Auf der Detailseite lässt sie sich bei verfügbarem
+Hauptpunkt (inklusive UAC-Freigabe) und nicht leerer Liste umgekehrt manuell
+wieder aktivieren; der Hauptpunkt zeigt dann auf dem Hauptbild und im
+Detailkopf `[·] teilweise`. Abhängigkeiten (z. B. beim Laden der
+Konfiguration) erhalten diese manuelle Aktivierung; ein erneutes Abwählen von
+#12 setzt sie wieder zurück.
+
 Die Ausführung läuft als verborgener Unterpunkt von Schritt 12
 (`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 12
-sowie EventID-Block 112xx. Einträge, die in den letzten zehn Minuten geändert
+sowie EventID-Block 112xx. Sie ist von der Datenträgerbereinigung entkoppelt
+und läuft bei aktiver Option und nicht leerer Liste auch bei abgewähltem
+Hauptpunkt; ohne UAC-Freigabe bleibt sie aus. Einträge, die in den letzten zehn Minuten geändert
 wurden, bleiben erhalten; bei einem frischen Verzeichnis wird der Teilbaum
 übersprungen. Gesperrte Dateien und Verzeichnisse werden nicht gewaltsam
 geöffnet oder geschlossen, sondern übersprungen; Verknüpfungen werden nicht
@@ -1771,7 +1792,10 @@ Admin-Kennzeichnung laufen nur im erhöhten Kontext und werden ohne Erhöhung
 Wartungslauf de-eleviert. Ausgabe, Exit-Code, Laufzeit und Timeout-Abbruch
 stehen im Tageslog; Fehler und Timeouts stoppen die übrigen Skripte nicht, der
 Schritt scheitert am Ende aber mit Bilanz. Der Hauptpunkt nutzt Exit-Code 16 und
-den EventID-Block 116xx.
+den EventID-Block 116xx. Fehlermeldungen aus dem Watchdog-Kindprozess werden
+als UTF-8 geschrieben und gelesen, damit Umlaute (z. B. in
+`StartMenüCleaner`) auch in der Abschlussmeldung und im Diagnose-ZIP erhalten
+bleiben.
 
 ### Windows-Update-Cache leeren (Unteroption)
 

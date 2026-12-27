@@ -1,9 +1,22 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.4
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.5
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.5 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Klassische Fortschrittsfarbe unter PowerShell 5.1:** Reboot (`{R}`) und Überspringen (`{n}`) nutzen in Windows PowerShell 5.1 jetzt **Cyan mit schwarzer Schrift** (`ProgressForegroundColor = Black`, `ProgressBackgroundColor = Cyan`). In PowerShell 7 bleibt die klassische Ansicht unverändert bei `White` auf `DarkMagenta`; die ANSI-Ansicht nutzt weiterhin `38;5;201`. Rot (`{S}`, `{c}`) behält in allen Ansichten Vorrang.
+- **Benutzerdefinierte Verzeichnisse bei abgewähltem Hauptpunkt:** Beim Abwählen von #12 Datenträgerbereinigung wird die Detailoption weiterhin automatisch mit abgewählt. Auf der Detailseite lässt sie sich bei verfügbarem Hauptpunkt und nicht leerer Liste nun umgekehrt manuell wieder aktivieren; der Hauptpunkt zeigt dann auf dem Hauptbild und im Detailkopf `[·] teilweise`. Die Ausführung von `Benutzerdefinierte Verzeichnisse` ist von `Datenträgerbereinigung` entkoppelt und läuft ohne UAC-Freigabe nicht.
+- **Legenden und Hinweise:** Die Detailseite #12 beschreibt die Bearbeitung der benutzerdefinierten Verzeichnisse durchgehend mit `EINFÜGEN = bearbeiten` (Listenhinweis, Detailblock, Legende `EINFÜGEN=Liste bearbeiten` und Schritt-Hinweis).
+- **Umlaute in Kindprozess-Fehlermeldungen:** Der Watchdog-Kindprozess schreibt seine Standardausgabe und -fehlerausgabe jetzt ausdrücklich als UTF-8, und der Elternprozess liest beide Ströme als UTF-8. Dadurch erscheint eine Fehlermeldung wie `Benutzereigene Skripts fehlgeschlagen: StartMenüCleaner` im Tageslog und im Diagnose-ZIP nicht mehr mit Ersatzzeichen statt `ü` (Lauf 27.12. 12:27 nach einem gescheiterten `StartMenüCleaner`).
+
+### Tests und Doku
+
+- Neue und angepasste Tests: `WinMaintenance.CustomCleanupTui.Tests.ps1` (Aktivierung bei ausgeschaltetem Hauptpunkt, `[·]`, leere Liste, fehlende UAC, Entkopplung), `WinMaintenance.Progress.Tests.ps1` (Cyan/Black, Rot-Vorrang, klassische Farbfolge je Engine), `WinMaintenance.PartialFailure.Tests.ps1` (UTF-8-Fehlertexte und Umlaute) sowie `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.70.5 aktualisiert.
 
 ## 0.70.4 - 2026-12-27
 

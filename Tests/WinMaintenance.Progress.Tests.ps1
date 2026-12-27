@@ -590,6 +590,7 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
         }
 
         It 'ordnet Shutdown rot und Reboot magenta zu' {
+            $expectedMagenta = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'Cyan' } else { 'Magenta' }
             $shutdown = Get-MaintenanceProgressVisualStyle -PowerAction 'Shutdown'
             $shutdown.GlobalMarker | Should -Be '{S}'
             $shutdown.GlobalAnsiColor | Should -Match '38;5;196'
@@ -598,14 +599,15 @@ Describe 'Get-MaintenanceProgressVisualStyle' {
             $reboot = Get-MaintenanceProgressVisualStyle -PowerAction 'Reboot'
             $reboot.GlobalMarker | Should -Be '{R}'
             $reboot.GlobalAnsiColor | Should -Match '38;5;201'
-            $reboot.ClassicColor | Should -Be 'Magenta'
+            $reboot.ClassicColor | Should -Be $expectedMagenta
         }
 
         It 'ordnet Ueberspringen magenta und Abbruch rot am Einzelschrittbalken zu' {
+            $expectedMagenta = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'Cyan' } else { 'Magenta' }
             $skip = Get-MaintenanceProgressVisualStyle -SkipStage 1
             $skip.StepMarker | Should -Be '{n}'
             $skip.StepAnsiColor | Should -Match '38;5;201'
-            $skip.ClassicColor | Should -Be 'Magenta'
+            $skip.ClassicColor | Should -Be $expectedMagenta
 
             $abort = Get-MaintenanceProgressVisualStyle -AbortStage 3
             $abort.StepMarker | Should -Be '{c}'
@@ -651,7 +653,7 @@ Describe 'Set-MaintenanceProgressHostColor' {
 
     InModuleScope WinMaintenance {
 
-        It 'setzt Rot und Magenta und stellt die Originalfarben exakt wieder her' {
+        It 'setzt Rot, Magenta und Cyan und stellt die Originalfarben exakt wieder her' {
             $fakeHost = [pscustomobject]@{
                 ProgressForegroundColor = [System.ConsoleColor]::Yellow
                 ProgressBackgroundColor = [System.ConsoleColor]::DarkCyan
@@ -662,6 +664,10 @@ Describe 'Set-MaintenanceProgressHostColor' {
             $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::Red)
             $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::White)
             $state.ClassicHostColorsSaved | Should -Be $true
+
+            Set-MaintenanceProgressHostColor -State $state -Color 'Cyan' -PrivateData $fakeHost
+            $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::Cyan)
+            $fakeHost.ProgressForegroundColor | Should -Be ([System.ConsoleColor]::Black)
 
             Set-MaintenanceProgressHostColor -State $state -Color 'Magenta' -PrivateData $fakeHost
             $fakeHost.ProgressBackgroundColor | Should -Be ([System.ConsoleColor]::DarkMagenta)
@@ -883,7 +889,8 @@ Describe 'Write-MaintenanceProgress: Sonderzustaende' {
                 $state.AbortState.stage = 0
                 Write-MaintenanceProgress
 
-                ($script:classicColors -join ',') | Should -Be 'None,Magenta,Red,None'
+                $expectedMagenta = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'Cyan' } else { 'Magenta' }
+                ($script:classicColors -join ',') | Should -Be "None,$expectedMagenta,Red,None"
             }
             finally {
                 if ($changedView) { $styleVariable.Progress.View = $originalView }
