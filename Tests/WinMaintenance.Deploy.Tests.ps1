@@ -119,6 +119,59 @@ exit `$LASTEXITCODE
         }
     }
 
+    It 'behaelt das extrahierte Modul, solange eine andere Bundle-Sitzung aktiv ist' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'
+        $testDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_bundle_shared_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+        $bundleCopy = Join-Path $testDir 'WinMaintenance.ps1'
+        Copy-Item -LiteralPath $bundle -Destination $bundleCopy -Force
+
+        try {
+            $engine = (Get-Process -Id $PID).Path
+            $engineLiteral = $engine.Replace("'", "''")
+            $bundleLiteral = $bundleCopy.Replace("'", "''")
+
+            # Modul per Smoke-Lauf extrahieren und liegen lassen.
+            $smokeWrapper = Join-Path $testDir 'smoke.ps1'
+            $smokeText = @"
+`$env:WINMAINTENANCE_TEST_BUNDLE_SMOKE = '1'
+& '$engineLiteral' -NoProfile -ExecutionPolicy Bypass -File '$bundleLiteral'
+exit `$LASTEXITCODE
+"@
+            Set-Content -LiteralPath $smokeWrapper -Value $smokeText -Encoding UTF8
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $smokeWrapper
+            $LASTEXITCODE | Should -Be 0
+            $moduleRoot = Join-Path $testDir '.module'
+            (Test-Path -LiteralPath (Join-Path $moduleRoot 'WinMaintenance.psd1')) | Should -Be $true
+
+            # Eine weitere aktive Sitzung simulieren (PID des lebenden Testprozesses).
+            $foreignSession = Join-Path $moduleRoot 'bundle-session-test.lock'
+            Set-Content -LiteralPath $foreignSession -Value ([string]$PID) -Encoding Ascii
+
+            $cleanupWrapper = Join-Path $testDir 'cleanup.ps1'
+            $cleanupText = @"
+`$env:WINMAINTENANCE_TEST_BUNDLE_CLEANUP = '1'
+& '$engineLiteral' -NoProfile -ExecutionPolicy Bypass -File '$bundleLiteral'
+exit `$LASTEXITCODE
+"@
+            Set-Content -LiteralPath $cleanupWrapper -Value $cleanupText -Encoding UTF8
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $cleanupWrapper
+            $LASTEXITCODE | Should -Be 0
+            (Test-Path -LiteralPath $moduleRoot) | Should -Be $true
+            (Test-Path -LiteralPath $foreignSession) | Should -Be $true
+
+            # Nach Ende der fremden Sitzung entfernt der naechste Lauf das Modul.
+            Remove-Item -LiteralPath $foreignSession -Force
+            & $engine -NoProfile -ExecutionPolicy Bypass -File $cleanupWrapper
+            $LASTEXITCODE | Should -Be 0
+            (Test-Path -LiteralPath $moduleRoot) | Should -Be $false
+        }
+        finally {
+            Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'enthaelt die Modul- und TUI-Pfade' {
         $repoRoot = Split-Path -Parent $PSScriptRoot
         $bundle = Join-Path $repoRoot 'Deploy\WinMaintenance.ps1'

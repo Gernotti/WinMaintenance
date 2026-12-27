@@ -304,14 +304,50 @@ $base64Literal
     }
 }
 
+`$deploySessionFile = `$null
+try {
+    if (Test-Path -LiteralPath `$deployModuleRoot) {
+        `$deploySessionFile = Join-Path `$deployModuleRoot ('bundle-session-' + [guid]::NewGuid().ToString('N') + '.lock')
+        [IO.File]::WriteAllText(`$deploySessionFile, [string]`$PID, (New-Object Text.UTF8Encoding(`$false)))
+    }
+}
+catch {
+    `$deploySessionFile = `$null
+}
+
 "@
 
     $cleanup = @"
 }
 finally {
-    # Das extrahierte Modul wird nach dem Lauf entfernt. Nur der
+    # Eigene Bundle-Sitzung abmelden und das extrahierte Modul nur entfernen,
+    # wenn keine andere aktive Bundle-Sitzung den Ordner noch nutzt. Ein
+    # paralleler Start (z. B. Konfigurationsmodus bei aktiver Wartung) darf
+    # das Modul eines laufenden Deploy-Laufs nicht entfernen. Nur der
     # Bundle-Smoke-Test laesst es fuer die Pruefung liegen.
-    if (`$env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -ne '1' -and (Test-Path -LiteralPath `$deployModuleRoot)) {
+    `$deployKeepModule = `$false
+    try {
+        if (-not [string]::IsNullOrWhiteSpace(`$deploySessionFile) -and (Test-Path -LiteralPath `$deploySessionFile)) {
+            Remove-Item -LiteralPath `$deploySessionFile -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path -LiteralPath `$deployModuleRoot) {
+            foreach (`$sessionFile in @(Get-ChildItem -LiteralPath `$deployModuleRoot -Filter 'bundle-session-*.lock' -File -ErrorAction SilentlyContinue)) {
+                `$sessionPid = 0
+                `$sessionText = ''
+                try { `$sessionText = (Get-Content -LiteralPath `$sessionFile.FullName -Raw -ErrorAction Stop).Trim() } catch { `$sessionText = '' }
+                if ([int]::TryParse(`$sessionText, [ref]`$sessionPid) -and `$sessionPid -gt 0 -and `$sessionPid -ne `$PID -and (Get-Process -Id `$sessionPid -ErrorAction SilentlyContinue)) {
+                    `$deployKeepModule = `$true
+                }
+                else {
+                    Remove-Item -LiteralPath `$sessionFile.FullName -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+    }
+    catch {
+        `$deployKeepModule = `$true
+    }
+    if (`$env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -ne '1' -and -not `$deployKeepModule -and (Test-Path -LiteralPath `$deployModuleRoot)) {
         Remove-Item -LiteralPath `$deployModuleRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

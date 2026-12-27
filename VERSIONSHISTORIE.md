@@ -1,9 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.3
+Stand: 27. Dezember 2026 · Aktuelle Version: 0.70.4
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.70.4 - 2026-12-27
+
+### Fehlerbehebungen
+
+- **Deploy-Bundle löschte das Modul eines laufenden Laufs:** Der `finally`-Block des Deploy-Bundles entfernte `Deploy\.module` am Ende jeder Instanz. Startete während einer aktiven Wartung eine weitere Bundle-Instanz (z. B. im Konfigurationsmodus bei paralleler Erkennung), entfernte deren Ende den Modulordner des laufenden Prozesses; alle folgenden Schritte scheiterten mit `Import-Module ... WinMaintenance.psd1 wurde nicht geladen` (Lauf 27.12. 12:01 nach einem Skip bei „Spiele aktualisieren“). Jede Bundle-Sitzung schreibt jetzt einen Marker `.module\bundle-session-*.lock` mit ihrer Prozess-ID und entfernt ihn beim Ende; der Modulordner wird nur gelöscht, wenn keine andere aktive Sitzung (PID lebt) mehr existiert. Stale Marker werden bereinigt, bei Prüffehlern bleibt der Ordner konservativ erhalten.
+
+### Tests und Doku
+
+- Neuer Test in `WinMaintenance.Deploy.Tests.ps1`: aktive Fremdsitzung verhindert die Modul-Löschung, nach deren Ende wird das Modul entfernt; `README.md`, Manifest-ReleaseNotes und Deploy-Bundle 0.70.4 aktualisiert.
 
 ## 0.70.3 - 2026-12-27
 

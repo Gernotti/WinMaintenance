@@ -1717,7 +1717,10 @@ eigene Shell öffnet und der gesamte Lauf im ConPTY-Mitschnitt bleibt. In einer
 erhöhten Shell erbt das Kind den erhöhten Token direkt. `-Source Repo`
 (Standard) nutzt `Scripts\WinMaintenance.ps1`, `-Source Deploy` die
 Einzeldatei-Fassung `Deploy\WinMaintenance.ps1` mit Arbeitsverzeichnis
-`Deploy`.
+`Deploy`. Das Deploy-Bundle entpackt Modul und TUI nach `Deploy\.module` und
+entfernt diesen Ordner am Laufende nur, wenn keine andere aktive
+Bundle-Sitzung ihn noch nutzt (`bundle-session-*.lock`); ein paralleler Start
+im Konfigurationsmodus löscht damit nicht das Modul eines laufenden Laufs.
 
 Die ConPTY-Konsole startet standardmäßig in der aktuellen Fenstergröße
 (Rückfall 30 Zeilen × 120 Spalten) und folgt Fenster-Resizes live. Mit
