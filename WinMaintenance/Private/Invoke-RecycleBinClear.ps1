@@ -51,11 +51,22 @@
             -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput $outputPath -RedirectStandardError $errorPath
 
-        if ($recycleProcess.WaitForExit($TimeoutSeconds * 1000)) {
+        if ($null -ne $recycleProcess) {
+            # Windows PowerShell 5.1 liefert bei Start-Process -PassThru ohne
+            # vorherigen Handle-Zugriff nach WaitForExit einen leeren ExitCode
+            # ($null). Handle einmal oeffnen, damit ExitCode verfuegbar ist.
+            try { $null = $recycleProcess.Handle }
+            catch { Write-Verbose "Prozess-Handle nicht lesbar: $($_.Exception.Message)" }
+        }
+
+        if ($null -ne $recycleProcess -and $recycleProcess.WaitForExit($TimeoutSeconds * 1000)) {
             $exitCode = $recycleProcess.ExitCode
+            if ($null -eq $exitCode) { $exitCode = -1 }
         }
         else {
-            & taskkill.exe /PID $recycleProcess.Id /T /F *> $null
+            if ($null -ne $recycleProcess) {
+                & taskkill.exe /PID $recycleProcess.Id /T /F *> $null
+            }
             $exitCode = -1
             $timedOut = $true
         }

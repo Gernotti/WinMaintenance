@@ -117,6 +117,37 @@ Describe 'Write-MaintenanceProgress (zwei Balken)' {
             $script:ProgressState = $null
         }
 
+        It 'schliesst ohne aktiven Schritt nicht erneut ab (idempotentes CompleteStep)' {
+            Mock Write-Progress { }
+            $script:ProgressState = [pscustomobject]@{
+                Enabled = $true
+                TotalExpectedSeconds = 600
+                CompletedSeconds = 0
+                CurrentExpectedSeconds = 0
+                StepStart = $null
+                StepPercent = -1
+                StepName = ''
+                StepIndex = 0
+                StepCount = 3
+                CompletedStepNames = @('SFC')
+            }
+
+            $errorRecord = $null
+            try {
+                Write-MaintenanceProgress -CompleteStep
+                Write-MaintenanceProgress -CompleteStep
+            }
+            catch {
+                $errorRecord = $_
+            }
+
+            $errorRecord | Should -BeNullOrEmpty
+            Should -Invoke Write-Progress -Times 0 -Exactly
+            $script:ProgressState.CompletedSeconds | Should -Be 0
+            (@($script:ProgressState.CompletedStepNames) -join ',') | Should -Be 'SFC'
+            $script:ProgressState = $null
+        }
+
         It 'bewegt den Balken bei unbekanntem Verlauf mit der Zeitkurve' {
             Mock Write-Progress { }
             $script:ProgressState = [pscustomobject]@{

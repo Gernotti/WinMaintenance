@@ -404,6 +404,34 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
     }
 }
 
+Describe 'Invoke-RecycleBinClear' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest den ExitCode auch dann, wenn er unter PS 5.1 erst nach Handle-Zugriff verfuegbar ist' {
+            $script:recycleHandleRead = $false
+            $fakeProcess = [pscustomobject]@{ Id = 4711; HasExited = $true }
+            $fakeProcess | Add-Member -MemberType ScriptProperty -Name ExitCode -Value {
+                if ($script:recycleHandleRead) { 0 } else { $null }
+            }
+            $fakeProcess | Add-Member -MemberType ScriptProperty -Name Handle -Value {
+                $script:recycleHandleRead = $true
+                [IntPtr]::Zero
+            }
+            $fakeProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Milliseconds) return [bool]($Milliseconds -ge 0) }
+            Mock Start-Process { $fakeProcess }
+            Mock Get-CurrentPowerShellExecutable { [pscustomobject]@{ Path = 'powershell.exe' } }
+
+            $result = Invoke-RecycleBinClear -TimeoutSeconds 5
+
+            $script:recycleHandleRead | Should -Be $true
+            $result.ExitCode | Should -Be 0
+            $result.TimedOut | Should -Be $false
+            Remove-Variable -Name recycleHandleRead -Scope Script -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 Describe 'Get-RecycleBinState' {
 
     InModuleScope WinMaintenance {

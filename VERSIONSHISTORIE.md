@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 27. Dezember 2026 · Aktuelle Version: 0.71.0
+Stand: 28. Dezember 2026 · Aktuelle Version: 0.71.1
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.1 - 2026-12-28
+
+### Bugfixes aus Logauswertung 28.12.2026 (PS 5.1)
+
+- **Fortschritt: idempotentes `CompleteStep`:** `Write-MaintenanceProgress -CompleteStep` beendet sich bei leerem/whitespace Schrittnamen früh, statt `Write-Progress -Activity ''` aufzurufen. Unter Windows PowerShell 5.1 lehnt `Write-Progress` eine leere Activity ab; bei aktivem Schritt „Benutzereigene Skripte“ wurde der Store-Abschluss zuvor erst nach dem bereits abgeschlossenen Folgeschritt aufgerufen, sodass die Ausnahme über den Trap als `ScriptHalted` endete. Das Hauptskript schließt den Store-Fortschritt jetzt direkt nach dem Store-Schritt ab; der spätere Aufruf ist ein No-op. Damit endet der Lauf unter PS 5.1 wieder mit dem vorgesehenen Exit-Code, Konsolen-Zusammenfassung, Debug-Remote-Linux-Zeilen, Reboot-/Shutdown-Aktion und Diagnose-ZIP.
+- **Papierkorb: Exit-Code unter PS 5.1:** `Invoke-RecycleBinClear` öffnet nach `Start-Process -PassThru` vor `WaitForExit` das Prozess-Handle und sichert einen `$null`-ExitCode als `-1` ab. Windows PowerShell 5.1 lieferte sonst einen leeren Exit-Code (`Exit-Code ,` in den Logzeilen des Laufs 11:13).
+- **Tests:** neue Regressionstests für `CompleteStep` mit leerem Schrittnamen sowie für die ExitCode-Ermittlung nach Handle-Zugriff; Testlauf unter Windows PowerShell 5.1 und PowerShell 7.
+- **Version/Doku:** Manifest auf 0.71.1, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.1 aktualisiert.
 
 ## 0.71.0 - 2026-12-27
 

@@ -181,6 +181,13 @@
     }
 
     if ($CompleteStep) {
+        # Ohne aktiven Schritt gibt es nichts abzuschliessen. Der Aufruf muss
+        # idempotent sein: Write-Progress lehnt unter Windows PowerShell 5.1
+        # eine leere Activity ab (ParameterArgumentValidationErrorEmptyStringNotAllowed).
+        if ([string]::IsNullOrWhiteSpace($state.StepName)) {
+            return
+        }
+
         $elapsed = 0.0
         if ($null -ne $state.StepStart) {
             $elapsed = ([datetime]::UtcNow - [datetime]$state.StepStart).TotalSeconds

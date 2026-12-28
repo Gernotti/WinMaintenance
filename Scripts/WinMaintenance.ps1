@@ -4308,6 +4308,13 @@ try {
     # Abschlussmeldung der Store-Laufzeit zu.
     $storeStopwatch.Stop()
 
+    # Store-Fortschritt abschliessen, bevor der naechste Schritt
+    # ('Benutzereigene Skripte') den Fortschrittszustand uebernimmt. Der
+    # spaetere Aufruf nach der Zusammenfassung ist dann ein No-op.
+    if ($storeEnabled) {
+        & $module { Write-MaintenanceProgress -CompleteStep }
+    }
+
     # Aeusserer Abschlussmarker des Store-Schritts (die innere
     # 'Store-Aktualisierung' endet bereits im Kindprozess). Wurde der Schritt
     # vorab uebersprungen (TUI, 'n' oder Benutzerabbruch), ist das Ergebnis
