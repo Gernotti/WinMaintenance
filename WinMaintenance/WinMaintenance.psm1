@@ -4,7 +4,8 @@
     Root-Modul fuer WinMaintenance.
 
 .DESCRIPTION
-    Laedt alle Funktionen aus Private\ und Public\ per Dot-Sourcing und
+    Laedt alle Funktionen aus Private\ und Public\ gebuendelt in einem
+    Skriptblock (mit Rueckfall auf einzelne Dot-Source-Aufrufe) und
     exportiert ausschliesslich die Public-Funktionen. Die Dateinamen in
     Public\ muessen exakt dem Funktionsnamen entsprechen
     (z. B. Public\Invoke-SfcScan.ps1 -> function Invoke-SfcScan).
@@ -150,12 +151,48 @@ $privatePath = Join-Path -Path $PSScriptRoot -ChildPath 'Private'
 $private = @(Get-ChildItem -Path $privatePath -Filter '*.ps1' -ErrorAction SilentlyContinue)
 $public = @(Get-ChildItem -Path $publicPath  -Filter '*.ps1' -ErrorAction SilentlyContinue)
 
-foreach ($file in @($private + $public)) {
+# Die Funktionen aller Dateien werden in einem Durchgang geladen. Jede Datei
+# erhaelt dabei ihre eigene Pfadwurzel fuer $PSScriptRoot, weil der kombinierte
+# Skriptblock sonst den Modul- statt den Dateipfad sehen wuerde. Das spart den
+# Parser- und Session-State-Aufwand hunderter einzelner Dot-Source-Aufrufe.
+$scriptFiles = @($private + $public | Sort-Object FullName)
+$combinedSource = New-Object System.Text.StringBuilder
+$combinedReady = $true
+foreach ($file in $scriptFiles) {
     try {
-        . $file.FullName
+        $fileText = [IO.File]::ReadAllText($file.FullName)
+        if ($fileText.Length -gt 0 -and $fileText[0] -eq [char]0xFEFF) {
+            $fileText = $fileText.Substring(1)
+        }
+        $literalRoot = "'" + $file.DirectoryName.Replace("'", "''") + "'"
+        $fileText = $fileText.Replace('$PSScriptRoot', $literalRoot)
+        [void]$combinedSource.AppendLine($fileText)
     }
     catch {
+        $combinedReady = $false
         Write-Error -Message "Fehler beim Laden von '$($file.FullName)': $($_.Exception.Message)"
+    }
+}
+
+$combinedLoaded = $false
+if ($combinedReady -and $combinedSource.Length -gt 0) {
+    try {
+        . ([scriptblock]::Create($combinedSource.ToString()))
+        $combinedLoaded = $true
+    }
+    catch {
+        Write-Verbose "Gebuendeltes Modulladen fehlgeschlagen, Einzeldateien werden geladen: $($_.Exception.Message)"
+    }
+}
+
+if (-not $combinedLoaded) {
+    foreach ($file in $scriptFiles) {
+        try {
+            . $file.FullName
+        }
+        catch {
+            Write-Error -Message "Fehler beim Laden von '$($file.FullName)': $($_.Exception.Message)"
+        }
     }
 }
 

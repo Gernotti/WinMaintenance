@@ -2555,7 +2555,7 @@ Invoke-Pester -Path .\Tests
 .\Tools\Invoke-TestsParallel.ps1 -Engine All
 
 # Statische Analyse (einmalig: Install-Module PSScriptAnalyzer -Scope CurrentUser)
-# Kalt (oder mit -NoCache) rund 55-65 s, mit Datei-Cache rund 1-3 s.
+# Kalt (oder mit -NoCache) rund 30-35 s, mit Datei-Cache unter 1 s.
 .\Tools\Invoke-Lint.ps1
 
 # Lint-Cache ignorieren und alle Dateien neu analysieren
@@ -2575,9 +2575,14 @@ als Sicherheitsnetz.
 
 Der Lint-Cache liegt unter `%LOCALAPPDATA%\WinMaintenance\LintCache` und wird
 über Dateiinhalt, relativen Pfad, Einstellungen, PSScriptAnalyzer-Version und
-PowerShell-Engine invalidiert. Geänderte Dateien werden einzeln neu analysiert;
+PowerShell-Engine invalidiert. Die Einstellungsdatei wird einmal geladen und
+als Hashtable verwendet; alle Cache-Fehltreffer laufen in einem
+Pipeline-Aufruf und werden über `ScriptPath` den Dateien zugeordnet.
 `-NoCache` erzwingt einen vollständigen Lauf. `Reports\` und `Deploy\` werden
-nicht gelintet (lokale Auditartefakte bzw. generiertes Bundle).
+nicht gelintet (lokale Auditartefakte bzw. generiertes Bundle). `WinMaintenance.psm1`
+lädt alle Funktionen aus `Private\` und `Public\` gebündelt in einem Skriptblock
+und behält je Datei die `$PSScriptRoot`-Pfade bei; bei einem Ladefehler fällt es
+auf einzelne Dot-Source-Aufrufe zurück.
 
 Neue Funktionen kommen als eigene Datei nach `WinMaintenance\Public\<Verb-Noun>.ps1`
 und werden in `FunctionsToExport` im Manifest eingetragen.

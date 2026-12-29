@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.4
+Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.5
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.5 - 2026-12-29
+
+### Performance: Modulimport und kalter Lint-Lauf
+
+- **Gebündelter Modulimport:** `WinMaintenance\WinMaintenance.psm1` lädt alle Funktionen aus `Private\` und `Public\` in einem kombinierten Skriptblock statt per 277 einzelnem Dot-Sourcing; `$PSScriptRoot` wird je Datei durch ihren Verzeichnispfad ersetzt, sodass `Get-MaintenanceModuleVersion`, `Get-RequiredPesterVersion` und Diagnose-/Update-Funktionen unverändert funktionieren. Bei einem Ladefehler greift der Rückfall auf einzelne Dot-Source-Aufrufe. Gemessen: Modulimport 1,349 s → 0,162 s (PS 5.1, −88 %) und 1,572 s → 0,499 s (PS 7, −68 %); die parallele Pester-Suite sank durch die schnelleren Kindprozesse von 127,8 s/126,9 s auf 76,9 s/76,7 s.
+- **Lint-Einstellungen und Sammelaufruf:** `Tools\Invoke-Lint.ps1` lädt die Einstellungsdatei einmal als Hashtable und analysiert alle Cache-Fehltreffer in einem Pipeline-Aufruf (`Invoke-ScriptAnalyzer`), ordnet die Befunde über `ScriptPath` zu und schreibt den Datei-Cache unverändert fort. Gemessen: Kaltlauf PS 5.1 41,9 s → 32,6 s (−22 %), PS 7 im Lastvergleich etwa 4 % schneller; Cache-Lauf 1,871 s/1,659 s → 0,616 s/0,457 s.
+- **Tests:** Neuer Test für gebündelten Modulimport samt `$PSScriptRoot`-Pfaden (`WinMaintenance.Tests.ps1`) und ein Mehrdatei-Test für den Lint-Sammelaufruf und die Cache-Zuordnung (`WinMaintenance.LintCache.Tests.ps1`); 1332/1332 Tests in PS 5.1 und PS 7, PSScriptAnalyzer 0 Befunde, Deploy-Drift aktuell.
+- **Version/Doku:** Manifest auf 0.71.5, ReleaseNotes, `README.md`, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.5 aktualisiert.
 
 ## 0.71.4 - 2026-12-29
 

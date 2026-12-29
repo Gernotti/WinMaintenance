@@ -39,6 +39,21 @@ Describe 'Modulimport WinMaintenance' {
         { Import-Module $manifest -Force -ErrorAction Stop } | Should -Not -Throw
     }
 
+    It 'laedt gebuendelt und behaelt die PSScriptRoot-Pfade der Einzeldateien' {
+        Import-Module $manifest -Force -ErrorAction Stop
+        $expectedVersion = [string](Test-ModuleManifest -Path $manifest).Version
+        $values = & (Get-Module WinMaintenance) {
+            [pscustomobject]@{
+                ModuleVersion = Get-MaintenanceModuleVersion
+                PesterVersion = (Get-RequiredPesterVersion).ToString()
+                Exported = @(Get-Command -Module WinMaintenance).Count
+            }
+        }
+        $values.ModuleVersion | Should -Be $expectedVersion
+        $values.PesterVersion | Should -Be '6.3.0'
+        $values.Exported | Should -BeGreaterThan 0
+    }
+
     AfterAll {
         Remove-Module WinMaintenance -Force -ErrorAction SilentlyContinue
     }

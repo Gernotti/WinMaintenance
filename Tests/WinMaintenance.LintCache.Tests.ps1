@@ -48,4 +48,22 @@ Describe 'Lint-Cache (Invoke-Lint.ps1)' {
         $noCache = @(& $script:lintScript -Path $script:sourceRoot -CacheDirectory $script:cacheRoot -PassThru -NoCache)
         $noCache.Count | Should -Be 1
     }
+
+    It 'ordnet Befunde im Sammelaufruf der richtigen Datei zu und cached auch Dateien ohne Befund' -Skip:(-not (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue)) {
+        $multiRoot = Join-Path $script:testRoot 'multi'
+        $multiCache = Join-Path $script:testRoot 'multi-cache'
+        New-Item -ItemType Directory -Path $multiRoot -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $multiRoot 'good.ps1') -Value "function Test-Good { 'ok' }" -Encoding UTF8
+        Set-Content -LiteralPath (Join-Path $multiRoot 'bad.ps1') -Value "function Test-Bad {`r`n    `$unused = 1`r`n}" -Encoding UTF8
+
+        $first = @(& $script:lintScript -Path $multiRoot -CacheDirectory $multiCache -PassThru)
+        $first.Count | Should -Be 1
+        $first[0].RuleName | Should -Be 'PSUseDeclaredVarsMoreThanAssignments'
+        $first[0].ScriptName | Should -Be 'bad.ps1'
+        @(Get-ChildItem -LiteralPath $multiCache -Recurse -File -ErrorAction SilentlyContinue).Count | Should -Be 2
+
+        $second = @(& $script:lintScript -Path $multiRoot -CacheDirectory $multiCache -PassThru)
+        $second.Count | Should -Be 1
+        $second[0].ScriptName | Should -Be 'bad.ps1'
+    }
 }

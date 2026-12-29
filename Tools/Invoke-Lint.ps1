@@ -87,6 +87,31 @@ if ($null -eq (Get-Command Invoke-ScriptAnalyzer -ErrorAction SilentlyContinue))
     throw 'PSScriptAnalyzer ist nicht installiert (Install-Module PSScriptAnalyzer -Scope CurrentUser).'
 }
 
+# Die Einstellungsdatei einmal laden und als Hashtable an Invoke-ScriptAnalyzer
+# uebergeben. PSScriptAnalyzer liest und konvertiert einen Pfad sonst bei
+# jedem Aufruf neu; der Kaltlauf ueber hunderte Dateien war dadurch dominiert.
+$settingsInput = $Settings
+if (Test-Path -LiteralPath $Settings -PathType Leaf) {
+    if (Get-Command -Name 'Import-PowerShellDataFile' -ErrorAction SilentlyContinue) {
+        try {
+            $settingsInput = Import-PowerShellDataFile -LiteralPath $Settings -ErrorAction Stop
+        }
+        catch {
+            Write-Verbose "Einstellungsdatei konnte nicht vorgeladen werden: $($_.Exception.Message)"
+            $settingsInput = $Settings
+        }
+    }
+    else {
+        try {
+            $settingsInput = & ([scriptblock]::Create([IO.File]::ReadAllText($Settings)))
+        }
+        catch {
+            Write-Verbose "Einstellungsdatei konnte nicht vorgeladen werden: $($_.Exception.Message)"
+            $settingsInput = $Settings
+        }
+    }
+}
+
 $cacheFormat = 'v1'
 $analyzerModule = Get-Module -ListAvailable -Name PSScriptAnalyzer |
     Sort-Object Version -Descending |
@@ -151,7 +176,7 @@ $cacheMisses = 0
 $cacheActive = -not $Recurse -and -not $NoCache
 
 if ($Recurse) {
-    foreach ($finding in @(Invoke-ScriptAnalyzer -Path $Path -Recurse -Settings $Settings)) {
+    foreach ($finding in @(Invoke-ScriptAnalyzer -Path $Path -Recurse -Settings $settingsInput)) {
         $findings.Add($finding)
     }
 }
@@ -169,6 +194,7 @@ else {
     $contextHash = Get-TextHash ("$cacheFormat|$(Get-FileHashText -FilePath $Settings)|$analyzerVersion|$($PSVersionTable.PSEdition)|$($PSVersionTable.PSVersion)")
     $contextDirectory = Join-Path $CacheDirectory $contextHash
 
+    $entries = New-Object System.Collections.Generic.List[object]
     foreach ($file in $files) {
         $relativePath = $file.FullName
         if ($relativePath.StartsWith($repoRoot, [StringComparison]::OrdinalIgnoreCase)) {
@@ -178,15 +204,25 @@ else {
         $fileKey = Get-TextHash ("$fileHash|$relativePath")
         $cachePath = Join-Path $contextDirectory ($fileKey + '.json')
 
-        $loadedFromCache = $false
+        $entry = [pscustomobject]@{
+            File = $file
+            RelativePath = $relativePath
+            FileKey = $fileKey
+            CachePath = $cachePath
+            Hit = $false
+            Findings = @()
+        }
+
         if ($cacheActive -and (Test-Path -LiteralPath $cachePath -PathType Leaf)) {
             try {
                 $cached = [IO.File]::ReadAllText($cachePath) | ConvertFrom-Json
                 if ($cached.Format -eq $cacheFormat -and [string]$cached.FileKey -eq $fileKey) {
-                    foreach ($entry in @($cached.Findings)) {
-                        $findings.Add((ConvertFrom-LintCacheEntry -Entry $entry -ScriptName $file.Name))
+                    $cachedFindings = New-Object System.Collections.Generic.List[object]
+                    foreach ($cachedEntry in @($cached.Findings)) {
+                        $cachedFindings.Add((ConvertFrom-LintCacheEntry -Entry $cachedEntry -ScriptName $file.Name))
                     }
-                    $loadedFromCache = $true
+                    $entry.Findings = $cachedFindings.ToArray()
+                    $entry.Hit = $true
                     $cacheHits++
                 }
             }
@@ -196,29 +232,71 @@ else {
             }
         }
 
-        if (-not $loadedFromCache) {
-            $fileFindings = @(Invoke-ScriptAnalyzer -Path $file.FullName -Settings $Settings)
-            foreach ($finding in $fileFindings) {
-                $findings.Add($finding)
+        $entries.Add($entry)
+    }
+
+    $missEntries = @($entries | Where-Object { -not $_.Hit })
+    $cacheMisses = $missEntries.Count
+
+    if ($missEntries.Count -gt 0) {
+        $missByPath = @{}
+        foreach ($entry in $missEntries) {
+            $missByPath[[IO.Path]::GetFullPath($entry.File.FullName)] = New-Object System.Collections.Generic.List[object]
+        }
+
+        # Alle fehlenden Dateien in einem Pipeline-Aufruf analysieren. Der
+        # fruehere Aufruf je Datei kostete je Datei Cmdlet- und
+        # Einstellungs-Setup; die Zuordnung erfolgt ueber ScriptPath.
+        $missPaths = @($missEntries | ForEach-Object { $_.File.FullName })
+        $missFindings = @()
+        if ($missPaths.Count -eq 1) {
+            $missFindings = @(Invoke-ScriptAnalyzer -Path $missPaths[0] -Settings $settingsInput)
+        }
+        else {
+            $missFindings = @($missPaths | Invoke-ScriptAnalyzer -Settings $settingsInput)
+        }
+
+        foreach ($found in $missFindings) {
+            $foundPath = ''
+            if ($null -ne $found.PSObject.Properties['ScriptPath']) {
+                $foundPath = [string]$found.ScriptPath
             }
-            $cacheMisses++
+            if (-not [string]::IsNullOrWhiteSpace($foundPath)) {
+                $normalizedPath = [IO.Path]::GetFullPath($foundPath)
+                if ($missByPath.ContainsKey($normalizedPath)) {
+                    $missByPath[$normalizedPath].Add($found)
+                    continue
+                }
+            }
+            $findings.Add($found)
+        }
+
+        foreach ($entry in $missEntries) {
+            $normalizedPath = [IO.Path]::GetFullPath($entry.File.FullName)
+            $entry.Findings = $missByPath[$normalizedPath].ToArray()
 
             if ($cacheActive) {
                 try {
-                    $entry = [pscustomobject]@{
+                    $cacheEntry = [pscustomobject]@{
                         Format = $cacheFormat
-                        FileKey = $fileKey
-                        Findings = @($fileFindings | ForEach-Object { ConvertTo-LintCacheEntry -Finding $_ })
+                        FileKey = $entry.FileKey
+                        Findings = @($entry.Findings | ForEach-Object { ConvertTo-LintCacheEntry -Finding $_ })
                     }
                     New-Item -ItemType Directory -Path $contextDirectory -Force | Out-Null
-                    $tempPath = $cachePath + '.' + $PID + '.tmp'
-                    [IO.File]::WriteAllText($tempPath, ($entry | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
-                    Move-Item -LiteralPath $tempPath -Destination $cachePath -Force
+                    $tempPath = $entry.CachePath + '.' + $PID + '.tmp'
+                    [IO.File]::WriteAllText($tempPath, ($cacheEntry | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+                    Move-Item -LiteralPath $tempPath -Destination $entry.CachePath -Force
                 }
                 catch {
                     Write-Verbose "Lint-Cache konnte nicht geschrieben werden: $($_.Exception.Message)"
                 }
             }
+        }
+    }
+
+    foreach ($entry in $entries) {
+        foreach ($finding in @($entry.Findings)) {
+            $findings.Add($finding)
         }
     }
 
