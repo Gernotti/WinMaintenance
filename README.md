@@ -356,7 +356,9 @@ reduziert. Meldet ein Werkzeug dieselbe Zeile direkt hintereinander doppelt
 einmal im Log; gleichlautende Zeilen mit anderem Inhalt dazwischen bleiben
 erhalten. Die Defender-Abschnitte enthalten ein kurzes Ergebnis, die letzte
 Zeile ist der Abschnitt `Zusammenfassung`. Jeder Schritt endet mit einer
-Abschlusszeile, z. B.
+Abschlusszeile; auch die zusammengeführten Hauptschritte #13 und #15 schreiben
+eine eigene Abschnittsüberschrift und Abschlusszeile samt Start-/Abschlussereignis,
+zwischen denen die Abschnitte ihrer Unterpunkte stehen. Beispiel:
 `=== Datentraegerbereinigung erledigt nach 00:01:14.5 | 2026-11-03 09:35:42 ===`.
 Übersprungene Schritte oder Unterpunkte stehen als
 `=== <Name> uebersprungen | … ===` (z. B. `Windows-Updates`) mit

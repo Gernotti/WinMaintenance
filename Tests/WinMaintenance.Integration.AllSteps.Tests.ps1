@@ -30,10 +30,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
             (($ids | Where-Object { $_ -eq '1001' }) | Measure-Object).Count   | Should -Be 1
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 25
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count   | Should -Be 27
             # Abschluss (1) oder uebersprungen/abgebrochen (2)
-            # 26 gestartet; SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 29
+            # 27 gestartet (inkl. Linux-Systeme und AV- und Spyware-Definitionen);
+            # SFC 2, WSL und Testkontext Remote Linux zusaetzlich als uebersprungen.
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count   | Should -Be 31
             (($ids | Where-Object { $_ -eq '1999' }) | Measure-Object).Count   | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
@@ -63,9 +64,11 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                 'Benutzerdefinierte Verzeichnisse',
                 'Entwickler-Caches leeren',
                 'DISM WinSxS-Bereinigung',
+                'Linux-Systeme aktualisieren',
                 'VirtualBox-Update',
                 'Defragmentierung',
                 'Retrim: C: (SSD)',
+                'AV- und Spyware-Definitionen',
                 'Defender Update + Schnellscan',
                 'Defender Update: Signaturupdate',
                 'Spybot-Update',
@@ -90,12 +93,14 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
                     'Bloatware deinstallieren',
                     'MiKTeX/LaTeX Update',
                     'Java-Updates',
+                    'Linux-Systeme aktualisieren',
                     'VirtualBox-Update',
                     'CLI-Tools aktualisieren',
                     'Conda Update (Python)',
                     'Conda Environment: TestEnv',
                     'Benutzerdefinierte Verzeichnisse',
                     'Entwickler-Caches leeren',
+                    'AV- und Spyware-Definitionen',
                     'Defender Update: Signaturupdate',
                     'Defender Update: Schnellscan',
                     'Windows Update',
@@ -115,6 +120,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 (Integration)' {
             $logContent | Should -Match '=== Bloatware deinstallieren erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== Datentraegerbereinigung erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             $logContent | Should -Match '=== SFC ScanNow erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should -Match '=== Linux-Systeme aktualisieren erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
+            $logContent | Should -Match '=== AV- und Spyware-Definitionen erledigt nach \d{2}:\d{2}:\d{2}\.\d \|'
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\user-temp\user.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\windows-temp\win.tmp')) | Should -Be $false
             (Test-Path -LiteralPath (Join-Path $sandboxPath 'temp-root\system-temp\sys.tmp')) | Should -Be $false

@@ -39,6 +39,8 @@ Describe 'Gesamtskript Scripts\WinMaintenance.ps1 -AllSteps (Integration)' {
                     'CLI-Tools aktualisieren',
                     'Datentraegerbereinigung',
                     'Entwickler-Caches leeren',
+                    'Linux-Systeme aktualisieren',
+                    'AV- und Spyware-Definitionen',
                     'Defender Update + Schnellscan',
                     'Defender Update: Signaturupdate',
                     'Spybot-Update',

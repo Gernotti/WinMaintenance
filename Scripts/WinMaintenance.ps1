@@ -2827,7 +2827,8 @@ function Invoke-MaintenanceStep {
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
 Import-Module '$escapedModulePath' -Force
-& (Get-Module -Name 'WinMaintenance') { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
+`$maintenanceModule = Get-Module -Name 'WinMaintenance'
+& $maintenanceModule { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
 $preludeText
 try {
     & {
@@ -3864,6 +3865,11 @@ if ($script:stepEnabled['LinuxSystems'] -and ($script:linuxRunVirtualBox -or $sc
         if ($script:remoteLinuxRPi5) { $linuxSubSteps += 'docker' }
     }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Linux-Systeme aktualisieren' -StepExitCode 13 -WatchdogMinutes $script:stepTimeout['LinuxSystems'] -SubStepNames $linuxSubSteps -Action {
+        $linuxMainWatch = & $maintenanceModule {
+            param($Name, $StepId)
+            Write-MaintenanceLogSection -Name $Name | Out-Null
+            Start-MaintenanceStep -Name $Name -StepId $StepId
+        } 'Linux-Systeme aktualisieren' 13
         $linuxFailedParts = @()
         $linuxFailureMessages = @()
         if ($script:linuxRunVirtualBox) {
@@ -3904,6 +3910,10 @@ if ($script:stepEnabled['LinuxSystems'] -and ($script:linuxRunVirtualBox -or $sc
             $linuxFailureException.Data['MaintenanceFailureParts'] = @($linuxFailedParts)
             throw $linuxFailureException
         }
+        & $maintenanceModule {
+            param($Name, $StepId, $Watch)
+            Complete-MaintenanceStep -Name $Name -StepId $StepId -Stopwatch $Watch
+        } 'Linux-Systeme aktualisieren' 13 $linuxMainWatch
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {
@@ -3962,6 +3972,11 @@ if ($script:stepEnabled['AvDefinitions'] -and ($avDefenderEnabled -or $avSpybotE
     if ($script:spybotUpdate) { $avSubSteps += 'Spybot: Signaturupdate' }
     if ($script:spybotScan) { $avSubSteps += 'Spybot: Scan' }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'AV- und Spyware-Definitionen' -StepExitCode 15 -WatchdogMinutes $script:stepTimeout['AvDefinitions'] -SubStepNames $avSubSteps -Action {
+        $avMainWatch = & $maintenanceModule {
+            param($Name, $StepId)
+            Write-MaintenanceLogSection -Name $Name | Out-Null
+            Start-MaintenanceStep -Name $Name -StepId $StepId
+        } 'AV- und Spyware-Definitionen' 15
         $avFailedParts = @()
         $avFailureMessages = @()
         if ($script:defenderSignatures -or $script:defenderQuickScan) {
@@ -3994,6 +4009,10 @@ if ($script:stepEnabled['AvDefinitions'] -and ($avDefenderEnabled -or $avSpybotE
             $avFailureException.Data['MaintenanceFailureParts'] = @($avFailedParts)
             throw $avFailureException
         }
+        & $maintenanceModule {
+            param($Name, $StepId, $Watch)
+            Complete-MaintenanceStep -Name $Name -StepId $StepId -Stopwatch $Watch
+        } 'AV- und Spyware-Definitionen' 15 $avMainWatch
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
 } else {

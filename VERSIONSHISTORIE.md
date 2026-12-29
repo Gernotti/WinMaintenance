@@ -1,9 +1,17 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.2
+Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.3
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.3 - 2026-12-29
+
+### Logauswertung: Hauptschritte 13 und 15 vollständig protokolliert
+
+- **Linux-Systeme aktualisieren (#13) und AV- und Spyware-Definitionen (#15):** Die zusammengeführten Hauptschritte schreiben im Tageslog wieder eine eigene Abschnittsüberschrift (`=== Linux-Systeme aktualisieren | … ===` bzw. `=== AV- und Spyware-Definitionen | … ===`), ein Startereignis (11300/11500), ein Abschlussereignis (11301/11501) und eine Abschlusszeile (`=== … erledigt nach … | … ===`). Bisher entstanden nur die Abschnitte und Ereignisse der Unterpunkte; die Hauptschritte waren im Tageslog und EventLog nicht als eigene Schritte erkennbar.
+- **Tests:** Integrationstests prüfen die angepasste Ereignisanzahl und -reihenfolge sowie die neuen Abschnitts- und Abschlusszeilen in `WinMaintenance.Integration.AllSteps.Tests.ps1`, `WinMaintenance.Integration.AllStepsOptions.Tests.ps1`, `WinMaintenance.Integration.HddDefrag.Tests.ps1`, `WinMaintenance.Integration.Servicing.Tests.ps1` und `WinMaintenance.Integration.SfcFailure.Tests.ps1`.
+- **Version/Doku:** Manifest auf 0.71.3, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.3 aktualisiert.
 
 ## 0.71.2 - 2026-12-29
 

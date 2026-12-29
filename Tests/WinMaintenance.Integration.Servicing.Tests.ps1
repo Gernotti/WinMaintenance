@@ -29,12 +29,13 @@ Describe 'Servicing-Sperre (Integration)' {
             $ids = @($rows | ForEach-Object { (($_ -split '\|')[0]) })
             $types = @($rows | ForEach-Object { (($_ -split '\|')[1]) })
 
-            # 23 gestartete Schritte; Abschluss- und Uebersprung-Ereignisse
+            # 24 gestartete Schritte (inkl. Linux-Systeme und AV- und
+            # Spyware-Definitionen); Abschluss- und Uebersprung-Ereignisse
             # zusaetzlich fuer SFC, DISM, SFC 2, WinSxS, WSL und Remote Linux (TUI).
             $startIds = Get-StepEventIdSet -Offset 0
             $completeIds = @(Get-StepEventIdSet -Offset 1) + @(Get-StepEventIdSet -Offset 2)
-            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 22
-            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 29
+            (($ids | Where-Object { $startIds -contains $_ }) | Measure-Object).Count | Should -Be 24
+            (($ids | Where-Object { $completeIds -contains $_ }) | Measure-Object).Count | Should -Be 31
             (($ids | Where-Object { $_ -eq '2018' }) | Measure-Object).Count | Should -Be 1
             (($types | Where-Object { $_ -eq 'Error' }) | Measure-Object).Count | Should -Be 0
 
