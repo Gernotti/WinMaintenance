@@ -2826,11 +2826,11 @@ function Invoke-MaintenanceStep {
 
     $childScript = @"
 `$ErrorActionPreference = 'Stop'
-Import-Module '$escapedModulePath' -Force
-`$maintenanceModule = Get-Module -Name 'WinMaintenance'
-& $maintenanceModule { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
-$preludeText
 try {
+    Import-Module '$escapedModulePath' -Force
+    `$maintenanceModule = Get-Module -Name 'WinMaintenance'
+    & `$maintenanceModule { param(`$LogPath) `$script:MaintenanceLogFile = `$LogPath } '$escapedLogPath'
+$preludeText
     & {
 $($Action.ToString())
     } | Out-Null

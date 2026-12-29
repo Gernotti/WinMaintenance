@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.3
+Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.4
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.4 - 2026-12-29
+
+### Hotfix: Watchdog-Kindskript nach 0.71.3
+
+- **Regression aus 0.71.3:** In der Kindskript-Vorlage in `Scripts\WinMaintenance.ps1` wird `$maintenanceModule` jetzt korrekt escapt (`` & `$maintenanceModule ``). Zuvor expandierte der doppelt gequotete Here-String den Ausdruck zu `& WinMaintenance`; jeder Schritt im Watchdog-Kindprozess scheiterte sofort mit „Begriff WinMaintenance nicht erkannt“, erzeugte einen Diagnoseabschnitt und der Lauf endete nach Benutzerabbruch mit Exit-Code 97.
+- **UTF-8-Fehlerausgabe:** `Import-Module`, Modulvariable, Logpfad-Zuweisung und Prelude stehen jetzt im `try`-Block des Kindskripts. Frühe Fehler durchlaufen damit den UTF-8-`catch`; die zuvor in Tageslog und `schritt-ausgabe.txt` entstandenen `U+FFFD`-Ersatzzeichen („ausführbaren“, „Prüfen“) werden vermieden.
+- **Regressionstest:** `WinMaintenance.ActionPrelude.Tests.ps1` prüft, dass die Kindskript-Vorlage den escapten Modulaufruf enthält und alle Setup-Schritte nach `try {` liegen.
+- **Version/Doku:** Manifest auf 0.71.4, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.4 aktualisiert.
 
 ## 0.71.3 - 2026-12-29
 

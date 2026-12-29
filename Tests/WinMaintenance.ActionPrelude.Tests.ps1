@@ -144,6 +144,29 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
         $skript | Should -Match 'Import-Module ''\$escapedModulePath'' -Force'
     }
 
+    It 'erzeugt das Kindskript mit escaptem Modulaufruf und Setup im try-Block' {
+        # Regression 0.71.3: Der unescapte Ausdruck '& $maintenanceModule' wurde
+        # beim Expandieren des Here-Strings zu '& WinMaintenance' und liess
+        # jeden Schritt im Watchdog-Kindprozess sofort scheitern. Fruehe Fehler
+        # ausserhalb des try-Blocks erzeugten zudem U+FFFD in der Ausgabe.
+        $skript = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $startMarker = '$childScript = @"'
+        $start = $skript.IndexOf($startMarker)
+        $start | Should -BeGreaterThan 0
+        $end = $skript.IndexOf("`n`"@", $start)
+        $end | Should -BeGreaterThan $start
+        $template = $skript.Substring($start, $end - $start)
+
+        $template.Contains('& `$maintenanceModule { param(`$LogPath)') | Should -Be $true
+        $template.Contains('& $maintenanceModule {') | Should -Be $false
+        $tryIndex = $template.IndexOf('try {')
+        $tryIndex | Should -BeGreaterThan 0
+        $tryIndex | Should -BeLessThan $template.IndexOf("Import-Module '`$escapedModulePath' -Force")
+        $tryIndex | Should -BeLessThan $template.IndexOf('`$maintenanceModule = Get-Module -Name ''WinMaintenance''')
+        $tryIndex | Should -BeLessThan $template.IndexOf('$preludeText')
+        $tryIndex | Should -BeLessThan $template.IndexOf('[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)')
+    }
+
     It 'ruft private Modulfunktionen nur im Modulkontext auf' {
         # Das Wartungsskript sieht nur exportierte Funktionen. Private Helfer
         # (Private\*.ps1) sind ausschliesslich ueber '& $maintenanceModule { ... }'
