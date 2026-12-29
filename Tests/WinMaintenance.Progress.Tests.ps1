@@ -605,6 +605,14 @@ Describe 'Fortschrittszaehlung des Gesamtskripts' {
         $skript | Should -Match '(?s)if \(\$storeEnabled\) \{\s+Write-Host "`n>>> Starte: Microsoft Store Updates'
         $skript.Contains('Microsoft Store Updates uebersprungen (TUI).') | Should -Be $true
     }
+
+    It 'gibt den Store-Abschluss vor den benutzereigenen Skripten aus' {
+        $storeCompletionCall = $skript.IndexOf('& $storeCompletionWriter')
+        $userScriptsSection = $skript.LastIndexOf('# 18. Benutzereigene Skripte')
+        ($storeCompletionCall -ge 0) | Should -Be $true
+        ($userScriptsSection -gt $storeCompletionCall) | Should -Be $true
+        $skript | Should -Match '(?s)if \(\$storeEnabled -and -not \$storeConsoleReported\) \{\s+& \$storeCompletionWriter\s+\$storeConsoleReported = \$true\s+\}\s+# ={10,}\s+# 18\. Benutzereigene Skripte'
+    }
 }
 
 Describe 'Get-MaintenanceProgressVisualStyle' {

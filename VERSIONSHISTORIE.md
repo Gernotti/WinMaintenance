@@ -1,9 +1,17 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.5
+Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.6
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.6 - 2026-12-29
+
+### Logkonsistenz: Store-Abschluss vor benutzereigenen Skripten
+
+- **Reihenfolge in der Konsole:** Die Abschlussmeldung des Schritts „Microsoft Store Updates“ erscheint jetzt vor „Benutzereigene Skripte“ und vor der Zusammenfassung; zuvor wurde sie erst nach der Zusammenfassung ausgegeben. Im ConPTY-Mitschnitt `WinMaintenance-ConPTY_2026-12-29_11-59.log` stand `Microsoft Store Updates in 58.5 Sekunden abgeschlossen, Exit-Code = 0` um 12:44:17.243 hinter „Benutzereigene Skripte“ (12:44:11.108), während Tageslog und EventLog den Store-Abschluss um 12:44:02 verbuchen. Die Konsolenausgabe folgt damit Tageslog und EventLog; Fehlerpfade holen die Meldung weiterhin nach.
+- **Tests:** Neuer Regressionstest in `WinMaintenance.Progress.Tests.ps1` prüft, dass der Store-Abschluss vor dem Abschnitt „18. Benutzereigene Skripte“ ausgegeben wird.
+- **Version/Doku:** Manifest auf 0.71.6, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.6 aktualisiert.
 
 ## 0.71.5 - 2026-12-29
 

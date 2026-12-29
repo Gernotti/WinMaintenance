@@ -4105,6 +4105,7 @@ $storeEnabled = [bool]$script:stepEnabled['Store']
 $storeUserSkip = $false
 $storeSkipReason = ''
 $storeOutcomeWritten = $false
+$storeConsoleReported = $false
 
 # Benutzerabbruch: uebergeordneter Exit-Code 97 (Bereich 97 abwaerts), und
 # der letzte Schritt (Store) entfaellt ebenfalls.
@@ -4259,6 +4260,21 @@ else {
 $summary = $null
 $storeExitCode = 16
 $summarySeconds = $null
+
+# Konsolenabschluss des Store-Schritts. Im normalen Ablauf erscheint er vor
+# 'Benutzereigene Skripte' und der Zusammenfassung, damit Konsole, Tageslog
+# und EventLog dieselbe Reihenfolge zeigen. Fehlerpfade holen ihn nach.
+$storeCompletionWriter = {
+    $storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
+    if ($storeUserSkip) {
+        Write-Host "Microsoft Store Updates uebersprungen nach $storeSeconds Sekunden; die Wartung wird abgeschlossen." -ForegroundColor Yellow
+    }
+    else {
+        $storeColor = if ($storeExitCode -eq 0) { 'Green' } else { 'Red' }
+        Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
+    }
+}
+
 try {
     # Watchdog fuer den Store-Schritt: maximal 4 Minuten (Vorgabe aus IDEAS.md),
     # mit Unteroption 10 Minuten.
@@ -4365,6 +4381,11 @@ try {
             Write-MaintenanceStepResult -Name 'Microsoft Store Updates' -Status $storeOuterStatus -Reason $storeOuterReason
         }
         $storeOutcomeWritten = $true
+    }
+
+    if ($storeEnabled -and -not $storeConsoleReported) {
+        & $storeCompletionWriter
+        $storeConsoleReported = $true
     }
 
     # ============================================================
@@ -4533,20 +4554,11 @@ finally {
     Remove-Item -LiteralPath $userContextDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-$storeSeconds = [math]::Round($storeStopwatch.Elapsed.TotalSeconds, 1)
 if ($storeEnabled) {
     & $module { Write-MaintenanceProgress -CompleteStep }
-    if ($storeUserSkip) {
-        Write-Host "Microsoft Store Updates uebersprungen nach $storeSeconds Sekunden; die Wartung wird abgeschlossen." -ForegroundColor Yellow
-    }
-    else {
-        if ($storeExitCode -eq 0) {
-            $storeColor = 'Green'
-        }
-        else {
-            $storeColor = 'Red'
-        }
-        Write-Host "Microsoft Store Updates in $storeSeconds Sekunden abgeschlossen, Exit-Code = $storeExitCode" -ForegroundColor $storeColor
+    if (-not $storeConsoleReported) {
+        & $storeCompletionWriter
+        $storeConsoleReported = $true
     }
 }
 
