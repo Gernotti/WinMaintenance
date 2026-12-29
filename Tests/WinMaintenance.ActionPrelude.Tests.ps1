@@ -167,6 +167,104 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
         $tryIndex | Should -BeLessThan $template.IndexOf('[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding(`$false)')
     }
 
+    It 'fuehrt die expandierte Kindskript-Vorlage als separaten Prozess erfolgreich und mit UTF-8-Fehlertext aus' {
+        # Zusaetzlich zur statischen Pruefung wird hier die echte Vorlage aus
+        # Invoke-MaintenanceStep expandiert und als eigener Prozess gestartet.
+        # Das deckt den Watchdog-Kindprozesspfad ab, den die Integrationstests
+        # mit WINMAINTENANCE_TEST_CONTEXT=Current nicht durchlaufen.
+        $skriptPfad = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($skriptPfad, [ref]$tokens, [ref]$errors)
+        $childScriptAssignment = $ast.Find({
+                param($Node)
+                $Node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $Node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                $Node.Left.VariablePath.UserPath -eq 'childScript'
+            }, $true)
+        ($null -ne $childScriptAssignment) | Should -Be $true
+        $template = [scriptblock]::Create($childScriptAssignment.Right.Extent.Text)
+
+        $render = {
+            param($ModulePath, $LogPath, $ActionText, $MarkerPath, $FailureMarkerText)
+            # Die Variablennamen werden im expandierten Here-String verwendet und
+            # daher per Set-Variable im lokalen Scope bereitgestellt.
+            $templateValues = @{
+                escapedModulePath = $ModulePath
+                escapedLogPath = $LogPath
+                preludeText = ''
+                escapedActionDoneMarkerPath = $MarkerPath
+                failureMarker = $FailureMarkerText
+                Action = [scriptblock]::Create($ActionText)
+            }
+            foreach ($entry in $templateValues.GetEnumerator()) {
+                Set-Variable -Name $entry.Key -Value $entry.Value -Scope Local
+            }
+            & $template
+        }
+
+        $tempDir = Join-Path ([IO.Path]::GetTempPath()) ('wmint_childscript_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+        $enginePath = (Get-Process -Id $PID).Path
+        $manifestPath = Join-Path $repoRoot 'WinMaintenance\WinMaintenance.psd1'
+
+        $runTemplate = {
+            param($Name, $ModulePath, $ActionText, $FailureMarkerText)
+            $scriptPath = Join-Path $tempDir ($Name + '.ps1')
+            $markerPath = Join-Path $tempDir ($Name + '.done')
+            $logPath = Join-Path $tempDir ($Name + '.log')
+            $scriptText = & $render $ModulePath $logPath $ActionText $markerPath $FailureMarkerText
+            [IO.File]::WriteAllText($scriptPath, $scriptText, (New-Object Text.UTF8Encoding $true))
+
+            $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+            $startInfo.FileName = $enginePath
+            $startInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`""
+            $startInfo.UseShellExecute = $false
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+            $startInfo.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            $startInfo.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+            $startInfo.WorkingDirectory = $tempDir
+            $process = [System.Diagnostics.Process]::Start($startInfo)
+            $stderr = $process.StandardError.ReadToEnd()
+            $stdout = $process.StandardOutput.ReadToEnd()
+            $process.WaitForExit()
+            $exitCode = $process.ExitCode
+            $process.Dispose()
+            $marker = if (Test-Path -LiteralPath $markerPath) { Get-Content -LiteralPath $markerPath -Raw } else { '' }
+            return [pscustomobject]@{
+                ExitCode = $exitCode
+                StdOut = $stdout
+                StdErr = $stderr
+                Marker = $marker
+                ScriptText = $scriptText
+            }
+        }
+
+        try {
+            $success = & $runTemplate 'success' $manifestPath "'child-ok'" '__WMINT_FAIL__'
+            $success.ScriptText | Should -Match '& \$maintenanceModule \{'
+            $success.ScriptText | Should -Not -Match '& WinMaintenance \{'
+            $success.ExitCode | Should -Be 0
+            $success.StdErr | Should -BeNullOrEmpty
+            $success.Marker | Should -Be 'ok'
+
+            $failure = & $runTemplate 'failure' $manifestPath "throw 'Kindfehler: ausführbaren Prüfen'" '__WMINT_FAIL__'
+            $failure.ExitCode | Should -Be 1
+            $failure.StdErr | Should -Match ([regex]::Escape('__WMINT_FAIL__Kindfehler: ausführbaren Prüfen'))
+            $failure.StdErr.Contains([char]0xFFFD) | Should -Be $false
+            $failure.StdErr | Should -Not -Match 'Ã¤|Ã¶|Ã¼|ÃŸ'
+
+            $early = & $runTemplate 'early' (Join-Path $tempDir 'fehlt\WinMaintenance.psd1') "'child-ok'" '__WMINT_EARLY__'
+            $early.ExitCode | Should -Be 1
+            $early.StdErr | Should -Match '__WMINT_EARLY__'
+            $early.StdErr.Contains([char]0xFFFD) | Should -Be $false
+        }
+        finally {
+            Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'ruft private Modulfunktionen nur im Modulkontext auf' {
         # Das Wartungsskript sieht nur exportierte Funktionen. Private Helfer
         # (Private\*.ps1) sind ausschliesslich ueber '& $maintenanceModule { ... }'

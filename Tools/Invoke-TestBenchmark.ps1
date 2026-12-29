@@ -161,7 +161,8 @@ function Format-BenchmarkRecord {
         [string]$File,
         [string]$Test,
         [double]$Seconds,
-        [string]$Result
+        [string]$Result,
+        [string]$Message = ''
     )
     return [pscustomobject]@{
         Engine = $Engine
@@ -171,6 +172,7 @@ function Format-BenchmarkRecord {
         Test = $Test
         Seconds = ConvertTo-SecondsText -Seconds $Seconds
         Result = $Result
+        Message = $Message
     }
 }
 
@@ -569,8 +571,9 @@ foreach ($row in $measureRows) {
     $secondsText = [string]$row.Seconds
     $secondsValue = 0.0
     [void][double]::TryParse($secondsText, [Globalization.NumberStyles]::Float, $invariant, [ref]$secondsValue)
+    $rowMessage = if ($null -ne $row.PSObject.Properties['Message']) { [string]$row.Message } else { '' }
     $allRecords.Add((Format-BenchmarkRecord -Engine ([string]$row.Engine) -Phase ([string]$row.Phase) -Area ([string]$row.Area) `
-                -File ([string]$row.File) -Test ([string]$row.Test) -Seconds $secondsValue -Result ([string]$row.Result)))
+                -File ([string]$row.File) -Test ([string]$row.Test) -Seconds $secondsValue -Result ([string]$row.Result) -Message $rowMessage))
 }
 foreach ($record in $suiteRecords) { $allRecords.Add($record) }
 $allRecords.Add((Format-BenchmarkRecord -Engine 'Deploy' -Phase 'deploy-check' -Area 'deploy' -File 'Build\Build-Deploy.ps1' `

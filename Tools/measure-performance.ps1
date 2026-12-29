@@ -132,7 +132,8 @@ function ConvertTo-MeasurementRecord {
         [string]$File,
         [string]$Test,
         [double]$Seconds,
-        [string]$Result
+        [string]$Result,
+        [string]$Message = ''
     )
     return [pscustomobject]@{
         Engine = $script:engineName
@@ -142,7 +143,47 @@ function ConvertTo-MeasurementRecord {
         Test = $Test
         Seconds = [Math]::Round($Seconds, 3)
         Result = $Result
+        Message = $Message
     }
+}
+
+function Get-TestFailureMessage {
+    param($Test)
+
+    $resultText = [string]$Test.Result
+    if ($resultText -in @('Passed', 'Skipped')) { return '' }
+
+    $messages = New-Object System.Collections.Generic.List[string]
+    foreach ($item in @($Test.ErrorRecord)) {
+        if ($null -eq $item) { continue }
+        $message = ''
+        if ($item -is [System.Management.Automation.ErrorRecord] -and $null -ne $item.Exception) {
+            $message = [string]$item.Exception.Message
+        }
+        elseif ($null -ne $item.PSObject.Properties['Exception'] -and $null -ne $item.Exception) {
+            $message = [string]$item.Exception.Message
+        }
+        elseif ($null -ne $item.PSObject.Properties['Message']) {
+            $message = [string]$item.Message
+        }
+        else {
+            $message = [string]$item
+        }
+        if (-not [string]::IsNullOrWhiteSpace($message)) {
+            $messages.Add($message.Trim())
+        }
+    }
+
+    if ($messages.Count -eq 0 -and $null -ne $Test.PSObject.Properties['Reason'] -and -not [string]::IsNullOrWhiteSpace([string]$Test.Reason)) {
+        $messages.Add(([string]$Test.Reason).Trim())
+    }
+
+    $text = ($messages -join ' | ') -replace '\s+', ' '
+    $text = $text.Trim()
+    if ($text.Length -gt 2000) {
+        $text = $text.Substring(0, 2000) + '...'
+    }
+    return $text
 }
 
 function Get-TestResultRecord {
@@ -152,9 +193,10 @@ function Get-TestResultRecord {
         $Test
     )
     $describe = if ($Test.Block) { $Test.Block.Name } else { '' }
+    $failureMessage = Get-TestFailureMessage -Test $Test
     return ConvertTo-MeasurementRecord -Phase $Phase -Area 'test' -File $File `
         -Test ('{0} > {1}' -f $describe, $Test.Name) `
-        -Seconds ([TimeSpan]$Test.Duration).TotalSeconds -Result ([string]$Test.Result)
+        -Seconds ([TimeSpan]$Test.Duration).TotalSeconds -Result ([string]$Test.Result) -Message $failureMessage
 }
 
 function Invoke-FileChild {
@@ -423,6 +465,7 @@ $exportRows = foreach ($record in $allRecords) {
         Test = $record.Test
         Seconds = ([double]$record.Seconds).ToString('0.000', $invariant)
         Result = $record.Result
+        Message = [string]$record.Message
     }
 }
 $csvParameters = @{

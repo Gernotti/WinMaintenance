@@ -482,7 +482,7 @@ def build_ods(ctx, csv_path, ods_path, meta):
 
     sheet = doc.Sheets.getByIndex(0)
     sheet.Name = "Messung"
-    headers = ["Engine", "Phase", "Bereich", "Datei", "Test", "Sekunden", "Ergebnis"]
+    headers = ["Engine", "Phase", "Bereich", "Datei", "Test", "Sekunden", "Ergebnis", "Meldung"]
     for index, text in enumerate(headers):
         cell = sheet.getCellByPosition(index, 0)
         cell.setString(text)
@@ -497,7 +497,7 @@ def build_ods(ctx, csv_path, ods_path, meta):
     for row_index, record in enumerate(rows, start=1):
         values = [record.get("Engine", ""), record.get("Phase", ""), record.get("Area", ""),
                   record.get("File", ""), record.get("Test", ""), record.get("Seconds", ""),
-                  record.get("Result", "")]
+                  record.get("Result", ""), record.get("Message", "")]
         for col_index, value in enumerate(values):
             cell = sheet.getCellByPosition(col_index, row_index)
             cell.CharFontName = "Liberation Sans"
@@ -519,9 +519,9 @@ def build_ods(ctx, csv_path, ods_path, meta):
                 cell.setString(value)
                 cell.HoriJustify = HORI_LEFT
 
-    for index, width in enumerate([1500, 2600, 1800, 4800, 8000, 1500, 1900]):
+    for index, width in enumerate([1500, 2600, 1800, 4800, 8000, 1500, 1900, 8000]):
         sheet.Columns.getByIndex(index).Width = width
-    add_autofilter(doc, sheet, "A1:G%d" % (len(rows) + 1), "Messung")
+    add_autofilter(doc, sheet, "A1:H%d" % (len(rows) + 1), "Messung")
     try:
         doc.getCurrentController().freezeAtPosition(0, 1)
     except Exception as exc:  # noqa: BLE001
