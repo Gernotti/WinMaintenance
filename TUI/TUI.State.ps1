@@ -1008,7 +1008,7 @@ function Get-TuiDetailOptionDefinition {
     $cliItems = @(
         @('cliOpencode', 'opencode', 'opencode update', 'Aktualisiert die OpenCode-Kommandozeile (opencode update).', $false),
         @('cliOpencodePlugins', 'opencode-Plugins', 'opencode plugin update', 'Aktualisiert die OpenCode-Plugins (opencode plugin update).', $false),
-        @('cliOpenspec', 'OpenSpec', 'npm install -g @fission-ai/openspec', 'Installiert die OpenSpec-CLI global per npm, nur bei neuerer Version.', $false),
+        @('cliOpenspec', 'OpenSpec', 'openspec update · install nur bei neuerer Version (Standalone)', 'Aktualisiert die OpenSpec-Installations-/Skill-Dateien per openspec update; die Standalone-CLI nur bei neuerer Version per openspec install.', $false),
         @('cliLlmfit', 'llmfit', 'llmfit update', 'Aktualisiert die llmfit-Modelldatenbank (llmfit update).', $false),
         @('cliPi', 'pi', 'pi update', 'Aktualisiert den pi-Agenten (pi update).', $false),
         @('cliPiExtensions', 'pi-Erweiterungen', 'pi update --extensions', 'Aktualisiert die pi-Erweiterungen (pi update --extensions).', $false),

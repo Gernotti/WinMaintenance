@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 28. Dezember 2026 · Aktuelle Version: 0.71.1
+Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.2
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.71.2 - 2026-12-29
+
+### OpenSpec auf Standalone umgestellt, Update-Regel für fehlende Programme
+
+- **OpenSpec (Standalone):** Die npm-Installation wurde außerhalb von WinMaintenance auf die Standalone-CLI (`%LOCALAPPDATA%\Programs\openspec\openspec.exe`, `openspec version` = `(standalone)`) umgestellt; npm-Paket, Shims und leeres `@fission-ai`-Verzeichnis wurden entfernt. `Get-CliToolDefinition` nutzt jetzt `openspec update` bei jedem Lauf (Arbeitsverzeichnis Benutzerprofil, globale Skills; `No OpenSpec directory found` gilt als übersprungen) und `openspec install` nur bei nachweislich neuerer Version laut `openspec version --check --json`.
+- **Nur installierte Programme aktualisieren:** `Update-CliTool` überspringt Einträge mit `VersionCheck` jetzt, wenn die installierte Version nicht ermittelbar ist (fehlendes Programm oder fehlgeschlagene lokale Abfrage); es wird weder blind installiert noch aktualisiert. Ist die verfügbare Version nicht ermittelbar, entfällt das Binärupdate; nur ein per `AlwaysUpdate` markierter Pflegebefehl läuft. Die übrigen Update-Funktionen wurden geprüft und überspringen fehlende Programme bereits.
+- **Tests/Doku:** Definitionstest auf Standalone umgestellt; Tests für „nur update bei aktueller Version“, „update + install bei neuerer Version“, „übersprungen bei fehlender/unbekannter Installation“, „update ohne verfügbare Version“ und No-Op-Meldung ergänzt. TUI-Beschriftung, README und ReleaseNotes aktualisiert.
+- **Version/Doku:** Manifest auf 0.71.2, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.71.2 aktualisiert.
 
 ## 0.71.1 - 2026-12-28
 

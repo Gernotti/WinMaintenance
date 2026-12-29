@@ -13,11 +13,18 @@
 
         Optional kann ein Eintrag ein 'VersionCheck'-Objekt tragen. Dann
         vergleicht 'Update-CliTool' vor dem Update die installierte mit der
-        verfuegbaren Version und ueberspringt den Update-Befehl, wenn keine
-        neuere Version vorliegt. Fuer npm-Werkzeuge verhindert das die
-        wiederholte Neuinstallation, die npm sonst als 'changed N packages'
-        meldet. Fehlt die Pruefung oder schlaegt sie fehl, laeuft der
-        Update-Befehl wie bisher.
+        verfuegbaren Version. Ist die installierte Version nicht ermittelbar,
+        wird der Eintrag als nicht installiert beziehungsweise nicht
+        feststellbar uebersprungen; es wird nie blind installiert oder
+        aktualisiert. Eine Aktualisierung erfolgt nur bei nachweislich neuerer
+        Version. Optional erzwingt 'AlwaysUpdate' den Primaerbefehl auch ohne
+        neuere Version (z. B. 'openspec update' fuer die Skills), waehrend
+        'NewerVersionArguments' zusaetzlich nur bei neuerer Version laeuft
+        (z. B. 'openspec install' fuer die Standalone-Binaerdatei).
+        'WorkingDirectory' setzt das Arbeitsverzeichnis (z. B. Benutzerprofil
+        fuer globale Skills). 'NoopOutputPattern' mit 'NoopOutputReason' stuft
+        eine erwartete Meldung wie 'No OpenSpec directory found' als
+        uebersprungen statt als Fehler ein.
 
         Erweiterung: Fuer ein weiteres Werkzeug genuegt ein zusaetzlicher
         Eintrag in der Liste unten. 'Update-CliTool' muss dafuer nicht
@@ -61,20 +68,27 @@
         },
         [pscustomobject]@{
             Name = 'openspec'
-            Command = 'npm.cmd'
-            Arguments = @('install', '-g', '@fission-ai/openspec')
-            Description = 'OpenSpec-CLI (npm, global)'
-            UpToDatePattern = @('(?m)^\s*up to date\b')
-            # npm install -g meldet auch ohne Versionsaenderung "changed 66
-            # packages". Deshalb zuerst Versionen vergleichen und nur bei einer
-            # neueren Fassung installieren.
+            Command = 'openspec'
+            Arguments = @('update')
+            Description = 'OpenSpec-CLI (Standalone)'
+            UpToDatePattern = @('up to date')
+            # 'openspec update' pflegt die Installations-/Skill-Dateien und
+            # laeuft daher bei jedem Lauf. Die Standalone-Binaerdatei wird nur
+            # bei nachweislich neuerer Version ueber 'openspec install'
+            # ersetzt. Laeuft im Benutzerprofil, damit keine projektlokalen
+            # Dateien veraendert werden.
+            AlwaysUpdate = $true
+            NewerVersionArguments = @('install')
+            WorkingDirectory = $env:USERPROFILE
+            NoopOutputPattern = @('No OpenSpec directory found')
+            NoopOutputReason = 'Keine projektlokalen oder globalen OpenSpec-Installationsdateien gefunden'
             VersionCheck = [pscustomobject]@{
-                InstalledCommand = 'npm.cmd'
-                InstalledArguments = @('ls', '-g', '@fission-ai/openspec', '--depth=0', '--json')
+                InstalledCommand = 'openspec'
+                InstalledArguments = @('version', '--json')
                 InstalledPattern = '"version"\s*:\s*"([^"]+)"'
-                LatestCommand = 'npm.cmd'
-                LatestArguments = @('view', '@fission-ai/openspec', 'version')
-                LatestPattern = '(?m)^\s*([0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)\s*$'
+                LatestCommand = 'openspec'
+                LatestArguments = @('version', '--check', '--json')
+                LatestPattern = '"latest"\s*:\s*"([^"]+)"'
             }
         },
         [pscustomobject]@{

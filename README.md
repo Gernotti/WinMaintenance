@@ -755,7 +755,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-MikTexPackage`        | MiKTeX-Paketdatenbank und Pakete aktualisieren (Shared-Setup mit `--admin` erhöht, Benutzer-Setup ohne `--admin` im Benutzerkontext), danach LyX über den offiziellen Installer (laufendes LyX wird übersprungen); Skip-Schalter `-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX` |
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
-| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `npm install -g @fission-ai/openspec`, `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich rea-agents, JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug (`-SkipReaAgents` usw.) |
+| `Update-CliTool`              | `opencode update`, `opencode plugin update`, `openspec update` (Standalone-CLI nur bei neuerer Version zusätzlich `openspec install`), `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich rea-agents, JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug (`-SkipReaAgents` usw.) |
 | `Update-ReaAgents`            | Globales npm-Paket `rea-agents` über `rea update` aktualisieren; vorhandenen OpenCode-Skill und REA-MCP-Konfiguration abgleichen, `disabled: true` bleibt erhalten (Benutzerkontext) |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
@@ -1083,7 +1083,8 @@ dem Java-Update.
 
 `Update-CliTool` aktualisiert Kommandozeilentools über deren eigenen
 Update-Befehl (derzeit `opencode update`, `opencode plugin update`,
-`npm install -g @fission-ai/openspec`, `llmfit update`, `pi update` und
+`openspec update` mit Standalone-Binärupdate `openspec install` nur bei neuerer
+Version, `llmfit update`, `pi update` und
 `pi update --extensions`). Mit `-IncludeCompanionTools` folgen `rea-agents`,
 JDownloader, BleachBit und OCCT als Unterpunkte desselben Schritts; im erhöhten
 Vollauf werden die Benutzerwerkzeuge inklusive `rea-agents`, JDownloader und
@@ -1138,27 +1139,34 @@ aktuell*. Die Muster stehen je Eintrag in `UpToDatePattern`. Ohne Muster oder
 ohne Treffer bleibt es bei *aktualisiert*; das ist der vorsichtige Standard,
 weil nicht jedes Werkzeug eine eindeutige Meldung liefert.
 
-Bei `openspec` genügt die Ausgabe nicht: `npm install -g` schreibt die Pakete
-auch ohne Versionsänderung neu („changed 66 packages“) und sähe damit jedes Mal
-wie eine Aktualisierung aus. Der Eintrag trägt deshalb ein `VersionCheck`-Objekt:
-`npm ls -g @fission-ai/openspec --json` liefert die installierte,
-`npm view @fission-ai/openspec version` die verfügbare Fassung. Ist keine neuere
-vorhanden, entfällt die Installation und das Log meldet
-`openspec: bereits aktuell (2.2.0).`; sonst steht dort
-`openspec: 2.1.0 -> 2.2.0, Aktualisierung wird ausgeführt.` Schlägt die
-Prüfung fehl (offline, npm-Fehler), läuft die Installation wie bisher und das
-Log vermerkt `Versionsprüfung nicht möglich`.
+Bei `openspec` wird die **Standalone-CLI** erwartet. Der Eintrag trägt ein
+`VersionCheck`-Objekt: `openspec version --json` liefert die installierte,
+`openspec version --check --json` die verfügbare Fassung (GitHub-Release). Ist
+das Programm nicht installiert oder die installierte Version nicht ermittelbar,
+wird der Eintrag übersprungen; es wird nie per npm nachinstalliert. `openspec
+update` pflegt bei jedem Lauf die Installations-/Skill-Dateien im
+Benutzerprofil (ohne Projekt/globale Skills wird die Meldung `No OpenSpec
+directory found` als übersprungen gewertet). Nur bei nachweislich neuerer
+Version läuft zusätzlich `openspec install` zum Ersetzen der Binärdatei; sonst
+meldet das Log `openspec: bereits aktuell.` bzw. bei neuer Version
+`openspec: 2.4.0 -> 2.5.0, Aktualisierung wird ausgeführt.`
+
+Allgemein gilt für `VersionCheck`-Einträge: Ist die installierte Version nicht
+ermittelbar, wird übersprungen und weder installiert noch aktualisiert. Ist die
+verfügbare Version nicht ermittelbar, entfällt ein Binärupdate; nur ein
+ausdrücklich als `AlwaysUpdate` markierter Pflegebefehl läuft weiter.
 
 `llmfit` ist ein Chocolatey-Paket; das Programm selbst wird daher bereits in
 Schritt 2 (`choco upgrade all`) aktualisiert. Der Eintrag hier ruft
 `llmfit update` auf und frischt nur die Modelldatenbank aus HuggingFace auf
 (`%APPDATA%\llmfit\hf_models_cache.json`).
 
-Für `npm` wird bewusst `npm.cmd` verwendet: `npm` wird in PowerShell zu
-`npm.ps1` aufgelöst, das unter der Execution Policy `AllSigned` nicht lädt.
-Das globale npm-Prefix liegt hier unter `%APPDATA%\npm`, daher genügt der
-Benutzerkontext; bei einem Systemprefix (z. B. `C:\Program Files\nodejs`)
-würde die Installation ohne Erhöhung scheitern.
+OpenSpec wird als **Standalone-CLI** ohne npm betrieben. WinMaintenance ruft
+`openspec update` bei jedem Lauf im Benutzerprofil auf (globale Skills, keine
+Projektänderungen) und `openspec install` nur bei nachweislich neuerer Version.
+Fehlt `openspec`, wird der Eintrag übersprungen; es gibt keine npm-Installation
+mehr. Für alle `VersionCheck`-Einträge gilt: Ein fehlendes oder nicht
+feststellbares Programm wird niemals installiert oder aktualisiert.
 
 ### ArtCraft Launcher und Suite
 

@@ -22,7 +22,7 @@ Describe 'Get-CliToolDefinition' {
 
     InModuleScope WinMaintenance {
 
-        It 'enthaelt opencode, opencode-plugins, openspec (npm), llmfit, pi und pi-extensions' {
+        It 'enthaelt opencode, opencode-plugins, openspec (Standalone), llmfit, pi und pi-extensions' {
             $definitions = @(Get-CliToolDefinition)
 
             $definitions.Count | Should -Be 6
@@ -30,11 +30,16 @@ Describe 'Get-CliToolDefinition' {
             ($names -contains 'llama') | Should -Be $false
             $openspec = $definitions | Where-Object { $_.Name -eq 'openspec' }
             ($null -ne $openspec) | Should -Be $true
-            $openspec.Command | Should -Be 'npm.cmd'
-            ($openspec.Arguments -join ' ') | Should -Be 'install -g @fission-ai/openspec'
+            $openspec.Command | Should -Be 'openspec'
+            ($openspec.Arguments -join ' ') | Should -Be 'update'
             ($null -ne $openspec.VersionCheck) | Should -Be $true
-            ($openspec.VersionCheck.InstalledArguments -join ' ') | Should -Be 'ls -g @fission-ai/openspec --depth=0 --json'
-            ($openspec.VersionCheck.LatestArguments -join ' ') | Should -Be 'view @fission-ai/openspec version'
+            ($openspec.VersionCheck.InstalledCommand) | Should -Be 'openspec'
+            ($openspec.VersionCheck.InstalledArguments -join ' ') | Should -Be 'version --json'
+            ($openspec.VersionCheck.LatestArguments -join ' ') | Should -Be 'version --check --json'
+            ($openspec.AlwaysUpdate) | Should -Be $true
+            ($openspec.NewerVersionArguments -join ' ') | Should -Be 'install'
+            ($openspec.WorkingDirectory) | Should -Be $env:USERPROFILE
+            ($openspec.NoopOutputPattern -join ' ') | Should -Match 'No OpenSpec directory found'
 
             $plugins = $definitions | Where-Object { $_.Name -eq 'opencode-plugins' }
             ($null -ne $plugins) | Should -Be $true
@@ -483,31 +488,35 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'prueft bei openspec die Version und ueberspringt die Neuinstallation' {
+        It 'prueft bei openspec die Version und fuehrt bei aktueller Version nur openspec update aus' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
                     [pscustomobject]@{
                         Name = 'openspec'
                         Command = 'cmd.exe'
-                        Arguments = @('/c', 'echo Mock-openspec-install')
+                        Arguments = @('/c', 'echo Mock-openspec-update')
                         Description = 'Test'
+                        UpToDatePattern = @('up to date')
+                        AlwaysUpdate = $true
+                        NewerVersionArguments = @('/c', 'echo Mock-openspec-install')
                         VersionCheck = [pscustomobject]@{
                             InstalledCommand = 'cmd.exe'
                             InstalledArguments = @('/c', 'echo installiert')
                             InstalledPattern = '"version"\s*:\s*"([^"]+)"'
                             LatestCommand = 'cmd.exe'
                             LatestArguments = @('/c', 'echo verfuegbar')
-                            LatestPattern = '(?m)^\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$'
+                            LatestPattern = '"latest"\s*:\s*"([^"]+)"'
                         }
                     }
                 )
             }
             Mock Get-NativeCommandOutput {
                 $joined = $ArgumentList -join ' '
-                if ($joined -match 'installiert') { '{"version": "2.2.0"}' }
-                elseif ($joined -match 'verfuegbar') { '2.2.0' }
-                else { 'Mock-openspec-install' }
+                if ($joined -match 'installiert') { '{"version": "2.5.0"}' }
+                elseif ($joined -match 'verfuegbar') { '{"update": {"status": "current", "latest": "2.5.0"}}' }
+                elseif ($joined -match 'install') { 'Mock-openspec-install' }
+                else { 'All 1 tool(s) up to date (v2.5.0)' }
             }
             Mock Test-IsElevated { $false }
             $script:MaintenanceForceCurrentContext = $false
@@ -519,10 +528,10 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should -Match 'openspec: bereits aktuell \(2\.2\.0\)'
-                # Zwei Aufrufe fuer die Versionspruefung; der Update-Befehl
-                # darf nicht dazukommen.
-                Should -Invoke Get-NativeCommandOutput -Times 2 -Exactly
+                $log | Should -Match 'Mock-openspec-update'
+                $log | Should -Not -Match 'Mock-openspec-install'
+                $log | Should -Match 'openspec: bereits aktuell\.'
+                Should -Invoke Get-NativeCommandOutput -Times 3 -Exactly
                 $log | Should -Match 'CLI-Tools: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
@@ -530,31 +539,34 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'installiert openspec, wenn eine neuere Version verfuegbar ist' {
+        It 'installiert openspec nur bei neuerer Version zusaetzlich und fuehrt vorher openspec update aus' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
                     [pscustomobject]@{
                         Name = 'openspec'
                         Command = 'cmd.exe'
-                        Arguments = @('/c', 'echo changed 66 packages in 7s')
+                        Arguments = @('/c', 'echo Mock-openspec-update')
                         Description = 'Test'
+                        AlwaysUpdate = $true
+                        NewerVersionArguments = @('/c', 'echo Mock-openspec-install')
                         VersionCheck = [pscustomobject]@{
                             InstalledCommand = 'cmd.exe'
                             InstalledArguments = @('/c', 'echo installiert')
                             InstalledPattern = '"version"\s*:\s*"([^"]+)"'
                             LatestCommand = 'cmd.exe'
                             LatestArguments = @('/c', 'echo verfuegbar')
-                            LatestPattern = '(?m)^\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$'
+                            LatestPattern = '"latest"\s*:\s*"([^"]+)"'
                         }
                     }
                 )
             }
             Mock Get-NativeCommandOutput {
                 $joined = $ArgumentList -join ' '
-                if ($joined -match 'installiert') { '{"version": "2.1.0"}' }
-                elseif ($joined -match 'verfuegbar') { '2.2.0' }
-                else { 'changed 66 packages in 7s' }
+                if ($joined -match 'installiert') { '{"version": "2.4.0"}' }
+                elseif ($joined -match 'verfuegbar') { '{"update": {"status": "available", "latest": "2.5.0"}}' }
+                elseif ($joined -match 'install') { 'Installed openspec 2.5.0' }
+                else { 'Updating 1 tool(s)' }
             }
             Mock Test-IsElevated { $false }
             $script:MaintenanceForceCurrentContext = $false
@@ -566,9 +578,12 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should -Match 'openspec: 2\.1\.0 -> 2\.2\.0'
-                $log | Should -Match 'changed 66 packages'
+                $log | Should -Match 'openspec: 2\.4\.0 -> 2\.5\.0'
+                $log | Should -Match 'Mock-openspec-update'
+                $log | Should -Match 'Mock-openspec-install'
+                $log | Should -Match 'Installed openspec 2\.5\.0'
                 $log | Should -Match 'openspec: aktualisiert\.'
+                Should -Invoke Get-NativeCommandOutput -Times 4 -Exactly
                 $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
             }
             finally {
@@ -576,22 +591,24 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             }
         }
 
-        It 'installiert openspec weiter, wenn die Versionspruefung fehlschlaegt' {
+        It 'ueberspringt openspec, wenn die installierte Version nicht ermittelbar ist, und fuehrt keinen Update- oder Installationsbefehl aus' {
             Mock Write-EventLog { }
             Mock Get-CliToolDefinition {
                 @(
                     [pscustomobject]@{
                         Name = 'openspec'
                         Command = 'cmd.exe'
-                        Arguments = @('/c', 'echo Mock-openspec-install')
+                        Arguments = @('/c', 'echo Mock-openspec-update')
                         Description = 'Test'
+                        AlwaysUpdate = $true
+                        NewerVersionArguments = @('/c', 'echo Mock-openspec-install')
                         VersionCheck = [pscustomobject]@{
                             InstalledCommand = 'cmd.exe'
                             InstalledArguments = @('/c', 'echo installiert')
                             InstalledPattern = '"version"\s*:\s*"([^"]+)"'
                             LatestCommand = 'cmd.exe'
                             LatestArguments = @('/c', 'echo verfuegbar')
-                            LatestPattern = '(?m)^\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$'
+                            LatestPattern = '"latest"\s*:\s*"([^"]+)"'
                         }
                     }
                 )
@@ -599,7 +616,7 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
             Mock Get-NativeCommandOutput {
                 $joined = $ArgumentList -join ' '
                 if ($joined -match 'installiert') { 'npm ERR! code E404' }
-                elseif ($joined -match 'verfuegbar') { 'npm ERR! network request failed' }
+                elseif ($joined -match 'verfuegbar') { '{"update": {"latest": "2.5.0"}}' }
                 else { 'Mock-openspec-install' }
             }
             Mock Test-IsElevated { $false }
@@ -612,9 +629,118 @@ Describe 'Update-CliTool (CLI-Aktualisierungen)' {
                 Update-CliTool
 
                 $log = Get-Content -LiteralPath $logFile -Raw
-                $log | Should -Match 'openspec: Versionspruefung nicht moeglich \(installiert: unbekannt, verfuegbar: unbekannt\)'
-                $log | Should -Match 'Mock-openspec-install'
-                $log | Should -Match 'CLI-Tools: 1 aktualisiert, 0 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+                $log | Should -Match 'openspec: uebersprungen \(Installation nicht feststellbar oder nicht installiert\)'
+                $log | Should -Not -Match '--- openspec \(Binaerupdate\)'
+                # Nur die lokale Installationsabfrage; keine weitere Abfrage und kein Update.
+                Should -Invoke Get-NativeCommandOutput -Times 1 -Exactly
+                Should -Invoke Get-NativeCommandOutput -Times 0 -Exactly -ParameterFilter {
+                    ($ArgumentList -join ' ') -match 'Mock-openspec-(install|update)'
+                }
+                $log | Should -Match 'CLI-Tools: 0 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'fuehrt bei openspec nur update aus, wenn die verfuegbare Version nicht ermittelbar ist' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{
+                        Name = 'openspec'
+                        Command = 'cmd.exe'
+                        Arguments = @('/c', 'echo Mock-openspec-update')
+                        Description = 'Test'
+                        UpToDatePattern = @('up to date')
+                        AlwaysUpdate = $true
+                        NewerVersionArguments = @('/c', 'echo Mock-openspec-install')
+                        VersionCheck = [pscustomobject]@{
+                            InstalledCommand = 'cmd.exe'
+                            InstalledArguments = @('/c', 'echo installiert')
+                            InstalledPattern = '"version"\s*:\s*"([^"]+)"'
+                            LatestCommand = 'cmd.exe'
+                            LatestArguments = @('/c', 'echo verfuegbar')
+                            LatestPattern = '"latest"\s*:\s*"([^"]+)"'
+                        }
+                    }
+                )
+            }
+            Mock Get-NativeCommandOutput {
+                $joined = $ArgumentList -join ' '
+                if ($joined -match 'installiert') { '{"version": "2.5.0"}' }
+                elseif ($joined -match 'verfuegbar') { '{"update": {"status": "offline", "latest": null}}' }
+                elseif ($joined -match 'install') { 'Mock-openspec-install' }
+                else { 'All 1 tool(s) up to date (v2.5.0)' }
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'verfuegbare Version nicht ermittelbar \(installiert: 2\.5\.0\)'
+                $log | Should -Match 'Mock-openspec-update'
+                $log | Should -Not -Match 'Mock-openspec-install'
+                Should -Invoke Get-NativeCommandOutput -Times 3 -Exactly
+                $log | Should -Match 'CLI-Tools: 0 aktualisiert, 1 bereits aktuell, 0 uebersprungen, 0 fehlgeschlagen'
+            }
+            finally {
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'behandelt openspec update ohne Projekt oder globale Skills als uebersprungen' {
+            Mock Write-EventLog { }
+            Mock Get-CliToolDefinition {
+                @(
+                    [pscustomobject]@{
+                        Name = 'openspec'
+                        Command = 'cmd.exe'
+                        Arguments = @('/c', 'echo Mock-openspec-update')
+                        Description = 'Test'
+                        AlwaysUpdate = $true
+                        NewerVersionArguments = @('/c', 'echo Mock-openspec-install')
+                        NoopOutputPattern = @('No OpenSpec directory found')
+                        NoopOutputReason = 'Keine projektlokalen oder globalen OpenSpec-Installationsdateien gefunden'
+                        VersionCheck = [pscustomobject]@{
+                            InstalledCommand = 'cmd.exe'
+                            InstalledArguments = @('/c', 'echo installiert')
+                            InstalledPattern = '"version"\s*:\s*"([^"]+)"'
+                            LatestCommand = 'cmd.exe'
+                            LatestArguments = @('/c', 'echo verfuegbar')
+                            LatestPattern = '"latest"\s*:\s*"([^"]+)"'
+                        }
+                    }
+                )
+            }
+            Mock Get-NativeCommandOutput {
+                $joined = $ArgumentList -join ' '
+                if ($joined -match 'installiert') { $global:LASTEXITCODE = 0; '{"version": "2.5.0"}' }
+                elseif ($joined -match 'verfuegbar') { $global:LASTEXITCODE = 0; '{"update": {"status": "current", "latest": "2.5.0"}}' }
+                elseif ($joined -match 'install') { $global:LASTEXITCODE = 0; 'Mock-openspec-install' }
+                else { $global:LASTEXITCODE = 1; 'Error: No OpenSpec directory found. Run ''openspec init'' first.' }
+            }
+            Mock Test-IsElevated { $false }
+            $script:MaintenanceForceCurrentContext = $false
+
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_clitool_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                Update-CliTool
+
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'openspec: uebersprungen \(Keine projektlokalen oder globalen OpenSpec-Installationsdateien gefunden\)'
+                $log | Should -Not -Match '--- openspec \(Binaerupdate\)'
+                $log | Should -Match 'CLI-Tools: 0 aktualisiert, 0 bereits aktuell, 1 uebersprungen, 0 fehlgeschlagen'
+                Should -Invoke Write-EventLog -Times 0 -Exactly -ParameterFilter {
+                    $EntryType -eq [System.Diagnostics.EventLogEntryType]::Error
+                }
             }
             finally {
                 Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue

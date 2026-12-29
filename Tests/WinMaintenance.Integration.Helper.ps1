@@ -305,7 +305,15 @@ function global:python { $global:LASTEXITCODE = 0; return 'Mock: python -m pip c
 function global:dotnet { $global:LASTEXITCODE = 0; return 'Mock: dotnet nuget locals all --clear' }
 function global:pi { $global:LASTEXITCODE = 0; return 'Mock: pi update' }
 function global:opencode { $global:LASTEXITCODE = 0; return 'Mock: opencode update' }
-function global:npm.cmd { $global:LASTEXITCODE = 0; return 'Mock: npm install -g @fission-ai/openspec' }
+function global:openspec {
+    param([Parameter(ValueFromRemainingArguments = $true)]$Args)
+    $joined = @($Args) -join ' '
+    $global:LASTEXITCODE = 0
+    if ($joined -match 'version --check') { return '{"schemaVersion":1,"version":"2.5.0","update":{"status":"current","latest":"2.5.0"}}' }
+    if ($joined -match 'version') { return '{"schemaVersion":1,"version":"2.5.0","install":{"scope":"standalone"}}' }
+    if ($joined -match 'install') { return 'Mock: openspec install' }
+    return 'All 1 tool(s) up to date'
+}
 function global:llmfit.exe { $global:LASTEXITCODE = 0; return 'Mock: llmfit update' }
 function global:cleanmgr.exe { return 'Mock: cleanmgr /sagerun:1' }
 function global:SDUpdateCmd.exe { $global:LASTEXITCODE = 0; return 'Mock: Spybot Signaturupdate' }

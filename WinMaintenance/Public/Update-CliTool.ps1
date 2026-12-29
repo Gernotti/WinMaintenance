@@ -6,9 +6,11 @@
     .DESCRIPTION
         Fuehrt die in 'Get-CliToolDefinition' hinterlegten Aktualisierungen aus
         (standardmaessig 'opencode update', 'opencode plugin update',
-        'npm install -g @fission-ai/openspec', 'llmfit update', 'pi update' und
+        'openspec update', 'llmfit update', 'pi update' und
         'pi update --extensions'). Die Ausgabe wird in die Logdatei
         'WinMaintenance_YYYY-MM-DD_HH-mm.log' im Benutzerprofil geschrieben.
+        Ein nicht installiertes oder nicht feststellbares Werkzeug wird
+        uebersprungen und nie blind installiert oder aktualisiert.
 
         Die Werkzeuge sind pro Benutzer installiert, daher laeuft der Schritt im
         Benutzerkontext. Ist der Aufrufer erhoeht, wird der gesamte Ablauf in
@@ -25,13 +27,15 @@
         bei 'aktualisiert'.
 
         Traegt ein Eintrag ein 'VersionCheck'-Objekt, wird vor dem Update die
-        installierte mit der verfuegbaren Version verglichen. Ist keine neuere
-        Fassung vorhanden, entfaellt der Update-Befehl und das Log nennt die
-        gepruefte Version (z. B. 'openspec: bereits aktuell (2.2.0).'). Damit
-        verhindert insbesondere npm eine wiederholte Neuinstallation, die es
-        sonst als 'changed N packages' meldet. Schlaegt die Pruefung fehl,
-        laeuft der Update-Befehl wie bisher; das Log vermerkt die fehlende
-        Pruefung.
+        installierte mit der verfuegbaren Version verglichen. Ist die
+        installierte Version nicht ermittelbar (fehlendes Programm oder
+        fehlgeschlagene lokale Abfrage), wird der Eintrag uebersprungen; es
+        wird weder installiert noch aktualisiert. Ist keine neuere Fassung
+        vorhanden, entfaellt der Binaer-Update-Befehl und das Log nennt die
+        gepruefte Version (z. B. 'openspec: bereits aktuell (2.5.0).').
+        Eintraege mit 'AlwaysUpdate' fuehren ihren Primaerbefehl dennoch aus
+        (OpenSpec: 'openspec update' fuer die Skills); ihr Befehl
+        'NewerVersionArguments' laeuft nur bei nachweislich neuerer Version.
 
         Weitere Werkzeuge werden ausschliesslich in 'Get-CliToolDefinition'
         ergaenzt (ein Eintrag pro Befehl).
@@ -363,45 +367,82 @@
             "--- $($definition.Name) ($($definition.Description)): $commandSource $($definition.Arguments -join ' ') ---" |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
-            # Optionaler Versionsvergleich: erspart insbesondere npm die
-            # wiederholte Neuinstallation, wenn bereits die aktuelle Fassung
-            # installiert ist. Die Pruefung darf den Lauf nie blockieren.
+            $alwaysUpdate = $false
+            if ($definition.PSObject.Properties.Name -contains 'AlwaysUpdate') {
+                $alwaysUpdate = [bool]$definition.AlwaysUpdate
+            }
+            $workingDirectory = $null
+            if ($definition.PSObject.Properties.Name -contains 'WorkingDirectory' -and -not [string]::IsNullOrWhiteSpace([string]$definition.WorkingDirectory)) {
+                $workingDirectory = [Environment]::ExpandEnvironmentVariables([string]$definition.WorkingDirectory)
+            }
+            $noopPatterns = @()
+            if ($definition.PSObject.Properties.Name -contains 'NoopOutputPattern') {
+                $noopPatterns = @($definition.NoopOutputPattern)
+            }
+            $noopReason = 'Erwartete Meldung ohne Aenderungsbedarf.'
+            if ($definition.PSObject.Properties.Name -contains 'NoopOutputReason' -and -not [string]::IsNullOrWhiteSpace([string]$definition.NoopOutputReason)) {
+                $noopReason = [string]$definition.NoopOutputReason
+            }
+            $newerVersionArguments = $null
+            if ($definition.PSObject.Properties.Name -contains 'NewerVersionArguments') {
+                $candidateArguments = @($definition.NewerVersionArguments)
+                if ($candidateArguments.Count -gt 0) {
+                    $newerVersionArguments = $candidateArguments
+                }
+            }
+
+            # Optionaler Versionsvergleich: eine fehlende oder nicht
+            # ermittelbare Installation wird uebersprungen und nie durch einen
+            # Update- oder Installationsbefehl ersetzt.
             $versionCheck = $null
             if ($definition.PSObject.Properties.Name -contains 'VersionCheck') {
                 $versionCheck = $definition.VersionCheck
             }
 
+            $versionUpdateNeeded = $false
             if ($null -ne $versionCheck) {
                 $installedVersion = Get-CliToolVersion -VersionCheck $versionCheck -Kind 'Installed'
-                $latestVersion = Get-CliToolVersion -VersionCheck $versionCheck -Kind 'Latest'
+                if ([string]::IsNullOrWhiteSpace([string]$installedVersion)) {
+                    $skippedCount++
+                    "$($definition.Name): uebersprungen (Installation nicht feststellbar oder nicht installiert)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Installation nicht feststellbar oder nicht installiert.' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    continue
+                }
 
-                if ($installedVersion -and $latestVersion) {
-                    $updateNeeded = $true
+                $latestVersion = Get-CliToolVersion -VersionCheck $versionCheck -Kind 'Latest'
+                if (-not [string]::IsNullOrWhiteSpace([string]$latestVersion)) {
                     try {
-                        $updateNeeded = ([version]$latestVersion) -gt ([version]$installedVersion)
+                        $versionUpdateNeeded = ([version]$latestVersion) -gt ([version]$installedVersion)
                     }
                     catch {
                         # Vorabversionen wie '2.3.0-beta.1' kann [version]
                         # nicht lesen; unterschiedliche Angaben gelten dann
                         # als Aktualisierung.
-                        $updateNeeded = ($installedVersion -ne $latestVersion)
+                        $versionUpdateNeeded = ($installedVersion -ne $latestVersion)
                     }
 
-                    if (-not $updateNeeded) {
+                    if ($versionUpdateNeeded) {
+                        "$($definition.Name): $installedVersion -> $latestVersion, Aktualisierung wird ausgefuehrt." |
+                            Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    }
+                    elseif (-not $alwaysUpdate) {
                         $currentCount++
                         "$($definition.Name): bereits aktuell ($installedVersion)." |
                             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                         Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                         continue
                     }
-
-                    "$($definition.Name): $installedVersion -> $latestVersion, Aktualisierung wird ausgefuehrt." |
+                }
+                elseif (-not $alwaysUpdate) {
+                    $skippedCount++
+                    "$($definition.Name): uebersprungen (verfuegbare Version nicht ermittelbar; installiert: $installedVersion)." |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason 'Verfuegbare Version nicht ermittelbar.' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    continue
                 }
                 else {
-                    $installedText = if ($installedVersion) { $installedVersion } else { 'unbekannt' }
-                    $latestText = if ($latestVersion) { $latestVersion } else { 'unbekannt' }
-                    "$($definition.Name): Versionspruefung nicht moeglich (installiert: $installedText, verfuegbar: $latestText); Aktualisierung wird ausgefuehrt." |
+                    "$($definition.Name): verfuegbare Version nicht ermittelbar (installiert: $installedVersion); $($definition.Arguments -join ' ') wird ausgefuehrt, Binaerupdate uebersprungen." |
                         Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
                 }
             }
@@ -409,14 +450,18 @@
             $commandArguments = @($definition.Arguments)
             $global:LASTEXITCODE = 0
             $toolOutput = @()
+            $pushedLocation = $false
 
             try {
+                if ($workingDirectory -and (Test-Path -LiteralPath $workingDirectory)) {
+                    Push-Location -LiteralPath $workingDirectory
+                    $pushedLocation = $true
+                }
                 # Ausgabe einsammeln, damit sie sowohl ins Log geht als auch
                 # fuer die Unterscheidung "aktualisiert"/"bereits aktuell"
                 # ausgewertet werden kann. Native stderr-Zeilen werden als
                 # Text behandelt; bewertet wird der Exit-Code.
                 $toolOutput = @(Get-NativeCommandOutput -FilePath $definition.Command -ArgumentList $commandArguments)
-                $toolOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             catch {
                 $failedTools += $definition.Name
@@ -425,23 +470,42 @@
                 Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
                 continue
             }
+            finally {
+                if ($pushedLocation) { Pop-Location }
+            }
+
+            $toolOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
             $toolExitCode = 0
             if (Test-Path -LiteralPath variable:LASTEXITCODE) {
                 $toolExitCode = $LASTEXITCODE
             }
 
-            $toolStatus = 'erledigt'
-            $toolReason = ''
+            $toolText = ($toolOutput | ForEach-Object { [string]$_ }) -join "`n"
+            $primarySkipped = $false
+            $primaryUpdated = $false
             if ($toolExitCode -ne 0) {
-                $failedTools += $definition.Name
-                "$($definition.Name) fehlgeschlagen (Exit-Code $toolExitCode)." |
-                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                $toolStatus = 'gescheitert'
-                $toolReason = "Exit-Code $toolExitCode."
+                $isNoop = $false
+                foreach ($pattern in $noopPatterns) {
+                    if (-not [string]::IsNullOrWhiteSpace($pattern) -and $toolText -match $pattern) {
+                        $isNoop = $true
+                        break
+                    }
+                }
+                if ($isNoop) {
+                    $primarySkipped = $true
+                    "$($definition.Name): uebersprungen ($noopReason)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                }
+                else {
+                    $failedTools += $definition.Name
+                    "$($definition.Name) fehlgeschlagen (Exit-Code $toolExitCode)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason "Exit-Code $toolExitCode." -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    continue
+                }
             }
             else {
-                $toolText = ($toolOutput | ForEach-Object { [string]$_ }) -join "`n"
                 $patterns = @()
                 if ($definition.PSObject.Properties.Name -contains 'UpToDatePattern') {
                     $patterns = @($definition.UpToDatePattern)
@@ -455,22 +519,67 @@
                     }
                 }
 
-                if ($isUpToDate) {
-                    $currentCount++
-                    "$($definition.Name): bereits aktuell." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
-                }
-                else {
-                    $updatedCount++
-                    "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                if (-not $isUpToDate) {
+                    $primaryUpdated = $true
                 }
             }
 
-            if ($toolStatus -eq 'erledigt') {
-                Write-MaintenanceStepOutcome -Name $definition.Name -Status $toolStatus -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+            $binaryUpdated = $false
+            if ($null -ne $newerVersionArguments -and $versionUpdateNeeded) {
+                "--- $($definition.Name) (Binaerupdate): $commandSource $($newerVersionArguments -join ' ') ---" |
+                    Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $global:LASTEXITCODE = 0
+                $binaryOutput = @()
+                $binaryPushedLocation = $false
+                try {
+                    if ($workingDirectory -and (Test-Path -LiteralPath $workingDirectory)) {
+                        Push-Location -LiteralPath $workingDirectory
+                        $binaryPushedLocation = $true
+                    }
+                    $binaryOutput = @(Get-NativeCommandOutput -FilePath $definition.Command -ArgumentList $newerVersionArguments)
+                }
+                catch {
+                    $failedTools += $definition.Name
+                    "$($definition.Name) Binaerupdate fehlgeschlagen: $($_.Exception.Message)" |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason $_.Exception.Message -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    continue
+                }
+                finally {
+                    if ($binaryPushedLocation) { Pop-Location }
+                }
+
+                $binaryOutput | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                $binaryExitCode = 0
+                if (Test-Path -LiteralPath variable:LASTEXITCODE) {
+                    $binaryExitCode = $LASTEXITCODE
+                }
+                if ($binaryExitCode -ne 0) {
+                    $failedTools += $definition.Name
+                    "$($definition.Name) Binaerupdate fehlgeschlagen (Exit-Code $binaryExitCode)." |
+                        Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+                    Write-MaintenanceStepOutcome -Name $definition.Name -Status 'gescheitert' -Reason "Binaerupdate Exit-Code $binaryExitCode." -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                    continue
+                }
+                $binaryUpdated = $true
+            }
+
+            if ($primarySkipped -and -not $binaryUpdated) {
+                $skippedCount++
+                Write-MaintenanceStepOutcome -Name $definition.Name -Status 'uebersprungen' -Reason $noopReason -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                continue
+            }
+
+            if ($binaryUpdated -or $primaryUpdated) {
+                $updatedCount++
+                "$($definition.Name): aktualisiert." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
             else {
-                Write-MaintenanceStepOutcome -Name $definition.Name -Status $toolStatus -Reason $toolReason -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
+                $currentCount++
+                "$($definition.Name): bereits aktuell." | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
             }
+
+            Write-MaintenanceStepOutcome -Name $definition.Name -Status 'erledigt' -ElapsedSeconds $toolProgressWatch.Elapsed.TotalSeconds -LogPath $LogPath | Out-Null
         }
 
         if ($abortParts) {
