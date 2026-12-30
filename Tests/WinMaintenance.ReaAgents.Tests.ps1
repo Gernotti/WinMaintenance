@@ -185,6 +185,24 @@ Describe 'Sync-ReaAgentsOpenCode' {
     }
 }
 
+Describe 'ConvertFrom-ReaAgentsUpdateOutput' {
+
+    InModuleScope WinMaintenance {
+
+        It 'liest die JSON-Zeile auch zwischen anderen Ausgabezeilen' {
+            $report = ConvertFrom-ReaAgentsUpdateOutput -OutputLines @('Hinweis', '{"status":"current","currentVersion":"7.2.0"}')
+
+            $report.status | Should -Be 'current'
+            $report.currentVersion | Should -Be '7.2.0'
+        }
+
+        It 'liefert $null bei fehlender oder ungueltiger JSON-Ausgabe' {
+            (ConvertFrom-ReaAgentsUpdateOutput -OutputLines @('status: current')) | Should -BeNullOrEmpty
+            (ConvertFrom-ReaAgentsUpdateOutput -OutputLines @('{kaputt')) | Should -BeNullOrEmpty
+        }
+    }
+}
+
 Describe 'Update-ReaAgents' {
 
     InModuleScope WinMaintenance {
@@ -193,30 +211,93 @@ Describe 'Update-ReaAgents' {
             $script:reaTestLog = Join-Path ([IO.Path]::GetTempPath()) ('wmint_rea_' + [guid]::NewGuid().ToString('N') + '.log')
             $script:reaTestEvents = New-Object System.Collections.ArrayList
             $script:reaTestCalls = New-Object System.Collections.ArrayList
+            $script:reaTestRecoveryCalls = New-Object System.Collections.ArrayList
             $script:reaTestVersions = @('7.1.0', '7.2.0')
             $script:reaTestVersionIndex = 0
-            $script:reaTestExitCode = 0
+            $script:reaUpdateOutputs = @('{"status":"current","currentVersion":"7.2.0","latestVersion":"7.2.0","installMethod":"npm","optionalProviderReadiness":[{"provider":"frida","scope":"native-module","status":"ready"}]}')
+            $script:reaUpdateExitCodes = @(0)
+            $script:reaUpdateOutputIndex = 0
+            $script:reaTestRecoveryExitCode = 0
             $script:reaTestSyncCalls = New-Object System.Collections.ArrayList
             $script:reaTestSyncResult = [pscustomobject]@{ Status = 'erledigt'; Message = 'Skill aktualisiert, OpenCode-Einstellungen aktualisiert'; Warnings = @() }
             $script:reaTestCommand = [pscustomobject]@{ CommandType = 'Application'; Source = 'C:\tools\rea.cmd'; Name = 'rea' }
+            $script:reaTestNpmCommand = [pscustomobject]@{ CommandType = 'Application'; Source = 'C:\tools\npm.cmd'; Name = 'npm.cmd' }
+            $script:reaTestExtraDirs = New-Object System.Collections.ArrayList
             $oldNoRea = $env:WINMAINTENANCE_TEST_NO_REA_UPDATE
             Remove-Item Env:\WINMAINTENANCE_TEST_NO_REA_UPDATE -ErrorAction SilentlyContinue
+
+            $script:reaNewFridaFixture = {
+                param(
+                    [string]$Reason = 'module-load-failed',
+                    [bool]$IncludeRecovery = $true,
+                    [bool]$CreatePackage = $true
+                )
+                $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_frida_' + [guid]::NewGuid().ToString('N'))
+                New-Item -ItemType Directory -Path $root -Force | Out-Null
+                $script:reaTestExtraDirs.Add($root) | Out-Null
+                $fridaDir = Join-Path $root 'node_modules\frida'
+                if ($CreatePackage) {
+                    New-Item -ItemType Directory -Path $fridaDir -Force | Out-Null
+                    [IO.File]::WriteAllText((Join-Path $fridaDir 'package.json'), '{"name":"frida","version":"17.31.1"}', (New-Object Text.UTF8Encoding $false))
+                }
+                $entry = [ordered]@{
+                    provider = 'frida'
+                    scope = 'native-module'
+                    status = 'unavailable'
+                    reason = $Reason
+                }
+                if ($IncludeRecovery) {
+                    $entry['recovery'] = [pscustomobject]@{
+                        command = @('npm', '--prefix', $fridaDir, 'run', 'install', '--ignore-scripts=false')
+                        workingDirectory = $root
+                    }
+                }
+                $report = [pscustomobject]@{
+                    status = 'current'
+                    currentVersion = '7.2.0'
+                    latestVersion = '7.2.0'
+                    installMethod = 'npm'
+                    optionalProviderReadiness = @([pscustomobject]$entry)
+                }
+                return [pscustomobject]@{
+                    Root = $root
+                    FridaDir = $fridaDir
+                    Json = ($report | ConvertTo-Json -Depth 8 -Compress)
+                }
+            }
 
             Mock Write-MaintenanceEvent {
                 param($Message, $EventID, $Type)
                 $script:reaTestEvents.Add([pscustomobject]@{ Message = [string]$Message; EventID = $EventID; Type = $Type }) | Out-Null
             }
             Mock Write-Warning { }
-            Mock Get-Command { $script:reaTestCommand }
+            Mock Get-Command {
+                param($Name, $CommandType)
+                if ($Name -eq 'rea' -and [string]::IsNullOrEmpty([string]$CommandType)) { return $script:reaTestCommand }
+                if ($Name -in @('npm.cmd', 'npm') -and $CommandType -eq 'Application') { return $script:reaTestNpmCommand }
+                return $null
+            }
             Mock Get-ReaAgentsInstalledVersion {
                 $index = [Math]::Min($script:reaTestVersionIndex, $script:reaTestVersions.Count - 1)
                 $script:reaTestVersionIndex++
                 return $script:reaTestVersions[$index]
             }
             Mock Write-NativeCommandOutput {
-                param($FilePath, $ArgumentList)
-                $script:reaTestCalls.Add([pscustomobject]@{ FilePath = [string]$FilePath; Arguments = (@($ArgumentList) -join ' ') }) | Out-Null
-                $global:LASTEXITCODE = [int]$script:reaTestExitCode
+                param($FilePath, $ArgumentList, $PassThru)
+                $argsText = (@($ArgumentList) -join ' ')
+                if ($argsText -eq 'update --json') {
+                    $index = [Math]::Min($script:reaUpdateOutputIndex, $script:reaUpdateOutputs.Count - 1)
+                    $script:reaUpdateOutputIndex++
+                    $exitCode = $script:reaUpdateExitCodes[[Math]::Min($index, $script:reaUpdateExitCodes.Count - 1)]
+                    $script:reaTestCalls.Add([pscustomobject]@{ FilePath = [string]$FilePath; Arguments = $argsText }) | Out-Null
+                    $global:LASTEXITCODE = [int]$exitCode
+                    if ($PassThru) { return @($script:reaUpdateOutputs[$index]) }
+                    return
+                }
+                $script:reaTestRecoveryCalls.Add([pscustomobject]@{ FilePath = [string]$FilePath; Arguments = $argsText }) | Out-Null
+                $script:reaTestCalls.Add([pscustomobject]@{ FilePath = [string]$FilePath; Arguments = $argsText }) | Out-Null
+                $global:LASTEXITCODE = [int]$script:reaTestRecoveryExitCode
+                if ($PassThru) { return @() }
             }
             Mock Sync-ReaAgentsOpenCode {
                 param($ReaCommand)
@@ -228,6 +309,11 @@ Describe 'Update-ReaAgents' {
 
         AfterEach {
             Remove-Item -LiteralPath $script:reaTestLog -Force -ErrorAction SilentlyContinue
+            foreach ($extraDir in @($script:reaTestExtraDirs)) {
+                if (-not [string]::IsNullOrWhiteSpace([string]$extraDir)) {
+                    Remove-Item -LiteralPath ([string]$extraDir) -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
             if ($null -ne $script:reaOldNoRea) {
                 $env:WINMAINTENANCE_TEST_NO_REA_UPDATE = $script:reaOldNoRea
             }
@@ -242,7 +328,7 @@ Describe 'Update-ReaAgents' {
             $result.Status | Should -Be 'aktualisiert'
             $result.Version | Should -Be '7.2.0'
             $script:reaTestCalls.Count | Should -Be 1
-            $script:reaTestCalls[0].Arguments | Should -Be 'update'
+            $script:reaTestCalls[0].Arguments | Should -Be 'update --json'
             ($script:reaTestSyncCalls -join ',') | Should -Be 'C:\tools\rea.cmd'
             $result.Reason | Should -Match '7\.1\.0 -> 7\.2\.0'
             $result.Reason | Should -Match 'Skill aktualisiert'
@@ -259,7 +345,7 @@ Describe 'Update-ReaAgents' {
         }
 
         It 'meldet einen Fehler von rea update als Warnung ohne Abbruch' {
-            $script:reaTestExitCode = 5
+            $script:reaUpdateExitCodes = @(5)
 
             $result = Update-ReaAgents -LogPath $script:reaTestLog
 
@@ -301,6 +387,91 @@ Describe 'Update-ReaAgents' {
 
             $result.Status | Should -Be 'aktualisiert'
             @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match 'disabled: true' }).Count | Should -Be 1
+        }
+
+        It 'ruft die Frida-Recovery bei module-load-failed auf und prueft danach erneut' {
+            $fixture = & $script:reaNewFridaFixture
+            $readyJson = $script:reaUpdateOutputs[0]
+            $script:reaUpdateOutputs = @($fixture.Json, $readyJson)
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'aktualisiert'
+            $script:reaUpdateOutputIndex | Should -Be 2
+            $script:reaTestRecoveryCalls.Count | Should -Be 1
+            $script:reaTestRecoveryCalls[0].FilePath | Should -Be 'C:\tools\npm.cmd'
+            $script:reaTestRecoveryCalls[0].Arguments | Should -BeLike '*--prefix*run install --ignore-scripts=false*'
+            $script:reaTestRecoveryCalls[0].Arguments | Should -Match ([regex]::Escape($fixture.FridaDir))
+            ($script:reaTestSyncCalls -join ',') | Should -Be 'C:\tools\rea.cmd'
+            (Get-Content -LiteralPath $script:reaTestLog -Raw) | Should -Match 'Frida-Bindung wiederhergestellt'
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 }).Count | Should -Be 0
+        }
+
+        It 'ueberspringt die Frida-Recovery, wenn Frida nicht installiert ist' {
+            $fixture = & $script:reaNewFridaFixture -Reason 'dependency-absent' -IncludeRecovery $false
+            $script:reaUpdateOutputs = @($fixture.Json)
+            $script:reaTestVersions = @('7.2.0', '7.2.0')
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'bereits aktuell'
+            $script:reaTestRecoveryCalls.Count | Should -Be 0
+            $script:reaUpdateOutputIndex | Should -Be 1
+            (Get-Content -LiteralPath $script:reaTestLog -Raw) | Should -Match 'Frida nicht installiert - uebersprungen'
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 }).Count | Should -Be 0
+        }
+
+        It 'fuehrt die Frida-Recovery nicht aus, wenn das Frida-Paket nicht vorhanden ist' {
+            $fixture = & $script:reaNewFridaFixture -CreatePackage $false
+            $script:reaUpdateOutputs = @($fixture.Json)
+            $script:reaTestVersions = @('7.2.0', '7.2.0')
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'bereits aktuell'
+            $script:reaTestRecoveryCalls.Count | Should -Be 0
+            (Get-Content -LiteralPath $script:reaTestLog -Raw) | Should -Match 'Frida-Paket nicht gefunden - keine Recovery'
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 }).Count | Should -Be 0
+        }
+
+        It 'meldet eine fehlgeschlagene Frida-Recovery als Warnung 11005 ohne den Lauf abzubrechen' {
+            $fixture = & $script:reaNewFridaFixture
+            $script:reaUpdateOutputs = @($fixture.Json)
+            $script:reaTestVersions = @('7.2.0', '7.2.0')
+            $script:reaTestRecoveryExitCode = 7
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'bereits aktuell'
+            $script:reaTestRecoveryCalls.Count | Should -Be 1
+            $script:reaUpdateOutputIndex | Should -Be 1
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match 'Frida-Recovery meldet Exit-Code 7' }).Count | Should -Be 1
+        }
+
+        It 'meldet eine nach der Recovery weiterhin nicht bereite Frida-Bindung als Warnung 11005' {
+            $fixture = & $script:reaNewFridaFixture
+            $script:reaUpdateOutputs = @($fixture.Json, $fixture.Json)
+            $script:reaTestVersions = @('7.2.0', '7.2.0')
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'bereits aktuell'
+            $script:reaUpdateOutputIndex | Should -Be 2
+            $script:reaTestRecoveryCalls.Count | Should -Be 1
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match 'nach Recovery nicht bereit' }).Count | Should -Be 1
+        }
+
+        It 'meldet fehlendes npm fuer die Frida-Recovery als Warnung 11005' {
+            $fixture = & $script:reaNewFridaFixture
+            $script:reaUpdateOutputs = @($fixture.Json)
+            $script:reaTestVersions = @('7.2.0', '7.2.0')
+            $script:reaTestNpmCommand = $null
+
+            $result = Update-ReaAgents -LogPath $script:reaTestLog
+
+            $result.Status | Should -Be 'bereits aktuell'
+            $script:reaTestRecoveryCalls.Count | Should -Be 0
+            @($script:reaTestEvents | Where-Object { $_.EventID -eq 11005 -and $_.Message -match "Kommando 'npm' nicht gefunden" }).Count | Should -Be 1
         }
 
         It 'beachtet den Testmodus ohne rea update auszufuehren' {

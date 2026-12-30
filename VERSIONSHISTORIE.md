@@ -1,9 +1,19 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 29. Dezember 2026 · Aktuelle Version: 0.71.6
+Stand: 30. Dezember 2026 · Aktuelle Version: 0.72.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.72.0 - 2026-12-30
+
+### Frida-Bindung bei rea-agents automatisch wiederherstellen
+
+- **Frida-Recovery in `Update-ReaAgents`:** `rea update` wird jetzt als `rea update --json` ausgeführt und die `optionalProviderReadiness` ausgewertet. Meldet Frida (`scope: native-module`) `status: unavailable` mit `reason: module-load-failed` und einen `recovery`-Befehl, führt WinMaintenance diesen nur aus, wenn das Frida-Paket vorhanden ist; anschließend wird `rea update --json` erneut ausgeführt und die Bereitschaft geprüft. Bei `dependency-absent`, bereits funktionierender Bindung oder fehlendem Frida-Paket erfolgt keine Aktion.
+- **Neue private Helfer:** `ConvertFrom-ReaAgentsUpdateOutput`, `Get-ReaAgentsFridaReadiness` und `Invoke-ReaAgentsFridaRecovery`; Recovery-Fehler (fehlendes npm, Exit-Code, weiterhin nicht bereite Bindung) werden als Warnung (EventID 11005) protokolliert, ohne die Aktualisierung abzubrechen.
+- **Tests:** Neue Tests in `WinMaintenance.ReaAgents.Tests.ps1` für JSON-Auswertung, erfolgreiche Recovery mit erneuter Prüfung, Überspringen bei nicht installiertem Frida oder fehlendem Paket, fehlgeschlagene Recovery, weiterhin nicht bereite Bindung und fehlendes npm.
+- **Doku/Fix:** README-Abschnitt zu `Update-ReaAgents` erweitert und dortige EventID-Angabe für Warnungen von 11105 auf 11005 korrigiert; `EVENTIDS.md` um die Frida-Bindung ergänzt.
+- **Version/Doku:** Manifest auf 0.72.0, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.72.0 aktualisiert.
 
 ## 0.71.6 - 2026-12-29
 

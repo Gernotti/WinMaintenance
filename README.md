@@ -758,7 +758,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Update-JavaRuntime`          | Oracle JRE 8 (x64/x86) über `winget` aktualisieren, JAVA_HOME bei Bedarf nachziehen (erhöht) |
 | `Update-VirtualBox`           | VirtualBox über `winget` aktualisieren, Extension Pack auf dieselbe Version bringen (erhöht) |
 | `Update-CliTool`              | `opencode update`, `opencode plugin update`, `openspec update` (Standalone-CLI nur bei neuerer Version zusätzlich `openspec install`), `llmfit update`, `pi update`, `pi update --extensions` (Benutzerkontext); je Engine zusätzlich Pester (Manifest-Pin) und PSScriptAnalyzer (nur falls bereits installiert); mit `-IncludeCompanionTools` zusätzlich rea-agents, JDownloader, BleachBit und OCCT; Skip-Schalter je Werkzeug/Pester/PSScriptAnalyzer/Zusatzwerkzeug (`-SkipReaAgents` usw.) |
-| `Update-ReaAgents`            | Globales npm-Paket `rea-agents` über `rea update` aktualisieren; vorhandenen OpenCode-Skill und REA-MCP-Konfiguration abgleichen, `disabled: true` bleibt erhalten (Benutzerkontext) |
+| `Update-ReaAgents`            | Globales npm-Paket `rea-agents` über `rea update --json` aktualisieren; vorhandene Frida-Bindung bei `module-load-failed` über den von rea gemeldeten Recovery-Befehl wiederherstellen und erneut prüfen; vorhandenen OpenCode-Skill und REA-MCP-Konfiguration abgleichen, `disabled: true` bleibt erhalten (Benutzerkontext) |
 | `Update-CondaPackage`         | conda und optional alle Environments außer `base` (Benutzerkontext) |
 | `Clear-DevCache`              | Entwickler-Caches leeren (pip, NuGet; prüft .NET-SDK und pip-Fallback; Benutzerkontext) |
 | `Confirm-WslSudoCredential`   | WSL-sudo-Passwort prüfen/erfragen und verschlüsselt ablegen  |
@@ -1108,16 +1108,26 @@ gesammelt und der Schritt schlägt am Ende fehl. Der Abschluss steht als Zeile
 im Log; sie erscheint nach OCCT und umfasst auch dessen Ergebnis.
 
 `Update-ReaAgents` aktualisiert das global installierte npm-Paket `rea-agents`
-im Benutzerkontext über `rea update`. Ändert sich die Version, gleicht
+im Benutzerkontext über `rea update --json`. Meldet dessen
+`optionalProviderReadiness` für Frida (`scope: native-module`) den Status
+`unavailable` mit `reason: module-load-failed` und enthält es einen
+`recovery`-Befehl, prüft WinMaintenance, ob das Frida-Paket vorhanden ist, und
+führt nur dann den von rea genannten Recovery-Befehl aus (bei npm-Installation
+`npm --prefix <frida-paket> run install --ignore-scripts=false`; kann die
+native Bindung herunterladen oder bauen). Danach wird `rea update --json` erneut
+ausgeführt und die Bereitschaft geprüft. Ist Frida nicht installiert
+(`dependency-absent`) oder die Bindung bereits bereit, erfolgt keine Aktion;
+bleibt die Recovery erfolglos, meldet WinMaintenance eine Warnung (EventID
+11005), ohne die Aktualisierung abzubrechen. Ändert sich die Version, gleicht
 `Sync-ReaAgentsOpenCode` vorhandene OpenCode-Installationen ab: Den Skill unter
 `%USERPROFILE%\.agents\skills\reverse-engineer-anything` über `rea setup
 --yes --skill-client shared --skill` und eine vorhandene REA-MCP-Konfiguration
 in `%USERPROFILE%\.config\opencode` über `rea setup --yes --client opencode`.
 Die Konfigurationsdatei wird vorher gesichert; war der REA-Eintrag deaktiviert
 (`disabled: true`), darf das Setup die Deaktivierung nicht entfernen, sonst
-wird die ursprüngliche Datei wiederhergestellt und eine Warnung 11105
+wird die ursprüngliche Datei wiederhergestellt und eine Warnung 11005
 gemeldet. Fehlt das `rea`-Kommando oder schlägt `rea update` fehl, wird das
-Werkzeug mit Warnung 11105 übersprungen bzw. als fehlgeschlagen gezählt.
+Werkzeug mit Warnung 11005 übersprungen bzw. als fehlgeschlagen gezählt.
 
 Zusätzlich zu den Definitionseinträgen aktualisiert `Update-CliTool` ohne
 `-Name` je PowerShell-Engine (Windows PowerShell 5.1 und PowerShell 7) die dort

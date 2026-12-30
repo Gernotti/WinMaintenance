@@ -6,10 +6,14 @@
 
     .DESCRIPTION
         Laeuft im Benutzerkontext. Ist rea-agents installiert, wird der
-        offizielle Updater 'rea update' ausgefuehrt. Nur wenn sich die Version
-        aendert, werden vorhandene OpenCode-Installationen aktualisiert:
-        der REA-Skill und eine vorhandene REA-MCP-Konfiguration in OpenCode,
-        wobei eine bestehende Deaktivierung (disabled: true) erhalten bleibt.
+        offizielle Updater 'rea update --json' ausgefuehrt. Meldet er eine
+        nicht ladbare native Frida-Bindung (module-load-failed) und liegt ein
+        Recovery-Befehl bei, wird bei vorhandenem Frida-Paket der Recovery-
+        Befehl ausgefuehrt und die Bereitschaft anschliessend erneut geprueft.
+        Nur wenn sich die Version aendert, werden vorhandene OpenCode-
+        Installationen aktualisiert: der REA-Skill und eine vorhandene
+        REA-MCP-Konfiguration in OpenCode, wobei eine bestehende Deaktivierung
+        (disabled: true) erhalten bleibt.
 
     .PARAMETER LogPath
         Zieldatei fuer die Ausgabe.
@@ -51,7 +55,7 @@
     $commandSource = if ($reaCommand.CommandType -eq 'Application') { [string]$reaCommand.Source } else { [string]$reaCommand.Name }
 
     try {
-        Write-NativeCommandOutput -FilePath $commandSource -ArgumentList @('update') -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) | Out-Null
+        $updateOutput = Write-NativeCommandOutput -FilePath $commandSource -ArgumentList @('update', '--json') -LogPath $LogPath -OutputEncoding ([Text.Encoding]::UTF8) -PassThru
         $exitCode = if (Test-Path -LiteralPath variable:LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
     }
     catch {
@@ -61,6 +65,17 @@
     if ($exitCode -ne 0) {
         Write-ReaWarning "rea-agents: rea update meldet Exit-Code $exitCode."
         return [pscustomobject]@{ Status = 'fehlgeschlagen'; Version = [string]$beforeVersion; Reason = "Exit-Code $exitCode" }
+    }
+
+    $updateReport = ConvertFrom-ReaAgentsUpdateOutput -OutputLines @($updateOutput)
+    $fridaResult = Invoke-ReaAgentsFridaRecovery -ReaCommand $commandSource -UpdateReport $updateReport -LogPath $LogPath
+    if ($null -ne $fridaResult) {
+        if ($fridaResult.Status -eq 'fehlgeschlagen') {
+            Write-ReaWarning "rea-agents: $($fridaResult.Message)"
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace([string]$fridaResult.Message)) {
+            $fridaResult.Message | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+        }
     }
 
     $afterVersion = Get-ReaAgentsInstalledVersion

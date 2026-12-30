@@ -192,7 +192,7 @@ Beispiele: `3` = Teile 1 und 2 fehlgeschlagen, `5` = Teile 1 und 3,
 | 7 | 10700 | 10701 | 10702 | 10703 | 10704 | 10705 | 10706 | Keine Installation, MSI/NSIS, Download, Netzwerkfehler (Warnung) |
 | 8 | 10800 | 10801 | 10802 | 10803 | 10804 | 10805 | 10806 | Steam, Ubisoft, Epic, Knossos.NET, Meta Horizon Link, SideQuest, Rai Pal |
 | 9 | 10900 | 10901 | 10902 | 10903 | 10904 | 10905 | 10906 | Conda fehlt, Environment-Update |
-| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | CLI-Werkzeuge, JDownloader, BleachBit, OCCT, rea-agents inkl. OpenCode-Skill |
+| 10 | 11000 | 11001 | 11002 | 11003 | 11004 | 11005 | 11006 | CLI-Werkzeuge, JDownloader, BleachBit, OCCT, rea-agents inkl. OpenCode-Skill und Frida-Bindung |
 | 11 | 11100 | 11101 | 11102 | 11103 | 11104 | 11105 | 11106 | VolumeCache/cleanmgr, Papierkorb, Temp-Verzeichnis, benutzerdefinierte Verzeichnisse (10-Minuten-Regel, ungültige Pfade), Entwickler-Caches |
 | 12 | 11200 | 11201 | 11202 | 11203 | 11204 | 11205 | 11206 | StartComponentCleanup, Exit-Code, Servicing-Sperre |
 | 13 | 11300 | 11301 | 11302 | 11303 | 11304 | 11305 | 11306 | Linux-Systeme: VirtualBox-Update (winget, laufende VM, Extension Pack), WSL (fehlt, kein apt, apt-get), Remote Linux (Gerät nicht erreichbar, kein sudo-Zugang, Paketverwaltung belegt, apt/Header-Fehler) |
