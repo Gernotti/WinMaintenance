@@ -281,6 +281,9 @@ Describe 'Invoke-DefenderMaintenance (Detaileinstellungen)' {
         It 'fuehrt Definitions-Update und Schnellscan getrennt aus' {
             Mock Update-MpSignature { $script:defenderCalls += 'Signatur' }
             Mock Start-MpScan { $script:defenderCalls += 'Schnellscan' }
+            Mock Get-DefenderRunningScanFromEventLog {
+                [pscustomobject]@{ Available = $true; Running = $false; Kind = ''; ScanId = ''; StartTime = $null }
+            }
             Mock Get-MpComputerStatus {
                 [pscustomobject]@{
                     AntivirusSignatureVersion = '1.0'

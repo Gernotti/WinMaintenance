@@ -5,10 +5,14 @@
 
     .DESCRIPTION
         Interne Hilfsfunktion des Moduls. 'Get-MpComputerStatus' liefert kein
-        eigenes Feld fuer eine laufende Ueberpruefung, aber Start- und
-        Endzeitpunkt der letzten Schnell- und Vollpruefung. Ein laufender
-        Scan hat einen Startzeitpunkt nach dem bisherigen Endzeitpunkt.
-        Rueckgabe: '' (kein Scan), 'QuickScan' oder 'FullScan'.
+        eigenes Feld fuer eine laufende Ueberpruefung, sondern Start- und
+        Endzeitpunkt der zuletzt abgeschlossenen Schnell- und Vollpruefung.
+        Ein laufender Scan aktualisiert diese Werte erst nach seinem Ende;
+        ein Startzeitpunkt nach dem bisherigen Endzeitpunkt kennzeichnet
+        daher nur einen unterbrochenen Scan. Fuer die Erkennung einer
+        laufenden Ueberpruefung dient das Defender-Ereignisprotokoll
+        (Get-DefenderRunningScanFromEventLog); diese Funktion ist der
+        Rueckfall. Rueckgabe: '' (kein Scan), 'QuickScan' oder 'FullScan'.
 
     .PARAMETER Status
         Ergebnisobjekt von Get-MpComputerStatus.

@@ -4,11 +4,12 @@
         Wartet auf den Abschluss einer bereits laufenden Defender-Ueberpruefung.
 
     .DESCRIPTION
-        Interne Hilfsfunktion des Moduls. Prueft regelmaessig per
-        Get-MpComputerStatus, ob noch eine Ueberpruefung laeuft, und kehrt
-        zurueck, sobald keine mehr laeuft, das Zeitlimit erreicht ist, ein
-        Benutzerabbruch angefordert wurde oder der Status nicht lesbar ist.
-        Ein laufender Scan wird nicht gestartet oder unterbrochen.
+        Interne Hilfsfunktion des Moduls. Prueft regelmaessig ueberwiegend
+        im Defender-Ereignisprotokoll (Rueckfall Get-MpComputerStatus), ob
+        noch eine Ueberpruefung laeuft, und kehrt zurueck, sobald keine mehr
+        laeuft, das Zeitlimit erreicht ist, ein Benutzerabbruch angefordert
+        wurde oder der Status nicht lesbar ist. Ein laufender Scan wird
+        nicht gestartet oder unterbrochen.
 
     .PARAMETER TimeoutSeconds
         Maximale Wartezeit in Sekunden.
@@ -31,6 +32,8 @@
     )
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $eventLogAvailable = $true
+    $status = $null
     while ($true) {
         if (Test-MaintenanceAbortRequested) {
             return [pscustomobject]@{
@@ -40,23 +43,46 @@
             }
         }
 
-        try {
-            $status = Get-MpComputerStatus -ErrorAction Stop
-        }
-        catch {
-            Write-Verbose "Defender-Status nicht lesbar: $($_.Exception.Message)"
-            return [pscustomobject]@{
-                Completed = $false
-                Status = $null
-                Reason = 'StatusError'
+        if ($eventLogAvailable) {
+            $activeScan = Get-DefenderRunningScanFromEventLog
+            if (-not $activeScan.Available) {
+                $eventLogAvailable = $false
+            }
+            elseif (-not $activeScan.Running) {
+                $status = $null
+                try {
+                    $status = Get-MpComputerStatus -ErrorAction Stop
+                }
+                catch {
+                    Write-Verbose "Defender-Status nach abgeschlossener Ueberpruefung nicht lesbar: $($_.Exception.Message)"
+                }
+                return [pscustomobject]@{
+                    Completed = $true
+                    Status = $status
+                    Reason = 'Completed'
+                }
             }
         }
 
-        if ((Get-DefenderRunningScanKind -Status $status) -eq '') {
-            return [pscustomobject]@{
-                Completed = $true
-                Status = $status
-                Reason = 'Completed'
+        if (-not $eventLogAvailable) {
+            try {
+                $status = Get-MpComputerStatus -ErrorAction Stop
+            }
+            catch {
+                Write-Verbose "Defender-Status nicht lesbar: $($_.Exception.Message)"
+                return [pscustomobject]@{
+                    Completed = $false
+                    Status = $null
+                    Reason = 'StatusError'
+                }
+            }
+
+            if ((Get-DefenderRunningScanKind -Status $status) -eq '') {
+                return [pscustomobject]@{
+                    Completed = $true
+                    Status = $status
+                    Reason = 'Completed'
+                }
             }
         }
 

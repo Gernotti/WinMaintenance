@@ -2097,9 +2097,13 @@ Läuft die vorhandene Prüfung auch nach der Wartefrist noch, gilt der
 Schnellscan als übersprungen (Warnung des Schritts 15), der Schritt scheitert
 nicht. Das verhindert den Fehler "Auf dem Gerät wird bereits eine Überprüfung
 ausgeführt" (EventID 11506/11503), wenn der tägliche Defender-Scan zeitgleich
-startet. Der Modus wird über Start- und Endzeitpunkt der Schnell-/Vollprüfung
-aus `Get-MpComputerStatus` erkannt, weil dieses Cmdlet kein eigenes Feld für
-eine laufende Überprüfung liefert.
+startet. Die laufende Überprüfung erkennt WinMaintenance primär über das
+Defender-Ereignisprotokoll (`Microsoft-Windows-Windows Defender/Operational`:
+1000 Start, 1001 abgeschlossen, 1002 abgebrochen, 1005 nach Fehler beendet;
+Zuordnung über die Scan-ID, `Scan Parameters Index` 2 = Vollprüfung;
+`Get-DefenderRunningScanFromEventLog`). `Get-MpComputerStatus` meldet während
+eines laufenden Scans noch die Zeiten des zuletzt abgeschlossenen Scans und
+dient nur als Rückfall, wenn das Ereignisprotokoll nicht lesbar ist.
 
 ### VirtualBox und Extension Pack (Detailoption unter Linux-Systeme aktualisieren)
 

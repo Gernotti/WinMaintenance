@@ -166,6 +166,8 @@ $env:WINMAINTENANCE_TEST_NO_STORE_SCAN_WAIT = '1'
 # Store-Nachkontrolle und MSI-Guard im Test ohne echte Wartezeiten.
 $env:WINMAINTENANCE_TEST_NO_STORE_WAIT = '1'
 $env:WINMAINTENANCE_TEST_NO_MSI_WAIT = '1'
+# Defender-Ereignisprotokoll im Test nicht lesen (kein Warten auf echte Scans).
+$env:WINMAINTENANCE_TEST_NO_DEFENDER_EVENTLOG = '1'
 # Bloatware-Liste durch harmlose, nirgends installierte Testeintraege ersetzen.
 $env:WINMAINTENANCE_TEST_BLOATWARE = '1'
 # Java-Erkennung durch feste Testinstallationen ersetzen.

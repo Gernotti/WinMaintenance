@@ -79,14 +79,33 @@
                 # Laeuft bereits eine Defender-Pruefung (typisch der geplante
                 # Schnellscan), wird sie nicht doppelt gestartet: Schnellscan
                 # abwarten; Vollscan gilt als Abdeckung des Schnellscans.
+                # Get-MpComputerStatus meldet waehrend eines laufenden Scans
+                # noch die Zeiten des zuletzt abgeschlossenen Scans; deshalb
+                # dient das Defender-Ereignisprotokoll als primaere Quelle.
                 $runningScanKind = ''
-                $initialStatus = $null
-                try {
-                    $initialStatus = Get-MpComputerStatus -ErrorAction Stop
-                    $runningScanKind = Get-DefenderRunningScanKind -Status $initialStatus
+                $activeScan = Get-DefenderRunningScanFromEventLog
+                if ($activeScan.Available) {
+                    if ($activeScan.Running) {
+                        $runningScanKind = $activeScan.Kind
+                        $activeStartText = if ($null -ne $activeScan.StartTime) {
+                            ([datetime]$activeScan.StartTime).ToString('yyyy-MM-dd HH:mm:ss')
+                        }
+                        else {
+                            'unbekannt'
+                        }
+                        "Defender: laufende Ueberpruefung erkannt ($runningScanKind, Start $activeStartText, Scan-ID $($activeScan.ScanId))." |
+                            Write-MaintenanceLogOutput | Out-Null
+                    }
                 }
-                catch {
-                    Write-Verbose "Defender-Status vor dem Schnellscan nicht lesbar: $($_.Exception.Message)"
+                else {
+                    $initialStatus = $null
+                    try {
+                        $initialStatus = Get-MpComputerStatus -ErrorAction Stop
+                        $runningScanKind = Get-DefenderRunningScanKind -Status $initialStatus
+                    }
+                    catch {
+                        Write-Verbose "Defender-Status vor dem Schnellscan nicht lesbar: $($_.Exception.Message)"
+                    }
                 }
 
                 if ([string]::IsNullOrEmpty($runningScanKind)) {
@@ -95,23 +114,40 @@
                     }
                     catch {
                         $startError = $_.Exception.Message
-                        # Falls zwischen Statuspruefung und Start eine
-                        # Ueberpruefung begonnen hat, die laufende erkennen und
-                        # behandeln statt den Schritt scheitern zu lassen.
-                        $statusAfterError = $null
-                        try {
-                            $statusAfterError = Get-MpComputerStatus -ErrorAction Stop
+                        # Falls zwischen Pruefung und Start eine Ueberpruefung
+                        # begonnen hat, die laufende erkennen und behandeln statt
+                        # den Schritt scheitern zu lassen.
+                        $runningAfterError = ''
+                        $afterErrorScan = Get-DefenderRunningScanFromEventLog
+                        if ($afterErrorScan.Available) {
+                            if ($afterErrorScan.Running) {
+                                $runningAfterError = $afterErrorScan.Kind
+                            }
                         }
-                        catch {
-                            Write-Verbose "Defender-Status nach Startfehler nicht lesbar: $($_.Exception.Message)"
+                        else {
+                            $statusAfterError = $null
+                            try {
+                                $statusAfterError = Get-MpComputerStatus -ErrorAction Stop
+                            }
+                            catch {
+                                Write-Verbose "Defender-Status nach Startfehler nicht lesbar: $($_.Exception.Message)"
+                            }
+                            if ($null -ne $statusAfterError) {
+                                $runningAfterError = Get-DefenderRunningScanKind -Status $statusAfterError
+                            }
                         }
-                        $runningAfterError = if ($null -ne $statusAfterError) { Get-DefenderRunningScanKind -Status $statusAfterError } else { '' }
                         if ([string]::IsNullOrEmpty($runningAfterError)) {
                             throw $startError
                         }
                         $runningScanKind = $runningAfterError
-                        "Defender-Schnellscan startete nicht ($startError); eine Ueberpruefung laeuft bereits und wird abgewartet." |
-                            Write-MaintenanceLogOutput | Out-Null
+                        if ($runningScanKind -eq 'QuickScan') {
+                            "Defender-Schnellscan startete nicht ($startError); eine Ueberpruefung laeuft bereits und wird abgewartet." |
+                                Write-MaintenanceLogOutput | Out-Null
+                        }
+                        else {
+                            "Defender-Schnellscan startete nicht ($startError); eine vollstaendige Ueberpruefung laeuft bereits." |
+                                Write-MaintenanceLogOutput | Out-Null
+                        }
                     }
                 }
 

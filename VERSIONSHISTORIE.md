@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 30. Dezember 2026 · Aktuelle Version: 0.72.0
+Stand: 31. Dezember 2026 · Aktuelle Version: 0.73.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.73.0 - 2026-12-31
+
+### Defender-Schnellscan: laufende Prüfung zuverlässig erkennen
+
+- **Laufende Defender-Überprüfung aus dem Ereignisprotokoll:** `Invoke-DefenderMaintenance` und `Wait-DefenderScanCompletion` erkennen eine bereits laufende Überprüfung jetzt primär über das Defender-Operational-Protokoll (Ereignisse 1000 Start, 1001 fertig gestellt, 1002 abgebrochen, 1005 nach Fehler beendet; Zuordnung über die Scan-ID, `Scan Parameters Index` 2 = Vollprüfung). Anlass war der Vollauf vom 31.12.2026 11:29: Der geplante Defender-Schnellscan lief von 11:48:35 bis 11:51:28; `Get-MpComputerStatus` meldete währenddessen weiterhin die Zeiten des zuletzt abgeschlossenen Scans (30.12. 22:22:53–22:25:10). Dadurch blieb die laufende Prüfung unerkannt, `Start-MpScan` scheiterte mit „Auf dem Gerät wird bereits eine Überprüfung ausgeführt“ und Schritt 15 endete mit Exit-Code 15 samt Diagnose-Paket.
+- **Neue private Helfer:** `Get-DefenderRunningScanFromEventLog` liest das Protokoll (nicht lesbar → `Available = $false`), `Get-DefenderRunningScanFromEvents` wertet die Ereignisse aus. `Get-MpComputerStatus` und `Get-DefenderRunningScanKind` bleiben als Rückfall erhalten, wenn das Protokoll nicht verfügbar ist.
+- **Tests:** `WinMaintenance.Defender.Tests.ps1` um Ereignisauswertung (Start/Ende/Abbruch/Fehler, Scan-ID, Voll-/Schnell-/benutzerdefinierte Prüfung, unlesbare Ereignisse), nicht lesbares Protokoll sowie Ereignisprotokoll-basierte Wartungs-, Vollprüfungs-, Wettlauf-, Timeout- und Fehlerfälle erweitert; Integrationstest-Helfer deaktiviert das echte Protokoll per `WINMAINTENANCE_TEST_NO_DEFENDER_EVENTLOG`.
+- **Doku:** README-Abschnitt zu Defender aktualisiert; Manifest auf 0.73.0, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.73.0 aktualisiert.
 
 ## 0.72.0 - 2026-12-30
 
