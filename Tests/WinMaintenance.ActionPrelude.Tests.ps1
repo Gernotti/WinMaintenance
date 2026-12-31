@@ -96,6 +96,28 @@ Describe 'Get-MaintenanceActionPrelude' {
             $recreated[1].parameters | Should -Be ''
         }
 
+        It 'uebernimmt benutzerdefinierte Verzeichniseintraege als Objektarray' {
+            $directories = @(
+                [pscustomobject]@{ path = '%USERPROFILE%\Documents\temp\'; emptyOnly = $false },
+                [pscustomobject]@{ path = 'D:\Leer\Ordner'; emptyOnly = $true }
+            )
+            $result = @(Get-MaintenanceActionPrelude -ScriptBlock { Clear-CustomCleanupDirectory -Path @($script:cleanupCustomDirectories) } -Values @{ cleanupCustomDirectories = $directories })
+
+            $result.Count | Should -Be 1
+            $result[0].Name | Should -Be 'cleanupCustomDirectories'
+            $result[0].TypeName | Should -Be 'Object[]'
+            $expectedLiteral = "@([pscustomobject]@{ path = '%USERPROFILE%\Documents\temp\'; emptyOnly = `$false }, [pscustomobject]@{ path = 'D:\Leer\Ordner'; emptyOnly = `$true })"
+            $result[0].Literal | Should -Be $expectedLiteral
+
+            $literalFactory = [scriptblock]::Create($result[0].Literal)
+            $recreated = @(& $literalFactory)
+            $recreated.Count | Should -Be 2
+            $recreated[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+            $recreated[0].emptyOnly | Should -BeFalse
+            $recreated[1].path | Should -Be 'D:\Leer\Ordner'
+            $recreated[1].emptyOnly | Should -BeTrue
+        }
+
         It 'uebernimmt verschachtelte Dictionaries als PSCustomObject' {
             $result = @(Get-MaintenanceActionPrelude -ScriptBlock { $script:config } -Values @{ config = @{ aktiv = $true; werte = @(1, 'zwei') } })
 

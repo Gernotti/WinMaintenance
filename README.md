@@ -157,10 +157,11 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   gesperrtem Start erscheint nur die Blockiermeldung). Auf der Zeile
   **Benutzerdefinierte Verzeichnisse** und bei **Benutzereigene Skripte** öffnet
   `EINFÜGEN` ein Eingabefenster (ein Eintrag pro Zeile; im Editor fügt `Enter`
-  eine neue Zeile ein, `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt mehrzeilig
-  ein). Die Bedien- und Legendenzeilen (`F2 = übernehmen`, `Esc = verwerfen`)
-  bleiben auch bei kleiner Fensterhöhe sichtbar. `Tab` wechselt weiterhin im
-  Hauptbild in die rechte Unteroptionen-Spalte.
+  eine neue Zeile ein, im Verzeichnis-Editor schaltet `F3` je Eintrag zwischen
+  „samt Inhalt“ und „falls leer“, `F2` übernimmt, `Esc` verwirft, `Strg+V` fügt
+  mehrzeilig ein). Die Bedien- und Legendenzeilen (`F2 = übernehmen`,
+  `Esc = verwerfen`) bleiben auch bei kleiner Fensterhöhe sichtbar. `Tab`
+  wechselt weiterhin im Hauptbild in die rechte Unteroptionen-Spalte.
 - `Ende` (gedrückt halten) blendet in der rechten Bildschirmhälfte einen
   Detailblock zur markierten Option ein; er beginnt eine Zeile unter der
   Überschrift `Hinweis / Kontext` und zeigt Unteroption, Hauptpunkt, Konfig-
@@ -198,8 +199,10 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   standardmäßig aus; initial `StartMenüCleaner` mit Admin-Rechten) einzeln
   schaltbar; #11 Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht
   leer ist; initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
-  Verzeichnisse samt Inhalt; Einträge der letzten zehn Minuten und gesperrte
-  Dateien bleiben erhalten. Wird #11 abgewählt, wird die Option mit
+  Verzeichnisse je nach Schalter samt Inhalt oder nur, falls leer (leer oder nur
+  Verzeichnisverwaltungsdateien wie `desktop.ini` und `.DS_Store`); Einträge der
+  letzten zehn Minuten und gesperrte Dateien bleiben erhalten. Wird #11
+  abgewählt, wird die Option mit
   abgewählt; auf der Detailseite lässt sie sich bei verfügbarem Hauptpunkt
   manuell wieder aktivieren, der Hauptpunkt zeigt dann `[·] teilweise`.
   #17 Update-Cache (aus) ist auch bei abgewähltem Hauptpunkt Windows Update
@@ -211,6 +214,9 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
   die 18 TUI-Hauptschritte, 59 Detailoptionen sowie die Listen
   `cleanupCustomDirectories`, `additionalProgramsDisabled` und `userScripts`;
+  `cleanupCustomDirectories` enthält Objekte aus `path` (Zeichenkette) und
+  `emptyOnly` (Wahrheitswert; `false` = samt Inhalt löschen, `true` = nur falls
+  leer löschen), frühere String-Listen sind ungültig;
   `additionalProgramsDisabled` ist die Liste der abgewählten stabilen
   Programm-Ids; DISM RestoreHealth und SFC zweiter Durchlauf sind Detailoptionen
   zu #1, benutzerdefinierte Verzeichnisse und Entwickler-Caches zu #11 und zählen
@@ -746,7 +752,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-ComponentStoreCleanup` | Komponentenspeicher bereinigen (`DISM /Online /Cleanup-Image /StartComponentCleanup`), standardmaessig aus |
 | `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
-| `Clear-CustomCleanupDirectory` | Benutzerdefinierte Verzeichnisse samt Inhalt entfernen; 10-Minuten-Regel, gesperrte Einträge und Verknüpfungen bleiben erhalten, Pfade werden geprüft |
+| `Clear-CustomCleanupDirectory` | Benutzerdefinierte Verzeichnisse samt Inhalt (`-Path`) oder nur falls leer (`-EmptyOnlyPath`, leer oder nur Verzeichnisverwaltungsdateien wie `desktop.ini`/`.DS_Store`) entfernen; 10-Minuten-Regel, gesperrte Einträge und Verknüpfungen bleiben erhalten, Pfade werden geprüft |
 | `Invoke-UserScript` | Benutzereigene Skripte (PowerShell, Batch, VBScript/JScript/WSF) als eigene Prozesse mit Zeitlimit ausführen; Admin-Skripte erhöht, Benutzer-Skripte de-eleviert, Ausgabe und Exit-Code im Log |
 | `Clear-WindowsUpdateCache`     | Windows-Update-Download-Cache sicher leeren (`wuauserv`/`bits`/`dosvc` stoppen, Cache löschen, Dienste wieder starten) |
 | `Optimize-Drive`              | Defragmentierung (HDD) bzw. Retrim/TRIM (SSD)                |
@@ -1716,8 +1722,9 @@ Das TUI bietet unter "Datenträgerbereinigung" die Unteroption **Alte
 WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
 aktivieren. In den Detaileinstellungen von #12 stehen zusätzlich
-**Benutzerdefinierte Verzeichnisse** (Liste, initial
-`%USERPROFILE%\Documents\temp\`, standardmäßig an und bei leerer Liste aus) und
+**Benutzerdefinierte Verzeichnisse** (Liste aus Pfad und Schalter „samt
+Inhalt“/„falls leer“, initial `%USERPROFILE%\Documents\temp\` mit „samt
+Inhalt“, standardmäßig an und bei leerer Liste aus) und
 **Entwickler-Caches leeren** als `auto`/`on`/`off` (Standard `auto`: folgt der
 Datenträgerbereinigung). Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
 auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
@@ -1735,17 +1742,27 @@ Warnung (EventID 2011), der Lauf läuft weiter.
 ### Benutzerdefinierte Verzeichnisse (Unteroption)
 
 Unter **Datenträgerbereinigung** führt die Detailzeile **Benutzerdefinierte
-Verzeichnisse** eine Liste von Verzeichnissen, die samt Inhalt und dem
-Verzeichnis selbst entfernt werden – leer oder nicht leer. Initial ist
-`%USERPROFILE%\Documents\temp\` eingetragen; der Punkt ist bei nicht leerer
-Liste standardmäßig aktiv und bei leerer Liste aus. `EINFÜGEN` öffnet den
-mehrzeiligen Editor (dort bleibt `Enter` für eine neue Zeile zuständig),
-`Leertaste` schaltet den Punkt bei nicht leerer Liste um. Die Beschreibung
-lautet in Listenhinweis, Detailblock, Legende (`EINFÜGEN=Liste bearbeiten`)
-und Schritt-Hinweis einheitlich `EINFÜGEN = bearbeiten`.
-Manuelles Abwählen bleibt erhalten; wird die Liste geleert und später wieder
-gefüllt, startet der Punkt erneut aktiviert. Gespeichert werden
-`cleanupCustomDirectories` (Liste) und `cleanupCustomDirectoriesEnabled`.
+Verzeichnisse** eine Liste von Verzeichnissen mit je einem Schalter pro Eintrag:
+**samt Inhalt** entfernt Inhalt und Verzeichnis selbst (leer oder nicht leer),
+**falls leer** entfernt das Verzeichnis nur, wenn es leer ist oder
+ausschließlich bloße Verzeichnisverwaltungsdateien enthält (`desktop.ini`,
+`Thumbs.db`, `ehthumbs.db`, `ehthumbs_vista.db`, `.DS_Store`, `.directory`,
+`.localized`; Gross-/Kleinschreibung egal). Enthält ein solches Verzeichnis
+eine sonstige Datei oder ein Unterverzeichnis, bleibt es unverändert und wird
+als nicht leer gezählt. Initial ist `%USERPROFILE%\Documents\temp\` mit
+„samt Inhalt“ eingetragen; der Punkt ist bei nicht leerer Liste standardmäßig
+aktiv und bei leerer Liste aus. `EINFÜGEN` öffnet den mehrzeiligen Editor (dort
+bleibt `Enter` für eine neue Zeile zuständig; `F3` schaltet für die aktuelle
+Zeile zwischen „samt Inhalt“ und „falls leer“ um; die Spalte `Modus` zeigt den
+Schalter), `Leertaste` schaltet den Punkt bei nicht leerer Liste um. Die
+Beschreibung lautet in Listenhinweis, Detailblock, Legende
+(`EINFÜGEN=Liste bearbeiten`) und Schritt-Hinweis einheitlich
+`EINFÜGEN = bearbeiten`. Manuelles Abwählen bleibt erhalten; wird die Liste
+geleert und später wieder gefüllt, startet der Punkt erneut aktiviert.
+Gespeichert werden `cleanupCustomDirectories` (Liste aus `path` und `emptyOnly`;
+`emptyOnly: false` = samt Inhalt, `true` = nur falls leer) und
+`cleanupCustomDirectoriesEnabled`. Ältere reine String-Listen sind ungültig und
+werden wie andere veraltete Schemata durch Standardwerte ersetzt.
 
 Wird der Hauptpunkt **#12 Datenträgerbereinigung** abgewählt, wird die Option
 automatisch mit abgewählt. Auf der Detailseite lässt sie sich bei verfügbarem
@@ -1756,15 +1773,20 @@ Konfiguration) erhalten diese manuelle Aktivierung; ein erneutes Abwählen von
 #12 setzt sie wieder zurück.
 
 Die Ausführung läuft als verborgener Unterpunkt von Schritt 11
-(`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 12
-sowie EventID-Block 112xx. Sie ist von der Datenträgerbereinigung entkoppelt
+(`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 11
+sowie EventID-Block 111xx. Sie ist von der Datenträgerbereinigung entkoppelt
 und läuft bei aktiver Option und nicht leerer Liste auch bei abgewähltem
-Hauptpunkt; ohne UAC-Freigabe bleibt sie aus. Einträge, die in den letzten zehn Minuten geändert
-wurden, bleiben erhalten; bei einem frischen Verzeichnis wird der Teilbaum
-übersprungen. Gesperrte Dateien und Verzeichnisse werden nicht gewaltsam
-geöffnet oder geschlossen, sondern übersprungen; Verknüpfungen werden nicht
-betreten. Zulässig sind nur absolute lokale Laufwerkspfade ohne Platzhalter,
-die keine geschützten System-, Programm-, Benutzer- oder
+Hauptpunkt; ohne UAC-Freigabe bleibt sie aus. Einträge, die in den letzten zehn
+Minuten geändert wurden, bleiben erhalten; bei einem frischen Verzeichnis wird
+der Teilbaum übersprungen, bei „falls leer“ auch ein frisches
+Verwaltungsdatei-Objekt. Gesperrte Dateien und Verzeichnisse werden nicht
+gewaltsam geöffnet oder geschlossen, sondern übersprungen; Verknüpfungen werden
+nicht betreten. Der Modus wird vom Skript in `-Path` (samt Inhalt) und
+`-EmptyOnlyPath` (nur falls leer) getrennt; doppelt eingetragene Pfade werden
+einmal verarbeitet, „samt Inhalt“ hat dabei Vorrang. Das Log nennt je Eintrag
+den Modus und die Bilanz einschließlich der Anzahl nicht leerer Einträge der
+Kategorie „nur falls leer“. Zulässig sind nur absolute lokale Laufwerkspfade
+ohne Platzhalter, die keine geschützten System-, Programm-, Benutzer- oder
 WinMaintenance-Bereiche betreffen. Ungültige oder nicht lesbare Einträge
 erzeugen eine Warnung 11205, brechen den Schritt aber nicht ab.
 

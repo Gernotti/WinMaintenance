@@ -1,9 +1,20 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 31. Dezember 2026 · Aktuelle Version: 0.73.0
+Stand: 31. Dezember 2026 · Aktuelle Version: 0.74.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.74.0 - 2026-12-31
+
+### Benutzerdefinierte Verzeichnisse: „löschen falls leer“ je Eintrag
+
+- **Neuer Modus pro Eintrag:** Jeder Eintrag der benutzerdefinierten Verzeichnisse hat jetzt den Schalter `emptyOnly` (`false` = samt Inhalt löschen, `true` = nur löschen, falls leer). Als leer gilt ein Verzeichnis, wenn es keine Einträge enthält oder ausschließlich bloße Verzeichnisverwaltungsdateien (`desktop.ini`, `Thumbs.db`, `ehthumbs.db`, `ehthumbs_vista.db`, `.DS_Store`, `.directory`, `.localized`). Sonstige Dateien oder Unterverzeichnisse gelten als Inhalt; solche Verzeichnisse bleiben unverändert und werden als nicht leer gezählt. Die 10-Minuten-Regel gilt auch für Verwaltungsdateien.
+- **Clear-CustomCleanupDirectory:** Neuer Parameter `-EmptyOnlyPath` für die Kategorie „nur falls leer“; `-Path` bleibt „samt Inhalt“. Bilanz um `SkippedNotEmpty` erweitert; Log nennt Modus je Eintrag und nicht leere Einträge; doppelte Pfade werden einmal verarbeitet, „samt Inhalt“ hat Vorrang. Neuer privater Helfer `Get-CustomCleanupMetadataFileName`; `Remove-CustomCleanupTree` um `-EmptyOnly` erweitert.
+- **TUI:** Der EINFÜGEN-Editor der Verzeichnisliste hat eine Spalte `Modus` (`samt Inhalt`/`falls leer`); `F3` schaltet den Schalter für die aktuelle Zeile um. Der Modus bleibt beim Zeilen-Hinzufügen/Zusammenführen und über Neuladen erhalten. Optionstext und Detailhinweis beschreiben den Schalter.
+- **Konfigurationsschema:** `cleanupCustomDirectories` speichert jetzt Objekte aus `path` und `emptyOnly` (statt String-Liste); ältere Konfigurationen werden wie bisher verworfen. TUI- und Skriptvalidierung, Export/Import und Action-Prelude-Übertragung angepasst.
+- **Tests:** Neue Tests in `WinMaintenance.CustomCleanup.Tests.ps1` (leer, nur Verwaltungsdateien, Inhalt, Unterverzeichnis, frische Verwaltungsdatei, gemischte Kategorien/Dublette) und `WinMaintenance.CustomCleanupTui.Tests.ps1` (F3-Umschaltung je Eintrag, Modusspalte, Zeilen-Synchronisation, JSON-Roundtrip, Schemaverweigerung); ActionPrelude-Test für Objektarray.
+- **Doku/Version:** README, Manifest auf 0.74.0, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.74.0 aktualisiert.
 
 ## 0.73.0 - 2026-12-31
 

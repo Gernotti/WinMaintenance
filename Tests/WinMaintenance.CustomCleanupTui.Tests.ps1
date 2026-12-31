@@ -30,7 +30,8 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
     It 'startet mit dem initialen Eintrag und aktivierter Option' {
         $state = New-TuiState
         @($state.cleanupCustomDirectories).Count | Should -Be 1
-        $state.cleanupCustomDirectories[0] | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.cleanupCustomDirectories[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.cleanupCustomDirectories[0].emptyOnly | Should -BeFalse
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
 
         $index = Get-DiskCleanupCustomIndex -State $state
@@ -53,6 +54,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         Invoke-TuiKey -State $state -Key (New-CustomUiKey 'Insert') | Should -Be 'detail-edit'
         Open-TuiDirectoryEditor -State $state | Should -BeTrue
         $state.editor.Lines[0] | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.editor.EmptyOnly[0] | Should -BeFalse
 
         $state.editor.Lines = @('')
         Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'F2') | Should -Be 'editor-apply'
@@ -70,6 +72,10 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.editor.Lines = @('%USERPROFILE%\Documents\temp\', '%USERPROFILE%\Documents\temp2\')
         Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'F2') | Should -Be 'editor-apply'
         @($state.cleanupCustomDirectories).Count | Should -Be 2
+        $state.cleanupCustomDirectories[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.cleanupCustomDirectories[0].emptyOnly | Should -BeFalse
+        $state.cleanupCustomDirectories[1].path | Should -Be '%USERPROFILE%\Documents\temp2\'
+        $state.cleanupCustomDirectories[1].emptyOnly | Should -BeFalse
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
     }
 
@@ -132,19 +138,81 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         @($state.cleanupCustomDirectories).Count | Should -Be 1
     }
 
-    It 'speichert die Liste als JSON-Array und liest sie in beiden Faellen zurueck' {
+    It 'schaltet mit F3 je Eintrag zwischen samt Inhalt und falls leer um' {
         $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
+        Open-TuiDirectoryEditor -State $state | Should -BeTrue
+        $state.editor.Lines = @('%USERPROFILE%\Documents\temp\', '%USERPROFILE%\Documents\temp2\')
+        $state.editor.EmptyOnly = @($false, $false)
+        $state.editor.CursorLine = 1
+
+        Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'F3') | Should -Be 'weiter'
+        $state.editor.EmptyOnly[0] | Should -BeFalse
+        $state.editor.EmptyOnly[1] | Should -BeTrue
+
+        Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'F2') | Should -Be 'editor-apply'
+        @($state.cleanupCustomDirectories).Count | Should -Be 2
+        $state.cleanupCustomDirectories[0].emptyOnly | Should -BeFalse
+        $state.cleanupCustomDirectories[1].emptyOnly | Should -BeTrue
+
+        Open-TuiDirectoryEditor -State $state | Should -BeTrue
+        $state.editor.EmptyOnly[0] | Should -BeFalse
+        $state.editor.EmptyOnly[1] | Should -BeTrue
+        $text = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 100 -Height 30 -Title 'Titel')
+        $text | Should -Match 'Modus'
+        $text | Should -Match 'samt Inhalt'
+        $text | Should -Match 'falls leer'
+        $text | Should -Match 'F3 = Modus'
+    }
+
+    It 'behaelt die Modi beim Hinzufuegen und Zusammenfuehren von Zeilen bei' {
+        $state = New-TuiState
+        $state.page = 'detail'
+        $state.detailStep = 'DiskCleanup'
+        $state.detailCursor = Get-DiskCleanupCustomIndex -State $state
+        Open-TuiDirectoryEditor -State $state | Should -BeTrue
+        $state.editor.EmptyOnly = @($true)
+        $state.editor.Lines = @('%USERPROFILE%\Documents\temp\')
+        $state.editor.CursorLine = 0
+        $state.editor.CursorColumn = $state.editor.Lines[0].Length
+
+        Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'Enter' ([char]13)) | Out-Null
+        @($state.editor.Lines).Count | Should -Be 2
+        $state.editor.EmptyOnly[0] | Should -BeTrue
+        $state.editor.EmptyOnly[1] | Should -BeTrue
+
+        Invoke-TuiEditorKey -State $state -Key (New-CustomUiKey 'Backspace' ([char]8)) | Out-Null
+        @($state.editor.Lines).Count | Should -Be 1
+        $state.editor.EmptyOnly[0] | Should -BeTrue
+    }
+
+    It 'speichert die Liste als JSON-Array mit Pfad und Schalter und liest sie zurueck' {
+        $state = New-TuiState
+        $state.cleanupCustomDirectories = @(
+            (New-TuiCustomDirectoryEntry -Path '%USERPROFILE%\Documents\temp\' -EmptyOnly $false)
+            (New-TuiCustomDirectoryEntry -Path '%USERPROFILE%\Documents\temp2\' -EmptyOnly $true)
+        )
         $path = Join-Path ([IO.Path]::GetTempPath()) ('wmint_tui_custom_' + [guid]::NewGuid().ToString('N') + '.json')
         try {
             Export-TuiConfig -State $state -Path $path
             $raw = Get-Content -LiteralPath $path -Raw
             $raw | Should -Match '"cleanupCustomDirectories"\s*:\s*\['
-            @(($raw | ConvertFrom-Json).cleanupCustomDirectories).Count | Should -Be 1
+            $exported = @(($raw | ConvertFrom-Json).cleanupCustomDirectories)
+            $exported.Count | Should -Be 2
+            $exported[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+            $exported[0].emptyOnly | Should -BeFalse
+            $exported[1].path | Should -Be '%USERPROFILE%\Documents\temp2\'
+            $exported[1].emptyOnly | Should -BeTrue
 
             $loaded = New-TuiState
             Import-TuiConfig -State $loaded -Path $path
-            @($loaded.cleanupCustomDirectories).Count | Should -Be 1
-            $loaded.cleanupCustomDirectories[0] | Should -Be '%USERPROFILE%\Documents\temp\'
+            @($loaded.cleanupCustomDirectories).Count | Should -Be 2
+            $loaded.cleanupCustomDirectories[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+            $loaded.cleanupCustomDirectories[0].emptyOnly | Should -BeFalse
+            $loaded.cleanupCustomDirectories[1].path | Should -Be '%USERPROFILE%\Documents\temp2\'
+            $loaded.cleanupCustomDirectories[1].emptyOnly | Should -BeTrue
             $loaded.cleanupCustomDirectoriesEnabled | Should -BeTrue
 
             $loaded.cleanupCustomDirectories = @()
@@ -169,6 +237,18 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $config = ConvertTo-TuiConfigObject -State (New-TuiState)
         $config.cleanupCustomDirectories = '%USERPROFILE%\Documents\temp\'
         Test-TuiConfigObject -Config $config | Should -BeFalse
+
+        $config = ConvertTo-TuiConfigObject -State (New-TuiState)
+        $config.cleanupCustomDirectories = @('%USERPROFILE%\Documents\temp\')
+        Test-TuiConfigObject -Config $config | Should -BeFalse
+
+        $config = ConvertTo-TuiConfigObject -State (New-TuiState)
+        $config.cleanupCustomDirectories = @([pscustomobject]@{ path = '%USERPROFILE%\Documents\temp\'; emptyOnly = 'nein' })
+        Test-TuiConfigObject -Config $config | Should -BeFalse
+
+        $config = ConvertTo-TuiConfigObject -State (New-TuiState)
+        $config.cleanupCustomDirectories = @([pscustomobject]@{ path = '%USERPROFILE%\Documents\temp\'; emptyOnly = $true; extra = 1 })
+        Test-TuiConfigObject -Config $config | Should -BeFalse
     }
 
     It 'setzt mit F5 den initialen Eintrag und die Aktivierung zurueck' {
@@ -177,7 +257,8 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cleanupCustomDirectoriesEnabled = $false
         Reset-TuiState -State $state
         @($state.cleanupCustomDirectories).Count | Should -Be 1
-        $state.cleanupCustomDirectories[0] | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.cleanupCustomDirectories[0].path | Should -Be '%USERPROFILE%\Documents\temp\'
+        $state.cleanupCustomDirectories[0].emptyOnly | Should -BeFalse
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
     }
 
@@ -330,6 +411,9 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
             $text | Should -Match 'Enter = neue Zeile'
             $text | Should -Match 'F2 = übernehmen'
             $text | Should -Match 'Esc = verwerfen'
+            $text | Should -Match 'F3 = Modus'
+            $text | Should -Match 'samt Inhalt'
+            $text | Should -Match 'falls leer'
         }
 
         $state.editor.Error = 'Zeile 1: ungültiger Pfad'

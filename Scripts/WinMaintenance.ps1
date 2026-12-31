@@ -1056,7 +1056,12 @@ $script:virtualBoxUpdate = $true
 $script:condaAllEnvironments = $true
 $script:cleanupOldLogs = $false
 $script:cleanupCustomDirectoriesEnabled = $true
-$script:cleanupCustomDirectories = @('%USERPROFILE%\Documents\temp\')
+$script:cleanupCustomDirectories = @(
+    [pscustomobject]@{
+        path = '%USERPROFILE%\Documents\temp\'
+        emptyOnly = $false
+    }
+)
 $script:additionalProgramsDisabled = @()
 $script:userScripts = @(
     [pscustomobject]@{
@@ -1327,7 +1332,14 @@ function Test-MaintenanceConfigObject {
     $customDirectories = $Config.PSObject.Properties['cleanupCustomDirectories'].Value
     if ($null -eq $customDirectories -or $customDirectories -isnot [System.Array]) { return $false }
     foreach ($directoryEntry in @($customDirectories)) {
-        if ($directoryEntry -isnot [string] -or [string]::IsNullOrWhiteSpace($directoryEntry)) { return $false }
+        if ($null -eq $directoryEntry -or $directoryEntry -isnot [pscustomobject]) { return $false }
+        $directoryKeys = @($directoryEntry.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($directoryKeys.Count -ne 2) { return $false }
+        foreach ($directoryKey in @('path', 'emptyOnly')) {
+            if ($directoryKeys -notcontains $directoryKey) { return $false }
+        }
+        if ($directoryEntry.path -isnot [string] -or [string]::IsNullOrWhiteSpace($directoryEntry.path)) { return $false }
+        if ($directoryEntry.emptyOnly -isnot [bool]) { return $false }
     }
     $additionalPrograms = $Config.PSObject.Properties['additionalProgramsDisabled'].Value
     if ($null -eq $additionalPrograms -or $additionalPrograms -isnot [System.Array]) { return $false }
@@ -1379,7 +1391,14 @@ if (Test-Path -LiteralPath $configPath) {
         }
         $script:sfcSecondPass = [string]$cfg.sfcSecondPass
         $script:devCache = [string]$cfg.devCache
-        $script:cleanupCustomDirectories = @($cfg.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+        $script:cleanupCustomDirectories = @(
+            foreach ($directoryEntry in @($cfg.cleanupCustomDirectories)) {
+                [pscustomobject]@{
+                    path = [string]$directoryEntry.path
+                    emptyOnly = [bool]$directoryEntry.emptyOnly
+                }
+            }
+        )
         if (@($script:cleanupCustomDirectories).Count -eq 0) {
             $script:cleanupCustomDirectoriesEnabled = $false
         }
@@ -3789,7 +3808,7 @@ if ($script:stepEnabled['DiskCleanup']) {
 
 if ($script:stepEnabled['CustomCleanup']) {
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Benutzerdefinierte Verzeichnisse' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['CustomCleanup'] -SubStepNames @('Benutzerdefinierte Verzeichnisse') -SubStep:$diskStepStarted -Action {
-        Clear-CustomCleanupDirectory -Path @($script:cleanupCustomDirectories)
+        Clear-CustomCleanupDirectory -Path @($script:cleanupCustomDirectories | Where-Object { -not [bool]$_.emptyOnly } | ForEach-Object { [string]$_.path }) -EmptyOnlyPath @($script:cleanupCustomDirectories | Where-Object { [bool]$_.emptyOnly } | ForEach-Object { [string]$_.path })
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true

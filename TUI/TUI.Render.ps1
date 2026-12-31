@@ -513,7 +513,7 @@ function ConvertTo-TuiDirectoryEditorScreen {
         '  Ein Skript pro Zeile: Name | Pfad | Admin (ja/nein) | Parameter (optional).'
     }
     else {
-        '  Ein Verzeichnis pro Zeile. Die Verzeichnisse werden samt Inhalt entfernt.'
+        '  Ein Verzeichnis pro Zeile. F3 schaltet den Modus: samt Inhalt / falls leer.'
     }
     $editorColumnTitle = if ($isScriptEditor) { 'Skript (Name | Pfad | Admin | Parameter)' } else { 'Verzeichnis' }
     $rows = @()
@@ -524,16 +524,31 @@ function ConvertTo-TuiDirectoryEditorScreen {
     $rows += New-Row $editorInstruction 'Yellow'
     $rows += New-Row ''
     $numberWidth = [Math]::Max(2, ([string]$lines.Count).Length)
-    $contentWidth = [Math]::Max(8, $maxLength - $numberWidth - 9)
-    $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | ' + $editorColumnTitle) 'Yellow'
-
-    $tableWidth = [Math]::Max(20, $maxLength - 2)
-    $borderText = '  +' + ('-' * $numberWidth) + '-+--' + ('-' * [Math]::Max(4, $tableWidth - $numberWidth - 4)) + '+'
-    $rows += New-Row $borderText 'DarkCyan'
+    if ($isScriptEditor) {
+        $contentWidth = [Math]::Max(8, $maxLength - $numberWidth - 9)
+        $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | ' + $editorColumnTitle) 'Yellow'
+        $tableWidth = [Math]::Max(20, $maxLength - 2)
+        $borderText = '  +' + ('-' * $numberWidth) + '-+--' + ('-' * [Math]::Max(4, $tableWidth - $numberWidth - 4)) + '+'
+        $rows += New-Row $borderText 'DarkCyan'
+    }
+    else {
+        $modeWidth = 11
+        $contentWidth = [Math]::Max(8, $maxLength - $numberWidth - $modeWidth - 10)
+        $rows += New-Row ('  ' + '#'.PadLeft($numberWidth) + ' | ' + 'Modus'.PadRight($modeWidth) + ' | ' + $editorColumnTitle) 'Yellow'
+        $borderText = '  +' + ('-' * $numberWidth) + '-+-' + ('-' * $modeWidth) + '-+-' + ('-' * $contentWidth) + '+'
+        $rows += New-Row $borderText 'DarkCyan'
+    }
+    $emptyOnlyFlags = @()
+    if (-not $isScriptEditor -and $editor.ContainsKey('EmptyOnly')) { $emptyOnlyFlags = @($editor.EmptyOnly) }
     for ($rowIndex = 0; $rowIndex -lt $visibleCount; $rowIndex++) {
         $lineIndex = $windowStart + $rowIndex
         if ($lineIndex -ge $lines.Count) {
-            $rows += New-Row ('  |' + (' ' * $numberWidth) + ' |' + (' ' * $contentWidth) + '|') 'DarkCyan'
+            if ($isScriptEditor) {
+                $rows += New-Row ('  |' + (' ' * $numberWidth) + ' |' + (' ' * $contentWidth) + '|') 'DarkCyan'
+            }
+            else {
+                $rows += New-Row ('  |' + (' ' * $numberWidth) + ' | ' + (' ' * $modeWidth) + ' | ' + (' ' * $contentWidth) + '|') 'DarkCyan'
+            }
             continue
         }
         $lineText = $lines[$lineIndex]
@@ -547,7 +562,15 @@ function ConvertTo-TuiDirectoryEditorScreen {
             else { $visibleText = $visibleText.Substring($viewStart) }
         }
         if ($visibleText.Length -gt $contentWidth) { $visibleText = $visibleText.Substring(0, $contentWidth) }
-        $leftText = '  |' + ([string]($lineIndex + 1)).PadLeft($numberWidth) + ' | '
+        if ($isScriptEditor) {
+            $leftText = '  |' + ([string]($lineIndex + 1)).PadLeft($numberWidth) + ' | '
+        }
+        else {
+            $emptyOnlyFlag = $false
+            if ($lineIndex -lt $emptyOnlyFlags.Count) { $emptyOnlyFlag = [bool]$emptyOnlyFlags[$lineIndex] }
+            $modeText = if ($emptyOnlyFlag) { 'falls leer' } else { 'samt Inhalt' }
+            $leftText = '  |' + ([string]($lineIndex + 1)).PadLeft($numberWidth) + ' | ' + $modeText.PadRight($modeWidth) + ' | '
+        }
         if ($lineIndex -eq $cursorLine) {
             $rows += New-SegmentRow @(
                 (New-Seg $leftText 'Black' 'Cyan'),
@@ -571,7 +594,12 @@ function ConvertTo-TuiDirectoryEditorScreen {
     $entryWord = if ($lines.Count -eq 1) { 'Zeile' } else { 'Zeilen' }
     $rows += New-Row ("  $($lines.Count) $entryWord · Cursor: Zeile $($cursorLine + 1), Spalte $($cursorColumn + 1)") 'DarkGray'
     $rows += New-Row '  Enter = neue Zeile   Rücktaste/Entf = löschen   Strg+V = aus Zwischenablage einfügen' 'DarkGray'
-    $rows += New-Row '  F2 = übernehmen   Esc = verwerfen   Pfeile/Pos1/Ende = Cursor' 'Yellow'
+    if ($isScriptEditor) {
+        $rows += New-Row '  F2 = übernehmen   Esc = verwerfen   Pfeile/Pos1/Ende = Cursor' 'Yellow'
+    }
+    else {
+        $rows += New-Row '  F3 = Modus (samt Inhalt / falls leer)   F2 = übernehmen   Esc = verwerfen   Pfeile = Cursor' 'Yellow'
+    }
     return @($rows | ForEach-Object { Limit-TuiRow -Segments $_.segments -MaxLength $maxLength })
 }
 

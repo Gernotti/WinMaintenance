@@ -147,5 +147,172 @@ Describe 'Clear-CustomCleanupDirectory: Loeschen und Schutzregeln' {
                 Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+
+        It 'entfernt ein leeres Verzeichnis der Kategorie nur falls leer' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $root = Join-Path $base 'leer'
+            $logPath = Join-Path $base 'test.log'
+            try {
+                New-Item -ItemType Directory -Path $root -Force | Out-Null
+                [IO.Directory]::SetLastWriteTime($root, (Get-Date).AddMinutes(-20))
+                $result = Clear-CustomCleanupDirectory -EmptyOnlyPath @($root) -LogPath $logPath
+                Test-Path -LiteralPath $root | Should -BeFalse
+                $result.RemovedDirectories | Should -Be 1
+                $result.RemovedFiles | Should -Be 0
+                $result.SkippedNotEmpty | Should -Be 0
+                Get-Content -LiteralPath $logPath -Raw | Should -Match 'nur falls leer'
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'entfernt ein Verzeichnis der Kategorie nur falls leer mit reinen Verwaltungsdateien' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $root = Join-Path $base 'metadaten'
+            $logPath = Join-Path $base 'test.log'
+            try {
+                New-Item -ItemType Directory -Path $root -Force | Out-Null
+                $metadataFiles = @(
+                    (Join-Path $root 'desktop.ini'),
+                    (Join-Path $root '.DS_Store'),
+                    (Join-Path $root 'Thumbs.db')
+                )
+                foreach ($file in $metadataFiles) { Set-Content -LiteralPath $file -Value 'meta' }
+                $oldTime = (Get-Date).AddMinutes(-20)
+                foreach ($file in $metadataFiles) { [IO.File]::SetLastWriteTime($file, $oldTime) }
+                [IO.Directory]::SetLastWriteTime($root, $oldTime)
+
+                $result = Clear-CustomCleanupDirectory -EmptyOnlyPath @($root) -LogPath $logPath
+
+                Test-Path -LiteralPath $root | Should -BeFalse
+                $result.RemovedFiles | Should -Be 3
+                $result.RemovedDirectories | Should -Be 1
+                $result.FreedBytes | Should -BeGreaterThan 0
+                $result.SkippedNotEmpty | Should -Be 0
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'laesst ein Verzeichnis der Kategorie nur falls leer mit Inhalt unveraendert' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $root = Join-Path $base 'inhalt'
+            $keepFile = Join-Path $root 'keep.txt'
+            $metaFile = Join-Path $root 'desktop.ini'
+            $logPath = Join-Path $base 'test.log'
+            try {
+                New-Item -ItemType Directory -Path $root -Force | Out-Null
+                Set-Content -LiteralPath $keepFile -Value 'keep'
+                Set-Content -LiteralPath $metaFile -Value 'meta'
+                $oldTime = (Get-Date).AddMinutes(-20)
+                [IO.File]::SetLastWriteTime($keepFile, $oldTime)
+                [IO.File]::SetLastWriteTime($metaFile, $oldTime)
+                [IO.Directory]::SetLastWriteTime($root, $oldTime)
+
+                $result = Clear-CustomCleanupDirectory -EmptyOnlyPath @($root) -LogPath $logPath
+
+                Test-Path -LiteralPath $root | Should -BeTrue
+                Test-Path -LiteralPath $keepFile | Should -BeTrue
+                Test-Path -LiteralPath $metaFile | Should -BeTrue
+                $result.RemovedFiles | Should -Be 0
+                $result.RemovedDirectories | Should -Be 0
+                $result.SkippedNotEmpty | Should -Be 1
+                Get-Content -LiteralPath $logPath -Raw | Should -Match '1 nicht leer \(nur falls leer\)'
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'zaehlt ein Unterverzeichnis bei der Kategorie nur falls leer als Inhalt' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $root = Join-Path $base 'unterordner'
+            $sub = Join-Path $root 'sub'
+            $logPath = Join-Path $base 'test.log'
+            try {
+                New-Item -ItemType Directory -Path $sub -Force | Out-Null
+                $oldTime = (Get-Date).AddMinutes(-20)
+                [IO.Directory]::SetLastWriteTime($sub, $oldTime)
+                [IO.Directory]::SetLastWriteTime($root, $oldTime)
+
+                $result = Clear-CustomCleanupDirectory -EmptyOnlyPath @($root) -LogPath $logPath
+
+                Test-Path -LiteralPath $root | Should -BeTrue
+                Test-Path -LiteralPath $sub | Should -BeTrue
+                $result.SkippedNotEmpty | Should -Be 1
+                $result.RemovedDirectories | Should -Be 0
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'beachtet die 10-Minuten-Regel auch bei Verwaltungsdateien der Kategorie nur falls leer' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $root = Join-Path $base 'frisch'
+            $metaFile = Join-Path $root 'desktop.ini'
+            $logPath = Join-Path $base 'test.log'
+            try {
+                New-Item -ItemType Directory -Path $root -Force | Out-Null
+                Set-Content -LiteralPath $metaFile -Value 'meta'
+                [IO.Directory]::SetLastWriteTime($root, (Get-Date).AddMinutes(-20))
+
+                $result = Clear-CustomCleanupDirectory -EmptyOnlyPath @($root) -LogPath $logPath
+
+                Test-Path -LiteralPath $root | Should -BeTrue
+                Test-Path -LiteralPath $metaFile | Should -BeTrue
+                $result.SkippedRecent | Should -Be 1
+                $result.RemovedFiles | Should -Be 0
+                $result.RemovedDirectories | Should -Be 0
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        It 'verarbeitet beide Kategorien gemeinsam und bevorzugt bei Dubletten samt Inhalt' {
+            Mock Write-EventLog { }
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('wmint_custom_' + [guid]::NewGuid().ToString('N'))
+            $contentRoot = Join-Path $base 'content'
+            $emptyRoot = Join-Path $base 'leer'
+            $blockedRoot = Join-Path $base 'blocked'
+            $duplicateRoot = Join-Path $base 'doppelt'
+            $logPath = Join-Path $base 'test.log'
+            $oldTime = (Get-Date).AddMinutes(-20)
+            try {
+                New-Item -ItemType Directory -Path $contentRoot, $emptyRoot, $blockedRoot, $duplicateRoot -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $contentRoot 'old.txt') -Value 'old'
+                Set-Content -LiteralPath (Join-Path $blockedRoot 'keep.txt') -Value 'keep'
+                Set-Content -LiteralPath (Join-Path $duplicateRoot 'old.txt') -Value 'old'
+                foreach ($root in @($contentRoot, $emptyRoot, $blockedRoot, $duplicateRoot)) {
+                    Get-ChildItem -LiteralPath $root -File -Force | ForEach-Object { [IO.File]::SetLastWriteTime($_.FullName, $oldTime) }
+                    [IO.Directory]::SetLastWriteTime($root, $oldTime)
+                }
+
+                $result = Clear-CustomCleanupDirectory -Path @($contentRoot, $duplicateRoot) -EmptyOnlyPath @($emptyRoot, $blockedRoot, $duplicateRoot) -LogPath $logPath
+
+                Test-Path -LiteralPath $contentRoot | Should -BeFalse
+                Test-Path -LiteralPath $emptyRoot | Should -BeFalse
+                Test-Path -LiteralPath $duplicateRoot | Should -BeFalse
+                Test-Path -LiteralPath $blockedRoot | Should -BeTrue
+                $result.RemovedFiles | Should -Be 2
+                $result.RemovedDirectories | Should -Be 3
+                $result.SkippedNotEmpty | Should -Be 1
+                $log = Get-Content -LiteralPath $logPath -Raw
+                $log | Should -Match 'samt Inhalt'
+                $log | Should -Match 'nur falls leer'
+                $log | Should -Match 'doppelt eingetragen'
+            }
+            finally {
+                Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }

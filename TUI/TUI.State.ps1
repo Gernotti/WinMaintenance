@@ -159,13 +159,39 @@ function Get-TuiOptionDefinition {
 function Get-TuiDefaultCustomCleanupDirectory {
     <#
     .SYNOPSIS
-        Liefert den initialen Eintrag der benutzerdefinierten Verzeichnisse.
+        Liefert den initialen Pfad der benutzerdefinierten Verzeichnisse.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
 
     return '%USERPROFILE%\Documents\temp\'
+}
+
+function New-TuiCustomDirectoryEntry {
+    <#
+    .SYNOPSIS
+        Erzeugt einen Eintrag der benutzerdefinierten Verzeichnisliste.
+
+    .DESCRIPTION
+        Ein Eintrag bündelt den Pfad und den Schalter 'emptyOnly':
+        $false loescht samt Inhalt, $true nur, wenn das Verzeichnis leer ist
+        oder nur Verzeichnisverwaltungsdateien enthaelt.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Erzeugt nur ein Datenobjekt im Speicher.')]
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [string]$Path = '',
+
+        [bool]$EmptyOnly = $false
+    )
+
+    return [pscustomobject]@{
+        path = $Path
+        emptyOnly = $EmptyOnly
+    }
 }
 
 function New-TuiUserScriptEntry {
@@ -345,15 +371,17 @@ function ConvertTo-TuiCustomDirectoryList {
         Bereinigt und prueft die Zeilen der Verzeichnisliste.
 
     .OUTPUTS
-        PSCustomObject mit Valid, Paths und Error.
+        PSCustomObject mit Valid, Directories und Error.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [string[]]$Lines = @()
+        [string[]]$Lines = @(),
+
+        [bool[]]$EmptyOnly = @()
     )
 
-    $paths = @()
+    $directories = @()
     $seen = @{}
     $lineNumber = 0
     foreach ($line in @($Lines)) {
@@ -363,15 +391,17 @@ function ConvertTo-TuiCustomDirectoryList {
         if (-not $check.Valid) {
             return [pscustomobject]@{
                 Valid = $false
-                Paths = @()
+                Directories = @()
                 Error = "Zeile $lineNumber`: $($check.Reason)"
             }
         }
         if ($seen.ContainsKey($check.Key)) { continue }
         $seen[$check.Key] = $true
-        $paths += $check.Normalized
+        $emptyOnlyFlag = $false
+        if ($lineNumber -le @($EmptyOnly).Count) { $emptyOnlyFlag = [bool]@($EmptyOnly)[$lineNumber - 1] }
+        $directories += New-TuiCustomDirectoryEntry -Path $check.Normalized -EmptyOnly $emptyOnlyFlag
     }
-    return [pscustomobject]@{ Valid = $true; Paths = @($paths); Error = '' }
+    return [pscustomobject]@{ Valid = $true; Directories = @($directories); Error = '' }
 }
 
 function Format-TuiUserScriptLine {
@@ -663,8 +693,23 @@ function Open-TuiDirectoryEditor {
     if ([string]$descriptor.Editor -eq 'UserScriptList') {
         return (Open-TuiUserScriptEditor -State $State)
     }
-    $lines = @($State[$descriptor.ListFlag] | ForEach-Object { [string]$_ })
-    if ($lines.Count -eq 0) { $lines = @('') }
+    $lines = @()
+    $emptyOnlyFlags = @()
+    foreach ($entry in @($State[$descriptor.ListFlag])) {
+        if ($null -eq $entry) { continue }
+        if ($entry -is [string]) {
+            $lines += [string]$entry
+            $emptyOnlyFlags += $false
+        }
+        else {
+            $lines += [string]$entry.path
+            $emptyOnlyFlags += [bool]$entry.emptyOnly
+        }
+    }
+    if ($lines.Count -eq 0) {
+        $lines = @('')
+        $emptyOnlyFlags = @($false)
+    }
     $State.editor = @{
         Kind = 'DirectoryList'
         StepId = [string]$State.detailStep
@@ -672,6 +717,7 @@ function Open-TuiDirectoryEditor {
         EnabledFlag = [string]$descriptor.Flag
         Index = [int]$State.detailCursor
         Lines = @($lines)
+        EmptyOnly = @($emptyOnlyFlags)
         CursorLine = 0
         CursorColumn = 0
         Error = ''
@@ -701,14 +747,15 @@ function Complete-TuiDirectoryEditor {
     if ([string]$editor.Kind -eq 'UserScriptList') {
         return (Complete-TuiUserScriptEditor -State $State)
     }
-    $converted = ConvertTo-TuiCustomDirectoryList -Lines @($editor.Lines)
+    $editorEmptyOnly = if ($editor.ContainsKey('EmptyOnly')) { @($editor.EmptyOnly) } else { @() }
+    $converted = ConvertTo-TuiCustomDirectoryList -Lines @($editor.Lines) -EmptyOnly @($editorEmptyOnly)
     if (-not $converted.Valid) {
         $editor.Error = [string]$converted.Error
         return $false
     }
     $wasEmpty = (@($State[$editor.Flag]).Count -eq 0)
-    $State[$editor.Flag] = @($converted.Paths)
-    if (@($converted.Paths).Count -eq 0) {
+    $State[$editor.Flag] = @($converted.Directories)
+    if (@($converted.Directories).Count -eq 0) {
         $State[$editor.EnabledFlag] = $false
     }
     elseif ($wasEmpty) {
@@ -750,9 +797,32 @@ function Invoke-TuiEditorKey {
         if (Complete-TuiDirectoryEditor -State $State) { return 'editor-apply' }
         return 'weiter'
     }
+    if ($Key.Key -eq 'F3') {
+        $lines = @($editor.Lines | ForEach-Object { [string]$_ })
+        if ($lines.Count -eq 0) { $lines = @('') }
+        $existingFlags = if ($editor.ContainsKey('EmptyOnly')) { @($editor.EmptyOnly) } else { @() }
+        $flags = @()
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $flag = $false
+            if ($i -lt $existingFlags.Count) { $flag = [bool]$existingFlags[$i] }
+            $flags += $flag
+        }
+        $line = [Math]::Max(0, [Math]::Min([int]$editor.CursorLine, $lines.Count - 1))
+        $flags[$line] = -not $flags[$line]
+        $editor.Lines = @($lines)
+        $editor.EmptyOnly = @($flags)
+        return 'weiter'
+    }
 
     $lines = @($editor.Lines | ForEach-Object { [string]$_ })
     if ($lines.Count -eq 0) { $lines = @('') }
+    $existingFlags = if ($editor.ContainsKey('EmptyOnly')) { @($editor.EmptyOnly) } else { @() }
+    $flags = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $flag = $false
+        if ($i -lt $existingFlags.Count) { $flag = [bool]$existingFlags[$i] }
+        $flags += $flag
+    }
     $line = [Math]::Max(0, [Math]::Min([int]$editor.CursorLine, $lines.Count - 1))
     $column = [Math]::Max(0, [Math]::Min([int]$editor.CursorColumn, $lines[$line].Length))
     $mutated = $false
@@ -788,16 +858,21 @@ function Invoke-TuiEditorKey {
             $before = $lines[$line].Substring(0, $column)
             $after = $lines[$line].Substring($column)
             $newLines = @()
+            $newFlags = @()
             for ($i = 0; $i -lt $lines.Count; $i++) {
                 if ($i -eq $line) {
                     $newLines += $before
+                    $newFlags += $flags[$i]
                     $newLines += $after
+                    $newFlags += $flags[$i]
                 }
                 else {
                     $newLines += $lines[$i]
+                    $newFlags += $flags[$i]
                 }
             }
             $lines = @($newLines)
+            $flags = @($newFlags)
             $line++
             $column = 0
             $mutated = $true
@@ -812,10 +887,15 @@ function Invoke-TuiEditorKey {
                 $column = $lines[$line - 1].Length
                 $lines[$line - 1] = $lines[$line - 1] + $lines[$line]
                 $newLines = @()
+                $newFlags = @()
                 for ($i = 0; $i -lt $lines.Count; $i++) {
-                    if ($i -ne $line) { $newLines += $lines[$i] }
+                    if ($i -ne $line) {
+                        $newLines += $lines[$i]
+                        $newFlags += $flags[$i]
+                    }
                 }
                 $lines = @($newLines)
+                $flags = @($newFlags)
                 $line--
                 $mutated = $true
             }
@@ -828,10 +908,15 @@ function Invoke-TuiEditorKey {
             elseif ($line -lt ($lines.Count - 1)) {
                 $lines[$line] = $lines[$line] + $lines[$line + 1]
                 $newLines = @()
+                $newFlags = @()
                 for ($i = 0; $i -lt $lines.Count; $i++) {
-                    if ($i -ne ($line + 1)) { $newLines += $lines[$i] }
+                    if ($i -ne ($line + 1)) {
+                        $newLines += $lines[$i]
+                        $newFlags += $flags[$i]
+                    }
                 }
                 $lines = @($newLines)
+                $flags = @($newFlags)
                 $mutated = $true
             }
         }
@@ -846,18 +931,28 @@ function Invoke-TuiEditorKey {
                     $before = $lines[$line].Substring(0, $column)
                     $after = $lines[$line].Substring($column)
                     $inserted = @()
+                    $insertedFlags = @()
                     for ($i = 0; $i -lt $parts.Count; $i++) {
                         $part = [string]$parts[$i]
                         if ($i -eq 0) { $part = $before + $part }
                         if ($i -eq ($parts.Count - 1)) { $part = $part + $after }
                         $inserted += $part
+                        if ($i -eq 0) { $insertedFlags += $flags[$line] } else { $insertedFlags += $false }
                     }
                     $newLines = @()
+                    $newFlags = @()
                     for ($i = 0; $i -lt $lines.Count; $i++) {
-                        if ($i -eq $line) { $newLines += $inserted }
-                        else { $newLines += $lines[$i] }
+                        if ($i -eq $line) {
+                            $newLines += $inserted
+                            $newFlags += $insertedFlags
+                        }
+                        else {
+                            $newLines += $lines[$i]
+                            $newFlags += $flags[$i]
+                        }
                     }
                     $lines = @($newLines)
+                    $flags = @($newFlags)
                     $line = $line + $parts.Count - 1
                     if ($parts.Count -eq 1) { $column = $before.Length + ([string]$parts[0]).Length }
                     else { $column = ([string]$parts[$parts.Count - 1]).Length }
@@ -875,6 +970,7 @@ function Invoke-TuiEditorKey {
     }
 
     $editor.Lines = @($lines)
+    $editor.EmptyOnly = @($flags)
     $editor.CursorLine = $line
     $editor.CursorColumn = [Math]::Max(0, [Math]::Min($column, $lines[$line].Length))
     if ($mutated) { $editor.Error = '' }
@@ -1045,7 +1141,7 @@ function Get-TuiDetailOptionDefinition {
         ConfigKey = 'cleanupCustomDirectoriesEnabled'
         ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
         Hint = 'EINFÜGEN = bearbeiten · 1 Eintrag'
-        Description = 'Löscht die eingetragenen Verzeichnisse samt Inhalt; Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt zeigt dann [·].'
+        Description = 'Löscht die eingetragenen Verzeichnisse: je Eintrag samt Inhalt oder nur, falls leer (leer oder nur Verzeichnisverwaltungsdateien wie desktop.ini und .DS_Store); Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt zeigt dann [·].'
     }
     $options += @{
         StepId = 'AvDefinitions'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
@@ -1185,7 +1281,7 @@ function Get-TuiDetailStepNote {
         'Games' { return 'Hinweis: Die sieben Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht. SideQuest wird über das offizielle GitHub-Release aktualisiert.' }
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
-        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar. Benutzerdefinierte Verzeichnisse: EINFÜGEN = bearbeiten; die Option ist auch bei abgewähltem Hauptpunkt hier aktivierbar (Hauptpunkt dann [·]).' }
+        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar. Benutzerdefinierte Verzeichnisse: EINFÜGEN = bearbeiten; F3 schaltet je Eintrag zwischen löschen samt Inhalt und löschen falls leer; die Option ist auch bei abgewähltem Hauptpunkt hier aktivierbar (Hauptpunkt dann [·]).' }
         'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. EINFÜGEN öffnet die Liste (Name | Pfad | Admin ja/nein | Parameter); Leertaste schaltet das markierte Skript. Enter startet die Wartung. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
         'LinuxSystems' { return 'Hinweis: VirtualBox-Update, Ubuntu-Update (WSL) und Remote Linux werden in diesem Punkt ausgeführt. Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'AvDefinitions' { return 'Hinweis: Die Definitionsupdates für Defender und Spybot sind an den Hauptpunkt gekoppelt. Defender-Schnellscan und Spybot-Systemscan sind an die Unteroption „Systemscan durchführen“ gekoppelt; diese benötigt Admin-Rechte. Ein Spybot-Systemscan schlägt das Definitionen-Update vor und aktiviert es automatisch mit.' }
@@ -1818,7 +1914,7 @@ function New-TuiState {
         spybotUpdate = $true
         condaAllEnvironments = $true
         cleanupOldLogs = $false
-        cleanupCustomDirectories = @(Get-TuiDefaultCustomCleanupDirectory)
+        cleanupCustomDirectories = @(New-TuiCustomDirectoryEntry -Path (Get-TuiDefaultCustomCleanupDirectory) -EmptyOnly $false)
         cleanupCustomDirectoriesEnabled = $true
         additionalProgramCatalog = @($AdditionalProgramCatalog)
         additionalProgramsDisabled = @()
@@ -2226,7 +2322,17 @@ function ConvertTo-TuiConfigObject {
         }
     }
     $config['avSystemScan'] = [bool]$State.avSystemScan
-    $config['cleanupCustomDirectories'] = @($State.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+    $customDirectoryEntries = @()
+    foreach ($directoryEntry in @($State.cleanupCustomDirectories)) {
+        if ($null -eq $directoryEntry) { continue }
+        if ($directoryEntry -is [string]) {
+            $customDirectoryEntries += [ordered]@{ path = [string]$directoryEntry; emptyOnly = $false }
+        }
+        else {
+            $customDirectoryEntries += [ordered]@{ path = [string]$directoryEntry.path; emptyOnly = [bool]$directoryEntry.emptyOnly }
+        }
+    }
+    $config['cleanupCustomDirectories'] = @($customDirectoryEntries)
     $config['additionalProgramsDisabled'] = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
     $scriptEntries = @()
     foreach ($script in @($State.userScripts)) {
@@ -2346,8 +2452,15 @@ function Test-TuiConfigObject {
 
     $customDirectoryValue = $Config.PSObject.Properties['cleanupCustomDirectories'].Value
     if ($null -eq $customDirectoryValue -or $customDirectoryValue -isnot [System.Array]) { return $false }
-    foreach ($entry in @($customDirectoryValue)) {
-        if ($entry -isnot [string] -or [string]::IsNullOrWhiteSpace($entry)) { return $false }
+    foreach ($directoryEntry in @($customDirectoryValue)) {
+        if ($null -eq $directoryEntry -or $directoryEntry -isnot [pscustomobject]) { return $false }
+        $directoryKeys = @($directoryEntry.PSObject.Properties | ForEach-Object { $_.Name })
+        if ($directoryKeys.Count -ne 2) { return $false }
+        foreach ($directoryKey in @('path', 'emptyOnly')) {
+            if ($directoryKeys -notcontains $directoryKey) { return $false }
+        }
+        if ($directoryEntry.path -isnot [string] -or [string]::IsNullOrWhiteSpace($directoryEntry.path)) { return $false }
+        if ($directoryEntry.emptyOnly -isnot [bool]) { return $false }
     }
 
     $additionalProgramValue = $Config.PSObject.Properties['additionalProgramsDisabled'].Value
@@ -2438,7 +2551,11 @@ function Import-TuiConfig {
         }
     }
     $State.avSystemScan = [bool]$config.avSystemScan
-    $State.cleanupCustomDirectories = @($config.cleanupCustomDirectories | ForEach-Object { [string]$_ })
+    $State.cleanupCustomDirectories = @(
+        foreach ($directoryEntry in @($config.cleanupCustomDirectories)) {
+            New-TuiCustomDirectoryEntry -Path ([string]$directoryEntry.path) -EmptyOnly ([bool]$directoryEntry.emptyOnly)
+        }
+    )
     if (@($State.cleanupCustomDirectories).Count -eq 0) {
         $State.cleanupCustomDirectoriesEnabled = $false
     }

@@ -11,6 +11,7 @@
     - Enter: Konfiguration speichern + Wartung starten.
     - Esc: abbrechen (kein Speichern, kein Start).
     - F2: nur speichern.
+    - F3: im Verzeichnis-Editor Modus je Eintrag umschalten (samt Inhalt / falls leer).
     - F5: Standardwerte wiederherstellen.
     - 'J' (gehalten): JSON-Vorschau einblenden und ueber 5 s zum Ende scrollen.
     - Solange keine Taste gedrueckt: Countdown 'Start der Wartung in ... Sekunden' (10 s).
