@@ -474,6 +474,108 @@ Describe 'TUI: Umschalten und Abhaengigkeiten' {
         (Get-TuiOptionDescriptor -State $state -Index $bloat).Effective | Should -Be $false
     }
 
+    It 'zeigt Systemscan durchfuehren bei nur einer aktiven Scanart als teilweise' {
+        $state = New-TuiState
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.avSystemScan = $true
+        $state.defenderQuickScan = $true
+        $state.spybotScan = $false
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $av
+        $descriptor.Enabled | Should -Be $true
+        $descriptor.Partial | Should -Be $true
+        $descriptor.Effective | Should -Be $true
+
+        $state.spybotScan = $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $av
+        $descriptor.Enabled | Should -Be $true
+        $descriptor.Partial | Should -Be $false
+        $descriptor.Effective | Should -Be $true
+
+        $state.defenderQuickScan = $false
+        $state.spybotScan = $false
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $av
+        $descriptor.Enabled | Should -Be $false
+        $descriptor.Partial | Should -Be $false
+        $descriptor.Effective | Should -Be $false
+
+        $state.avSystemScan = $false
+        $state.defenderQuickScan = $true
+        $descriptor = Get-TuiOptionDescriptor -State $state -Index $av
+        $descriptor.Enabled | Should -Be $false
+        $descriptor.Partial | Should -Be $false
+    }
+
+    It 'schaltet mit Systemscan durchfuehren weiterhin den Master-Schalter der Scanarten' {
+        $state = New-TuiState
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.pane = 1
+        $state.cursor = $av
+        $state.spybotScan = $false
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.avSystemScan | Should -Be $true
+        $state.defenderQuickScan | Should -Be $true
+        $state.spybotScan | Should -Be $false
+        (Get-TuiOptionDescriptor -State $state -Index $av).Partial | Should -Be $true
+
+        Invoke-TuiKey -State $state -Key (New-TestKey 'Spacebar') | Out-Null
+        $state.avSystemScan | Should -Be $false
+        $state.defenderQuickScan | Should -Be $true
+        $state.spybotScan | Should -Be $false
+    }
+
+    It 'erkennt eigenstaendige Unteroptionen bei abgewaehltem Hauptpunkt als Teilbelegung' {
+        # SFC: DISM RestoreHealth allein; der zweite SFC-Lauf allein zaehlt nicht.
+        $state = New-TuiState
+        $sfc = Find-TuiStepIndex -State $state -Id 'Sfc1'
+        $state.steps[$sfc].enabled = $false
+        $state.dismRestoreHealth = $true
+        Test-TuiStepPartialActive -State $state -StepId 'Sfc1' | Should -Be $true
+        $state.dismRestoreHealth = $false
+        $state.sfcSecondPass = 'on'
+        Test-TuiStepPartialActive -State $state -StepId 'Sfc1' | Should -Be $false
+
+        # Datentraegerbereinigung: alte Logs, Entwickler-Caches (on), benutzerdefinierte Verzeichnisse.
+        $state = New-TuiState
+        $disk = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
+        $state.steps[$disk].enabled = $false
+        $state.cleanupCustomDirectoriesEnabled = $false
+        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup' | Should -Be $false
+        $state.cleanupOldLogs = $true
+        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup' | Should -Be $true
+        $state.cleanupOldLogs = $false
+        $state.devCache = 'on'
+        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup' | Should -Be $true
+        $state.devCache = 'auto'
+        $state.cleanupCustomDirectoriesEnabled = $true
+        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup' | Should -Be $true
+
+        # Bloatware: Autostart-Unterpunkte.
+        $state = New-TuiState
+        $bloat = Find-TuiStepIndex -State $state -Id 'Bloatware'
+        $state.steps[$bloat].enabled = $false
+        $state.bloatwareJavaAutoUpdater = $false
+        $state.bloatwareJackettService = $false
+        Test-TuiStepPartialActive -State $state -StepId 'Bloatware' | Should -Be $false
+        $state.bloatwareJackettService = $true
+        Test-TuiStepPartialActive -State $state -StepId 'Bloatware' | Should -Be $true
+
+        # Windows Update: Update-Cache.
+        $state = New-TuiState
+        $win = Find-TuiStepIndex -State $state -Id 'WinUpdate'
+        $state.steps[$win].enabled = $false
+        Test-TuiStepPartialActive -State $state -StepId 'WinUpdate' | Should -Be $false
+        $state.winUpdateCache = $true
+        Test-TuiStepPartialActive -State $state -StepId 'WinUpdate' | Should -Be $true
+
+        # AV-Definitionen: alle Detailoptionen sind an den Hauptpunkt gekoppelt.
+        $state = New-TuiState
+        $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
+        $state.steps[$av].enabled = $false
+        $state.avSystemScan = $true
+        Test-TuiStepPartialActive -State $state -StepId 'AvDefinitions' | Should -Be $false
+    }
+
     It 'schaltet Unteroptionen ab, wenn der Hauptpunkt deaktiviert wird' {
         $state = New-TuiState
         $state.avSystemScan = $true

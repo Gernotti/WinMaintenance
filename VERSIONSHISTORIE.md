@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 31. Dezember 2026 · Aktuelle Version: 0.74.0
+Stand: 31. Dezember 2026 · Aktuelle Version: 0.74.1
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.74.1 - 2026-12-31
+
+### TUI: Teilstatus bei Systemscan und eigenständigen Unteroptionen
+
+- **Systemscan durchführen:** Die Haupt-Unteroption von #15 zeigt jetzt `[x]` nur, wenn der Schalter aktiv ist und Defender-Schnellscan sowie Spybot-Systemscan aktiv sind; bei nur einer aktiven Scanart erscheint `[·]`, ohne aktive Scanart `[ ]`. Die Leertaste schaltet weiterhin den Master-Schalter um; die Detailoptionen bleiben einzeln steuerbar (`Get-TuiOptionAggregateState` mit optionalem `MasterFlag`, Definition mit `Children`/`MasterFlag`).
+- **Teilweise aktive Hauptpunkte:** `Test-TuiStepPartialActive` erkennt neben `ToggleWhenParentOff` nun auch eigenständige Detailoptionen (`IndependentWhenParentOff`): DISM RestoreHealth bei #1, Bloatware-Autostarts bei #4, alte Logs/Entwickler-Caches (manuell an)/Benutzerdefinierte Verzeichnisse bei #11 und Update-Cache bei #17. Dadurch zeigt der Hauptpunkt `[·]`, wenn er abgewählt ist, aber eine dieser Unteroptionen wirksam bleibt; der zweite SFC-Durchlauf allein zählt nicht, da er ohne SFC-/DISM-Reparatur nicht läuft. Detailseite und Detailblock nutzen dieselbe Logik.
+- **Tests:** Neue Tests in `WinMaintenance.Tui.Tests.ps1` (Systemscan-Aggregat, Master-Schalter, Teilbelegung eigenständiger Optionen) und `WinMaintenance.TuiRender.Tests.ps1` (`[x]`/`[·]`/`[ ]` Systemscan, `[·]` bei abgewählten Hauptpunkten mit unabhängiger Unteroption); bestehender Render-Test angepasst.
+- **Version/Doku:** Manifest auf 0.74.1, ReleaseNotes, README, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.74.1 aktualisiert.
 
 ## 0.74.0 - 2026-12-31
 

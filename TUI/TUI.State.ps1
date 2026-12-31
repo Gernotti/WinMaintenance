@@ -150,7 +150,7 @@ function Get-TuiOptionDefinition {
         @{ StepId = 'Java'; Flag = 'javaStop'; Label = 'Java zum Updaten forciert beenden'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'Conda'; Flag = 'condaAllEnvironments'; Label = 'Alle Environments vollstaendig aktualisieren'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Gated = $false; RequiresElevation = $true },
-        @{ StepId = 'AvDefinitions'; Flag = 'avSystemScan'; Label = 'Systemscan durchführen'; Gated = $true; RequiresElevation = $true },
+        @{ StepId = 'AvDefinitions'; Flag = 'avSystemScan'; Label = 'Systemscan durchführen'; Gated = $true; RequiresElevation = $true; Children = @('defenderQuickScan', 'spybotScan'); MasterFlag = 'avSystemScan' },
         @{ StepId = 'Store'; Flag = 'storeExt'; Label = 'Store-fremde Apps (z.B. KeePassXC) mit aktualisieren'; Gated = $true; RequiresElevation = $false },
         @{ StepId = 'LinuxSystems'; Flag = 'remoteLinuxRebootForce'; Label = 'Neustart Remote-Geräte'; Gated = $true; RequiresElevation = $false }
     )
@@ -1000,7 +1000,7 @@ function Get-TuiDetailOptionDefinition {
     $options = @()
     $options += @{
         StepId = 'Sfc1'; Flag = 'dismRestoreHealth'; Label = 'DISM RestoreHealth'; Default = $false
-        Gated = $false; RequiresElevation = $true; RequiresAvailable = $true
+        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $true; RequiresAvailable = $true
         ConfigKey = 'dismRestoreHealth'; Hint = 'Timeout 25m · schaltet SFC mit ein'
         Description = 'Startet DISM RestoreHealth im Umfeld von SFC ScanNow und schaltet SFC automatisch mit ein.'
     }
@@ -1018,7 +1018,7 @@ function Get-TuiDetailOptionDefinition {
     foreach ($item in $autostartItems) {
         $options += @{
             StepId = 'Bloatware'; Flag = $item[0]; Label = $item[1]; Default = $true
-            Gated = $false; RequiresElevation = $true
+            Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $true
             ConfigKey = $item[0]; Hint = ($item[2] + ' · Autostart aus')
             Description = $item[3]
         }
@@ -1124,13 +1124,13 @@ function Get-TuiDetailOptionDefinition {
     }
     $options += @{
         StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Default = $false
-        Gated = $false; RequiresElevation = $false
+        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $false
         ConfigKey = 'cleanupOldLogs'; Hint = 'unabhängig vom Hauptpunkt schaltbar'
         Description = 'Löscht alte WinMaintenance-Logs im Benutzerprofil; unabhängig vom Hauptpunkt schaltbar.'
     }
     $options += @{
         StepId = 'DiskCleanup'; Flag = 'devCache'; Label = 'Entwickler-Caches leeren'; Default = 'auto'; Derived = $true
-        Gated = $false; RequiresElevation = $false
+        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $false
         ConfigKey = 'devCache'; Hint = 'abgeleitet (auto) · folgt Datenträgerbereinigung'
         AutoHint = 'folgt Datenträgerbereinigung; hier einzeln übersteuerbar.'
         Description = 'Leert Entwickler-Caches (pip/NuGet); folgt automatisch der Datenträgerbereinigung, hier übersteuerbar.'
@@ -1175,7 +1175,7 @@ function Get-TuiDetailOptionDefinition {
     }
     $options += @{
         StepId = 'WinUpdate'; Flag = 'winUpdateCache'; Label = 'Update-Cache vorher sicher leeren'; Default = $false
-        Gated = $false; RequiresElevation = $true
+        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $true
         ConfigKey = 'windowsUpdateCacheClear'; Hint = 'isoliert schaltbar · Hauptpunkt aus wählt ab'
         Description = 'Leert den Windows-Update-Cache vor der Update-Suche; isoliert schaltbar. Wird Windows Update abgewählt, wird die Option mit abgewählt.'
     }
@@ -1776,10 +1776,12 @@ function Test-TuiStepPartialActive {
         Detailoption dennoch teilweise aktiv ist.
 
     .DESCRIPTION
-        Beruecksichtigt nur Detailoptionen mit ToggleWhenParentOff, die auch
-        bei ausgeschaltetem Hauptpunkt wirksam sein koennen (derzeit
-        Benutzerdefinierte Verzeichnisse). Der Aufrufer prueft zusaetzlich,
-        dass der Hauptpunkt selbst nicht wirksam aktiv ist.
+        Beruecksichtigt Detailoptionen, die auch bei ausgeschaltetem
+        Hauptpunkt wirksam sein koennen: IndependentWhenParentOff (DISM
+        RestoreHealth, Bloatware-Autostarts, alte Logs loeschen, Entwickler-
+        Caches, Update-Cache) sowie ToggleWhenParentOff (Benutzerdefinierte
+        Verzeichnisse). Der Aufrufer prueft zusaetzlich, dass der Hauptpunkt
+        selbst nicht wirksam aktiv ist.
 
     .EXAMPLE
         Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup'
@@ -1797,8 +1799,14 @@ function Test-TuiStepPartialActive {
     $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { [string]$_.StepId -eq $StepId })
     for ($index = 0; $index -lt $definitions.Count; $index++) {
         $definition = $definitions[$index]
-        if (-not $definition.ContainsKey('ToggleWhenParentOff')) { continue }
-        if (-not [bool]$definition.ToggleWhenParentOff) { continue }
+        $independent = $false
+        if ($definition.ContainsKey('IndependentWhenParentOff') -and [bool]$definition.IndependentWhenParentOff) {
+            $independent = $true
+        }
+        if ($definition.ContainsKey('ToggleWhenParentOff') -and [bool]$definition.ToggleWhenParentOff) {
+            $independent = $true
+        }
+        if (-not $independent) { continue }
         $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $index
         if ($null -ne $descriptor -and [bool]$descriptor.Effective) { return $true }
     }
@@ -2132,6 +2140,9 @@ function Get-TuiOptionAggregateState {
         Optionen mit 'Children' fassen die in der Detailliste enthaltenen
         Schalter zusammen. Der Zustand ist aktiv, sobald mindestens ein Kind
         aktiv ist; 'Partial' ist wahr, wenn nur ein Teil der Kinder aktiv ist.
+        Ist 'MasterFlag' gesetzt, zaehlen die Kinder nur, wenn der Schalter
+        dieses Flags aktiv ist (Systemscan durchfuehren: Defender-Schnellscan
+        und Spybot-Systemscan).
     #>
     [CmdletBinding()]
     param(
@@ -2151,9 +2162,15 @@ function Get-TuiOptionAggregateState {
     }
 
     $children = @($Definition.Children)
+    $masterEnabled = $true
+    if ($Definition.ContainsKey('MasterFlag')) {
+        $masterEnabled = [bool]$State[[string]$Definition.MasterFlag]
+    }
     $active = 0
-    foreach ($childFlag in $children) {
-        if ([bool]$State[$childFlag]) { $active++ }
+    if ($masterEnabled) {
+        foreach ($childFlag in $children) {
+            if ([bool]$State[$childFlag]) { $active++ }
+        }
     }
     return [pscustomobject]@{
         Enabled = ($active -gt 0)
@@ -2775,16 +2792,19 @@ function Invoke-TuiKey {
                 $descriptor = Get-TuiOptionDescriptor -State $State -Index $State.cursor
                 if ($null -ne $descriptor -and $descriptor.Usable) {
                     $children = @($descriptor.Children)
-                    if ($children.Count -gt 0) {
+                    if ($descriptor.Flag -eq 'avSystemScan') {
+                        # Die Haupt-Unteroption bleibt der Schalter vor den
+                        # gekoppelten Scanoptionen; die Kinder bestimmen nur
+                        # die Anzeige [x]/[·]/[ ].
+                        Set-TuiAvSystemScan -State $State -Enabled (-not [bool]$State.avSystemScan)
+                    }
+                    elseif ($children.Count -gt 0) {
                         # Sammeloption: teilweise aktiv -> alle aus; danach
                         # zwischen alle aus und alle an umschalten.
                         $aggregateNext = -not [bool]$descriptor.Enabled
                         foreach ($childFlag in $children) {
                             $State[$childFlag] = $aggregateNext
                         }
-                    }
-                    elseif ($descriptor.Flag -eq 'avSystemScan') {
-                        Set-TuiAvSystemScan -State $State -Enabled (-not [bool]$State.avSystemScan)
                     }
                     else {
                         $State[$descriptor.Flag] = -not $State[$descriptor.Flag]

@@ -124,14 +124,40 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $state = New-TuiState
         $av = Find-TuiStepIndex -State $state -Id 'AvDefinitions'
         $state.avSystemScan = $true
+        $state.defenderQuickScan = $true
+        $state.spybotScan = $true
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[x] Systemscan durchführen') | Should -Be $true
 
+        $state.spybotScan = $false
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('[·] Systemscan durchführen') | Should -Be $true
+
+        $state.defenderQuickScan = $false
+        $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $text.Contains('[ ] Systemscan durchführen') | Should -Be $true
+
         $state.avSystemScan = $false
+        $state.defenderQuickScan = $true
         $text = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $text.Contains('[ ] Systemscan durchführen') | Should -Be $true
 
         $av | Should -Be 14
+    }
+
+    It 'zeigt abgewaehlte Hauptpunkte mit eigenstaendiger Unteroption als [·]' {
+        $state = New-TuiState
+        $state.winUpdateCache = $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'WinUpdate')].enabled = $false
+        $mainText = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $mainText | Should -Match '17 \|  \[·\]  \| Windows Update'
+
+        $state = New-TuiState
+        $state.bloatwareJavaAutoUpdater = $false
+        $state.bloatwareJackettService = $true
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'Bloatware')].enabled = $false
+        $mainText = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $mainText | Should -Match '4 \|  \[·\]  \| Bloatware deinstallieren'
     }
 
     It 'zeigt die summierende Autostart-Option bei Teilbelegung als [·] und hell' {

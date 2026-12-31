@@ -195,7 +195,11 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   Spybot-Systemscan (aus), die an die Haupt-Unteroption "Systemscan durchführen"
   gekoppelt sind und nur bei eingeschalteter Unteroption und ausreichenden
   Rechten wirksam sind; ein Spybot-Systemscan schlägt das Definitionen-Update
-  weiterhin als Vorschlag vor. #18 Benutzereigene Skripte (Hauptpunkt
+  weiterhin als Vorschlag vor. Die Haupt-Unteroption "Systemscan durchführen"
+  zeigt auf dem Hauptbild `[x]`, wenn der Schalter aktiv ist und Defender-
+  Schnellscan sowie Spybot-Systemscan aktiv sind, bei nur einer aktiven Scanart
+  `[·]` und ohne aktive Scanart `[ ]`; die Leertaste schaltet weiterhin den
+  Hauptschalter um. #18 Benutzereigene Skripte (Hauptpunkt
   standardmäßig aus; initial `StartMenüCleaner` mit Admin-Rechten) einzeln
   schaltbar; #11 Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht
   leer ist; initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
@@ -208,6 +212,11 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   #17 Update-Cache (aus) ist auch bei abgewähltem Hauptpunkt Windows Update
   wählbar; wird Windows Update abgewählt, wird der Update-Cache automatisch mit
   abgewählt und bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
+  Ein abgewählter Hauptpunkt zeigt `[·] teilweise`, wenn eine eigenständige
+  Unteroption wirksam bleibt: DISM RestoreHealth (#1), Autostart-Unterpunkte
+  (#4), alte WinMaintenance-Logs, manuell aktive Entwickler-Caches oder
+  Benutzerdefinierte Verzeichnisse (#11) sowie Update-Cache (#17). Der zweite
+  SFC-Durchlauf allein zählt nicht, da er ohne SFC-/DISM-Reparatur nicht läuft.
 - Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
