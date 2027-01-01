@@ -289,6 +289,46 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        It 'ueberspringt FNDB bei laufenden MiKTeX-Prozessen als Warnung statt zu scheitern' {
+            Mock Write-EventLog { }
+            Mock Get-LyXInstallation { $null }
+            Mock Get-MikTexCommand { 'miktex' }
+            Mock Test-MikTexSharedSetup { $true }
+            Mock Test-IsElevated { $true }
+            Mock Get-MikTexRunningProcess {
+                @([pscustomobject]@{ Name = 'xelatex.exe'; Id = 4711 }, [pscustomobject]@{ Name = 'miktex-dvipdfmx.exe'; Id = 4712 })
+            }
+            $script:miktexArguments = @()
+            Mock miktex {
+                param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+                $script:miktexArguments += ($Arguments -join ' ')
+                $global:LASTEXITCODE = 0
+                'Mock miktex'
+            }
+            $previousForce = $script:MaintenanceForceCurrentContext
+            $script:MaintenanceForceCurrentContext = $false
+            $logFile = Join-Path ([IO.Path]::GetTempPath()) ('wmint_' + [guid]::NewGuid().ToString('N') + '.log')
+            $script:MaintenanceLogFile = $logFile
+
+            try {
+                { Update-MikTexPackage -LogPath $logFile -WarningAction SilentlyContinue } | Should -Not -Throw
+
+                Should -Invoke miktex -Times 2 -Exactly -Scope It
+                @($script:miktexArguments | Where-Object { $_ -match 'fndb' }).Count | Should -Be 0
+                $log = Get-Content -LiteralPath $logFile -Raw
+                $log | Should -Match 'FNDB-Aktualisierung uebersprungen, da folgende MiKTeX-Prozesse laufen: xelatex\.exe, miktex-dvipdfmx\.exe\.'
+                $log | Should -Match 'MiKTeX/LaTeX: 2 von 3 Befehlen erfolgreich, 0 fehlgeschlagen, 1 uebersprungen'
+                $log | Should -Not -Match 'MiKTeX/LaTeX Update gescheitert'
+                Should -Invoke Write-EventLog -Times 1 -Exactly -Scope It -ParameterFilter {
+                    $EventId -eq 10605 -and $EntryType -eq [System.Diagnostics.EventLogEntryType]::Warning -and $Message -like '*FNDB-Aktualisierung uebersprungen*'
+                }
+            }
+            finally {
+                $script:MaintenanceForceCurrentContext = $previousForce
+                Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'fuehrt bei -WhatIf keine Befehle aus' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }

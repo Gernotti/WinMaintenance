@@ -184,8 +184,9 @@ function Get-TuiDetailOverlayLine {
     $prefixLength = $labelWidth + 2
     $valueWidth = [Math]::Max(4, $boxWidth - 4 - $prefixLength)
     $parentState = if ($descriptor.StepAvailable) {
-        if ($descriptor.StepEnabled) { 'aktiv' }
-        elseif (Test-TuiStepPartialActive -State $State -StepId ([string]$descriptor.StepId)) { 'teilweise' }
+        $presentationState = Get-TuiStepPresentationState -State $State -StepId ([string]$descriptor.StepId)
+        if ($presentationState -eq 'Full') { 'aktiv' }
+        elseif ($presentationState -eq 'Partial') { 'teilweise' }
         else { 'aus' }
     }
     else { 'gesperrt' }
@@ -275,8 +276,9 @@ function ConvertTo-TuiDetailScreen {
         return @($rows | ForEach-Object { Limit-TuiRow -Segments $_.segments -MaxLength $maxLength })
     }
     $stepAvailable = Test-TuiStepAvailable -State $State -Index $stepIndex
-    $stepEffective = [bool]$step.enabled -and $stepAvailable
-    $stepPartial = (-not $stepEffective) -and (Test-TuiStepPartialActive -State $State -StepId $stepId)
+    $presentationState = Get-TuiStepPresentationState -State $State -StepId $stepId
+    $stepEffective = ($presentationState -eq 'Full')
+    $stepPartial = ($presentationState -eq 'Partial')
     $stepStateText = if ($stepEffective) { '[x] aktiv' }
     elseif ($stepPartial) { '[·] teilweise' }
     elseif ($stepAvailable) { '[ ] aus' }
@@ -698,9 +700,9 @@ function ConvertTo-TuiScreen {
         $rows += New-SegmentRow $hdrSegs
         $i = 0
         foreach ($s in $State.steps) {
-            $available = Test-TuiStepAvailable -State $State -Index $i
-            $effectiveEnabled = [bool]$s.enabled -and $available
-            $stepPartial = (-not $effectiveEnabled) -and (Test-TuiStepPartialActive -State $State -StepId ([string]$s.id))
+            $presentationState = Get-TuiStepPresentationState -State $State -StepId ([string]$s.id)
+            $effectiveEnabled = ($presentationState -eq 'Full')
+            $stepPartial = ($presentationState -eq 'Partial')
             $mark = if ($effectiveEnabled) { ' [x]' } elseif ($stepPartial) { ' [·]' } else { ' [ ]' }
             $to = if ($s.timeout -eq 0) { 'kein' } else { "$($s.timeout)m" }
             $leftPrefix = (" {0,2} | {1,-5} | {2,-30} | " -f ($i + 1), $mark, $s.name)

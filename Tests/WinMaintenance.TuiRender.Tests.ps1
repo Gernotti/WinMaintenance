@@ -145,19 +145,29 @@ Describe 'TUI-Rendering: Bildaufbau' {
         $av | Should -Be 14
     }
 
-    It 'zeigt abgewaehlte Hauptpunkte mit eigenstaendiger Unteroption als [·]' {
+    It 'zeigt abgewaehlte Hauptpunkte trotz eigenstaendiger Unteroption als [ ]' {
         $state = New-TuiState
         $state.winUpdateCache = $true
         $state.steps[(Find-TuiStepIndex -State $state -Id 'WinUpdate')].enabled = $false
         $mainText = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $mainText | Should -Match '17 \|  \[·\]  \| Windows Update'
+        $mainText | Should -Match '17 \|  \[ \]  \| Windows Update'
+        $mainText | Should -Match '\[x\] Update-Cache vorher sicher leeren'
 
         $state = New-TuiState
         $state.bloatwareJavaAutoUpdater = $false
         $state.bloatwareJackettService = $true
         $state.steps[(Find-TuiStepIndex -State $state -Id 'Bloatware')].enabled = $false
         $mainText = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
-        $mainText | Should -Match '4 \|  \[·\]  \| Bloatware deinstallieren'
+        $mainText | Should -Match '4 \|  \[ \]  \| Bloatware deinstallieren'
+    }
+
+    It 'zeigt die Datentraegerbereinigung bei nur alten Logs als [ ] und die Logs als [x]' {
+        $state = New-TuiState
+        $state.steps[(Find-TuiStepIndex -State $state -Id 'DiskCleanup')].enabled = $false
+        $state.cleanupOldLogs = $true
+        $mainText = Get-ScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
+        $mainText | Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
+        $mainText | Should -Match '\[x\] Alte WinMaintenance-Logs löschen'
     }
 
     It 'zeigt die summierende Autostart-Option bei Teilbelegung als [·] und hell' {

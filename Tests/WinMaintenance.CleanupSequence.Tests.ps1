@@ -27,6 +27,10 @@ Describe 'Bereinigungsblock der Vollwartung' {
 
     It 'leert Temp-Verzeichnisse vor dem Start von cleanmgr' {
         $cleanupBlock.Success | Should -Be $true
-        $cleanupBlock.Groups['Action'].Value | Should -Match '(?s)\r?\n\s*Clear-TempDirectory(?:\s+-SkipStepLog)?\s*\r?\n\s*Invoke-DiskCleanup\s*$'
+        $action = $cleanupBlock.Groups['Action'].Value
+        $action | Should -Match 'if \(\$script:cleanupTempDirectories\) \{ Clear-TempDirectory -SkipStepLog \}'
+        $action | Should -Match 'Invoke-DiskCleanup @diskCleanupArguments'
+        $action.IndexOf('Clear-TempDirectory') | Should -BeLessThan $action.IndexOf('Invoke-DiskCleanup')
+        $action | Should -Match 'if \(\$script:cleanupRecycleBin -or \$script:cleanupCleanMgr\)'
     }
 }

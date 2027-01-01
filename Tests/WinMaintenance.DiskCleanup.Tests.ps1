@@ -211,6 +211,50 @@ Describe 'Invoke-DiskCleanup (VolumeCaches)' {
             Should -Invoke Remove-MaintenanceLogArchive -Times 0 -Exactly
         }
 
+        It 'ueberspringt Papierkorb und cleanmgr samt VolumeCaches bei beiden Skip-Schaltern' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Start-Process { throw 'Papierkorb darf nicht laufen.' }
+
+            Invoke-DiskCleanup -SkipRecycleBin -SkipCleanMgr
+
+            Should -Invoke New-ItemProperty -Times 0 -Exactly -Scope It
+            Should -Invoke cleanmgr.exe -Times 0 -Exactly -Scope It
+            Should -Invoke Get-RecycleBinState -Times 0 -Exactly -Scope It
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'Papierkorb: in den Detaileinstellungen abgewaehlt.*'
+            }
+            Should -Invoke Write-MaintenanceLogOutput -Times 1 -Exactly -Scope It -ParameterFilter {
+                $InputObject -like 'cleanmgr: in den Detaileinstellungen abgewaehlt.*'
+            }
+        }
+
+        It 'leert den Papierkorb auch bei abgewaehltem cleanmgr, ohne VolumeCaches zu aendern' {
+            Mock Write-EventLog { }
+            Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }
+            Mock Complete-MaintenanceStep { }
+            Mock Write-MaintenanceLogSection { }
+            Mock Write-MaintenanceLogOutput { }
+            Mock New-ItemProperty { }
+            Mock cleanmgr.exe { }
+            Mock Get-RecycleBinState { [pscustomobject]@{ ItemCount = 0; SizeBytes = 0 } }
+            Mock Get-ChildItem { @() } -ParameterFilter { $Path -like '*VolumeCaches*' }
+            Mock Start-Process { throw 'Papierkorb ist leer.' }
+
+            Invoke-DiskCleanup -SkipCleanMgr
+
+            Should -Invoke New-ItemProperty -Times 0 -Exactly -Scope It
+            Should -Invoke cleanmgr.exe -Times 0 -Exactly -Scope It
+            Should -Invoke Get-RecycleBinState -Times 1 -Exactly -Scope It
+        }
+
         It 'wertet Exit-Code 1 als Erfolg, wenn die Shell-Sicht danach leer ist' {
             Mock Write-EventLog { }
             Mock Start-MaintenanceStep { [System.Diagnostics.Stopwatch]::StartNew() }

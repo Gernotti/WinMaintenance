@@ -83,6 +83,8 @@
     }
 
     $useAdmin = Test-MikTexSharedSetup -MikTexCommand $mikTexCommand
+    $runningMikTexProcesses = @(Get-MikTexRunningProcess -MikTexCommand $mikTexCommand)
+    $fndbSkippedByRunningProcess = (-not [bool]$SkipFndb -and $runningMikTexProcesses.Count -gt 0)
     $commandPrefix = @()
     if ($useAdmin) {
         $commandPrefix = @('--admin')
@@ -90,7 +92,7 @@
     $commandDefinitions = @(
         @{ Name = 'Paketdatenbank'; Bit = 1; Arguments = @('packages', 'update-package-database'); Skip = [bool]$SkipPackageDatabase }
         @{ Name = 'Paket-Update'; Bit = 2; Arguments = @('packages', 'update'); Skip = [bool]$SkipPackages }
-        @{ Name = 'FNDB'; Bit = 4; Arguments = @('fndb', 'refresh'); Skip = [bool]$SkipFndb }
+        @{ Name = 'FNDB'; Bit = 4; Arguments = @('fndb', 'refresh'); Skip = ([bool]$SkipFndb -or $fndbSkippedByRunningProcess) }
     )
     $activeDefinitions = @($commandDefinitions | Where-Object { -not $_.Skip })
     $commands = New-Object System.Collections.Generic.List[object]
@@ -177,6 +179,13 @@
             'MiKTeX: Benutzer-Setup erkannt - Befehle laufen ohne --admin.' |
                 Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
         }
+        if ($fndbSkippedByRunningProcess) {
+            $processNames = @($runningMikTexProcesses | ForEach-Object { [string]$_.Name } | Select-Object -Unique) -join ', '
+            $fndbSkipMessage = "MiKTeX: FNDB-Aktualisierung uebersprungen, da folgende MiKTeX-Prozesse laufen: $processNames."
+            $fndbSkipMessage | Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
+            Write-MaintenanceEvent -Message $fndbSkipMessage -EventID (Get-MaintenanceStepEventId -StepId 6 -Kind Warning) -Type Warning
+            Write-Warning $fndbSkipMessage
+        }
 
         $failedCommands = @()
         $networkWarnings = @()
@@ -245,9 +254,11 @@
             }
         }
 
-        $skippedCommands = $commands.Count - $processedCommands
+        $policySkippedCommands = if ($fndbSkippedByRunningProcess) { 1 } else { 0 }
+        $skippedCommands = ($commands.Count - $processedCommands) + $policySkippedCommands
         $succeededCommands = $processedCommands - $failedCommands.Count - $networkWarnings.Count
-        "MiKTeX/LaTeX: $succeededCommands von $($commands.Count) Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen, $($networkWarnings.Count) Netzwerkwarnungen." |
+        $totalCommands = $commands.Count + $policySkippedCommands
+        "MiKTeX/LaTeX: $succeededCommands von $totalCommands Befehlen erfolgreich, $($failedCommands.Count) fehlgeschlagen, $skippedCommands uebersprungen, $($networkWarnings.Count) Netzwerkwarnungen." |
             Write-MaintenanceLogOutput -LogPath $LogPath | Out-Null
 
         # Letzter Unterpunkt: LyX (sofern installiert und aktiviert) ueber die

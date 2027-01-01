@@ -1123,10 +1123,30 @@ function Get-TuiDetailOptionDefinition {
         }
     }
     $options += @{
-        StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Default = $false
-        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $false
-        ConfigKey = 'cleanupOldLogs'; Hint = 'unabhängig vom Hauptpunkt schaltbar'
-        Description = 'Löscht alte WinMaintenance-Logs im Benutzerprofil; unabhängig vom Hauptpunkt schaltbar.'
+        StepId = 'DiskCleanup'; Flag = 'cleanupTempDirectories'; Label = 'Temporäre Verzeichnisse leeren'; Default = $true
+        Gated = $true; RequiresElevation = $true
+        ConfigKey = 'cleanupTempDirectories'; Hint = 'Temp-Verzeichnisse · benötigt Admin'
+        Description = 'Leert die temporären Verzeichnisse (Benutzer-, Windows- und Dienst-Temp sowie weitere Ziele aus Get-TempDirectoryDefinition); benötigt Admin-Rechte.'
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'cleanupRecycleBin'; Label = 'Papierkorb leeren'; Default = $true
+        Gated = $true; RequiresElevation = $true
+        ConfigKey = 'cleanupRecycleBin'; Hint = 'Clear-RecycleBin · benötigt Admin'
+        Description = 'Leert den Papierkorb über Clear-RecycleBin in einem eigenen Prozess; benötigt Admin-Rechte.'
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'cleanupCleanMgr'; Label = 'cleanmgr ausführen'; Default = $true
+        Gated = $true; RequiresElevation = $true
+        ConfigKey = 'cleanupCleanMgr'; Hint = 'VolumeCaches-Allowlist · benötigt Admin'
+        Description = 'Führt cleanmgr mit der festen VolumeCaches-Allowlist aus; benötigt Admin-Rechte.'
+    }
+    $options += @{
+        StepId = 'DiskCleanup'; Flag = 'cleanupCustomDirectoriesEnabled'; Label = 'Benutzerdefinierte Verzeichnisse'; Default = $true
+        Gated = $true; ToggleWhenParentOff = $true; RequiresElevation = $false
+        ConfigKey = 'cleanupCustomDirectoriesEnabled'
+        ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
+        Hint = 'EINFÜGEN = bearbeiten · 1 Eintrag'
+        Description = 'Löscht die eingetragenen Verzeichnisse: je Eintrag samt Inhalt oder nur, falls leer (leer oder nur Verzeichnisverwaltungsdateien wie desktop.ini und .DS_Store); Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt bleibt davon unabhängig.'
     }
     $options += @{
         StepId = 'DiskCleanup'; Flag = 'devCache'; Label = 'Entwickler-Caches leeren'; Default = 'auto'; Derived = $true
@@ -1136,12 +1156,10 @@ function Get-TuiDetailOptionDefinition {
         Description = 'Leert Entwickler-Caches (pip/NuGet); folgt automatisch der Datenträgerbereinigung, hier übersteuerbar.'
     }
     $options += @{
-        StepId = 'DiskCleanup'; Flag = 'cleanupCustomDirectoriesEnabled'; Label = 'Benutzerdefinierte Verzeichnisse'; Default = $true
-        Gated = $true; ToggleWhenParentOff = $true; RequiresElevation = $false
-        ConfigKey = 'cleanupCustomDirectoriesEnabled'
-        ListFlag = 'cleanupCustomDirectories'; Editor = 'DirectoryList'
-        Hint = 'EINFÜGEN = bearbeiten · 1 Eintrag'
-        Description = 'Löscht die eingetragenen Verzeichnisse: je Eintrag samt Inhalt oder nur, falls leer (leer oder nur Verzeichnisverwaltungsdateien wie desktop.ini und .DS_Store); Einträge, die in den letzten zehn Minuten geändert wurden oder in Benutzung sind, bleiben erhalten. Auch bei abgewähltem Hauptpunkt auf dieser Seite aktivierbar; der Hauptpunkt zeigt dann [·].'
+        StepId = 'DiskCleanup'; Flag = 'cleanupOldLogs'; Label = 'Alte WinMaintenance-Logs löschen'; Default = $false
+        Gated = $false; IndependentWhenParentOff = $true; RequiresElevation = $false
+        ConfigKey = 'cleanupOldLogs'; Hint = 'unabhängig vom Hauptpunkt schaltbar'
+        Description = 'Löscht alte WinMaintenance-Logs im Benutzerprofil; unabhängig vom Hauptpunkt schaltbar.'
     }
     $options += @{
         StepId = 'AvDefinitions'; Flag = 'defenderSignatures'; Label = 'Definitions-Update'; Default = $true
@@ -1281,7 +1299,7 @@ function Get-TuiDetailStepNote {
         'Games' { return 'Hinweis: Die sieben Anbieter laufen in dieser Reihenfolge; Rai Pal zuletzt, damit sein Scan die zuvor aktualisierten Stände sieht. SideQuest wird über das offizielle GitHub-Release aktualisiert.' }
         'Conda' { return 'Hinweis: „Alle Environments vollständig aktualisieren“ betrifft Conda-Umgebungen außer base; nur bei aktivem Hauptpunkt schaltbar.' }
         'CliTools' { return 'Hinweis: Jedes Werkzeug wird nur ausgeführt, wenn der jeweilige Befehl installiert ist; OCCT benötigt Admin-Rechte. Pester bleibt auf den Projekt-Pin 6.3.0 begrenzt. PSScriptAnalyzer wird nur aktualisiert, wenn er bereits installiert ist. rea-agents aktualisiert bei Bedarf den OpenCode-Skill und vorhandene REA-Einstellungen.' }
-        'DiskCleanup' { return 'Hinweis: Entwickler-Caches folgen automatisch der Datenträgerbereinigung und bleiben hier einzeln übersteuerbar; alte WinMaintenance-Logs sind unabhängig schaltbar. Benutzerdefinierte Verzeichnisse: EINFÜGEN = bearbeiten; F3 schaltet je Eintrag zwischen löschen samt Inhalt und löschen falls leer; die Option ist auch bei abgewähltem Hauptpunkt hier aktivierbar (Hauptpunkt dann [·]).' }
+        'DiskCleanup' { return 'Hinweis: Temporäre Verzeichnisse, Papierkorb und cleanmgr bilden die Datenträgerbereinigung und sind einzeln abwählbar. Entwickler-Caches folgen automatisch der Datenträgerbereinigung; alte WinMaintenance-Logs sowie Benutzerdefinierte Verzeichnisse sind unabhängig schaltbar und ändern den Hauptpunkt nicht. EINFÜGEN bearbeitet die Verzeichnisliste; F3 schaltet je Eintrag zwischen löschen samt Inhalt und löschen falls leer.' }
         'UserScripts' { return 'Hinweis: Ein Eintrag pro Skript. EINFÜGEN öffnet die Liste (Name | Pfad | Admin ja/nein | Parameter); Leertaste schaltet das markierte Skript. Enter startet die Wartung. Admin-Skripte benötigen eine erhöhte Ausführung, Benutzer-Skripte laufen im Benutzerkontext.' }
         'LinuxSystems' { return 'Hinweis: VirtualBox-Update, Ubuntu-Update (WSL) und Remote Linux werden in diesem Punkt ausgeführt. Die Geräte werden per SSH (pi3, docker) aktualisiert; nicht erreichbare Geräte werden übersprungen. Bereits installierte Header werden nicht erneut installiert. „Neustart Remote-Geräte“ startet alle ausgewählten Geräte unabhängig vom Bedarf neu; „Neustart bei Bedarf ausführen“ nur bei neuerem Kernel oder reboot-required.' }
         'AvDefinitions' { return 'Hinweis: Die Definitionsupdates für Defender und Spybot sind an den Hauptpunkt gekoppelt. Defender-Schnellscan und Spybot-Systemscan sind an die Unteroption „Systemscan durchführen“ gekoppelt; diese benötigt Admin-Rechte. Ein Spybot-Systemscan schlägt das Definitionen-Update vor und aktiviert es automatisch mit.' }
@@ -1323,8 +1341,12 @@ function Get-TuiDevCacheStoredValue {
     $mode = [string]$State.devCache
     if ($mode -eq 'on') { return $true }
     if ($mode -eq 'off') { return $false }
-    $diskIndex = Find-TuiStepIndex -State $State -Id 'DiskCleanup'
-    return ($diskIndex -ge 0 -and [bool]$State.steps[$diskIndex].enabled)
+    $aggregate = Get-TuiAggregateByStep -StepId 'DiskCleanup'
+    if ($null -eq $aggregate) {
+        $diskIndex = Find-TuiStepIndex -State $State -Id 'DiskCleanup'
+        return ($diskIndex -ge 0 -and [bool]$State.steps[$diskIndex].enabled)
+    }
+    return ((Get-TuiAggregateRawState -State $State -Aggregate $aggregate) -ne 'Off')
 }
 
 function Get-TuiAdditionalProgramDetailDescriptor {
@@ -1769,22 +1791,276 @@ function Get-TuiDetailOptionList {
     return $result
 }
 
+function Get-TuiAggregateDefinition {
+    <#
+    .SYNOPSIS
+        Liefert die zusammengefassten Drei-Zustands-Knoten der TUI.
+
+    .DESCRIPTION
+        Ein Aggregat fasst ausschliesslich gekoppelte Detailoptionen
+        zusammen. Unabhaengige Optionen (IndependentWhenParentOff oder
+        ToggleWhenParentOff) sind nicht enthalten und beeinflussen den
+        Hauptpunkt daher weder als [x] noch als [·].
+    #>
+    [CmdletBinding()]
+    param()
+
+    $bloatwareFlags = @(
+        'bloatwareNvidiaApp', 'bloatwareNvidiaHdAudio', 'bloatwareGameBar', 'bloatwareXbox',
+        'bloatwareXboxService', 'bloatwareEdgeGameBar', 'bloatwareM365Companions', 'bloatwareCortana',
+        'bloatwareTeamsClassic', 'bloatwareTeamsMachineWide', 'bloatwareWsa', 'bloatwareAmazonAppstore',
+        'bloatwareSkype', 'bloatwareXboxConsoleCompanion', 'bloatwareWordPad', 'bloatwarePowerShell2'
+    )
+    return @(
+        @{ Key = 'step:AdditionalPrograms'; Kind = 'Step'; StepId = 'AdditionalPrograms'; Dynamic = 'AdditionalPrograms'; Members = @() }
+        @{ Key = 'step:Bloatware'; Kind = 'Step'; StepId = 'Bloatware'; Dynamic = ''; Members = $bloatwareFlags }
+        @{ Key = 'step:MikTex'; Kind = 'Step'; StepId = 'MikTex'; Dynamic = ''; Members = @('miktexPackageDatabase', 'miktexPackages', 'miktexFndb', 'lyxUpdate') }
+        @{ Key = 'step:Games'; Kind = 'Step'; StepId = 'Games'; Dynamic = ''; Members = @('gameSteam', 'gameUbisoft', 'gameEpic', 'gameKnossos', 'gameMetaHorizon', 'gameSideQuest', 'gameRaiPal') }
+        @{ Key = 'step:CliTools'; Kind = 'Step'; StepId = 'CliTools'; Dynamic = ''; Members = @('cliOpencode', 'cliOpencodePlugins', 'cliOpenspec', 'cliLlmfit', 'cliPi', 'cliPiExtensions', 'cliPester', 'cliPSScriptAnalyzer', 'cliJDownloader', 'cliBleachBit', 'cliOcct', 'cliReaAgents') }
+        @{ Key = 'step:DiskCleanup'; Kind = 'Step'; StepId = 'DiskCleanup'; Dynamic = ''; Members = @('cleanupTempDirectories', 'cleanupRecycleBin', 'cleanupCleanMgr') }
+        @{ Key = 'step:AvDefinitions'; Kind = 'Step'; StepId = 'AvDefinitions'; Dynamic = ''; Members = @('defenderSignatures', 'spybotUpdate') }
+        @{ Key = 'step:UserScripts'; Kind = 'Step'; StepId = 'UserScripts'; Dynamic = 'UserScripts'; Members = @() }
+        @{ Key = 'option:AvDefinitions:avSystemScan'; Kind = 'Option'; StepId = 'AvDefinitions'; Flag = 'avSystemScan'; MasterFlag = 'avSystemScan'; Members = @('defenderQuickScan', 'spybotScan') }
+        @{ Key = 'option:Bloatware:bloatAutostart'; Kind = 'Option'; StepId = 'Bloatware'; Flag = 'bloatAutostart'; MasterFlag = ''; Members = @('bloatwareJavaAutoUpdater', 'bloatwareJackettService') }
+    )
+}
+
+function Get-TuiAggregateByStep {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$StepId)
+    $aggregate = @(Get-TuiAggregateDefinition | Where-Object {
+            $_.Kind -eq 'Step' -and [string]$_.StepId -eq $StepId
+        })
+    if ($aggregate.Count -eq 0) { return $null }
+    return $aggregate[0]
+}
+
+function Get-TuiAggregateByOption {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$StepId, [Parameter(Mandatory = $true)][string]$Flag)
+    $aggregate = @(Get-TuiAggregateDefinition | Where-Object {
+            $_.Kind -eq 'Option' -and [string]$_.StepId -eq $StepId -and [string]$_.Flag -eq $Flag
+        })
+    if ($aggregate.Count -eq 0) { return $null }
+    return $aggregate[0]
+}
+
+function Get-TuiAggregateRawState {
+    <#
+    .SYNOPSIS
+        Ermittelt [ ] (Off), [·] (Partial) oder [x] (Full) aus den Details.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($State, [Parameter(Mandatory = $true)]$Aggregate)
+
+    if ([string]$Aggregate.Kind -eq 'Option') {
+        if (-not [string]::IsNullOrWhiteSpace([string]$Aggregate.MasterFlag)) {
+            if (-not [bool]$State[[string]$Aggregate.MasterFlag]) { return 'Off' }
+        }
+        $active = 0
+        foreach ($flag in @($Aggregate.Members)) {
+            if ([bool]$State[[string]$flag]) { $active++ }
+        }
+        $total = @($Aggregate.Members).Count
+        if ($total -eq 0 -or $active -eq 0) { return 'Off' }
+        if ($active -eq $total) { return 'Full' }
+        return 'Partial'
+    }
+
+    $index = Find-TuiStepIndex -State $State -Id ([string]$Aggregate.StepId)
+    if ($index -lt 0 -or -not [bool]$State.steps[$index].enabled) { return 'Off' }
+    if ([string]$Aggregate.Dynamic -eq 'AdditionalPrograms') {
+        $catalog = @($State.additionalProgramCatalog | Where-Object { $null -ne $_ })
+        if ($catalog.Count -eq 0) { return 'Full' }
+        $disabled = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
+        $active = 0
+        foreach ($program in $catalog) {
+            if ($disabled -notcontains [string]$program.Id) { $active++ }
+        }
+        if ($active -eq 0) { return 'Off' }
+        if ($active -eq $catalog.Count) { return 'Full' }
+        return 'Partial'
+    }
+    if ([string]$Aggregate.Dynamic -eq 'UserScripts') {
+        $scripts = @($State.userScripts | Where-Object { $null -ne $_ })
+        if ($scripts.Count -eq 0) { return 'Off' }
+        $active = @($scripts | Where-Object { [bool]$_.enabled }).Count
+        if ($active -eq 0) { return 'Off' }
+        if ($active -eq $scripts.Count) { return 'Full' }
+        return 'Partial'
+    }
+    $active = 0
+    foreach ($flag in @($Aggregate.Members)) {
+        if ([bool]$State[[string]$flag]) { $active++ }
+    }
+    $total = @($Aggregate.Members).Count
+    if ($total -eq 0 -or $active -eq 0) { return 'Off' }
+    if ($active -eq $total) { return 'Full' }
+    return 'Partial'
+}
+
+function Get-TuiAggregateSnapshotData {
+    [CmdletBinding()]
+    param($State, [Parameter(Mandatory = $true)]$Aggregate)
+    $snapshot = @{}
+    if ([string]$Aggregate.Dynamic -eq 'AdditionalPrograms') {
+        $snapshot.additionalProgramsDisabled = @($State.additionalProgramsDisabled | ForEach-Object { [string]$_ })
+        return $snapshot
+    }
+    if ([string]$Aggregate.Dynamic -eq 'UserScripts') {
+        $snapshot.userScriptsEnabled = @($State.userScripts | ForEach-Object { [bool]$_.enabled })
+        return $snapshot
+    }
+    $values = @{}
+    foreach ($flag in @($Aggregate.Members)) { $values[[string]$flag] = [bool]$State[[string]$flag] }
+    $snapshot.flags = $values
+    return $snapshot
+}
+
+function Update-TuiPartialSnapshots {
+    <#
+    .SYNOPSIS
+        Merkt die letzte gemischte Detailauswahl je Aggregat.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '',
+        Justification = 'Benennt die gesammelten Teilauswahl-Snapshots.')]
+    [CmdletBinding()]
+    param($State)
+    if (-not $State.ContainsKey('partialSnapshots')) { $State.partialSnapshots = @{} }
+    foreach ($aggregate in (Get-TuiAggregateDefinition)) {
+        if ((Get-TuiAggregateRawState -State $State -Aggregate $aggregate) -eq 'Partial') {
+            $State.partialSnapshots[[string]$aggregate.Key] = Get-TuiAggregateSnapshotData -State $State -Aggregate $aggregate
+        }
+    }
+}
+
+function Set-TuiAggregateState {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.')]
+    [CmdletBinding()]
+    param(
+        $State,
+        [Parameter(Mandatory = $true)]$Aggregate,
+        [Parameter(Mandatory = $true)][ValidateSet('Off', 'Partial', 'Full')][string]$Mode,
+        $Snapshot = $null
+    )
+
+    if ([string]$Aggregate.Kind -eq 'Option') {
+        $turnOn = $Mode -ne 'Off'
+        if (-not [string]::IsNullOrWhiteSpace([string]$Aggregate.MasterFlag)) {
+            if ([string]$Aggregate.MasterFlag -eq 'avSystemScan') {
+                Set-TuiAvSystemScan -State $State -Enabled $turnOn
+            }
+            else {
+                $State[[string]$Aggregate.MasterFlag] = $turnOn
+            }
+        }
+        foreach ($flag in @($Aggregate.Members)) {
+            if ($Mode -eq 'Full') { $State[[string]$flag] = $true }
+            elseif ($Mode -eq 'Off' -and [string]::IsNullOrWhiteSpace([string]$Aggregate.MasterFlag)) { $State[[string]$flag] = $false }
+            elseif ($Mode -eq 'Partial' -and $null -ne $Snapshot -and $Snapshot.ContainsKey('flags')) {
+                $State[[string]$flag] = [bool]$Snapshot.flags[[string]$flag]
+            }
+        }
+        if ($Mode -eq 'Off' -and -not [string]::IsNullOrWhiteSpace([string]$Aggregate.MasterFlag)) {
+            # Der Master-Schalter deaktiviert die Scanarten; ihre Einzelwerte
+            # bleiben wie bisher als gespeicherte Detailauswahl erhalten.
+        }
+        Update-TuiDependency -State $State
+        return
+    }
+
+    $index = Find-TuiStepIndex -State $State -Id ([string]$Aggregate.StepId)
+    if ($index -lt 0) { return }
+    if ($Mode -eq 'Off') {
+        Reset-TuiStepDisableSideEffects -State $State -StepId ([string]$Aggregate.StepId)
+        $State.steps[$index].enabled = $false
+        Update-TuiDependency -State $State
+        return
+    }
+    $State.steps[$index].enabled = $true
+    if ([string]$Aggregate.Dynamic -eq 'AdditionalPrograms') {
+        if ($Mode -eq 'Full') { $State.additionalProgramsDisabled = @() }
+        elseif ($null -ne $Snapshot -and $Snapshot.ContainsKey('additionalProgramsDisabled')) {
+            $State.additionalProgramsDisabled = @($Snapshot.additionalProgramsDisabled)
+        }
+    }
+    elseif ([string]$Aggregate.Dynamic -eq 'UserScripts') {
+        $scripts = @($State.userScripts | Where-Object { $null -ne $_ })
+        for ($scriptIndex = 0; $scriptIndex -lt $scripts.Count; $scriptIndex++) {
+            if ($Mode -eq 'Full') { $scripts[$scriptIndex].enabled = $true }
+            elseif ($null -ne $Snapshot -and $Snapshot.ContainsKey('userScriptsEnabled') -and $scriptIndex -lt @($Snapshot.userScriptsEnabled).Count) {
+                $scripts[$scriptIndex].enabled = [bool]$Snapshot.userScriptsEnabled[$scriptIndex]
+            }
+        }
+    }
+    else {
+        foreach ($flag in @($Aggregate.Members)) {
+            if ($Mode -eq 'Full') { $State[[string]$flag] = $true }
+            elseif ($Mode -eq 'Partial' -and $null -ne $Snapshot -and $Snapshot.ContainsKey('flags')) {
+                $State[[string]$flag] = [bool]$Snapshot.flags[[string]$flag]
+            }
+        }
+    }
+    Update-TuiDependency -State $State
+}
+
+function Invoke-TuiAggregateSpace {
+    [CmdletBinding()]
+    param($State, [Parameter(Mandatory = $true)]$Aggregate)
+    $current = Get-TuiAggregateRawState -State $State -Aggregate $Aggregate
+    $next = 'Full'
+    if ($current -eq 'Full') { $next = 'Off' }
+    elseif ($current -eq 'Partial') { $next = 'Full' }
+    elseif ($current -eq 'Off') {
+        if ($State.partialSnapshots.ContainsKey([string]$Aggregate.Key)) { $next = 'Partial' }
+        else { $next = 'Full' }
+    }
+    $snapshot = $null
+    if ($next -eq 'Partial') { $snapshot = $State.partialSnapshots[[string]$Aggregate.Key] }
+    Set-TuiAggregateState -State $State -Aggregate $Aggregate -Mode $next -Snapshot $snapshot
+    return $next
+}
+
+function Reset-TuiStepDisableSideEffects {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Aendert nur den uebergebenen Speicherzustand, kein Systemzustand.')]
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '',
+        Justification = 'Benennt die Nebenwirkungen beim Abwaehlen eines Schritts.')]
+    [CmdletBinding()]
+    param($State, [Parameter(Mandatory = $true)][string]$StepId)
+    if ($StepId -eq 'WinUpdate') { $State.winUpdateCache = $false }
+    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
+        if ([string]$definition.StepId -ne $StepId) { continue }
+        if (-not $definition.ContainsKey('ToggleWhenParentOff')) { continue }
+        if (-not [bool]$definition.ToggleWhenParentOff) { continue }
+        $State[[string]$definition.Flag] = $false
+    }
+}
+
+function Get-TuiStepPresentationState {
+    <#
+    .SYNOPSIS
+        Liefert den sichtbaren Zustand eines Hauptpunkts (Off/Partial/Full).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($State, [Parameter(Mandatory = $true)][string]$StepId)
+    $index = Find-TuiStepIndex -State $State -Id $StepId
+    if ($index -lt 0 -or -not (Test-TuiStepAvailable -State $State -Index $index)) { return 'Off' }
+    $aggregate = Get-TuiAggregateByStep -StepId $StepId
+    if ($null -ne $aggregate) { return (Get-TuiAggregateRawState -State $State -Aggregate $aggregate) }
+    if ([bool]$State.steps[$index].enabled) { return 'Full' }
+    return 'Off'
+}
+
 function Test-TuiStepPartialActive {
     <#
     .SYNOPSIS
-        Prueft, ob ein ausgeschalteter Hauptpunkt ueber eine eigenstaendige
-        Detailoption dennoch teilweise aktiv ist.
-
-    .DESCRIPTION
-        Beruecksichtigt Detailoptionen, die auch bei ausgeschaltetem
-        Hauptpunkt wirksam sein koennen: IndependentWhenParentOff (DISM
-        RestoreHealth, Bloatware-Autostarts, alte Logs loeschen, Entwickler-
-        Caches, Update-Cache) sowie ToggleWhenParentOff (Benutzerdefinierte
-        Verzeichnisse). Der Aufrufer prueft zusaetzlich, dass der Hauptpunkt
-        selbst nicht wirksam aktiv ist.
-
-    .EXAMPLE
-        Test-TuiStepPartialActive -State $state -StepId 'DiskCleanup'
+        Prueft, ob ein Hauptpunkt sichtbar den Zustand [·] hat.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -1796,21 +2072,7 @@ function Test-TuiStepPartialActive {
         [string]$StepId
     )
 
-    $definitions = @(Get-TuiDetailOptionDefinition | Where-Object { [string]$_.StepId -eq $StepId })
-    for ($index = 0; $index -lt $definitions.Count; $index++) {
-        $definition = $definitions[$index]
-        $independent = $false
-        if ($definition.ContainsKey('IndependentWhenParentOff') -and [bool]$definition.IndependentWhenParentOff) {
-            $independent = $true
-        }
-        if ($definition.ContainsKey('ToggleWhenParentOff') -and [bool]$definition.ToggleWhenParentOff) {
-            $independent = $true
-        }
-        if (-not $independent) { continue }
-        $descriptor = Get-TuiDetailOptionDescriptor -State $State -StepId $StepId -Index $index
-        if ($null -ne $descriptor -and [bool]$descriptor.Effective) { return $true }
-    }
-    return $false
+    return ((Get-TuiStepPresentationState -State $State -StepId $StepId) -eq 'Partial')
 }
 
 function Set-TuiDetailOptionToggle {
@@ -1848,6 +2110,7 @@ function Set-TuiDetailOptionToggle {
         }
         $State.additionalProgramsDisabled = @($disabledIds)
         Update-TuiDependency -State $State
+        Update-TuiPartialSnapshots -State $State
         return 'weiter'
     }
     if ([string]$descriptor.Editor -eq 'UserScriptList') {
@@ -1856,6 +2119,7 @@ function Set-TuiDetailOptionToggle {
         if ($null -eq $script) { return 'weiter' }
         $script.enabled = -not [bool]$script.enabled
         Update-TuiDependency -State $State
+        Update-TuiPartialSnapshots -State $State
         return 'weiter'
     }
 
@@ -1872,9 +2136,11 @@ function Set-TuiDetailOptionToggle {
         if ($next -and -not [bool]$State.spybotUpdate) {
             $State.spybotUpdate = $true
             Update-TuiDependency -State $State
+            Update-TuiPartialSnapshots -State $State
             return 'detail-suggestion'
         }
         Update-TuiDependency -State $State
+        Update-TuiPartialSnapshots -State $State
         return 'weiter'
     }
 
@@ -1885,6 +2151,7 @@ function Set-TuiDetailOptionToggle {
         if ($sfcIndex -ge 0) { $State.steps[$sfcIndex].enabled = $true }
     }
     Update-TuiDependency -State $State
+    Update-TuiPartialSnapshots -State $State
     return 'weiter'
 }
 
@@ -1947,6 +2214,7 @@ function New-TuiState {
         page = 'main'
         detailStep = ''
         detailCursor = 0
+        partialSnapshots = @{}
     }
     foreach ($definition in (Get-TuiDetailOptionDefinition)) {
         if (-not $state.ContainsKey($definition.Flag)) {
@@ -2162,6 +2430,15 @@ function Get-TuiOptionAggregateState {
     }
 
     $children = @($Definition.Children)
+    $aggregate = Get-TuiAggregateByOption -StepId ([string]$Definition.StepId) -Flag ([string]$Definition.Flag)
+    if ($null -ne $aggregate) {
+        $rawState = Get-TuiAggregateRawState -State $State -Aggregate $aggregate
+        return [pscustomobject]@{
+            Enabled = ($rawState -ne 'Off')
+            Partial = ($rawState -eq 'Partial')
+            Children = $children
+        }
+    }
     $masterEnabled = $true
     if ($Definition.ContainsKey('MasterFlag')) {
         $masterEnabled = [bool]$State[[string]$Definition.MasterFlag]
@@ -2582,6 +2859,7 @@ function Import-TuiConfig {
         $importedScripts += New-TuiUserScriptEntry -Name ([string]$scriptEntry.name) -Path ([string]$scriptEntry.path) -Admin ([bool]$scriptEntry.admin) -Enabled ([bool]$scriptEntry.enabled) -Parameters ([string]$scriptEntry.parameters)
     }
     $State.userScripts = @($importedScripts)
+    Update-TuiPartialSnapshots -State $State
 
     return [pscustomobject]@{ Loaded = $true; Invalid = $false; Message = '' }
 }
@@ -2756,54 +3034,42 @@ function Invoke-TuiKey {
                     }
                 }
 
-                $wasEnabled = [bool]$State.steps[$State.cursor].enabled
-                $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
-                if ($State.cursor -eq $sfc1 -and $State.steps[$sfc1].enabled) {
-                    # SFC ScanNow abwaehlen: DISM bleibt unabhaengig waehlbar.
-                    $State.steps[$sfc1].enabled = $false
+                $stepId = [string]$State.steps[$State.cursor].id
+                $stepAggregate = Get-TuiAggregateByStep -StepId $stepId
+                if ($null -ne $stepAggregate) {
+                    Invoke-TuiAggregateSpace -State $State -Aggregate $stepAggregate | Out-Null
                 }
                 else {
-                    $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
-                }
-                # Punkt 18: Update-Cache bleibt isoliert waehlbar, wird aber
-                # beim Abwaehlen des Hauptpunkts Windows Update mit abgewaehlt.
-                if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled -and
-                    [string]$State.steps[$State.cursor].id -eq 'WinUpdate') {
-                    $State.winUpdateCache = $false
-                }
-                # Beim Abwaehlen eines Hauptpunkts werden auch Unteroptionen
-                # zurueckgesetzt, die bei ausgeschaltetem Hauptpunkt auf der
-                # Detailseite wieder aktivierbar waeren. Update-TuiDependency
-                # laesst sie sonst unveraendert, damit eine manuelle Aktivierung
-                # erhalten bleibt.
-                if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled) {
-                    $disabledStepId = [string]$State.steps[$State.cursor].id
-                    foreach ($definition in (Get-TuiDetailOptionDefinition)) {
-                        if ([string]$definition.StepId -ne $disabledStepId) { continue }
-                        if (-not $definition.ContainsKey('ToggleWhenParentOff')) { continue }
-                        if (-not [bool]$definition.ToggleWhenParentOff) { continue }
-                        $State[$definition.Flag] = $false
+                    $wasEnabled = [bool]$State.steps[$State.cursor].enabled
+                    $sfc1 = Find-TuiStepIndex -State $State -Id 'Sfc1'
+                    if ($State.cursor -eq $sfc1 -and $State.steps[$sfc1].enabled) {
+                        # SFC ScanNow abwaehlen: DISM bleibt unabhaengig waehlbar.
+                        $State.steps[$sfc1].enabled = $false
                     }
+                    else {
+                        $State.steps[$State.cursor].enabled = -not $State.steps[$State.cursor].enabled
+                    }
+                    if ($wasEnabled -and -not [bool]$State.steps[$State.cursor].enabled) {
+                        Reset-TuiStepDisableSideEffects -State $State -StepId $stepId
+                    }
+                    Update-TuiDependency -State $State
                 }
-                Update-TuiDependency -State $State
             }
             else {
                 # Unteroptionen nur umschalten, wenn die Option bedienbar ist.
                 $descriptor = Get-TuiOptionDescriptor -State $State -Index $State.cursor
                 if ($null -ne $descriptor -and $descriptor.Usable) {
                     $children = @($descriptor.Children)
-                    if ($descriptor.Flag -eq 'avSystemScan') {
-                        # Die Haupt-Unteroption bleibt der Schalter vor den
-                        # gekoppelten Scanoptionen; die Kinder bestimmen nur
-                        # die Anzeige [x]/[·]/[ ].
-                        Set-TuiAvSystemScan -State $State -Enabled (-not [bool]$State.avSystemScan)
-                    }
-                    elseif ($children.Count -gt 0) {
-                        # Sammeloption: teilweise aktiv -> alle aus; danach
-                        # zwischen alle aus und alle an umschalten.
-                        $aggregateNext = -not [bool]$descriptor.Enabled
-                        foreach ($childFlag in $children) {
-                            $State[$childFlag] = $aggregateNext
+                    if ($children.Count -gt 0) {
+                        $optionAggregate = Get-TuiAggregateByOption -StepId ([string]$descriptor.Id) -Flag ([string]$descriptor.Flag)
+                        if ($null -ne $optionAggregate) {
+                            Invoke-TuiAggregateSpace -State $State -Aggregate $optionAggregate | Out-Null
+                        }
+                        else {
+                            $aggregateNext = -not [bool]$descriptor.Enabled
+                            foreach ($childFlag in $children) {
+                                $State[$childFlag] = $aggregateNext
+                            }
                         }
                     }
                     else {

@@ -108,7 +108,12 @@ Update-WslDistribution
 
 Ohne Parameter startet das Skript ein TUI mit 10-Sekunden-Countdown. Auswahl
 mit `↑`/`↓`, `Tab` wechselt in die Unteroptionen, `Leertaste` schaltet,
-`←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau.
+`←`/`→` stellt das Zeitlimit und `J` zeigt die JSON-Vorschau. Punkte mit
+zusammengefassten Detailoptionen rotieren mit der Leertaste über `[ ]`, `[·]`
+und `[x]`. Eine anfangs reine Auswahl (`[ ]` oder `[x]`) wechselt nur zwischen
+diesen beiden Zuständen; `[·]` wird erst durch eine gemischte Detailauswahl in
+den Detaileinstellungen freigeschaltet und stellt dann die zuletzt gemischte
+Auswahl wieder her.
 Liegt ein ausstehender Neustart vor, steht das als dauerhafte Hinweiszeile
 über der Statuszeile (siehe Abschnitt zu Exit-Code 1618); die Prüfung läuft
 vor dem Auswahlbild, nicht erst im laufenden Skript.
@@ -116,7 +121,8 @@ Die TUI-Einträge sind in dieser Reihenfolge angeordnet (18 Hauptschritte):
 SFC ScanNow, Chocolatey Upgrade, Zusatzprogramme aktualisieren, Bloatware
 deinstallieren, Java-Updates, MiKTeX/LaTeX Update, ArtCraft-Apps aktualisieren,
 Spiele aktualisieren, Conda Update (Python), CLI-Tools aktualisieren,
-Datenträgerbereinigung (Unteroptionen: Alte WinMaintenance-Logs löschen,
+Datenträgerbereinigung (Unteroption: Alte WinMaintenance-Logs löschen; Details:
+Temporäre Verzeichnisse leeren, Papierkorb leeren, cleanmgr ausführen,
 Benutzerdefinierte Verzeichnisse, Entwickler-Caches), DISM
 WinSxS-Bereinigung, Linux-Systeme aktualisieren (Unteroption: Neustart
 Remote-Geräte; Detailoption u. a. VirtualBox-Update), Defragmentierung,
@@ -125,8 +131,8 @@ Microsoft Store Updates, Windows Update, Benutzereigene Skripte.
 Benutzerdefinierte Verzeichnisse und Entwickler-Caches leeren haben keinen
 eigenen TUI-Haupteintrag. Entwickler-Caches folgen standardmäßig der
 Datenträgerbereinigung; Benutzerdefinierte Verzeichnisse lassen sich auf der
-Detailseite auch bei abgewähltem Hauptpunkt manuell aktivieren (der Hauptpunkt
-zeigt dann `[·]`).
+Detailseite auch bei abgewähltem Hauptpunkt manuell aktivieren, ohne dessen
+Anzeige zu verändern.
 Nicht verfügbare Auswahlpunkte (z. B. SFC/DISM/WinSxS bei aktivem
 Windows-Servicing, erhöhte Schritte ohne UAC-Freigabe, WSL ohne
 apt-Distribution oder gültiges Passwort) werden ausgegraut, als abgewählt
@@ -198,30 +204,29 @@ ist nur in der aktuell ausgewählten Zeile unterstrichen (ANSI).
   weiterhin als Vorschlag vor. Die Haupt-Unteroption "Systemscan durchführen"
   zeigt auf dem Hauptbild `[x]`, wenn der Schalter aktiv ist und Defender-
   Schnellscan sowie Spybot-Systemscan aktiv sind, bei nur einer aktiven Scanart
-  `[·]` und ohne aktive Scanart `[ ]`; die Leertaste schaltet weiterhin den
-  Hauptschalter um. #18 Benutzereigene Skripte (Hauptpunkt
+  `[·]` und ohne aktive Scanart `[ ]`; die Leertaste rotiert über `[ ]`, `[·]`
+  und `[x]` (siehe oben). #18 Benutzereigene Skripte (Hauptpunkt
   standardmäßig aus; initial `StartMenüCleaner` mit Admin-Rechten) einzeln
   schaltbar; #11 Benutzerdefinierte Verzeichnisse (an, sofern die Liste nicht
   leer ist; initial `%USERPROFILE%\Documents\temp\`) löscht die eingetragenen
   Verzeichnisse je nach Schalter samt Inhalt oder nur, falls leer (leer oder nur
   Verzeichnisverwaltungsdateien wie `desktop.ini` und `.DS_Store`); Einträge der
   letzten zehn Minuten und gesperrte Dateien bleiben erhalten. Wird #11
-  abgewählt, wird die Option mit
-  abgewählt; auf der Detailseite lässt sie sich bei verfügbarem Hauptpunkt
-  manuell wieder aktivieren, der Hauptpunkt zeigt dann `[·] teilweise`.
-  #17 Update-Cache (aus) ist auch bei abgewähltem Hauptpunkt Windows Update
-  wählbar; wird Windows Update abgewählt, wird der Update-Cache automatisch mit
-  abgewählt und bei abgewähltem Hauptpunkt auch isoliert ausgeführt.
-  Ein abgewählter Hauptpunkt zeigt `[·] teilweise`, wenn eine eigenständige
-  Unteroption wirksam bleibt: DISM RestoreHealth (#1), Autostart-Unterpunkte
-  (#4), alte WinMaintenance-Logs, manuell aktive Entwickler-Caches oder
-  Benutzerdefinierte Verzeichnisse (#11) sowie Update-Cache (#17). Der zweite
-  SFC-Durchlauf allein zählt nicht, da er ohne SFC-/DISM-Reparatur nicht läuft.
+  abgewählt, wird die Option mit abgewählt; auf der Detailseite lässt sie sich
+  bei verfügbarem Hauptpunkt manuell wieder aktivieren, ohne den Hauptpunkt als
+  `[·]` anzuzeigen. Die drei Kernaufgaben Temporäre Verzeichnisse, Papierkorb
+  und cleanmgr sind ebenfalls einzeln abwählbar und bilden gemeinsam den
+  Zustand von #11. #17 Update-Cache (aus) ist auch bei abgewähltem Hauptpunkt
+  Windows Update wählbar; wird Windows Update abgewählt, wird der Update-Cache
+  automatisch mit abgewählt und bei abgewähltem Hauptpunkt auch isoliert
+  ausgeführt. Eigenständige Unteroptionen (DISM RestoreHealth, Autostart-
+  Unterpunkte, alte Logs, Entwickler-Caches, Benutzerdefinierte Verzeichnisse,
+  Update-Cache) ändern die Anzeige ihres Hauptpunkts nicht.
 - Abgeleitete Optionen werden als Modus `auto`/`on`/`off` gespeichert:
   `sfcSecondPass` (Standard `auto`: DISM + SFC; läuft nur nach gemeldeter
   Reparatur) und `devCache` (Standard `auto`: folgt der
   Datentraegerbereinigung; manuell ein-/ausschaltbar). Das Schema umfasst genau
-  die 18 TUI-Hauptschritte, 59 Detailoptionen sowie die Listen
+  die 18 TUI-Hauptschritte, 62 Detailoptionen sowie die Listen
   `cleanupCustomDirectories`, `additionalProgramsDisabled` und `userScripts`;
   `cleanupCustomDirectories` enthält Objekte aus `path` (Zeichenkette) und
   `emptyOnly` (Wahrheitswert; `false` = samt Inhalt löschen, `true` = nur falls
@@ -535,8 +540,8 @@ ermittelt: Laufwerke über `Get-Volume`, Conda-Environments über
 Definitionsfunktionen. ArtCraft, Java und VirtualBox zeigen ihre Phasen
 (Prüfung/Installation bzw. Basisinstallation/Extension Pack), Bloatware seine
 17 Einträge. Die Datenträgerbereinigung bleibt bei einem einzigen
-`cleanmgr`-Aufruf für alle Volumes; sie zeigt nur die drei Unterpunkte
-Temp-Verzeichnisse, Papierkorb und cleanmgr.
+`cleanmgr`-Aufruf für alle Volumes; sie zeigt die in den Detaileinstellungen
+aktiven Unterpunkte Temp-Verzeichnisse, Papierkorb und cleanmgr.
 
 Alle Abschlussmarker werden unabhängig von der Statusart ausgewertet:
 `erledigt`, `uebersprungen`, `gescheitert` und `abgebrochen`, jeweils optional
@@ -759,7 +764,7 @@ finalisiert werden, setzt das Skript den übergeordneten Exit-Code **98**.
 | `Invoke-SfcScan`               | Systemdateiprüfung (`sfc /scannow`), Ergebnisauswertung Clean/Repaired/Failed/Unknown |
 | `Repair-ComponentStore`        | Komponentenstore reparieren (`DISM /ScanHealth`, bei Bedarf `RestoreHealth`), Ergebnisauswertung |
 | `Invoke-ComponentStoreCleanup` | Komponentenspeicher bereinigen (`DISM /Online /Cleanup-Image /StartComponentCleanup`), standardmaessig aus |
-| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch |
+| `Invoke-DiskCleanup`           | Datenträgerbereinigung (`cleanmgr /sagerun:1`, nur Handler der Allowlist; DownloadsFolder, Recycle Bin, Treiber- und Sprachpakete ausgenommen); Papierkorb in eigenem Prozess, nach Timeout ein zweiter Versuch; `-SkipRecycleBin` und `-SkipCleanMgr` für die Detailauswahl |
 | `Clear-TempDirectory`          | Temporäre Verzeichnisse leeren (erhöht; gesperrte Dateien werden übersprungen) |
 | `Clear-CustomCleanupDirectory` | Benutzerdefinierte Verzeichnisse samt Inhalt (`-Path`) oder nur falls leer (`-EmptyOnlyPath`, leer oder nur Verzeichnisverwaltungsdateien wie `desktop.ini`/`.DS_Store`) entfernen; 10-Minuten-Regel, gesperrte Einträge und Verknüpfungen bleiben erhalten, Pfade werden geprüft |
 | `Invoke-UserScript` | Benutzereigene Skripte (PowerShell, Batch, VBScript/JScript/WSF) als eigene Prozesse mit Zeitlimit ausführen; Admin-Skripte erhöht, Benutzer-Skripte de-eleviert, Ausgabe und Exit-Code im Log |
@@ -1035,7 +1040,13 @@ im Benutzerkontext; ist der Aufrufer erhöht, wird der Ablauf de-eleviert.
 Dadurch entsteht bei einer Benutzerinstallation keine UAC-Abfrage, und MiKTeX
 meldet nicht "security risk: running with elevated privileges". Fehlt MiKTeX,
 wird der Schritt mit einer Warnung übersprungen (Warnung des Schritts 6).
-Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
+Laufen bereits MiKTeX-Programme aus demselben Binärverzeichnis (z. B.
+`xelatex.exe` oder `miktex-dvipdfmx.exe`), hält MiKTeX die FNDB-Dateien gesperrt.
+`Get-MikTexRunningProcess` erkennt sie; `Update-MikTexPackage` überspringt dann
+nur die FNDB-Aktualisierung mit einer Warnung (EventID 10605), statt mit
+`Windows API error 32` den ganzen Schritt scheitern zu lassen. Die übrigen
+Befehle laufen weiter, die Bilanz zählt die übersprungene FNDB-Aktualisierung
+mit. Meldet ein Befehl einen vorübergehenden Netzwerk-Timeout (z. B. „Sorry, but:
 Timeout was reached"), wird er als Warnung protokolliert (EventID 10605) und
 der Schritt läuft weiter. Andere Befehlsfehler lassen die übrigen Befehle
 weiterlaufen; der Schritt schlägt am Ende fehl (Fehler des Schritts 6). Der
@@ -1730,12 +1741,19 @@ Log.
 Das TUI bietet unter "Datenträgerbereinigung" die Unteroption **Alte
 WinMaintenance-Logs löschen** (Standard: **aus**). Sie ist von der
 Datenträgerbereinigung entkoppelt und lässt sich auch bei abgewähltem Schritt
-aktivieren. In den Detaileinstellungen von #12 stehen zusätzlich
-**Benutzerdefinierte Verzeichnisse** (Liste aus Pfad und Schalter „samt
-Inhalt“/„falls leer“, initial `%USERPROFILE%\Documents\temp\` mit „samt
-Inhalt“, standardmäßig an und bei leerer Liste aus) und
-**Entwickler-Caches leeren** als `auto`/`on`/`off` (Standard `auto`: folgt der
-Datenträgerbereinigung). Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
+aktivieren; ihr Zustand verändert die Anzeige des Hauptpunkts nicht. In den
+Detaileinstellungen von #11 stehen außerdem **Temporäre Verzeichnisse leeren**,
+**Papierkorb leeren** und **cleanmgr ausführen** (je Standard an, an den
+Hauptpunkt gekoppelt, Konfigurationsschlüssel `cleanupTempDirectories`,
+`cleanupRecycleBin`, `cleanupCleanMgr`), **Benutzerdefinierte Verzeichnisse**
+(Liste aus Pfad und Schalter „samt Inhalt“/„falls leer“, initial
+`%USERPROFILE%\Documents\temp\` mit „samt Inhalt“, standardmäßig an und bei
+leerer Liste aus) und **Entwickler-Caches leeren** als `auto`/`on`/`off`
+(Standard `auto`: folgt der Datenträgerbereinigung). Sind alle drei Kernaufgaben
+abgewählt, gilt die Datenträgerbereinigung als aus; unabhängige Optionen laufen
+weiter. `Invoke-DiskCleanup` nimmt dafür `-SkipRecycleBin` und `-SkipCleanMgr`
+entgegen; bei `-SkipCleanMgr` bleiben auch die VolumeCaches-Registrywerte
+unberührt. Das Skript ruft `Remove-MaintenanceLogArchive` unabhängig davon
 auf (für Einzelaufrufe bleibt `Invoke-DiskCleanup -DeleteOldLogs`) und entfernt
 im Benutzerprofil alle `WinMaintenance_*.log` und `WinMaintenance_*.zip` sowie
 die Aufzeichnungen von `Start-RecordedRun.ps1` (`WinMaintenance-ConPTY_*.log`,
@@ -1773,13 +1791,12 @@ Gespeichert werden `cleanupCustomDirectories` (Liste aus `path` und `emptyOnly`;
 `cleanupCustomDirectoriesEnabled`. Ältere reine String-Listen sind ungültig und
 werden wie andere veraltete Schemata durch Standardwerte ersetzt.
 
-Wird der Hauptpunkt **#12 Datenträgerbereinigung** abgewählt, wird die Option
+Wird der Hauptpunkt **#11 Datenträgerbereinigung** abgewählt, wird die Option
 automatisch mit abgewählt. Auf der Detailseite lässt sie sich bei verfügbarem
 Hauptpunkt (inklusive UAC-Freigabe) und nicht leerer Liste umgekehrt manuell
-wieder aktivieren; der Hauptpunkt zeigt dann auf dem Hauptbild und im
-Detailkopf `[·] teilweise`. Abhängigkeiten (z. B. beim Laden der
-Konfiguration) erhalten diese manuelle Aktivierung; ein erneutes Abwählen von
-#12 setzt sie wieder zurück.
+wieder aktivieren; der Hauptpunkt bleibt dabei `[ ]`. Abhängigkeiten (z. B. beim
+Laden der Konfiguration) erhalten diese manuelle Aktivierung; ein erneutes
+Abwählen von #11 setzt sie wieder zurück.
 
 Die Ausführung läuft als verborgener Unterpunkt von Schritt 11
 (`Clear-CustomCleanupDirectory`, Watchdog 5 Minuten) und teilt Exit-Code 11

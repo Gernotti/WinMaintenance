@@ -1054,6 +1054,9 @@ $script:spybotScan = $false
 $script:spybotUpdate = $true
 $script:virtualBoxUpdate = $true
 $script:condaAllEnvironments = $true
+$script:cleanupTempDirectories = $true
+$script:cleanupRecycleBin = $true
+$script:cleanupCleanMgr = $true
 $script:cleanupOldLogs = $false
 $script:cleanupCustomDirectoriesEnabled = $true
 $script:cleanupCustomDirectories = @(
@@ -1135,6 +1138,9 @@ $script:booleanOptionMap = [ordered]@{
     spybotScan = 'spybotScan'
     spybotUpdate = 'spybotUpdate'
     condaAllEnvironments = 'condaAllEnvironments'
+    cleanupTempDirectories = 'cleanupTempDirectories'
+    cleanupRecycleBin = 'cleanupRecycleBin'
+    cleanupCleanMgr = 'cleanupCleanMgr'
     cleanupOldLogs = 'cleanupOldLogs'
     cleanupCustomDirectoriesEnabled = 'cleanupCustomDirectoriesEnabled'
     miktexPackageDatabase = 'miktexPackageDatabase'
@@ -1437,6 +1443,9 @@ if ($PSCmdlet.ParameterSetName -eq 'AllSteps') {
         Set-Variable -Scope Script -Name ([string]$optionVariable) -Value $enableAllOptions
     }
     $script:additionalProgramsDisabled = @()
+    $script:cleanupTempDirectories = $true
+    $script:cleanupRecycleBin = $true
+    $script:cleanupCleanMgr = $true
 }
 
 # Verborgene Teilaufgaben der zusammengefuehrten Hauptpunkte folgen ihren
@@ -1504,6 +1513,13 @@ if (-not $script:avSystemScan) {
     $script:defenderQuickScan = $false
     $script:spybotScan = $false
 }
+
+# Die drei Kernaufgaben bilden die Datentraegerbereinigung. Sind alle
+# abgewaehlt, gilt der Hauptpunkt als aus; unabhaengige Details wie alte Logs
+# oder benutzerdefinierte Verzeichnisse laufen davon getrennt weiter.
+$script:stepEnabled['DiskCleanup'] = [bool]$script:stepEnabled['DiskCleanup'] -and (
+    [bool]$script:cleanupTempDirectories -or [bool]$script:cleanupRecycleBin -or [bool]$script:cleanupCleanMgr
+)
 
 # Entwickler-Caches leeren ist eine Unteroption der Datentraegerbereinigung
 # ohne eigenen TUI-Eintrag: im Modus 'auto' laeuft sie genau dann, wenn die
@@ -3797,10 +3813,16 @@ if ($script:stepEnabled['CliTools']) {
 # ============================================================
 $diskStepStarted = $false
 if ($script:stepEnabled['DiskCleanup']) {
-    $diskCleanupSubSteps = @('Temporaere Verzeichnisse leeren', 'Papierkorb', 'cleanmgr')
+    $diskCleanupSubSteps = @()
+    if ($script:cleanupTempDirectories) { $diskCleanupSubSteps += 'Temporaere Verzeichnisse leeren' }
+    if ($script:cleanupRecycleBin) { $diskCleanupSubSteps += 'Papierkorb' }
+    if ($script:cleanupCleanMgr) { $diskCleanupSubSteps += 'cleanmgr' }
+    $diskCleanupArguments = @{}
+    if (-not $script:cleanupRecycleBin) { $diskCleanupArguments.SkipRecycleBin = $true }
+    if (-not $script:cleanupCleanMgr) { $diskCleanupArguments.SkipCleanMgr = $true }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
-        Clear-TempDirectory -SkipStepLog
-        Invoke-DiskCleanup
+        if ($script:cleanupTempDirectories) { Clear-TempDirectory -SkipStepLog }
+        if ($script:cleanupRecycleBin -or $script:cleanupCleanMgr) { Invoke-DiskCleanup @diskCleanupArguments }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true

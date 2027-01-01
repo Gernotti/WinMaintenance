@@ -262,7 +262,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
     }
 
-    It 'bleibt bei abgewaehltem Hauptpunkt auf der Detailseite aktivierbar und zeigt [·]' {
+    It 'bleibt bei abgewaehltem Hauptpunkt auf der Detailseite aktivierbar, ohne ihn als [·] zu zeigen' {
         $state = New-TuiState
         $diskIndex = Find-TuiStepIndex -State $state -Id 'DiskCleanup'
         $state.cursor = $diskIndex
@@ -284,8 +284,8 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $mainText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 120 -Height 40)
         $mainText | Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
 
-        # Auf der Detailseite manuell aktivieren: Hauptpunkt bleibt aus,
-        # zeigt aber [·] und die Option ist wirksam.
+        # Auf der Detailseite manuell aktivieren: Hauptpunkt bleibt aus und
+        # die unabhaengige Option ist wirksam.
         $state.page = 'detail'
         $state.detailStep = 'DiskCleanup'
         $state.detailCursor = $customIndex
@@ -302,7 +302,8 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cleanupCustomDirectoriesEnabled | Should -BeTrue
 
         $detailText = Get-CustomScreenText (ConvertTo-TuiScreen -State $state -Width 160 -Height 40)
-        $detailText | Should -Match '\[·\] teilweise'
+        $detailText | Should -Match '\[ \] aus'
+        $detailText | Should -Not -Match '\[·\] teilweise'
         $detailText | Should -Match 'EINFÜGEN = bearbeiten'
         $detailText | Should -Match 'EINFÜGEN=Liste bearbeiten'
 
@@ -310,9 +311,7 @@ Describe 'TUI: Benutzerdefinierte Verzeichnisse' {
         $state.cursor = 0
         $mainRows = ConvertTo-TuiScreen -State $state -Width 120 -Height 40
         $mainText = Get-CustomScreenText $mainRows
-        $mainText | Should -Match '11 \|  \[·\]  \| Datentraegerbereinigung'
-        $partialRow = @($mainRows | Where-Object { (Get-CustomScreenText @($_)).Contains('Datentraegerbereinigung') })[0]
-        @($partialRow.segments | Where-Object { $_.text -like '*[·]*' })[0].fg | Should -Be 'White'
+        $mainText | Should -Match '11 \|  \[ \]  \| Datentraegerbereinigung'
 
         # Auf der Detailseite wieder abwaehlen (Hauptpunkt weiter aus).
         $state.page = 'detail'

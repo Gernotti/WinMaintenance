@@ -1,9 +1,20 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 31. Dezember 2026 · Aktuelle Version: 0.74.1
+Stand: 1. Januar 2027 · Aktuelle Version: 0.75.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.75.0 - 2027-01-01
+
+### TUI: Drei-Zustands-Rotation und vollständige Datenträgerbereinigung
+
+- **Drei Zustände mit gemerkter Teilauswahl:** Punkte mit zusammengefassten Detailoptionen rotieren mit der Leertaste über `[ ] → [·] → [x] → [ ]`. Eine anfangs reine Auswahl wechselt nur zwischen `[ ]` und `[x]`; `[·]` wird durch eine gemischte Detailauswahl freigeschaltet und stellt danach die zuletzt gemischte Auswahl wieder her. Die Sitzungsdaten liegen in `partialSnapshots`, nicht in der JSON-Konfiguration. Angewendet auf Hauptpunkte mit Kerngruppen (Zusatzprogramme, Bloatware, MiKTeX, Spiele, CLI-Tools, Datenträgerbereinigung, AV-Definitionen, Benutzereigene Skripte) sowie die Sammeloptionen „Systemscan durchführen“ und „Bloatware-Autostarts deaktivieren“.
+- **Systemscan:** Aus reinem `[ ]` schaltet die Leertaste jetzt `[x]` (beide Scanarten an); bei manuell gemischter Auswahl geht es von `[·]` nach `[x]`, dann `[ ]` und zurück zu `[·]`. Der bisherige Wechsel `[ ] ↔ [·]` ist behoben.
+- **Unabhängige Details entkoppelt:** DISM RestoreHealth, Bloatware-Autostarts, alte WinMaintenance-Logs, Entwickler-Caches, Benutzerdefinierte Verzeichnisse und Update-Cache verändern die Anzeige ihres Hauptpunkts nicht mehr. Beispiel: Datenträgerbereinigung `[ ]`, alte Logs `[x]`.
+- **Datenträgerbereinigung vollständig:** Neue Detailoptionen Temporäre Verzeichnisse leeren, Papierkorb leeren und cleanmgr ausführen (Standard an, an #11 gekoppelt; `cleanupTempDirectories`, `cleanupRecycleBin`, `cleanupCleanMgr`). `Invoke-DiskCleanup` um `-SkipRecycleBin` und `-SkipCleanMgr` erweitert; ohne cleanmgr bleiben die VolumeCaches-Registrywerte unberührt. Sind alle drei Kernaufgaben aus, gilt #11 als aus; unabhängige Optionen laufen weiter. Konfigurationsschema nun 62 Detailoptionen.
+- **Logbefund 01.01.2027 15:04:** Der Lauf endete mit Code 6, weil `miktex --admin fndb refresh` an einer FNDB-Datei scheiterte, die ein parallel laufender `xelatex`-Prozess gesperrt hielt (Windows API error 32). Neuer privater Helfer `Get-MikTexRunningProcess`; laufen MiKTeX-Programme aus dem Binärverzeichnis, überspringt `Update-MikTexPackage` die FNDB-Aktualisierung mit Warnung 10605, zählt sie in der Bilanz als übersprungen und führt die übrigen Befehle weiter aus.
+- **Tests/Doku:** Tests für Rotation, Freischaltung, unabhängige Details, Datenträgerbereinigungs-Details, Skip-Schalter und MiKTeX-Prozesserkennung; README, EVENTIDS-Bezug, Manifest auf 0.75.0, ReleaseNotes und Deploy-Bundle 0.75.0 aktualisiert.
 
 ## 0.74.1 - 2026-12-31
 
