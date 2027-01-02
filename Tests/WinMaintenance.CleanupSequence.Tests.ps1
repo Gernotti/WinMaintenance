@@ -33,4 +33,16 @@ Describe 'Bereinigungsblock der Vollwartung' {
         $action.IndexOf('Clear-TempDirectory') | Should -BeLessThan $action.IndexOf('Invoke-DiskCleanup')
         $action | Should -Match 'if \(\$script:cleanupRecycleBin -or \$script:cleanupCleanMgr\)'
     }
+
+    It 'bildet die DiskCleanup-Argumente im Kindprozess aus den Skriptschaltern' {
+        # Die Aktion laeuft bei aktivem Watchdog in einem Kindprozess; lokale
+        # Variablen des Hauptskripts sind dort leer. Splat-Hashtable deshalb
+        # innerhalb der Aktion aufbauen, nicht davor (Lauf 01.01.2027 23:37).
+        $cleanupBlock.Success | Should -Be $true
+        $action = $cleanupBlock.Groups['Action'].Value
+        $action | Should -Match '\$diskCleanupArguments = @\{\}'
+        $action | Should -Match 'if \(-not \$script:cleanupRecycleBin\) \{ \$diskCleanupArguments\.SkipRecycleBin = \$true \}'
+        $action | Should -Match 'if \(-not \$script:cleanupCleanMgr\) \{ \$diskCleanupArguments\.SkipCleanMgr = \$true \}'
+        $action.IndexOf('$diskCleanupArguments = @{}') | Should -BeLessThan $action.IndexOf('Invoke-DiskCleanup @diskCleanupArguments')
+    }
 }

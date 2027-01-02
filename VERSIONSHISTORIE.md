@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 1. Januar 2027 · Aktuelle Version: 0.75.0
+Stand: 2. Januar 2027 · Aktuelle Version: 0.75.1
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.75.1 - 2027-01-02
+
+### Datenträgerbereinigung: Argumente im Kindprozess bilden
+
+- **Logbefund 01.01.2027 23:37:** Der Lauf endete mit Exit-Code 11, weil `Datenträgerbereinigung` mit „Es wurde kein Positionsparameter gefunden, der das Argument `$null` akzeptiert“ scheiterte. Die Splat-Hashtable `$diskCleanupArguments` wurde in 0.75.0 vor `Invoke-MaintenanceStep` als lokale Variable angelegt; die Aktion läuft bei aktivem Watchdog aber in einem Kindprozess, der nur `$script:`-Variablen über das Prelude erhält. Dort war die Variable leer, und `Invoke-DiskCleanup` bekam ein positionsloses `$null`-Argument.
+- **Korrektur:** `Scripts/WinMaintenance.ps1` baut `$diskCleanupArguments` jetzt innerhalb der Aktion aus `$script:cleanupRecycleBin` und `$script:cleanupCleanMgr` auf. `Clear-TempDirectory` und `Invoke-DiskCleanup` (Papierkorb, cleanmgr) laufen damit wieder wie vorgesehen.
+- **Tests:** `WinMaintenance.CleanupSequence.Tests.ps1` prüft Aufbau und Reihenfolge im Aktionstext; `WinMaintenance.ActionPrelude.Tests.ps1` prüft generisch, dass Aktionen keine unqualifizierten Variablen aus dem Hauptskript verwenden (erlaubt sind lokale Zuweisungen und der Kindprozess-Kontext `$maintenanceModule`).
+- **Version/Doku:** Manifest auf 0.75.1, ReleaseNotes, `VERSIONSHISTORIE.md` und Deploy-Bundle 0.75.1 aktualisiert.
 
 ## 0.75.0 - 2027-01-01
 

@@ -371,6 +371,60 @@ Describe 'Wartungsskript: Variablen im Watchdog-Kindprozess' {
             }
         }
     }
+
+    It 'verwendet in Aktionen keine unqualifizierten Variablen aus dem Hauptskript' {
+        # Der Kindprozess kennt nur Skriptvariablen (script:) aus dem Prelude
+        # und den im Wrapper definierten Modul-Kontext. Unqualifizierte
+        # Variablen muessen in der Aktion selbst zugewiesen werden, sonst sind
+        # sie dort leer (Lauf 01.01.2027 23:37: $diskCleanupArguments).
+        $skriptPfad = Join-Path $repoRoot 'Scripts\WinMaintenance.ps1'
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($skriptPfad, [ref]$tokens, [ref]$errors)
+
+        $automatisch = @('_', 'PSItem', 'true', 'false', 'null', 'args', 'input', 'this',
+            'PSScriptRoot', 'PSCommandPath', 'PID', 'HOME', 'PWD', 'Error', 'LASTEXITCODE',
+            'Matches', 'OFS', 'Host', 'Console', 'StackTrace', 'ExecutionContext',
+            'MyInvocation', 'PSBoundParameters', 'PSVersionTable', 'maintenanceModule')
+        $verstoesse = @()
+        $aktionen = @($ast.FindAll({
+                    param($Node)
+                    $Node -is [System.Management.Automation.Language.CommandAst] -and
+                    $Node.GetCommandName() -eq 'Invoke-MaintenanceStep'
+                }, $true))
+        foreach ($aktion in $aktionen) {
+            $elements = @($aktion.CommandElements)
+            $actionIndex = -1
+            for ($i = 0; $i -lt $elements.Count; $i++) {
+                if ($elements[$i].Extent.Text -eq '-Action') { $actionIndex = $i; break }
+            }
+            if ($actionIndex -lt 0 -or ($actionIndex + 1) -ge $elements.Count) { continue }
+            $scriptBlock = $elements[$actionIndex + 1]
+            $lokal = @{}
+            $scriptBlock.FindAll({
+                    param($Node)
+                    $Node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                    $Node.Left -is [System.Management.Automation.Language.VariableExpressionAst]
+                }, $true) | ForEach-Object { $lokal[$_.Left.VariablePath.UserPath] = $true }
+            $scriptBlock.FindAll({
+                    param($Node) $Node -is [System.Management.Automation.Language.ParameterAst]
+                }, $true) | ForEach-Object { $lokal[$_.Name.VariablePath.UserPath] = $true }
+            $scriptBlock.FindAll({
+                    param($Node) $Node -is [System.Management.Automation.Language.ForEachStatementAst]
+                }, $true) | ForEach-Object { if ($_.Variable) { $lokal[$_.Variable.VariablePath.UserPath] = $true } }
+            $namen = @($scriptBlock.FindAll({
+                        param($Node) $Node -is [System.Management.Automation.Language.VariableExpressionAst]
+                    }, $true) | ForEach-Object { $_.VariablePath.UserPath } | Sort-Object -Unique)
+            foreach ($name in $namen) {
+                if ($name -match ':') { continue }
+                if ($automatisch -contains $name) { continue }
+                if ($lokal.ContainsKey($name)) { continue }
+                $verstoesse += "$name (Zeile $($aktion.Extent.StartLineNumber))"
+            }
+        }
+
+        ($verstoesse -join ', ') | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Invoke-VirtualBoxManageQuery' {

@@ -3817,12 +3817,16 @@ if ($script:stepEnabled['DiskCleanup']) {
     if ($script:cleanupTempDirectories) { $diskCleanupSubSteps += 'Temporaere Verzeichnisse leeren' }
     if ($script:cleanupRecycleBin) { $diskCleanupSubSteps += 'Papierkorb' }
     if ($script:cleanupCleanMgr) { $diskCleanupSubSteps += 'cleanmgr' }
-    $diskCleanupArguments = @{}
-    if (-not $script:cleanupRecycleBin) { $diskCleanupArguments.SkipRecycleBin = $true }
-    if (-not $script:cleanupCleanMgr) { $diskCleanupArguments.SkipCleanMgr = $true }
     $stepExit = Invoke-MaintenanceStep -DisplayName 'Datentraegerbereinigung' -StepExitCode 11 -WatchdogMinutes $script:stepTimeout['DiskCleanup'] -ImmediateKillOnTimeout -SubStepNames $diskCleanupSubSteps -Action {
         if ($script:cleanupTempDirectories) { Clear-TempDirectory -SkipStepLog }
-        if ($script:cleanupRecycleBin -or $script:cleanupCleanMgr) { Invoke-DiskCleanup @diskCleanupArguments }
+        if ($script:cleanupRecycleBin -or $script:cleanupCleanMgr) {
+            # Splat-Hashtable erst im Kindprozess bilden: Lokale Variablen des
+            # Hauptskripts werden nicht in den Watchdog-Prozess uebernommen.
+            $diskCleanupArguments = @{}
+            if (-not $script:cleanupRecycleBin) { $diskCleanupArguments.SkipRecycleBin = $true }
+            if (-not $script:cleanupCleanMgr) { $diskCleanupArguments.SkipCleanMgr = $true }
+            Invoke-DiskCleanup @diskCleanupArguments
+        }
     }
     if ($stepExit -ne 0) { $ExitCode = $stepExit }
     $diskStepStarted = $true
