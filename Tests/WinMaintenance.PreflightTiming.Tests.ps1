@@ -48,4 +48,28 @@ Describe 'Vorabpruefungs-Zeitmessung' {
         $buildText.Contains('`$deployPreludeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()') | Should -Be $true
         $buildText.Contains('`$deployPreludeMilliseconds = `$deployPreludeStopwatch.Elapsed.TotalMilliseconds') | Should -Be $true
     }
+
+    It 'startet WSL- und Remote-Pruefungen als Runspace-Worker mit nachgeholter Abfrage' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $scriptText.Contains('function Invoke-PreflightWorker') | Should -Be $true
+        $scriptText.Contains('function Complete-PreflightWorker') | Should -Be $true
+        $scriptText.Contains('Confirm-WslSudoCredential @CheckArguments') | Should -Be $true
+        $scriptText.Contains('Confirm-RemoteLinuxSudoCredential @CheckArguments') | Should -Be $true
+        $scriptText.Contains('NoPasswordPrompt = $true') | Should -Be $true
+        $scriptText.Contains('Confirm-WslSudoCredential') | Should -Be $true
+        $scriptText.Contains('Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId') | Should -Be $true
+    }
+
+    It 'laedt im Worker nur die benoetigten Moduldateien statt des gesamten Moduls' {
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $scriptText = Get-Content -LiteralPath (Join-Path $repoRoot 'Scripts\WinMaintenance.ps1') -Raw
+        $workerStart = $scriptText.IndexOf('function Invoke-PreflightWorker')
+        $workerEnd = $scriptText.IndexOf('function Complete-PreflightWorker')
+        $workerText = $scriptText.Substring($workerStart, $workerEnd - $workerStart)
+        $workerText.Contains('ConvertFrom-EscapedUnicodeText') | Should -Be $true
+        $workerText.Contains('Test-WslAptAndSudoPassword') | Should -Be $true
+        $workerText.Contains('Invoke-RemoteLinuxSshProcess') | Should -Be $true
+        $workerText.Contains('Import-Module') | Should -Be $false
+    }
 }

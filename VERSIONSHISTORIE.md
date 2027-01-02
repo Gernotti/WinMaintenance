@@ -1,9 +1,26 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 2. Januar 2027 · Aktuelle Version: 0.75.2
+Stand: 2. Januar 2027 · Aktuelle Version: 0.76.0
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.76.0 - 2027-01-02
+
+### Vorabprüfungen bis zum TUI beschleunigt
+
+- **Parallele Worker:** WSL- und Remote-Linux-Prüfung laufen in eigenen Runspaces, während der Hauptprozess das Modul importiert und die lokalen Checks ausführt. Die Worker laden nur die benötigten Moduldateien (kein voller Modulimport); interaktive Passwortabfragen bleiben im Hauptthread (`-NoPasswordPrompt` im Worker, Nachholen bei Bedarf).
+- **Remote Linux:** `Test-RemoteLinuxSudoAccess -Detailed` erkennt Verbindungsfehler (Exit-Code 255, Startfehler, Zeitlimit) direkt beim sudo-Test; der separate `ssh … true`-Aufruf entfällt. RPi3 und RPi5 werden parallel geprüft.
+- **WSL:** Mit gespeichertem Passwort prüft `Test-WslAptAndSudoPassword` apt-Verfügbarkeit und sudo-Passwort in einem WSL-Aufruf; die apt-Fähigkeit wird je Distribution im Prozess gecacht.
+- **Servicing:** `Get-ServicingState` filtert die bekannten Prozessnamen per `Get-Process` vor; ohne Treffer entfällt die teure CIM-Abfrage.
+- **MiKTeX:** `Test-MikTexSharedSetup` entscheidet zuerst anhand des Installationspfads (Benutzer- oder Shared-Standardort); `initexmf --report` läuft nur noch bei einem Pfad außerhalb der Standardorte.
+- **Messung:** Mit der 0.75.2-Zeitmessung (`-Verbose`, `-SkipElevation -NoPasswordPrompt`, TUI nach dem ersten Bild mit Esc beendet, Median aus drei warmen Läufen) sank die Zeit bis zur TUI-Anzeige:
+  - PS 5.1 Repo: 6,08 s → 3,57 s (−41 %)
+  - PS 5.1 Deploy: 7,38 s → 4,20 s (−43 %)
+  - PS 7 Repo: 8,15 s → 5,33 s (−35 %)
+  - PS 7 Deploy: 11,98 s → 7,30 s (−39 %)
+  Einzelne Checks: MiKTeX 380–404 ms → 28–30 ms, Servicing 290–396 ms → 144–200 ms, WSL warm 451–512 ms → 281–425 ms, Remote je Gerät etwa 1,1–1,3 s (RPi3) bzw. 0,53–0,79 s (RPi5) auf 0,70–0,86 s bzw. 0,49–0,64 s; die Wartezeit im Hauptthread für beide Remote-Geräte zusammen 1,8 s → rund 25–42 ms. Ein WSL-Kaltstart (gestoppte Distribution) dominiert weiterhin mit 2–3 s.
+- **Tests/Doku:** Tests für WSL-Kombiprüfung und apt-Cache, Detailed-Erkennung der Remote-Verbindung, Servicing-Vorfilter, MiKTeX-Shared-Pfad sowie die Worker-Struktur ergänzt; README, Manifest auf 0.76.0, ReleaseNotes und Deploy-Bundle 0.76.0 aktualisiert.
 
 ## 0.75.2 - 2027-01-02
 

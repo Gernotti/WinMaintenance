@@ -325,12 +325,15 @@ vorhandenes Passwort und deaktiviert das Ubuntu-Update sonst ohne jede Eingabe �
 gedacht für automatisierte Abläufe.
 
 **Remote-Linux-Zugang:** Vor dem TUI prüft `Confirm-RemoteLinuxSudoCredential`
-je Gerät die SSH-Verbindung und zuerst ein vorhandenes DPAPI-verschlüsseltes
-Passwort in den gerätespezifischen Einträgen der gemeinsamen Secrets-Datei
-`WinMaintenance.secrets` (`remote-linux-rpi3`, `remote-linux-rpi5`). Nur wenn
-kein gespeichertes Passwort vorliegt oder es ungültig ist, wird getestet, ob
-sudo ohne Passwort (NOPASSWD) funktioniert; andernfalls wird einmalig
-interaktiv ein Passwort abgefragt.
+je Gerät zuerst ein vorhandenes DPAPI-verschlüsseltes Passwort in den
+gerätespezifischen Einträgen der gemeinsamen Secrets-Datei
+`WinMaintenance.secrets` (`remote-linux-rpi3`, `remote-linux-rpi5`). Der
+sudo-Test (`Test-RemoteLinuxSudoAccess -Detailed`) erkennt über Exit-Code 255,
+Startfehler und Zeitüberschreitung zugleich eine nicht erreichbare
+SSH-Verbindung; ein separater `ssh … true`-Aufruf entfällt. Nur wenn kein
+gespeichertes Passwort vorliegt oder es ungültig ist, wird getestet, ob sudo
+ohne Passwort (NOPASSWD) funktioniert; andernfalls wird einmalig interaktiv
+ein Passwort abgefragt. Beide Geräte werden parallel geprüft.
 Ein nicht erreichbares Gerät erzeugt keine Abfrage; das betroffene Gerät wird
 im Schritt mit Warnung übersprungen. `-NoPasswordPrompt` unterbindet jede
 Abfrage; `-SkipRemoteLinuxUpdate` überspringt die Vorprüfung und den Schritt
@@ -918,6 +921,16 @@ sowie ggf. TUI bis zum ersten Bild und die Gesamtzeit bis zur TUI-Anzeige).
 Mit `-Verbose` erscheinen die Messwerte zusaetzlich als `Vorabpruefung ...`-
 Zeilen auf der Konsole.
 
+Die WSL- und die beiden Remote-Linux-Vorprüfungen starten in eigenen
+Runspaces, während der Hauptprozess das Modul importiert und die lokalen
+Prüfungen ausführt. Die Worker laden nur die benötigten Moduldateien; die
+Passwortabfragen bleiben im Hauptthread (Worker laufen mit `-NoPasswordPrompt`,
+bei Bedarf holt der Hauptthread die Abfrage nach). `Get-ServicingState` prüft
+zuerst mit `Get-Process`, ob einer der Servicing-Prozesse läuft, und ruft die
+teure CIM-Abfrage nur bei einem Treffer auf. `Test-MikTexSharedSetup` entscheidet
+zuerst anhand des Installationsorts (Benutzer- oder Shared-Standardpfad) und
+ruft `initexmf --report` nur bei einem Pfad außerhalb der Standardorte auf.
+
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17, EventID 11705) und überspringt den Unterpunkt
 Windows-Updates; der restliche Wartungslauf bleibt unberührt. Die
@@ -1035,11 +1048,15 @@ Windows PowerShell 5.1 ein `pip cache purge` mit leerem Cache als
 Schritten: Paketdatenbank, Pakete und FNDB. In den Detaileinstellungen von #6
 lassen sich diese drei Schritte und das LyX-Update einzeln abwählen
 (`-SkipPackageDatabase`, `-SkipPackages`, `-SkipFndb`, `-SkipLyX`); sind alle
-vier abgewählt, überspringt das Skript den Schritt. `Test-MikTexSharedSetup` wertet
-`initexmf --report` aus (Zeile `SharedSetup: yes|no`) und entscheidet, ob die
-Befehle mit `--admin` laufen. Bei einer Benutzerinstallation unter
-`%LOCALAPPDATA%` entfällt `--admin`, weil MiKTeX es dort mit „option --admin
-only makes sense for a shared MiKTeX setup“ ablehnt. Der Kontext folgt dem
+vier abgewählt, überspringt das Skript den Schritt. `Test-MikTexSharedSetup`
+entscheidet zuerst anhand des Pfads: `%LOCALAPPDATA%`/`%APPDATA%` gilt als
+Benutzer-Setup, `%ProgramFiles%`, `%ProgramFiles(x86)%` und `C:\LaTeX` als
+Shared-Setup; nur außerhalb dieser Standardorte wird `initexmf --report`
+ausgewertet (Zeile `SharedSetup: yes|no`). So startet im Normalfall kein
+externer MiKTeX-Prozess vor dem TUI. Das Ergebnis bestimmt, ob die Befehle mit
+`--admin` laufen. Bei einer Benutzerinstallation unter `%LOCALAPPDATA%`
+entfällt `--admin`, weil MiKTeX es dort mit „option --admin only makes sense for
+a shared MiKTeX setup“ ablehnt. Der Kontext folgt dem
 Setup: Ein Shared-Setup läuft erhöht (bei Bedarf über einen erhöhten
 Kindprozess, eine UAC-Abfrage für alle drei Befehle). Ein Benutzer-Setup läuft
 im Benutzerkontext; ist der Aufrufer erhöht, wird der Ablauf de-eleviert.
@@ -2364,9 +2381,11 @@ der Eintrag, fragt `Confirm-WslSudoCredential` einmalig nach, prüft die Eingabe
 und aktualisiert die Datei; andere Schlüssel bleiben erhalten. Eine fehlende
 Datei ist unkritisch, Altbestände unter `.secrets/` werden weder migriert noch
 als Rückfall gelesen. Die erste Abfrage erfolgt direkt nach der Erhöhung, also in
-derselben UAC-Phase. Das Passwort wird ausschließlich über die Standardeingabe
-an `sudo` übergeben und erscheint niemals im Log – die Unix-Ausgabe des
-Updates dagegen schon.
+derselben UAC-Phase. Liegt ein gespeichertes Passwort vor, prüft
+`Test-WslAptAndSudoPassword` apt-Verfügbarkeit und Passwort in einem einzigen
+WSL-Aufruf; die apt-Fähigkeit wird je Distribution im Prozess gecacht. Das
+Passwort wird ausschließlich über die Standardeingabe an `sudo` übergeben und
+erscheint niemals im Log – die Unix-Ausgabe des Updates dagegen schon.
 
 Im TUI läuft der Countdown unabhängig vom Passwortstatus. Fehlt das Passwort
 nach der Abfrage, bleibt der WSL-Teil von „Linux-Systeme aktualisieren“ zunächst
@@ -2517,7 +2536,8 @@ Zählung der übersprungenen Einträge),
 apt-Eignung), `Get-MaintenanceSecret` / `Set-MaintenanceSecret` /
 `ConvertFrom-MaintenanceSecretsText` / `ConvertTo-MaintenanceSecretsText` /
 `Get-MaintenanceModuleVersion` (DPAPI-Secrets-Datei) sowie
-`Test-WslSudoPassword` (Passwortprüfung) und
+`Test-WslSudoPassword` (Passwortprüfung), `Test-WslAptAndSudoPassword`
+(apt- und Passwortprüfung in einem WSL-Aufruf) und
 `Invoke-WslBashScript` (Bash-Skript in der WSL-Distribution ausführen),
 `Get-DiskMediaType` (Zuordnung Volume -> physischer Datenträger),
 `Resolve-CondaExecutable` (Conda-Installation finden) sowie

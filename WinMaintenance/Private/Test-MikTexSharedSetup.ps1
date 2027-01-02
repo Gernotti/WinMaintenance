@@ -9,12 +9,13 @@
         unter '%LOCALAPPDATA%' bricht MiKTeX mit
         'option --admin only makes sense for a shared MiKTeX setup' ab.
 
-        Bevorzugt wird 'initexmf --report' aus demselben Verzeichnis wie
-        miktex.exe ausgewertet (Zeile 'SharedSetup: yes|no'). Ist das nicht
-        moeglich, entscheidet der Installationspfad: Benutzerordner gelten als
+        Zuerst entscheidet der Installationspfad: Benutzerordner gelten als
         Benutzer-Setup, '%ProgramFiles%', '%ProgramFiles(x86)%' und
-        'C:\LaTeX' als Shared-Setup. Im Zweifel wird der Benutzermodus
-        angenommen, weil '--admin' dort immer falsch ist.
+        'C:\LaTeX' als Shared-Setup. Nur bei einem Pfad ausserhalb dieser
+        Standardorte wird 'initexmf --report' aus demselben Verzeichnis wie
+        miktex.exe ausgewertet (Zeile 'SharedSetup: yes|no'), damit im
+        Normalfall kein externer MiKTeX-Prozess vor dem TUI startet. Im Zweifel
+        wird der Benutzermodus angenommen, weil '--admin' dort immer falsch ist.
 
     .PARAMETER MikTexCommand
         Pfad oder Befehlsname des gefundenen MiKTeX-Kommandos.
@@ -44,23 +45,6 @@
     }
 
     if (-not [string]::IsNullOrWhiteSpace($mikTexPath)) {
-        $binDirectory = Split-Path -Parent $mikTexPath
-        $initexmfPath = Join-Path $binDirectory 'initexmf.exe'
-        if (Test-Path -LiteralPath $initexmfPath -PathType Leaf) {
-            try {
-                $report = & $initexmfPath --report 2>&1 | Out-String
-                if ($report -match '(?im)^\s*SharedSetup:\s*yes\s*$') {
-                    return $true
-                }
-                if ($report -match '(?im)^\s*SharedSetup:\s*no\s*$') {
-                    return $false
-                }
-            }
-            catch {
-                Write-Verbose "MiKTeX-Report nicht lesbar: $($_.Exception.Message)"
-            }
-        }
-
         $normalizedPath = [IO.Path]::GetFullPath($mikTexPath)
         $userRoots = @($env:LOCALAPPDATA, $env:APPDATA) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
         foreach ($root in $userRoots) {
@@ -76,6 +60,24 @@
             $normalizedRoot = [IO.Path]::GetFullPath($root)
             if ($normalizedPath.StartsWith($normalizedRoot, [StringComparison]::OrdinalIgnoreCase)) {
                 return $true
+            }
+        }
+
+        # Unbekannter Installationsort: den autoritativen MiKTeX-Report lesen.
+        $binDirectory = Split-Path -Parent $mikTexPath
+        $initexmfPath = Join-Path $binDirectory 'initexmf.exe'
+        if (Test-Path -LiteralPath $initexmfPath -PathType Leaf) {
+            try {
+                $report = & $initexmfPath --report 2>&1 | Out-String
+                if ($report -match '(?im)^\s*SharedSetup:\s*yes\s*$') {
+                    return $true
+                }
+                if ($report -match '(?im)^\s*SharedSetup:\s*no\s*$') {
+                    return $false
+                }
+            }
+            catch {
+                Write-Verbose "MiKTeX-Report nicht lesbar: $($_.Exception.Message)"
             }
         }
     }

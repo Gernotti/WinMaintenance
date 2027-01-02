@@ -387,6 +387,184 @@ if (Get-Variable -Name deployPreludeMilliseconds -ErrorAction SilentlyContinue) 
 }
 
 # ------------------------------------------------------------
+# Parallele Vorabchecks: WSL- und Remote-Linux-Pruefung starten in eigenen
+# Runspaces, damit ihre Wartezeiten (wsl.exe/ssh.exe) gemeinsam mit dem
+# Modulimport und den lokalen Checks ablaufen. Interaktive Passwortabfragen
+# bleiben im Hauptthread: die Worker laufen mit -NoPasswordPrompt; meldet ein
+# Worker fehlendes Passwort, holt der Hauptthread die Abfrage nach.
+# ------------------------------------------------------------
+$preflightWorkers = @{}
+
+function Invoke-PreflightWorker {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [Parameter(Mandatory = $true)][ValidateSet('Wsl', 'RemoteLinux')][string]$CheckType,
+        [hashtable]$Parameters = @{}
+    )
+
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.Open()
+    $powerShell = [powershell]::Create()
+    $powerShell.Runspace = $runspace
+    $workerScript = {
+        param($ModuleRootPath, $Type, $CheckArguments)
+
+        # Nur die fuer den jeweiligen Check noetigen Moduldateien laden: ein
+        # voller Modulimport in jedem Runspace wuerde die Parallelisierung
+        # teurer machen als die sequenzielle Pruefung.
+        $privateFolder = Join-Path $ModuleRootPath 'Private'
+        $publicFolder = Join-Path $ModuleRootPath 'Public'
+        $script:MaintenanceSecretsFile = if (-not [string]::IsNullOrWhiteSpace($env:WINMAINTENANCE_SECRETS_FILE)) {
+            $env:WINMAINTENANCE_SECRETS_FILE
+        }
+        else {
+            Join-Path (Split-Path -Parent $ModuleRootPath) 'WinMaintenance.secrets'
+        }
+        $script:MaintenanceWatchdogDisabled = $false
+        $script:WslSudoPasswordCache = $null
+        $script:WslAptDistributionCache = @{}
+        $script:RemoteLinuxSudoPasswordCache = @{}
+        $script:RemoteLinuxPasswordlessDevices = @{}
+
+        try {
+            foreach ($name in @('ConvertFrom-MaintenanceSecretsText', 'Get-MaintenanceSecret', 'ConvertTo-MaintenanceLogText',
+                    'ConvertFrom-EscapedUnicodeText', 'Get-NativeCommandOutput')) {
+                . (Join-Path $privateFolder ($name + '.ps1'))
+            }
+            if ($Type -eq 'Wsl') {
+                foreach ($name in @('Get-WslDistribution', 'Test-WslAptDistribution', 'Test-WslSudoPassword',
+                        'Test-WslAptAndSudoPassword')) {
+                    . (Join-Path $privateFolder ($name + '.ps1'))
+                }
+                . (Join-Path $publicFolder 'Confirm-WslSudoCredential.ps1')
+            }
+            elseif ($Type -eq 'RemoteLinux') {
+                foreach ($name in @('Get-RemoteLinuxDeviceDefinition', 'ConvertTo-ProcessArgumentString',
+                        'Test-MaintenanceWatchdogDisabled', 'Invoke-RemoteLinuxSshProcess', 'Invoke-RemoteLinuxSshScript',
+                        'Test-RemoteLinuxSudoAccess')) {
+                    . (Join-Path $privateFolder ($name + '.ps1'))
+                }
+                . (Join-Path $publicFolder 'Confirm-RemoteLinuxSudoCredential.ps1')
+            }
+
+            $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+            $result = $null
+            if ($Type -eq 'Wsl') {
+                $result = Confirm-WslSudoCredential @CheckArguments
+            }
+            elseif ($Type -eq 'RemoteLinux') {
+                $result = Confirm-RemoteLinuxSudoCredential @CheckArguments
+            }
+            $stopwatch.Stop()
+            [pscustomobject]@{ Result = $result; Milliseconds = $stopwatch.Elapsed.TotalMilliseconds; Error = '' }
+        }
+        catch {
+            [pscustomobject]@{ Result = $null; Milliseconds = 0.0; Error = $_.Exception.Message }
+        }
+    }
+    $workerModuleRoot = Split-Path -Parent $moduleManifest
+    $null = $powerShell.AddScript($workerScript)
+    $null = $powerShell.AddArgument($workerModuleRoot)
+    $null = $powerShell.AddArgument($CheckType)
+    $null = $powerShell.AddArgument($Parameters)
+    $asyncResult = $powerShell.BeginInvoke()
+    return [pscustomobject]@{
+        Key = $Key
+        PowerShell = $powerShell
+        AsyncResult = $asyncResult
+        Runspace = $runspace
+    }
+}
+
+function Complete-PreflightWorker {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Worker
+    )
+
+    $output = @()
+    $workerError = ''
+    try {
+        $output = @($Worker.PowerShell.EndInvoke($Worker.AsyncResult))
+    }
+    catch {
+        $workerError = $_.Exception.Message
+    }
+    finally {
+        try { $Worker.PowerShell.Dispose() } catch { Write-Verbose "Preflight-Worker nicht freigebbar: $($_.Exception.Message)" }
+        try { $Worker.Runspace.Close() } catch { Write-Verbose "Preflight-Runspace nicht schliessbar: $($_.Exception.Message)" }
+        try { $Worker.Runspace.Dispose() } catch { Write-Verbose "Preflight-Runspace nicht freigebbar: $($_.Exception.Message)" }
+    }
+
+    $item = $null
+    for ($index = $output.Count - 1; $index -ge 0; $index--) {
+        $candidate = $output[$index]
+        if ($null -ne $candidate -and $null -ne $candidate.PSObject.Properties['Result'] -and
+            $null -ne $candidate.PSObject.Properties['Milliseconds']) {
+            $item = $candidate
+            break
+        }
+    }
+    if ($null -eq $item) {
+        if ([string]::IsNullOrWhiteSpace($workerError)) {
+            $workerError = 'Vorabpruefung lieferte kein Ergebnis.'
+        }
+        return [pscustomobject]@{ Result = $null; Milliseconds = 0.0; Error = $workerError }
+    }
+    return [pscustomobject]@{
+        Result = $item.Result
+        Milliseconds = [double]$item.Milliseconds
+        Error = [string]$item.Error
+    }
+}
+
+function Initialize-PreflightWorker {
+    [CmdletBinding()]
+    param()
+
+    if (-not $SkipWslUpdate -and $env:WINMAINTENANCE_TEST_NO_WSL -ne '1' -and
+        -not $preflightWorkers.ContainsKey('Wsl')) {
+        $preflightWorkers['Wsl'] = Invoke-PreflightWorker -Key 'Wsl' -CheckType 'Wsl' -Parameters @{ NoPasswordPrompt = $true }
+    }
+    if (-not $SkipRemoteLinuxUpdate -and $env:WINMAINTENANCE_TEST_NO_REMOTE -ne '1' -and
+        $null -ne (Get-Command -Name 'ssh.exe' -CommandType Application -ErrorAction SilentlyContinue)) {
+        foreach ($preflightDeviceId in @('RPi3', 'RPi5')) {
+            $key = 'Remote:' + $preflightDeviceId
+            if (-not $preflightWorkers.ContainsKey($key)) {
+                $preflightWorkers[$key] = Invoke-PreflightWorker -Key $key -CheckType 'RemoteLinux' -Parameters @{
+                    DeviceId = $preflightDeviceId
+                    NoPasswordPrompt = $true
+                }
+            }
+        }
+    }
+}
+
+$preflightHostEligible = $false
+if ($PSCmdlet.ParameterSetName -ne 'ServicingCheck' -and $env:WINMAINTENANCE_TEST_BUNDLE_SMOKE -ne '1') {
+    try {
+        $earlyElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        $preflightHostEligible = $earlyElevated -or $SkipElevation.IsPresent
+        if (-not $preflightHostEligible) {
+            $preflightHostEligible = $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1'
+        }
+        if (-not $preflightHostEligible) {
+            $preflightHostEligible = $env:WINMAINTENANCE_TEST_CONTEXT -eq 'Current'
+        }
+        if (-not $preflightHostEligible) {
+            $preflightHostEligible = $env:WINMAINTENANCE_TEST_MODE -eq '1'
+        }
+    }
+    catch {
+        $preflightHostEligible = $false
+    }
+}
+if ($preflightHostEligible) {
+    Initialize-PreflightWorker
+}
+
+# ------------------------------------------------------------
 # Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
 # und die Modul-Hilfsfunktionen verfuegbar sind)
 # ------------------------------------------------------------
@@ -624,6 +802,13 @@ if (-not $isElevated -and -not $restrictedMode -and $env:WINMAINTENANCE_TEST_NO_
         Write-Host $reason -ForegroundColor Yellow
         $restrictedMode = $true
     }
+}
+
+# Wurde die Erhoehung abgebrochen oder ist der Prozess eingeschraenkt, laufen
+# die Vorabchecks hier statt im fruehen Startpunkt; die Worker werden dann
+# spaetestens jetzt gestartet.
+if (-not $preflightHostEligible) {
+    Initialize-PreflightWorker
 }
 
 # Die Lauf-Sperre wird relativ frueh nach der UAC-Erhoehung und vor den
@@ -950,15 +1135,80 @@ $wslUnavailable = $false
 $wslBlockedReason = ''
 $wslCredential = $null
 $wslCredentialError = ''
-$wslStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$wslElapsedMs = 0.0
 if ($SkipWslUpdate) {
     $wslBlockedReason = 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
     Write-Host $wslBlockedReason -ForegroundColor Yellow
 }
 else {
-    try {
-        # -NoPasswordPrompt: nur ein vorhandenes Passwort pruefen, nie fragen.
-        $wslCredential = Confirm-WslSudoCredential -NoPasswordPrompt:$NoPasswordPrompt
+    $wslOutcome = $null
+    if ($preflightWorkers.ContainsKey('Wsl')) {
+        $wslOutcome = Complete-PreflightWorker -Worker $preflightWorkers['Wsl']
+        $preflightWorkers.Remove('Wsl')
+    }
+    else {
+        $directWslStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $wslCredential = Confirm-WslSudoCredential -NoPasswordPrompt:$NoPasswordPrompt
+            $directWslStopwatch.Stop()
+            $wslOutcome = [pscustomobject]@{ Result = $wslCredential; Milliseconds = $directWslStopwatch.Elapsed.TotalMilliseconds; Error = '' }
+        }
+        catch {
+            $directWslStopwatch.Stop()
+            $wslOutcome = [pscustomobject]@{ Result = $null; Milliseconds = $directWslStopwatch.Elapsed.TotalMilliseconds; Error = $_.Exception.Message }
+        }
+    }
+    $wslElapsedMs = [double]$wslOutcome.Milliseconds
+
+    # Der Worker prueft ohne Abfrage. Im interaktiven Modus holt der
+    # Hauptthread die Passwortabfrage nach, wenn sie noetig ist.
+    if ([string]::IsNullOrWhiteSpace($wslOutcome.Error) -and $null -ne $wslOutcome.Result -and
+        $wslOutcome.Result.Source -eq 'NoPasswordPrompt' -and -not $NoPasswordPrompt) {
+        $wslPromptStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        try {
+            $wslOutcome.Result = Confirm-WslSudoCredential
+        }
+        catch {
+            $wslOutcome.Error = $_.Exception.Message
+        }
+        finally {
+            $wslPromptStopwatch.Stop()
+            $wslElapsedMs += $wslPromptStopwatch.Elapsed.TotalMilliseconds
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($wslOutcome.Error)) {
+        $wslCredentialError = $wslOutcome.Error
+        if ($wslCredentialError -match 'Microsoft\.PowerShell\.Security|konnte aber nicht geladen werden') {
+            # Modul ladbar erst nach der PSModulePath-Normalisierung; ein
+            # TUI-Versuch wuerde denselben Fehler erneut ausloesen.
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: PowerShell-Modul nicht ladbar ($wslCredentialError)."
+            $wslPasswordRequired = $false
+        }
+        elseif ($parameterMode) {
+            $wslBlockedReason = "Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich ($wslCredentialError)."
+        }
+        else {
+            $wslPasswordRequired = $true
+        }
+        Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $wslCredentialError" -ForegroundColor Yellow
+    }
+    else {
+        $wslCredential = $wslOutcome.Result
+        if ($null -ne $wslCredential -and $wslCredential.Success -and $wslCredential.Source -eq 'Stored') {
+            # Der Worker hat das gespeicherte Passwort in seinem eigenen
+            # Modulzustand geprueft; fuer den spaeteren Schritt im Hauptprozess
+            # denselben Cache ohne erneuten WSL-Aufruf fuellen.
+            & $maintenanceModule {
+                param($Distribution)
+                $script:WslAptDistributionCache[$Distribution] = $true
+                $stored = Get-MaintenanceSecret -SecretsFile $script:MaintenanceSecretsFile -Name 'wsl'
+                if ($null -ne $stored) {
+                    $script:WslSudoPasswordCache = $stored
+                    $script:WslSudoCredentialDistribution = $Distribution
+                }
+            } $wslCredential.Distribution
+        }
         if ($wslCredential.Success) {
             Write-Host "WSL-sudo-Passwort: $($wslCredential.Message)" -ForegroundColor Green
         }
@@ -976,25 +1226,8 @@ else {
             Write-Host "WSL-sudo-Passwort: $($wslCredential.Message) WSL wird in Linux-Systeme deaktiviert." -ForegroundColor Yellow
         }
     }
-    catch {
-        $wslCredentialError = $_.Exception.Message
-        if ($wslCredentialError -match 'Microsoft\.PowerShell\.Security|konnte aber nicht geladen werden') {
-            # Modul ladbar erst nach der PSModulePath-Normalisierung; ein
-            # TUI-Versuch wuerde denselben Fehler erneut ausloesen.
-            $wslBlockedReason = "Ubuntu-Update deaktiviert: PowerShell-Modul nicht ladbar ($wslCredentialError)."
-            $wslPasswordRequired = $false
-        }
-        elseif ($parameterMode) {
-            $wslBlockedReason = "Ubuntu-Update deaktiviert: Passwortpruefung nicht moeglich ($wslCredentialError)."
-        }
-        else {
-            $wslPasswordRequired = $true
-        }
-        Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $wslCredentialError" -ForegroundColor Yellow
-    }
 }
-$wslStopwatch.Stop()
-Add-PreflightTiming -Name 'WSL-sudo-Pruefung' -Milliseconds $wslStopwatch.Elapsed.TotalMilliseconds
+Add-PreflightTiming -Name 'WSL-sudo-Pruefung' -Milliseconds $wslElapsedMs
 
 if ($SkipWslUpdate) {
     $wslPreflightText = 'WSL-sudo-Pruefung: per -SkipWslUpdate uebersprungen.'
@@ -1047,21 +1280,74 @@ if ($remoteLinuxSkipRequested) {
         $remoteLinuxBlockedReason = 'SSH-Client ssh.exe wurde nicht gefunden.'
     } else {
         foreach ($remoteDeviceId in @('RPi3', 'RPi5')) {
-            $remoteDeviceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-            try {
-                $remoteCredential = Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId -NoPasswordPrompt:([bool]$NoPasswordPrompt)
-                $remoteLinuxPreflightParts += "$($remoteCredential.Device): $($remoteCredential.Message)"
-                if ($remoteCredential.Success) {
-                    Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Green
-                } else {
-                    Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Yellow
-                }
-            } catch {
-                $remoteLinuxPreflightParts += "$remoteDeviceId`: Pruefung fehlgeschlagen ($($_.Exception.Message))"
-                Write-Host "Remote-Linux-Geraet $remoteDeviceId konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
+            $remoteKey = 'Remote:' + $remoteDeviceId
+            $remoteOutcome = $null
+            if ($preflightWorkers.ContainsKey($remoteKey)) {
+                $remoteOutcome = Complete-PreflightWorker -Worker $preflightWorkers[$remoteKey]
+                $preflightWorkers.Remove($remoteKey)
             }
-            $remoteDeviceStopwatch.Stop()
-            Add-PreflightTiming -Name "Remote-Linux-Pruefung $remoteDeviceId" -Milliseconds $remoteDeviceStopwatch.Elapsed.TotalMilliseconds
+            else {
+                $directRemoteStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                try {
+                    $directRemoteResult = Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId -NoPasswordPrompt:([bool]$NoPasswordPrompt)
+                    $directRemoteStopwatch.Stop()
+                    $remoteOutcome = [pscustomobject]@{ Result = $directRemoteResult; Milliseconds = $directRemoteStopwatch.Elapsed.TotalMilliseconds; Error = '' }
+                }
+                catch {
+                    $directRemoteStopwatch.Stop()
+                    $remoteOutcome = [pscustomobject]@{ Result = $null; Milliseconds = $directRemoteStopwatch.Elapsed.TotalMilliseconds; Error = $_.Exception.Message }
+                }
+            }
+            $remoteElapsedMs = [double]$remoteOutcome.Milliseconds
+
+            if ([string]::IsNullOrWhiteSpace($remoteOutcome.Error) -and $null -ne $remoteOutcome.Result -and
+                $remoteOutcome.Result.Source -eq 'NoPasswordPrompt' -and -not $NoPasswordPrompt) {
+                $remotePromptStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+                try {
+                    $remoteOutcome.Result = Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId
+                }
+                catch {
+                    $remoteOutcome.Error = $_.Exception.Message
+                }
+                finally {
+                    $remotePromptStopwatch.Stop()
+                    $remoteElapsedMs += $remotePromptStopwatch.Elapsed.TotalMilliseconds
+                }
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($remoteOutcome.Error)) {
+                $remoteLinuxPreflightParts += "$remoteDeviceId`: Pruefung fehlgeschlagen ($($remoteOutcome.Error))"
+                Write-Host "Remote-Linux-Geraet $remoteDeviceId konnte nicht geprueft werden: $($remoteOutcome.Error)" -ForegroundColor Yellow
+            }
+            else {
+                $remoteCredential = $remoteOutcome.Result
+                if ($null -ne $remoteCredential) {
+                    if ($remoteCredential.Source -in @('Stored', 'Passwordless')) {
+                        & $maintenanceModule {
+                            param($DeviceId, $Source)
+                            $device = Get-RemoteLinuxDeviceDefinition | Where-Object { $_.Id -eq $DeviceId } | Select-Object -First 1
+                            if ($null -eq $device) { return }
+                            if ($Source -eq 'Passwordless') {
+                                $script:RemoteLinuxPasswordlessDevices[$device.Id] = $true
+                            }
+                            elseif ($Source -eq 'Stored') {
+                                $stored = Get-MaintenanceSecret -SecretsFile $script:MaintenanceSecretsFile -Name $device.SecretName
+                                if ($null -ne $stored) {
+                                    $script:RemoteLinuxSudoPasswordCache[$device.Id] = $stored
+                                }
+                            }
+                        } $remoteDeviceId $remoteCredential.Source
+                    }
+                    $remoteLinuxPreflightParts += "$($remoteCredential.Device): $($remoteCredential.Message)"
+                    if ($remoteCredential.Success) {
+                        Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Green
+                    }
+                    else {
+                        Write-Host "Remote-Linux $($remoteCredential.Device): $($remoteCredential.Message)" -ForegroundColor Yellow
+                    }
+                }
+            }
+            Add-PreflightTiming -Name "Remote-Linux-Pruefung $remoteDeviceId" -Milliseconds $remoteElapsedMs
         }
     }
 }

@@ -4,8 +4,10 @@
         Stellt einen gueltigen sudo-Zugang fuer ein Remote-Linux-Geraet sicher.
 
     .DESCRIPTION
-        Prueft zunaechst die SSH-Verbindung und ein gespeichertes sudo-Passwort
-        (DPAPI-verschluesselt in WinMaintenance.secrets). Nur wenn kein
+        Prueft zunaechst ein gespeichertes sudo-Passwort (DPAPI-verschluesselt
+        in WinMaintenance.secrets) und erkennt dabei ueber den Detailed-Modus
+        von Test-RemoteLinuxSudoAccess zugleich eine nicht erreichbare
+        SSH-Verbindung; ein separater Verbindungstest entfaellt. Nur wenn kein
         gespeichertes Passwort vorliegt oder es ungueltig ist, wird getestet,
         ob sudo ohne Passwort (NOPASSWD) funktioniert. Andernfalls wird bei
         Bedarf einmalig interaktiv ein Passwort abgefragt, validiert und
@@ -80,37 +82,46 @@
         }
     }
 
-    $connection = Test-RemoteLinuxSshConnection -SshAlias $device.SshAlias
-    if (-not $connection.Success) {
+    $connectionMessage = ''
+    if ([string]::IsNullOrWhiteSpace($SecretsFile)) {
+        $SecretsFile = $script:MaintenanceSecretsFile
+    }
+    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name $device.SecretName
+    if ($null -ne $storedPassword) {
+        # Ein einziger SSH-Aufruf prueft Verbindung und gespeichertes
+        # Passwort; ein separater Erreichbarkeitstest ('true') entfaellt.
+        $probe = Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Password $storedPassword -Detailed
+        if ($probe.Success) {
+            $script:RemoteLinuxSudoPasswordCache[$device.Id] = $storedPassword
+            return [pscustomobject]@{
+                Success = $true
+                Source = 'Stored'
+                DeviceId = $device.Id
+                Device = $device.DisplayName
+                SshAlias = $device.SshAlias
+                Message = 'sudo-Passwort aus Datei geprueft.'
+            }
+        }
+        if ($probe.Unreachable) {
+            $connectionMessage = $probe.Message
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($connectionMessage)) {
         return [pscustomobject]@{
             Success = $false
             Source = 'Unreachable'
             DeviceId = $device.Id
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
-            Message = $connection.Message
-        }
-    }
-
-    if ([string]::IsNullOrWhiteSpace($SecretsFile)) {
-        $SecretsFile = $script:MaintenanceSecretsFile
-    }
-    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name $device.SecretName
-    if ($null -ne $storedPassword -and (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Password $storedPassword)) {
-        $script:RemoteLinuxSudoPasswordCache[$device.Id] = $storedPassword
-        return [pscustomobject]@{
-            Success = $true
-            Source = 'Stored'
-            DeviceId = $device.Id
-            Device = $device.DisplayName
-            SshAlias = $device.SshAlias
-            Message = 'sudo-Passwort aus Datei geprueft.'
+            Message = $connectionMessage
         }
     }
 
     # Gespeichertes Passwort fehlt oder ist ungueltig: NOPASSWD testen, um
     # festzustellen, ob ueberhaupt eine neue Passwortabfrage noetig ist.
-    if (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias) {
+    $probe = Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Detailed
+    if ($probe.Success) {
         $script:RemoteLinuxPasswordlessDevices[$device.Id] = $true
         return [pscustomobject]@{
             Success = $true
@@ -119,6 +130,16 @@
             Device = $device.DisplayName
             SshAlias = $device.SshAlias
             Message = 'sudo ohne Passwort moeglich.'
+        }
+    }
+    if ($probe.Unreachable) {
+        return [pscustomobject]@{
+            Success = $false
+            Source = 'Unreachable'
+            DeviceId = $device.Id
+            Device = $device.DisplayName
+            SshAlias = $device.SshAlias
+            Message = $probe.Message
         }
     }
 
@@ -152,7 +173,18 @@
         }
     }
 
-    if (-not (Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Password $enteredPassword)) {
+    $probe = Test-RemoteLinuxSudoAccess -SshAlias $device.SshAlias -Password $enteredPassword -Detailed
+    if (-not $probe.Success) {
+        if ($probe.Unreachable) {
+            return [pscustomobject]@{
+                Success = $false
+                Source = 'Unreachable'
+                DeviceId = $device.Id
+                Device = $device.DisplayName
+                SshAlias = $device.SshAlias
+                Message = $probe.Message
+            }
+        }
         Write-Warning "Das eingegebene sudo-Passwort fuer '$($device.DisplayName)' ist ungueltig - das Geraet wird uebersprungen."
         return [pscustomobject]@{
             Success = $false

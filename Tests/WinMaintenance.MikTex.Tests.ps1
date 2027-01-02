@@ -78,6 +78,29 @@ Describe 'Update-MikTexPackage' {
             }
         }
 
+        It 'erkennt ein Shared-Setup am Program-Files-Pfad ohne initexmf-Aufruf' {
+            $root = Join-Path ([IO.Path]::GetTempPath()) ('wmint_miktex_shared_' + [guid]::NewGuid().ToString('N'))
+            $bin = Join-Path $root 'MiKTeX\miktex\bin\x64'
+            New-Item -ItemType Directory -Path $bin -Force | Out-Null
+            $mikTexPath = Join-Path $bin 'miktex.exe'
+            Set-Content -LiteralPath $mikTexPath -Value 'dummy' -Encoding Ascii
+            $oldProgramFiles = $env:ProgramFiles
+            $oldLocalAppData = $env:LOCALAPPDATA
+            try {
+                $env:ProgramFiles = $root
+                # Der Testpfad liegt unter %TEMP% und damit unter dem echten
+                # LOCALAPPDATA; fuer die Pfadpruefung einen unabhaengigen
+                # Benutzerordner setzen.
+                $env:LOCALAPPDATA = Join-Path $root 'user-local'
+                Test-MikTexSharedSetup -MikTexCommand $mikTexPath | Should -Be $true
+            }
+            finally {
+                $env:ProgramFiles = $oldProgramFiles
+                $env:LOCALAPPDATA = $oldLocalAppData
+                Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         It 'erzeugt fuer ein Shared-Setup im nicht erhoehten Lauf ein erhoehtes Kindskript' {
             Mock Write-EventLog { }
             Mock Get-MikTexCommand { 'miktex' }

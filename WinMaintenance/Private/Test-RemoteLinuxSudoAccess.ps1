@@ -17,20 +17,31 @@
         Optionales sudo-Passwort als SecureString. Ohne Angabe wird
         NOPASSWD geprueft.
 
+    .PARAMETER Detailed
+        Liefert ein Objekt mit Success, Unreachable, Message, ExitCode und
+        TimedOut. Damit laesst sich neben dem sudo-Ergebnis auch eine nicht
+        erreichbare SSH-Verbindung ohne zusaetzlichen Verbindungstest erkennen.
+
+    .PARAMETER TimeoutSeconds
+        Zeitlimit fuer den SSH-Aufruf in Sekunden (Standard 60).
+
     .EXAMPLE
         Test-RemoteLinuxSudoAccess -SshAlias 'pi3'
 
     .OUTPUTS
-        System.Boolean.
+        System.Boolean oder mit -Detailed ein PSCustomObject.
     #>
     [CmdletBinding()]
-    [OutputType([bool])]
     param(
         [Parameter(Mandatory = $true)]
         [string]$SshAlias,
 
         [AllowNull()]
-        [Security.SecureString]$Password
+        [Security.SecureString]$Password,
+
+        [switch]$Detailed,
+
+        [double]$TimeoutSeconds = 60
     )
 
     $plain = ''
@@ -45,8 +56,53 @@
     }
 
     try {
-        $result = Invoke-RemoteLinuxSshScript -SshAlias $SshAlias -ScriptText 'exit 0' -StandardInput $plain -TimeoutSeconds 60
-        return [bool]($result.Started -and -not $result.TimedOut -and $result.ExitCode -eq 0)
+        $result = Invoke-RemoteLinuxSshScript -SshAlias $SshAlias -ScriptText 'exit 0' -StandardInput $plain -TimeoutSeconds $TimeoutSeconds
+        $success = [bool]($result.Started -and -not $result.TimedOut -and $result.ExitCode -eq 0)
+        if (-not $Detailed) {
+            return $success
+        }
+
+        $unreachable = $false
+        $message = ''
+        if ($success) {
+            $message = 'sudo-Zugang erfolgreich.'
+        }
+        elseif (-not $result.Started) {
+            $unreachable = $true
+            $message = if ([string]::IsNullOrWhiteSpace($result.ErrorOutput)) {
+                "SSH zu '$SshAlias' nicht startbar."
+            }
+            else {
+                [string]$result.ErrorOutput
+            }
+        }
+        elseif ($result.TimedOut) {
+            $unreachable = $true
+            $message = "SSH zu '$SshAlias' hat das Zeitlimit ueberschritten."
+        }
+        elseif ($result.ExitCode -eq 255) {
+            $unreachable = $true
+            $detail = ([string]$result.ErrorOutput).Trim()
+            if ([string]::IsNullOrWhiteSpace($detail)) { $detail = 'Exit-Code 255' }
+            $message = "SSH zu '$SshAlias' nicht moeglich: $detail"
+        }
+        else {
+            $detail = ([string]$result.ErrorOutput).Trim()
+            if ([string]::IsNullOrWhiteSpace($detail)) {
+                $message = "sudo-Zugang nicht moeglich (Exit-Code $($result.ExitCode))."
+            }
+            else {
+                $message = "sudo-Zugang nicht moeglich (Exit-Code $($result.ExitCode)): $detail"
+            }
+        }
+
+        return [pscustomobject]@{
+            Success = $success
+            Unreachable = $unreachable
+            Message = $message
+            ExitCode = [int]$result.ExitCode
+            TimedOut = [bool]$result.TimedOut
+        }
     }
     finally {
         $plain = $null

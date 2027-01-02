@@ -31,9 +31,12 @@
         und PendingFileRenameOperations zaehlen bewusst nicht. Der saubere Lauf
         vom 10.12.2026 belegt das: CBS war gesetzt, der Stack aber idle.
 
-        Kann eine Protokolldatei nicht gelesen werden, gilt der zugehoerige
-        Prozess als Sperre (konservativ); das ist im Grund ausdruecklich
-        vermerkt. Die Funktion veraendert keinen Systemzustand.
+        Vor der CIM-Abfrage prueft ein schneller Get-Process-Vorfilter, ob
+        ueberhaupt einer der Servicing-Prozesse laeuft; ohne Treffer entfaellt
+        die teure Win32_Process-Abfrage. Kann eine Protokolldatei nicht gelesen
+        werden, gilt der zugehoerige Prozess als Sperre (konservativ); das ist
+        im Grund ausdruecklich vermerkt. Die Funktion veraendert keinen
+        Systemzustand.
 
     .PARAMETER ActivityWindowMinutes
         Zeitfenster in Minuten, in dem eine Logzeile als frisch gilt
@@ -142,11 +145,26 @@
     $knownNames = @('TiWorker', 'TrustedInstaller', 'DismHost', 'MoUsoCoreWorker', 'usocoreworker')
     $cimFilter = (@($knownNames | ForEach-Object { "Name='$_.exe'" }) -join ' OR ')
     $running = @()
+    # Schneller Vorfilter: Meist laeuft keiner der Servicing-Prozesse. Dann
+    # entfaellt die teure WMI/CIM-Abfrage; erst bei einem Treffer werden die
+    # zusaetzlichen Felder (Eltern-PID, Erstellungszeit) ueber CIM gelesen.
+    $needCimQuery = $true
     try {
-        $running = @(Get-CimInstance -ClassName Win32_Process -Filter $cimFilter -ErrorAction Stop)
+        $candidates = @(Get-Process -Name $knownNames -ErrorAction SilentlyContinue)
+        if ($candidates.Count -eq 0) {
+            $needCimQuery = $false
+        }
     }
     catch {
-        $warnings.Add("Prozessabfrage nicht moeglich: $($_.Exception.Message)") | Out-Null
+        $needCimQuery = $true
+    }
+    if ($needCimQuery) {
+        try {
+            $running = @(Get-CimInstance -ClassName Win32_Process -Filter $cimFilter -ErrorAction Stop)
+        }
+        catch {
+            $warnings.Add("Prozessabfrage nicht moeglich: $($_.Exception.Message)") | Out-Null
+        }
     }
 
     foreach ($process in $running) {

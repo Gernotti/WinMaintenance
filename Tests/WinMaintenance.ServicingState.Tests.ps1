@@ -17,6 +17,9 @@ Describe 'Get-ServicingState (Vorab-Test)' {
     InModuleScope WinMaintenance {
 
         BeforeEach {
+            # Vorfilter: Standardmaessig liegt ein Kandidat vor, damit die
+            # bestehenden Tests die CIM-Antwort weiterhin pruefen koennen.
+            Mock Get-Process { @([pscustomobject]@{ Name = 'TiWorker' }) }
             Mock Get-CimInstance { @() } -ParameterFilter { $ClassName -eq 'Win32_Process' }
             Mock Get-Service { [pscustomobject]@{ Status = 'Stopped' } }
             Mock Test-Path { $false }
@@ -32,6 +35,17 @@ Describe 'Get-ServicingState (Vorab-Test)' {
             @($state.Reasons).Count | Should -Be 0
             @($state.Warnings).Count | Should -Be 0
             @($state.Processes).Count | Should -Be 0
+        }
+
+        It 'ueberspringt die CIM-Abfrage, wenn kein Servicing-Prozess laeuft' {
+            Mock Get-Process { @() }
+            Mock Get-CimInstance { throw 'CIM darf ohne Kandidaten nicht laufen' } -ParameterFilter { $ClassName -eq 'Win32_Process' }
+
+            $state = Get-ServicingState
+
+            $state.Active | Should -BeFalse
+            Should -Invoke Get-Process -Times 1 -Exactly -Scope It
+            Should -Invoke Get-CimInstance -Times 0 -Exactly -Scope It -ParameterFilter { $ClassName -eq 'Win32_Process' }
         }
 
         It 'erkennt TiWorker mit frischem CBS-Protokoll als Sperre' {

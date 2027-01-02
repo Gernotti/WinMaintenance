@@ -24,6 +24,13 @@
         [string]$Name
     )
 
+    if (-not (Get-Variable -Name WslAptDistributionCache -Scope Script -ErrorAction SilentlyContinue)) {
+        $script:WslAptDistributionCache = @{}
+    }
+    if ($script:WslAptDistributionCache.ContainsKey($Name)) {
+        return [bool]$script:WslAptDistributionCache[$Name]
+    }
+
     $previousEncoding = [Console]::OutputEncoding
     $previousUtf8 = $env:WSL_UTF8
     $aptPath = ''
@@ -45,8 +52,11 @@
     }
 
     if ($exitCode -ne 0) {
+        $script:WslAptDistributionCache[$Name] = $false
         return $false
     }
 
-    return ($aptPath -like '*/apt-get')
+    $result = ($aptPath -like '*/apt-get')
+    $script:WslAptDistributionCache[$Name] = $result
+    return $result
 }

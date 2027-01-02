@@ -112,6 +112,7 @@ else {
     Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath 'WinMaintenance.secrets'
 }
 $script:WslSudoPasswordCache = $null
+$script:WslAptDistributionCache = @{}
 
 # Remote-Linux-Geraete (SSH): sudo-Passwoerter stehen in derselben
 # Secrets-Datei. NOPASSWD-Geraete werden ohne Passwort im Speicher vermerkt.

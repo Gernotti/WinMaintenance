@@ -190,16 +190,66 @@ Describe 'Test-RemoteLinuxReachability' {
     }
 }
 
+Describe 'Test-RemoteLinuxSudoAccess' {
+    InModuleScope WinMaintenance {
+        It 'liefert im Detailed-Modus Erfolg und keine Unerreichbarkeit' {
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 0; Output = ''; ErrorOutput = ''; TimedOut = $false }
+            }
+
+            $probe = Test-RemoteLinuxSudoAccess -SshAlias 'pi3' -Detailed
+
+            $probe.Success | Should -Be $true
+            $probe.Unreachable | Should -Be $false
+        }
+
+        It 'erkennt einen SSH-Verbindungsfehler (Exit-Code 255) als nicht erreichbar' {
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 255; Output = ''; ErrorOutput = 'ssh: connect to host pi3 port 22: No route to host'; TimedOut = $false }
+            }
+
+            $probe = Test-RemoteLinuxSudoAccess -SshAlias 'pi3' -Detailed
+
+            $probe.Success | Should -Be $false
+            $probe.Unreachable | Should -Be $true
+            $probe.Message | Should -Match 'No route to host'
+        }
+
+        It 'erkennt ein Zeitlimit als nicht erreichbar' {
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 255; Output = ''; ErrorOutput = ''; TimedOut = $true }
+            }
+
+            $probe = Test-RemoteLinuxSudoAccess -SshAlias 'docker' -Detailed
+
+            $probe.Success | Should -Be $false
+            $probe.Unreachable | Should -Be $true
+            $probe.Message | Should -Match 'Zeitlimit'
+        }
+
+        It 'wertet eine verweigerte sudo-Authentifizierung nicht als Verbindungsfehler' {
+            Mock Invoke-RemoteLinuxSshScript {
+                [pscustomobject]@{ Started = $true; ExitCode = 1; Output = ''; ErrorOutput = 'sudo: a password is required'; TimedOut = $false }
+            }
+
+            $probe = Test-RemoteLinuxSudoAccess -SshAlias 'pi3' -Detailed
+
+            $probe.Success | Should -Be $false
+            $probe.Unreachable | Should -Be $false
+        }
+    }
+}
+
 Describe 'Confirm-RemoteLinuxSudoCredential' {
     InModuleScope WinMaintenance {
         It 'erkennt NOPASSWD ohne Passwortdatei' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}
-            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
+            Mock Get-MaintenanceSecret { $null }
             Mock Test-RemoteLinuxSudoAccess {
-                param($SshAlias, [AllowNull()][Security.SecureString]$Password)
-                $null = $SshAlias
-                return ($null -eq $Password)
+                param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                $null = $SshAlias, $Detailed
+                [pscustomobject]@{ Success = ($null -eq $Password); Unreachable = $false; Message = ''; ExitCode = 0; TimedOut = $false }
             }
 
             $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi3' -NoPasswordPrompt
@@ -216,11 +266,10 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
             try {
                 $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'test-passwort') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
-                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
-                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
-                    $null = $SshAlias
-                    return ($null -ne $Password)
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                    $null = $SshAlias, $Detailed
+                    [pscustomobject]@{ Success = ($null -ne $Password); Unreachable = $false; Message = ''; ExitCode = 0; TimedOut = $false }
                 }
                 Mock Read-Host { throw 'darf nicht gefragt werden' }
 
@@ -228,6 +277,7 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
 
                 $result.Success | Should -Be $true
                 $result.Source | Should -Be 'Stored'
+                Should -Invoke Test-RemoteLinuxSudoAccess -Times 1 -Exactly -Scope It
                 Should -Invoke Read-Host -Times 0 -Exactly -Scope It
             }
             finally {
@@ -243,12 +293,11 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             try {
                 $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'richtig') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
                 $script:sudoCalls = @()
-                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
-                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
-                    $null = $SshAlias
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                    $null = $SshAlias, $Detailed
                     $script:sudoCalls += [pscustomobject]@{ HadPassword = ($null -ne $Password) }
-                    return ($null -ne $Password)
+                    [pscustomobject]@{ Success = ($null -ne $Password); Unreachable = $false; Message = ''; ExitCode = 0; TimedOut = $false }
                 }
 
                 $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
@@ -271,12 +320,11 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             try {
                 $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'veraltet') -SecretsFile $secretsFile -Name 'remote-linux-rpi5' -Confirm:$false
                 $script:sudoCalls = @()
-                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
-                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
-                    $null = $SshAlias
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                    $null = $SshAlias, $Detailed
                     $script:sudoCalls += [pscustomobject]@{ HadPassword = ($null -ne $Password) }
-                    return ($null -eq $Password)
+                    [pscustomobject]@{ Success = ($null -eq $Password); Unreachable = $false; Message = ''; ExitCode = 0; TimedOut = $false }
                 }
 
                 $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
@@ -299,8 +347,11 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
             try {
                 $null = Set-MaintenanceSecret -Password (New-RemoteTestSecureString 'nur-rpi3') -SecretsFile $secretsFile -Name 'remote-linux-rpi3' -Confirm:$false
-                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
-                Mock Test-RemoteLinuxSudoAccess { $false }
+                Mock Test-RemoteLinuxSudoAccess {
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                    $null = $SshAlias, $Password, $Detailed
+                    [pscustomobject]@{ Success = $false; Unreachable = $false; Message = ''; ExitCode = 1; TimedOut = $false }
+                }
 
                 $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5' -SecretsFile $secretsFile -NoPasswordPrompt
 
@@ -315,8 +366,11 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
         It 'fragt mit -NoPasswordPrompt nicht nach einem fehlenden Passwort' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}
-            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
-            Mock Test-RemoteLinuxSudoAccess { $false }
+            Mock Test-RemoteLinuxSudoAccess {
+                param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                $null = $SshAlias, $Password, $Detailed
+                [pscustomobject]@{ Success = $false; Unreachable = $false; Message = ''; ExitCode = 1; TimedOut = $false }
+            }
             Mock Get-MaintenanceSecret { $null }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
 
@@ -330,13 +384,18 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
         It 'meldet ein nicht erreichbares Geraet ohne Passwortabfrage' {
             $script:RemoteLinuxSudoPasswordCache = @{}
             $script:RemoteLinuxPasswordlessDevices = @{}
-            Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $false; Message = 'SSH nicht moeglich' } }
+            Mock Test-RemoteLinuxSudoAccess {
+                param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                $null = $SshAlias, $Password, $Detailed
+                [pscustomobject]@{ Success = $false; Unreachable = $true; Message = 'SSH nicht moeglich'; ExitCode = 255; TimedOut = $false }
+            }
             Mock Read-Host { throw 'darf nicht gefragt werden' }
 
             $result = Confirm-RemoteLinuxSudoCredential -DeviceId 'RPi5'
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'Unreachable'
+            $result.Message | Should -Be 'SSH nicht moeglich'
         }
 
         It 'speichert ein einmalig abgefragtes Passwort DPAPI-verschluesselt' {
@@ -345,11 +404,10 @@ Describe 'Confirm-RemoteLinuxSudoCredential' {
             $directory = Join-Path ([IO.Path]::GetTempPath()) ('wmrl_' + [guid]::NewGuid().ToString('N'))
             $secretsFile = Join-Path $directory 'WinMaintenance.secrets'
             try {
-                Mock Test-RemoteLinuxSshConnection { [pscustomobject]@{ Success = $true; Message = 'erreichbar' } }
                 Mock Test-RemoteLinuxSudoAccess {
-                    param($SshAlias, [AllowNull()][Security.SecureString]$Password)
-                    $null = $SshAlias
-                    return ($null -ne $Password)
+                    param($SshAlias, [AllowNull()][Security.SecureString]$Password, [switch]$Detailed)
+                    $null = $SshAlias, $Detailed
+                    [pscustomobject]@{ Success = ($null -ne $Password); Unreachable = $false; Message = ''; ExitCode = 0; TimedOut = $false }
                 }
                 Mock Get-MaintenanceSecret { $null }
                 Mock Read-Host { New-RemoteTestSecureString 'neues-passwort' }

@@ -4,11 +4,13 @@
         Stellt ein gueltiges sudo-Passwort fuer WSL sicher.
 
     .DESCRIPTION
-        Prueft das gespeicherte sudo-Passwort der WSL-Distribution. Ist keines
-        gespeichert, kann der Eintrag nicht entschluesselt werden oder ist das
-        Passwort falsch, wird es einmalig abgefragt, geprueft und
-        DPAPI-verschluesselt in der gemeinsamen Secrets-Datei gespeichert
-        (eine bestehende Datei wird aktualisiert).
+        Prueft das gespeicherte sudo-Passwort der WSL-Distribution. Liegt ein
+        gespeichertes Passwort vor, prueft Test-WslAptAndSudoPassword in einem
+        WSL-Aufruf zugleich die apt-Verfuegbarkeit und das Passwort. Ist kein
+        gueltiges Passwort vorhanden, kann der Eintrag nicht entschluesselt
+        werden oder ist das Passwort falsch, wird es einmalig abgefragt,
+        geprueft und DPAPI-verschluesselt in der gemeinsamen Secrets-Datei
+        gespeichert (eine bestehende Datei wird aktualisiert).
 
         Das Passwort wird nie protokolliert. Ein abgebrochener oder ungueltiger
         Prompt laesst eine vorhandene Datei unveraendert.
@@ -95,23 +97,39 @@
 
     $script:WslSudoCredentialDistribution = $target.Name
 
-    if (-not (Test-WslAptDistribution -Name $target.Name)) {
+    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name 'wsl'
+    $aptVerified = $false
+    if ($storedPassword) {
+        # Ein gemeinsamer WSL-Aufruf prueft apt-Verfuegbarkeit und das
+        # gespeicherte sudo-Passwort; ein separater apt-Aufruf entfaellt.
+        $combined = Test-WslAptAndSudoPassword -Distribution $target.Name -Password $storedPassword
+        if (-not $combined.AptAvailable) {
+            return [pscustomobject]@{
+                Success = $false
+                Source = 'NoApt'
+                Distribution = $target.Name
+                Message = "WSL-Distribution '$($target.Name)' nutzt kein apt/apt-get."
+            }
+        }
+        $aptVerified = $true
+        $script:WslAptDistributionCache[$target.Name] = $true
+        if ($combined.Success) {
+            $script:WslSudoPasswordCache = $storedPassword
+            return [pscustomobject]@{
+                Success = $true
+                Source = 'Stored'
+                Distribution = $target.Name
+                Message = "sudo-Passwort aus Datei geprueft ($($target.Name))."
+            }
+        }
+    }
+
+    if (-not $aptVerified -and -not (Test-WslAptDistribution -Name $target.Name)) {
         return [pscustomobject]@{
             Success = $false
             Source = 'NoApt'
             Distribution = $target.Name
             Message = "WSL-Distribution '$($target.Name)' nutzt kein apt/apt-get."
-        }
-    }
-
-    $storedPassword = Get-MaintenanceSecret -SecretsFile $SecretsFile -Name 'wsl'
-    if ($storedPassword -and (Test-WslSudoPassword -Distribution $target.Name -Password $storedPassword)) {
-        $script:WslSudoPasswordCache = $storedPassword
-        return [pscustomobject]@{
-            Success = $true
-            Source = 'Stored'
-            Distribution = $target.Name
-            Message = "sudo-Passwort aus Datei geprueft ($($target.Name))."
         }
     }
 

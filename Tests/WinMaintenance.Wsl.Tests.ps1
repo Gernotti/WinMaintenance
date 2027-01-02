@@ -144,16 +144,34 @@ Describe 'Confirm-WslSudoCredential' {
 
         It 'nutzt ein gueltiges gespeichertes Passwort ohne Nachfrage' {
             $script:WslSudoPasswordCache = $null
+            $script:WslAptDistributionCache = @{}
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
-            Mock Test-WslAptDistribution { $true }
+            Mock Test-WslAptDistribution { throw 'separater apt-Aufruf darf nicht laufen' }
             Mock Get-MaintenanceSecret { New-TestSecureString 'gespeichert' }
-            Mock Test-WslSudoPassword { $true }
+            Mock Test-WslAptAndSudoPassword { [pscustomobject]@{ AptAvailable = $true; Success = $true; ExitCode = 0 } }
+            Mock Test-WslSudoPassword { throw 'separater sudo-Aufruf darf nicht laufen' }
 
             $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
 
             $result.Success | Should -Be $true
             $result.Source | Should -Be 'Stored'
             $result.Distribution | Should -Be 'Ubuntu'
+            Should -Invoke Test-WslAptAndSudoPassword -Times 1 -Exactly -Scope It
+            Should -Invoke Test-WslAptDistribution -Times 0 -Exactly -Scope It
+            $script:WslAptDistributionCache['Ubuntu'] | Should -Be $true
+        }
+
+        It 'meldet fehlendes apt auch bei gespeichertem Passwort ueber den gemeinsamen Aufruf' {
+            $script:WslSudoPasswordCache = $null
+            $script:WslAptDistributionCache = @{}
+            Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Alpine'; IsDefault = $true; State = 'Running'; Version = 2 }) }
+            Mock Get-MaintenanceSecret { New-TestSecureString 'gespeichert' }
+            Mock Test-WslAptAndSudoPassword { [pscustomobject]@{ AptAvailable = $false; Success = $false; ExitCode = 21 } }
+
+            $result = Confirm-WslSudoCredential -SecretsFile 'C:\fake\WinMaintenance.secrets'
+
+            $result.Success | Should -Be $false
+            $result.Source | Should -Be 'NoApt'
         }
 
         It 'nutzt den Cache fuer die gepruefte Distribution' {
@@ -188,13 +206,15 @@ Describe 'Confirm-WslSudoCredential' {
 
         It 'fragt bei falschem Passwort nach und speichert das neue' {
             $script:WslSudoPasswordCache = $null
+            $script:WslAptDistributionCache = @{}
             $script:wslPasswordChecks = 0
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
             Mock Get-MaintenanceSecret { New-TestSecureString 'alt' }
+            Mock Test-WslAptAndSudoPassword { [pscustomobject]@{ AptAvailable = $true; Success = $false; ExitCode = 1 } }
             Mock Test-WslSudoPassword {
                 $script:wslPasswordChecks++
-                return ($script:wslPasswordChecks -gt 1)
+                return $true
             }
             Mock Read-Host { New-TestSecureString 'neu' }
             Mock Set-MaintenanceSecret { 'C:\fake\WinMaintenance.secrets' }
@@ -203,6 +223,7 @@ Describe 'Confirm-WslSudoCredential' {
 
             $result.Success | Should -Be $true
             $result.Source | Should -Be 'Prompted'
+            $script:wslPasswordChecks | Should -Be 1
             Should -Invoke Read-Host -Times 1 -Exactly -ParameterFilter {
                 $Prompt -like '*sudo-Passwort fuer WSL-Distribution*'
             }
@@ -271,6 +292,58 @@ Describe 'Confirm-WslSudoCredential' {
 
             $result.Success | Should -Be $false
             $result.Source | Should -Be 'NoApt'
+        }
+    }
+}
+
+Describe 'Test-WslAptAndSudoPassword' {
+
+    InModuleScope WinMaintenance {
+
+        It 'meldet apt und gueltiges sudo-Passwort bei Exit-Code 0' {
+            Mock Get-NativeCommandOutput { $global:LASTEXITCODE = 0; @() }
+
+            $result = Test-WslAptAndSudoPassword -Distribution 'Ubuntu' -Password (New-TestSecureString 'geheim')
+
+            $result.AptAvailable | Should -Be $true
+            $result.Success | Should -Be $true
+            $result.ExitCode | Should -Be 0
+            Should -Invoke Get-NativeCommandOutput -Times 1 -Exactly -Scope It
+        }
+
+        It 'erkennt fehlendes apt an Exit-Code 21' {
+            Mock Get-NativeCommandOutput { $global:LASTEXITCODE = 21; @() }
+
+            $result = Test-WslAptAndSudoPassword -Distribution 'Alpine' -Password (New-TestSecureString 'geheim')
+
+            $result.AptAvailable | Should -Be $false
+            $result.Success | Should -Be $false
+            $result.ExitCode | Should -Be 21
+        }
+
+        It 'erkennt ein falsches Passwort bei vorhandenem apt' {
+            Mock Get-NativeCommandOutput { $global:LASTEXITCODE = 1; @() }
+
+            $result = Test-WslAptAndSudoPassword -Distribution 'Ubuntu' -Password (New-TestSecureString 'falsch')
+
+            $result.AptAvailable | Should -Be $true
+            $result.Success | Should -Be $false
+            $result.ExitCode | Should -Be 1
+        }
+    }
+}
+
+Describe 'Test-WslAptDistribution' {
+
+    InModuleScope WinMaintenance {
+
+        It 'cacht das Ergebnis je Distribution' {
+            $script:WslAptDistributionCache = @{}
+            Mock Get-NativeCommandOutput { $global:LASTEXITCODE = 0; @('/usr/bin/apt-get') }
+
+            (Test-WslAptDistribution -Name 'Ubuntu') | Should -Be $true
+            (Test-WslAptDistribution -Name 'Ubuntu') | Should -Be $true
+            Should -Invoke Get-NativeCommandOutput -Times 1 -Exactly -Scope It
         }
     }
 }
@@ -344,11 +417,12 @@ Describe 'Update-WslDistribution' {
 
         It 'fuehrt das Update aus und protokolliert die Ausgabe ohne Passwort' {
             $script:WslSudoPasswordCache = $null
+            $script:WslAptDistributionCache = @{}
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
             Mock Get-MaintenanceSecret { New-TestSecureString 'geheim-123' }
-            Mock Test-WslSudoPassword { $true }
+            Mock Test-WslAptAndSudoPassword { [pscustomobject]@{ AptAvailable = $true; Success = $true; ExitCode = 0 } }
             Mock Invoke-WslBashScript {
                 [pscustomobject]@{ ExitCode = 0; Output = 'apt-get Ausgabe'; ErrorOutput = '' }
             }
@@ -374,11 +448,12 @@ Describe 'Update-WslDistribution' {
 
         It 'schlaegt fehl, wenn apt-get fehlschlaegt' {
             $script:WslSudoPasswordCache = $null
+            $script:WslAptDistributionCache = @{}
             Mock Write-EventLog { }
             Mock Get-WslDistribution { @([pscustomobject]@{ Name = 'Ubuntu'; IsDefault = $true; State = 'Running'; Version = 2 }) }
             Mock Test-WslAptDistribution { $true }
             Mock Get-MaintenanceSecret { New-TestSecureString 'geheim-123' }
-            Mock Test-WslSudoPassword { $true }
+            Mock Test-WslAptAndSudoPassword { [pscustomobject]@{ AptAvailable = $true; Success = $true; ExitCode = 0 } }
             Mock Invoke-WslBashScript {
                 [pscustomobject]@{ ExitCode = 100; Output = ''; ErrorOutput = 'E: Fehler' }
             }
