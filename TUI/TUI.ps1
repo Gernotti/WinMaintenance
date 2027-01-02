@@ -131,6 +131,10 @@ $statusColor = 'Yellow'
 $script:cancelled = $false
 $started = $false
 $configSaved = $false
+# Fuer die Zeitmessung im Hauptskript: Zeitstempel des ersten gezeichneten
+# Bildes in UTC-Ticks in die von dort vorgegebene Datei schreiben.
+$tuiTimingFile = $env:WINMAINTENANCE_TUI_TIMING_FILE
+$tuiTimingWritten = $false
 
 [Console]::CursorVisible = $false
 # Eindeutiger Fenstertitel: Ueber ihn findet die Fokuspruefung auch das
@@ -195,6 +199,15 @@ while (-not $started -and -not $script:cancelled) {
         -ShowDetailBlock:$showDetailBlock
 
     Write-TuiScreen -Rows $rows
+    if (-not $tuiTimingWritten -and -not [string]::IsNullOrWhiteSpace($tuiTimingFile)) {
+        try {
+            [IO.File]::WriteAllText($tuiTimingFile, [DateTime]::UtcNow.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture), (New-Object Text.UTF8Encoding($false)))
+        }
+        catch {
+            Write-Verbose "TUI-Zeitstempel nicht schreibbar: $($_.Exception.Message)"
+        }
+        $tuiTimingWritten = $true
+    }
 
     # Nach dem ersten gezeichneten Bild den Fokus erneut anfordern und
     # bestaetigen: Der erste Aufruf vor dem Zeichnen greift bei einem gerade

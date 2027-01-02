@@ -257,6 +257,8 @@ $ParamBlock
 
     $extract = @"
 # --- Deploy-Bundle: eingebettetes Modul extrahieren ---
+`$preflightTotalStartTicks = [DateTime]::UtcNow.Ticks
+`$deployPreludeStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 `$deployVersion = '$Version'
 `$deploySourceHash = '$SourceHash'
 `$deployModuleRoot = Join-Path `$PSScriptRoot '.module'
@@ -334,6 +336,8 @@ try {
 catch {
     `$deploySessionFile = `$null
 }
+`$deployPreludeStopwatch.Stop()
+`$deployPreludeMilliseconds = `$deployPreludeStopwatch.Elapsed.TotalMilliseconds
 
 "@
 

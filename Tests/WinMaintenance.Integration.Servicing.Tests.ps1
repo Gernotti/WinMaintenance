@@ -46,6 +46,10 @@ Describe 'Servicing-Sperre (Integration)' {
             $logFile = @(Get-ChildItem -LiteralPath $sandboxPath -Filter 'WinMaintenance_*.log' -File)[0]
             $logContent = Get-Content -LiteralPath $logFile.FullName -Raw
             $logContent | Should -Match ([regex]::Escape('--- Vorabpruefungen ---'))
+            $logContent | Should -Match ([regex]::Escape('--- Vorabpruefungszeiten ---'))
+            $logContent | Should -Match 'Vorabpruefung Servicing-Status: \d+\.\d ms'
+            $logContent | Should -Match 'Vorabpruefung Konfiguration laden: \d+\.\d ms'
+            $logContent | Should -Match 'Vorabpruefung Gesamt bis Vorabpruefungsende: \d+\.\d ms'
             $logContent | Should -Match 'Windows-Servicing: aktiv'
             $logContent | Should -Match 'SFC ScanNow uebersprungen: Windows-Servicing ist aktiv'
             $logContent | Should -Match 'DISM RestoreHealth uebersprungen: Windows-Servicing ist aktiv'

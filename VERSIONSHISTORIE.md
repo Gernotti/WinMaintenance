@@ -1,9 +1,18 @@
 ﻿# WinMaintenance – Versionshistorie
 
-Stand: 2. Januar 2027 · Aktuelle Version: 0.75.1
+Stand: 2. Januar 2027 · Aktuelle Version: 0.75.2
 
 Die Liste nennt die wesentlichen Änderungen in Kurzform ohne Anspruch auf absolute Vollständigkeit.
 
+
+## 0.75.2 - 2027-01-02
+
+### Zeitmessung der Vorabprüfungen bis zur TUI-Anzeige
+
+- **Einzelzeiten in Millisekunden:** Das Hauptskript misst Bundle-Vorlauf (nur Deploy), Modulimport, letzter Lauf, Neustart-Status, Servicing-Status, MiKTeX-Setup, WSL-sudo-Prüfung, Remote-Linux-Prüfung je Gerät (RPi3/RPi5) und gesamt, Konfiguration laden, TUI bis zum ersten Bild und die Gesamtzeit bis zur TUI-Anzeige. Die Werte stehen im Tageslog unter `--- Vorabpruefungszeiten ---` und mit `-Verbose` zusätzlich als Zeilen `Vorabpruefung …: X.Y ms` auf der Konsole.
+- **TUI-Zeitstempel:** Das TUI schreibt nach dem ersten `Write-TuiScreen` UTC-Ticks in die von `WINMAINTENANCE_TUI_TIMING_FILE` vorgegebene temporäre Datei; das Hauptskript berechnet daraus Startzeit des TUI-Kindprozesses bis zum ersten Bild und räumt die Datei auf.
+- **Deploy-Vorlauf:** Der Bundle-Vorlauf setzt den gemeinsamen Startzeitpunkt und misst Extraktion bzw. Wiederverwendung einschließlich Sitzungssperre.
+- **Tests/Doku:** Neuer `WinMaintenance.PreflightTiming.Tests.ps1`; Integrationstest prüft die Logabschnitte; README, Manifest auf 0.75.2, ReleaseNotes und Deploy-Bundle 0.75.2 aktualisiert.
 
 ## 0.75.1 - 2027-01-02
 

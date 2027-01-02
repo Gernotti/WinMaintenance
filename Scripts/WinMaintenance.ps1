@@ -214,6 +214,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Referenzzeit fuer die Messung bis zur TUI-Anzeige. Im Deploy-Bundle setzt
+# bereits der Bundle-Vorlauf diesen Wert, damit auch das Entpacken enthalten ist.
+if (-not (Get-Variable -Name preflightTotalStartTicks -ErrorAction SilentlyContinue)) {
+    $preflightTotalStartTicks = [DateTime]::UtcNow.Ticks
+}
 $ExitCode = 0
 $script:failedSteps = New-Object System.Collections.Generic.List[string]
 $script:skippedSteps = New-Object System.Collections.Generic.List[string]
@@ -343,9 +348,49 @@ if (-not [string]::IsNullOrWhiteSpace($configActionName)) {
 }
 
 # ------------------------------------------------------------
+# Zeitmessung der Vorabpruefungen: Jeder Abschnitt zwischen Skriptstart
+# und TUI-Anzeige wird einzeln erfasst und im Log unter
+# '--- Vorabpruefungszeiten ---' ausgegeben. So laesst sich erkennen,
+# welcher Check die Zeit bis zum TUI bestimmt.
+# ------------------------------------------------------------
+$preflightTimings = New-Object System.Collections.Generic.List[object]
+
+function Add-PreflightTiming {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][double]$Milliseconds
+    )
+
+    $value = [math]::Round([math]::Max(0.0, $Milliseconds), 1)
+    $preflightTimings.Add([pscustomobject]@{
+            Name = $Name
+            Milliseconds = $value
+        }) | Out-Null
+    Write-Verbose ("Vorabpruefung {0}: {1} ms" -f $Name, $value.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture))
+}
+
+function Get-PreflightTimingLine {
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($timing in $preflightTimings) {
+        $lines.Add(("Vorabpruefung {0}: {1} ms" -f $timing.Name, ([double]$timing.Milliseconds).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture))) | Out-Null
+    }
+    return $lines.ToArray()
+}
+
+if (Get-Variable -Name deployPreludeMilliseconds -ErrorAction SilentlyContinue) {
+    Add-PreflightTiming -Name 'Bundle-Vorlauf' -Milliseconds ([double]$deployPreludeMilliseconds)
+}
+
+# ------------------------------------------------------------
 # Modul laden (vor der Rechtepruefung, damit die Engine-Erkennung
 # und die Modul-Hilfsfunktionen verfuegbar sind)
 # ------------------------------------------------------------
+$moduleImportStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 Import-Module $moduleManifest -Force
 $maintenanceModule = Get-Module -Name 'WinMaintenance'
 
@@ -362,6 +407,8 @@ try {
 catch {
     Write-Verbose "PSModulePath nicht normalisierbar: $($_.Exception.Message)"
 }
+$moduleImportStopwatch.Stop()
+Add-PreflightTiming -Name 'Modulimport' -Milliseconds $moduleImportStopwatch.Elapsed.TotalMilliseconds
 
 # -TestServicing: ausschliesslich die Servicing-Erkennung, ohne TUI, Logdatei,
 # EventLog, Diagnose oder Dateisystemaenderung. Exit 0 = frei, 91 = Sperre,
@@ -680,10 +727,13 @@ $preflightMessages.Add($elevationSummary) | Out-Null
 # Hinweis zum letzten Lauf: erscheint im ausfuehrenden Prozess (erhoeht,
 # eingeschraenkt oder im Testkontext), nicht vor einem UAC-Neustart.
 if ($isElevated -or $restrictedMode -or $env:WINMAINTENANCE_TEST_NO_ELEVATION -eq '1') {
+    $lastRunStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $lastRun = & $maintenanceModule {
         param($Directory)
         Get-LastMaintenanceLogSummary -Directory $Directory
     } $env:USERPROFILE
+    $lastRunStopwatch.Stop()
+    Add-PreflightTiming -Name 'Letzter Lauf' -Milliseconds $lastRunStopwatch.Elapsed.TotalMilliseconds
 
     if ($null -ne $lastRun) {
         if ($lastRun.Incomplete -and $lastRun.Damaged) {
@@ -718,12 +768,15 @@ Write-Host "PowerShell-Engine: $currentEngineLabel" -ForegroundColor Gray
 # geht an das TUI (Hinweiszeile) und in Log und EventLog des Laufs.
 # ------------------------------------------------------------
 $pendingRebootState = [pscustomobject]@{ Pending = $false; Reasons = @(); Details = @() }
+$pendingRebootStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $pendingRebootState = & $maintenanceModule { Test-PendingReboot }
 }
 catch {
     Write-Verbose "Neustart-Status nicht ermittelbar: $($_.Exception.Message)"
 }
+$pendingRebootStopwatch.Stop()
+Add-PreflightTiming -Name 'Neustart-Status' -Milliseconds $pendingRebootStopwatch.Elapsed.TotalMilliseconds
 
 # ------------------------------------------------------------
 # Servicing-Status einmal vor TUI und Lauf ermitteln. Ein reiner
@@ -734,12 +787,15 @@ catch {
 # Lauf wieder.
 # ------------------------------------------------------------
 $servicingState = [pscustomobject]@{ Active = $false; Reasons = @(); Details = @(); Warnings = @(); Processes = @() }
+$servicingStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $servicingState = & $maintenanceModule { Get-ServicingState }
 }
 catch {
     Write-Verbose "Servicing-Status nicht ermittelbar: $($_.Exception.Message)"
 }
+$servicingStopwatch.Stop()
+Add-PreflightTiming -Name 'Servicing-Status' -Milliseconds $servicingStopwatch.Elapsed.TotalMilliseconds
 
 # Testhaken: Im Integrationstest (Current-Kontext) wird der echte Rechner
 # nicht bewertet, damit ein zufaellig laufender TiWorker die Schrittfolge
@@ -789,6 +845,7 @@ else {
 # eingeschraenkten Modus.
 # ------------------------------------------------------------
 $mikTexSetup = 'Unknown'
+$mikTexStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $mikTexSetup = & $maintenanceModule {
         $command = Get-MikTexCommand
@@ -805,6 +862,8 @@ catch {
     Write-Verbose "MiKTeX-Setup nicht ermittelbar: $($_.Exception.Message)"
     $mikTexSetup = 'Unknown'
 }
+$mikTexStopwatch.Stop()
+Add-PreflightTiming -Name 'MiKTeX-Setup' -Milliseconds $mikTexStopwatch.Elapsed.TotalMilliseconds
 
 switch ($mikTexSetup) {
     'User' { $mikTexPreflightText = 'MiKTeX: Benutzer-Setup erkannt - Update ohne UAC moeglich.' }
@@ -891,6 +950,7 @@ $wslUnavailable = $false
 $wslBlockedReason = ''
 $wslCredential = $null
 $wslCredentialError = ''
+$wslStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 if ($SkipWslUpdate) {
     $wslBlockedReason = 'Ubuntu-Update per -SkipWslUpdate deaktiviert.'
     Write-Host $wslBlockedReason -ForegroundColor Yellow
@@ -933,6 +993,8 @@ else {
         Write-Host "WSL-sudo-Passwort konnte nicht geprueft werden: $wslCredentialError" -ForegroundColor Yellow
     }
 }
+$wslStopwatch.Stop()
+Add-PreflightTiming -Name 'WSL-sudo-Pruefung' -Milliseconds $wslStopwatch.Elapsed.TotalMilliseconds
 
 if ($SkipWslUpdate) {
     $wslPreflightText = 'WSL-sudo-Pruefung: per -SkipWslUpdate uebersprungen.'
@@ -972,6 +1034,7 @@ $remoteLinuxSkipRequested = [bool]$SkipRemoteLinuxUpdate
 $remoteLinuxUnavailable = $false
 $remoteLinuxBlockedReason = ''
 $remoteLinuxPreflightParts = @()
+$remoteLinuxStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 if ($remoteLinuxSkipRequested) {
     $remoteLinuxBlockedReason = 'Remote-Linux-Aktualisierung per -SkipRemoteLinuxUpdate deaktiviert.'
 } elseif ($env:WINMAINTENANCE_TEST_NO_REMOTE -eq '1') {
@@ -984,6 +1047,7 @@ if ($remoteLinuxSkipRequested) {
         $remoteLinuxBlockedReason = 'SSH-Client ssh.exe wurde nicht gefunden.'
     } else {
         foreach ($remoteDeviceId in @('RPi3', 'RPi5')) {
+            $remoteDeviceStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
             try {
                 $remoteCredential = Confirm-RemoteLinuxSudoCredential -DeviceId $remoteDeviceId -NoPasswordPrompt:([bool]$NoPasswordPrompt)
                 $remoteLinuxPreflightParts += "$($remoteCredential.Device): $($remoteCredential.Message)"
@@ -996,9 +1060,13 @@ if ($remoteLinuxSkipRequested) {
                 $remoteLinuxPreflightParts += "$remoteDeviceId`: Pruefung fehlgeschlagen ($($_.Exception.Message))"
                 Write-Host "Remote-Linux-Geraet $remoteDeviceId konnte nicht geprueft werden: $($_.Exception.Message)" -ForegroundColor Yellow
             }
+            $remoteDeviceStopwatch.Stop()
+            Add-PreflightTiming -Name "Remote-Linux-Pruefung $remoteDeviceId" -Milliseconds $remoteDeviceStopwatch.Elapsed.TotalMilliseconds
         }
     }
 }
+$remoteLinuxStopwatch.Stop()
+Add-PreflightTiming -Name 'Remote-Linux-Pruefung' -Milliseconds $remoteLinuxStopwatch.Elapsed.TotalMilliseconds
 if ($remoteLinuxPreflightParts.Count -gt 0) {
     $remoteLinuxPreflightText = 'Remote-Linux-Pruefung: ' + ($remoteLinuxPreflightParts -join ' | ')
 } elseif ($remoteLinuxSkipRequested) {
@@ -1196,6 +1264,8 @@ $script:uacRestrictedSteps = @{}
 $script:servicingRestrictedSteps = @{}
 
 $tuiLaunched = $false
+$preflightTotalRecorded = $false
+$tuiTimingFile = $null
 $tuiScript = Join-Path $PSScriptRoot '..\TUI\TUI.ps1'
 if ($consoleInteractive) {
     $tuiArgList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $tuiScript, '-ConfigPath', $configPath)
@@ -1216,9 +1286,29 @@ if ($consoleInteractive) {
         $tuiArgList += '-ServicingActive'
         $tuiArgList += @('-ServicingActiveReason', ($servicingState.Reasons -join '; '))
     }
+    $tuiTimingFile = Join-Path ([IO.Path]::GetTempPath()) ('WinMaintenance_TUI_' + [guid]::NewGuid().ToString('N') + '.txt')
+    $env:WINMAINTENANCE_TUI_TIMING_FILE = $tuiTimingFile
+    $tuiLaunchTicks = [DateTime]::UtcNow.Ticks
     $tuiLaunched = $true
     & $powerShellPath @tuiArgList
-    if ($LASTEXITCODE -ne 0) {
+    $tuiExitCode = $LASTEXITCODE
+    Remove-Item Env:\WINMAINTENANCE_TUI_TIMING_FILE -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $tuiTimingFile) {
+        try {
+            $tuiFirstFrameText = ([IO.File]::ReadAllText($tuiTimingFile)).Trim()
+            $tuiFirstFrameTicks = [long]::Parse($tuiFirstFrameText, [Globalization.CultureInfo]::InvariantCulture)
+            Add-PreflightTiming -Name 'TUI bis erstes Bild' -Milliseconds ([TimeSpan]::FromTicks($tuiFirstFrameTicks - $tuiLaunchTicks)).TotalMilliseconds
+            Add-PreflightTiming -Name 'Gesamt bis TUI-Anzeige' -Milliseconds ([TimeSpan]::FromTicks($tuiFirstFrameTicks - $preflightTotalStartTicks)).TotalMilliseconds
+            $preflightTotalRecorded = $true
+        }
+        catch {
+            Write-Verbose "TUI-Zeitmessung nicht lesbar: $($_.Exception.Message)"
+        }
+        finally {
+            Remove-Item -LiteralPath $tuiTimingFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($tuiExitCode -ne 0) {
         Write-Host "Wartung abgebrochen (TUI)." -ForegroundColor Yellow
         Invoke-MaintenanceTempRootCleanup
         exit 0
@@ -1370,6 +1460,7 @@ function Test-MaintenanceConfigObject {
 }
 
 # Konfiguration laden (falls vorhanden)
+$configLoadStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 if (Test-Path -LiteralPath $configPath) {
     $cfg = $null
     try {
@@ -1421,6 +1512,13 @@ if (Test-Path -LiteralPath $configPath) {
             }
         )
     }
+}
+$configLoadStopwatch.Stop()
+Add-PreflightTiming -Name 'Konfiguration laden' -Milliseconds $configLoadStopwatch.Elapsed.TotalMilliseconds
+if (-not $preflightTotalRecorded) {
+    $preflightTotalMilliseconds = ([TimeSpan]::FromTicks([DateTime]::UtcNow.Ticks - $preflightTotalStartTicks)).TotalMilliseconds
+    Add-PreflightTiming -Name 'Gesamt bis Vorabpruefungsende' -Milliseconds $preflightTotalMilliseconds
+    $preflightTotalRecorded = $true
 }
 $script:stepEnabled['Dism'] = [bool]$script:dismRestoreHealth
 
@@ -1800,6 +1898,8 @@ Write-Host "Logdatei: $($session.LogPath)" -ForegroundColor Gray
 # Servicing-Status. Die beiden Warnungen erhalten zusaetzlich ihre EventIDs.
 '--- Vorabpruefungen ---' | Write-MaintenanceStepLog -LogPath $session.LogPath
 $preflightMessages | Write-MaintenanceStepLog -LogPath $session.LogPath
+'--- Vorabpruefungszeiten ---' | Write-MaintenanceStepLog -LogPath $session.LogPath
+Get-PreflightTimingLine | Write-MaintenanceStepLog -LogPath $session.LogPath
 
 if ($pendingRebootState.Pending) {
     $pendingRebootMessage = "Neustart ausstehend ($($pendingRebootState.Reasons -join ', ')). Installer-Updates koennen mit Exit-Code 1618 oder 3010 enden; ein Neustart vor dem naechsten Lauf wird empfohlen."

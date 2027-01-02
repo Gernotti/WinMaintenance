@@ -910,7 +910,13 @@ unveraendert und gilt beim naechsten Lauf ohne aktives Servicing wieder. Reine
 Neustart-Marker loesen diese Sperre bewusst nicht aus. Die Ergebnisse aller Vorabpruefungen - Engine,
 Rechtekontext, letzter Lauf, WSL-Passwortpruefung sowie Neustart- und
 Servicing-Status - werden zu Beginn des eigentlichen Laufs unter
-`--- Vorabpruefungen ---` in die Logdatei nachgetragen.
+`--- Vorabpruefungen ---` in die Logdatei nachgetragen. Darunter folgt
+`--- Vorabpruefungszeiten ---` mit der Laufzeit je Abschnitt in Millisekunden
+(Bundle-Vorlauf, Modulimport, letzter Lauf, Neustart-Status, Servicing-Status,
+MiKTeX-Setup, WSL- und Remote-Linux-Pruefung je Geraet, Konfiguration laden
+sowie ggf. TUI bis zum ersten Bild und die Gesamtzeit bis zur TUI-Anzeige).
+Mit `-Verbose` erscheinen die Messwerte zusaetzlich als `Vorabpruefung ...`-
+Zeilen auf der Konsole.
 
 Fehlt `PSWindowsUpdate`, schreibt `Install-PendingWindowsUpdate` eine Warnung
 (Warnung des Schritts 17, EventID 11705) und überspringt den Unterpunkt
